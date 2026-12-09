@@ -39,9 +39,9 @@
  * @property {boolean} useDefaultWords
  * @property {string | string[]} customWords
  * @property {string | string[]} opaqueTags
- * @typedef {{ kind: 'sentence', score: number } | { kind: 'tail' | 'head', score: number, start: number, end: number }} SentenceDecision
+ * @typedef {{ kind: 'sentence', score: number } | { kind: 'tail' | 'head', score: number, start: number, end: number } | { kind: 'both', score: number, head: { start: number, end: number }, tail: { start: number, end: number } }} SentenceDecision
  * @typedef {Object} ModelDecision
- * @property {'sentence' | 'tail' | 'head'} kind
+ * @property {'sentence' | 'tail' | 'head' | 'both'} kind
  * @property {number} score
  * @property {Range[]} ranges
  * @typedef {Object} ScorchDecision
@@ -367,6 +367,35 @@ async function readsClean(text, score) {
 }
 
 /**
+ * Head cut plus its fallback: when the head remainder still reads hot, strip
+ * a tail off the remainder and keep the core only when both cuts validate
+ * together. Slop at both ends defeats either cut alone.
+ * @param {string} body
+ * @param {{ start: number, end: number }} head
+ * @param {Score} score
+ * @param {number} keptCredit
+ * @param {number} top
+ * @returns {Promise<SentenceDecision | null>}
+ */
+async function modelHead(body, head, score, keptCredit, top) {
+  const remainder = body.slice(0, head.start) + body.slice(head.end)
+  if (await readsClean(remainder, score)) return { kind: 'head', score: top, ...head }
+  const rescored = await score(remainder)
+  const tailAfterHead = tailOf(rescored, keptCredit)
+  if (!tailAfterHead) return null
+  const coreText = remainder.slice(0, tailAfterHead.start) + remainder.slice(tailAfterHead.end)
+  if (!(await readsClean(coreText, score))) return null
+  const split = head.start
+  const gap = head.end - head.start
+  const toBody = (at) => (at < split ? at : at + gap)
+  // A tail straddling the head joint would swallow the head itself.
+  const straddles = tailAfterHead.start < split && tailAfterHead.end > split
+  const tail = { start: toBody(tailAfterHead.start), end: toBody(tailAfterHead.end) }
+  if (straddles || tail.start < head.end || tail.end <= tail.start) return null
+  return { kind: 'both', score: top, head, tail }
+}
+
+/**
  * @param {string} body
  * @param {Score} score
  * @param {Settings} settings
@@ -389,8 +418,10 @@ async function modelSentence(body, score, settings, keptCredit = 0) {
   if (tail && (await readsClean(body.slice(0, tail.start) + body.slice(tail.end), score)))
     return { kind: 'tail', score: top, ...tail }
   const head = settings.cutTails ? headOf(scored) : null
-  if (head && (await readsClean(body.slice(0, head.start) + body.slice(head.end), score)))
-    return { kind: 'head', score: top, ...head }
+  if (head) {
+    const headed = await modelHead(body, head, score, keptCredit, top)
+    if (headed) return headed
+  }
   return hotWords.length * 2 > words.length ? whole : null
 }
 
@@ -572,6 +603,27 @@ async function modelDecide(sentence, context, settings, score) {
   )
   const decision = await modelSentence(body, score, settings, leadQuote ? 1 : 0)
   if (!decision) return null
+  if (decision.kind === 'both') {
+    const head = headRange(
+      context.narration,
+      inner.start + decision.head.start,
+      inner.start + decision.head.end,
+    )
+    const tail = tailRange(
+      context.narration,
+      inner.start + decision.tail.start,
+      inner.start + decision.tail.end,
+    )
+    if (head.end <= head.start || tail.end <= tail.start) return null
+    return {
+      kind: decision.kind,
+      score: decision.score,
+      ranges: /** @type {Range[]} */ ([
+        [head.start, head.end],
+        [tail.start, tail.end],
+      ]),
+    }
+  }
   const range =
     decision.kind === 'sentence'
       ? sentenceRange(context.narration, sentence, inner)
@@ -1235,8 +1287,11 @@ async function modelCuts(text, score, settings) {
   const accepted = []
   let spent = 0
   for (const cut of planned.sort((a, b) => b.score - a.score || a.ranges[0][0] - b.ranges[0][0])) {
-    const [start, end] = cut.ranges[0]
-    const cost = (context.narration.slice(start, end).match(/[\p{L}\p{N}]/gu) ?? []).length
+    const cost = cut.ranges.reduce(
+      (total, [start, end]) =>
+        total + (context.narration.slice(start, end).match(/[\p{L}\p{N}]/gu) ?? []).length,
+      0,
+    )
     if (spent + cost > budget) continue
     spent += cost
     accepted.push(cut)
@@ -1518,19 +1573,31 @@ export async function redpen(text, score, settings = DEFAULTS) {
     return { text, cuts: [], spans: [], failed: true }
   }
 
-  const modelRanges = model.map((cut) => cut.ranges[0])
-  const heads = model.filter((cut) => cut.kind === 'head').map((cut) => cut.ranges[0])
+  const modelRanges = model.flatMap((cut) => cut.ranges)
+  const heads = model.flatMap((cut) =>
+    cut.kind === 'head' || cut.kind === 'both' ? [cut.ranges[0]] : [],
+  )
   const intermediate =
     modelRanges.length > 0
       ? capitaliseHeads(text, heads, modelRanges, removeText(text, modelRanges))
       : text
   const scorched = await scorchCuts(intermediate, config)
   const cuts = [
-    ...model.map((cut) => ({
-      kind: cut.kind,
-      score: cut.score,
-      removed: text.slice(cut.ranges[0][0], cut.ranges[0][1]).trim(),
-    })),
+    ...model.flatMap((cut) =>
+      cut.kind === 'both'
+        ? cut.ranges.map(([start, end], at) => ({
+            kind: at === 0 ? 'head' : 'tail',
+            score: cut.score,
+            removed: text.slice(start, end).trim(),
+          }))
+        : [
+            {
+              kind: cut.kind,
+              score: cut.score,
+              removed: text.slice(cut.ranges[0][0], cut.ranges[0][1]).trim(),
+            },
+          ],
+    ),
     ...scorched.cuts,
   ]
   if (cuts.length === 0) return { text, cuts: [], spans: [], failed: false }

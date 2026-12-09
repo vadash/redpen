@@ -334,6 +334,43 @@ test('the result reports a head cut', async () => {
     [['head', 'Jaw tightening,']],
   )
 })
+
+test('a sentence with slop at both ends keeps its clean core', async () => {
+  const text =
+    "Heart hammering against her ribs, she locked the door, letting out a breath she didn't know she was holding."
+  assert.equal(
+    await run(text, [
+      'Heart hammering against her ribs',
+      "letting out a breath she didn't know she was holding",
+    ]),
+    'She locked the door.',
+  )
+})
+
+test('a combined head and tail cut reports both parts', async () => {
+  const text =
+    "Heart hammering against her ribs, she locked the door, letting out a breath she didn't know she was holding."
+  const { cuts } = await redpen(
+    text,
+    scorer([
+      'Heart hammering against her ribs',
+      "letting out a breath she didn't know she was holding",
+    ]),
+    {
+      ...DEFAULTS,
+      useDefaultWords: false,
+      customWords: '',
+      maxCutFraction: 1,
+    },
+  )
+  assert.deepEqual(
+    cuts.map((c) => [c.kind, c.removed]),
+    [
+      ['head', 'Heart hammering against her ribs,'],
+      ['tail', ", letting out a breath she didn't know she was holding"],
+    ],
+  )
+})
 test('spans slice the original for model sentence and tail cuts', async () => {
   const text = 'She crosses the room. Her breath hitches. He sets the cup down, jaw tight.'
   const result = await redpen(text, scorer(['Her breath hitches', 'jaw tight']), {
