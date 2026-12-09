@@ -96,6 +96,7 @@ const STILL_SLOP = 0.7
 // at least a few words. It only binds while the percentage is below it.
 const BUDGET_FLOOR = 35
 const HAS_WORD = /[\p{L}\p{N}]/u
+const DIGIT_CHAR = /\d/u
 const STATUS_LINE = /^\s*\[[^\]]*\]\s*$/u
 const FIELD_LABEL = /^\s*[A-Za-z][A-Za-z0-9 _-]{0,40}:/u
 const ESCAPE = /[.*+?^${}()|[\]\\]/gu
@@ -246,6 +247,10 @@ function quoteReopens(text, at) {
 function quoteStep(text, at, open, found) {
   const char = text[at]
   if (char === '"') {
+    // An inch mark after a digit (`6'2" tall`) is not an opening quote;
+    // only skip it while no quote is open, so a closing quote after a
+    // digit inside dialogue still closes.
+    if (open < 0 && DIGIT_CHAR.test(text[at - 1] ?? '')) return open
     if (open >= 0 && atLineStart(text, at) && quoteReopens(text, at)) {
       found.push([open, at])
       return at
@@ -877,9 +882,78 @@ function fallingQuotes(sentence, context, inSentence) {
 }
 
 /**
+ * Fallen quotes beyond the first: `fallingQuotes` skips a quote
+ * covering the sentence end, so a second quote holding outside
+ * matches (`"that's illegal."` after the attribution) is judged on
+ * its own words here and falls whole when {@link quoteFalls} passes.
+ * @param {Sentence} sentence
+ * @param {ScorchContext} context
+ * @param {Range[]} fallen
+ * @param {Match[]} outside
+ * @returns {Match[]} outside matches not inside a newly fallen quote
+ */
+function moreFallenQuotes(sentence, context, fallen, outside) {
+  /** @type {Match[]} */
+  let rest = outside
+  for (const [quoteStart, quoteEnd] of context.quotes) {
+    if (quoteStart < sentence.start || quoteEnd > sentence.end) continue
+    if (fallen.some(([start, end]) => quoteStart >= start && quoteEnd <= end)) continue
+    const quoteMatches = rest.filter((match) => match.start >= quoteStart && match.end <= quoteEnd)
+    if (quoteMatches.length === 0) continue
+    if (!quoteFalls(context, quoteStart, quoteEnd, quoteMatches)) continue
+    fallen.push(
+      expandToQuote(context.masked, { start: quoteStart, end: quoteEnd }, context.quotes, [
+        quoteStart,
+        quoteEnd,
+      ]),
+    )
+    rest = rest.filter((match) => !(match.start >= quoteStart && match.end <= quoteEnd))
+  }
+  return rest
+}
+
+/**
+ * Whether what remains of a sentence after its fallen quotes and
+ * outside matches are removed is no sentence at all: fewer than the
+ * kept-word or content-word floors, or a dangling function word.
+ * @param {Sentence} sentence
+ * @param {ScorchContext} context
+ * @param {Match[]} removedMatches
+ * @returns {boolean}
+ */
+function quoteRemainderFails(sentence, context, removedMatches) {
+  const wordPieces = context.found.filter(
+    (piece) => piece.start >= sentence.start && piece.end <= sentence.end,
+  )
+  const remaining = wordPieces.filter((piece) => !removedBy(piece, removedMatches)).length
+  const segments = segmentWords(context.masked.slice(sentence.start, sentence.end)).map(
+    (segment) => ({
+      ...segment,
+      start: segment.start + sentence.start,
+      end: segment.end + sentence.start,
+    }),
+  )
+  const removedSegments = segments.filter((segment) =>
+    removedMatches.some((match) => segment.start >= match.start && segment.end <= match.end),
+  )
+  const contentRemaining = segments.filter(
+    (segment) => !removedSegments.includes(segment) && !isStopWord(segment.text),
+  ).length
+  return (
+    remaining < MIN_WORDS_KEPT ||
+    contentRemaining < MIN_CONTENT_WORDS_KEPT ||
+    leavesDangling(sentence, context, removedMatches)
+  )
+}
+
+/**
  * Decision for a sentence whose quote falls on its own words: the quote
  * goes whole, matches outside it stay partial cuts, and a label
- * overlapped by the quote goes with it.
+ * overlapped by the quote goes with it. Quotes `fallingQuotes` skipped
+ * (one covering the sentence end) holding outside matches are judged
+ * on their own words too, and what remains must still pass the
+ * kept-word, content-word, and dangling floors, or the whole sentence
+ * goes instead of a fragment.
  * @param {Sentence} sentence
  * @param {ScorchContext} context
  * @param {Match[]} inSentence
@@ -888,9 +962,25 @@ function fallingQuotes(sentence, context, inSentence) {
 function fallenQuoteDecision(sentence, context, inSentence) {
   const fallen = fallingQuotes(sentence, context, inSentence)
   if (fallen.length === 0) return null
-  const outside = inSentence.filter(
+  /** @type {Match[]} */
+  let outside = inSentence.filter(
     (match) => !fallen.some(([start, end]) => match.start >= start && match.end <= end),
   )
+  outside = moreFallenQuotes(sentence, context, fallen, outside)
+  /** @type {Match[]} */
+  const removedMatches = [...fallen.map(([start, end]) => ({ start, end })), ...outside]
+  if (quoteRemainderFails(sentence, context, removedMatches)) {
+    const [wholeStart, wholeEnd] = wholeSpan(sentence, context, true)
+    /** @type {Range[]} */
+    const wholeLabels = context.labels.filter(
+      ([labelStart, labelEnd]) => labelEnd <= wholeStart || labelStart >= wholeEnd,
+    )
+    const ranges = subtractRanges(
+      [[wholeStart, wholeEnd]],
+      mergeRanges([...wholeLabels, ...context.guarded]),
+    )
+    return { whole: true, ranges }
+  }
   /** @type {Range[]} */
   const keptLabels = context.labels.filter(([labelStart, labelEnd]) =>
     fallen.every(([start, end]) => labelEnd <= start || labelStart >= end),
@@ -903,6 +993,31 @@ function fallenQuoteDecision(sentence, context, inSentence) {
     mergeRanges([...keptLabels, ...context.guarded]),
   )
   return { whole: true, ranges }
+}
+
+/**
+ * Whether a match trims a comma-led clause (`She set the mug down,
+ * her knuckles turning white.`): the match starts at the comma
+ * (structural spans extended over their possessive) and the text
+ * before the comma is a viable sentence on its own. Such a match
+ * stays a partial cut even when its share of the sentence passes
+ * the whole-sentence fallback fraction, or the word before the
+ * comma reads as a dangling function word at the junction.
+ * @param {Sentence} sentence
+ * @param {ScorchContext} context
+ * @param {Match[]} inSentence
+ * @returns {boolean}
+ */
+function trimsCommaClause(sentence, context, inSentence) {
+  for (const match of inSentence) {
+    if (context.masked[match.start] !== ',') continue
+    const before = segmentWords(context.masked.slice(sentence.start, match.start))
+    if (before.length < MIN_WORDS_KEPT) continue
+    if (before.filter((segment) => !isStopWord(segment.text)).length < MIN_CONTENT_WORDS_KEPT)
+      continue
+    return true
+  }
+  return false
 }
 
 /**
@@ -944,10 +1059,11 @@ function scorchDecide(sentence, context) {
     (segment) => !removedSegments.includes(segment) && !isStopWord(segment.text),
   ).length
   const whole =
-    (segments.length > 0 && removedSegments.length / segments.length >= context.fallback) ||
-    remaining < MIN_WORDS_KEPT ||
-    contentRemaining < MIN_CONTENT_WORDS_KEPT ||
-    leavesDangling(sentence, context, inSentence)
+    !trimsCommaClause(sentence, context, inSentence) &&
+    ((segments.length > 0 && removedSegments.length / segments.length >= context.fallback) ||
+      remaining < MIN_WORDS_KEPT ||
+      contentRemaining < MIN_CONTENT_WORDS_KEPT ||
+      leavesDangling(sentence, context, inSentence))
   const [wholeStart, wholeEnd] = wholeSpan(sentence, context, whole)
   // A label overlapped by the fallback range goes with it; keeping it
   // would leave an empty `Evidence:` header behind.

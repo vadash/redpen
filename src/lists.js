@@ -7,7 +7,7 @@ const PLAIN_WORDS =
 
 /** @type {string[]} */
 const WORD_PATTERNS = [
-  String.raw`/\byou\s+did\b(?!\s+(?:well|right|great|good|fine|best)\b)[^.!?\n…\u0022”»]{1,40},\s+in\b(?!\s+(?:fact|truth|reality|short)\b)[^.!?\n…\u0022”»]{1,40},\s+at\b(?!\s+(?:least|once|all|first)\b)[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\byou\s+did\b(?!\s+(?:well|right|great|good|fine|best)\b)[^.!?\n…\u0022”»]{1,40},\s+in\b(?!\s+(?:fact|truth|reality|short|silence|surprise|relief|pain|vain)\b)[^.!?\n…\u0022”»]{1,40},\s+at\b(?!\s+(?:least|once|all|first|the|this|that|him|her|them)\b)[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bthat['‘’]s\s+(?:one|two|three|four|five|\d+)\s+times?\s+now\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bstrike\s+(?:one|two|three)\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bpoint\s+(?:one|two|three)\s*[:.—-]/iu`,

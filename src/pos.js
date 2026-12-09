@@ -69,8 +69,22 @@ const CLOSE_FORM = /^clos(?:e|es|ed|ing)$/u
 const FIRST_LOCATIVE = new Set(['in', 'on', 'at'])
 const SECOND_LOCATIVE = new Set(['at', 'on', 'before', 'after'])
 const PRAISE_AFTER_DID = new Set(['well', 'right', 'great', 'good', 'fine', 'best'])
-const DISCARD_AFTER_IN = new Set(['fact', 'truth', 'reality', 'short'])
+const DISCARD_AFTER_IN = new Set([
+  'fact',
+  'truth',
+  'reality',
+  'short',
+  'silence',
+  'surprise',
+  'relief',
+  'pain',
+  'vain',
+])
 const DISCARD_AFTER_AT = new Set(['least', 'once', 'all', 'first'])
+// A second locative led by a determiner or pronoun (`at the table`,
+// `at him`) is ordinary prose placement, not the indictment cadence.
+const DISCARD_SECOND = new Set(['the', 'this', 'that', 'him', 'her', 'them'])
+const POSSESSIVE_WORDS = new Set(['her', 'his', 'their', 'my', 'your', 'its', 'our'])
 
 /**
  * Terms of one Intl sentence slice, spans adjusted to the full text.
@@ -152,9 +166,11 @@ function goldfishRange(terms, matched) {
  * @param {Term[]} terms
  * @param {number} at
  * @param {ReadonlySet<string>} allowed
+ * @param {boolean} [second] whether this is the second locative, which
+ * also rejects determiner/pronoun-led phrases (`at the table`)
  * @returns {boolean}
  */
-function isLocative(text, terms, at, allowed) {
+function isLocative(text, terms, at, allowed, second = false) {
   const term = /** @type {Term} */ (terms[at])
   const word = term.text.toLowerCase()
   if (!allowed.has(word) || !term.tags.includes('Preposition')) return false
@@ -165,6 +181,7 @@ function isLocative(text, terms, at, allowed) {
   const nextWord = next.text.toLowerCase()
   if (word === 'in' && DISCARD_AFTER_IN.has(nextWord)) return false
   if (word === 'at' && DISCARD_AFTER_AT.has(nextWord)) return false
+  if (second && DISCARD_SECOND.has(nextWord)) return false
   return true
 }
 
@@ -182,7 +199,7 @@ function locativeIndexes(text, terms, verbAt) {
   const locatives = []
   for (let at = verbAt + 1; at < terms.length && locatives.length < 2; at++) {
     const allowed = locatives.length === 0 ? FIRST_LOCATIVE : SECOND_LOCATIVE
-    if (isLocative(text, terms, at, allowed)) locatives.push(at)
+    if (isLocative(text, terms, at, allowed, locatives.length === 1)) locatives.push(at)
   }
   return locatives
 }
@@ -239,6 +256,31 @@ function indictmentRange(text, range, terms, matched) {
 }
 
 /**
+ * Extend a knuckles/goldfish span left over an immediately preceding
+ * possessive (`her knuckles`, `his mouth`), including a comma before
+ * the possessive when one is there (`down, her knuckles …`). Without
+ * this the possessive is kept text heading a deleted phrase, which
+ * the dangling check promotes to a whole-sentence cut.
+ * @param {string} text
+ * @param {Term[]} terms
+ * @param {MatchRange} span
+ * @returns {MatchRange}
+ */
+function extendOverPossessive(text, terms, span) {
+  const at = terms.findIndex((term) => term.start === span.start)
+  if (at < 1) return span
+  const possessive = /** @type {Term} */ (terms[at - 1])
+  if (!POSSESSIVE_WORDS.has(possessive.text.toLowerCase())) return span
+  let { start } = possessive
+  const before = terms[at - 2]
+  if (before) {
+    const comma = text.slice(before.end, possessive.start).lastIndexOf(',')
+    if (comma >= 0) start = before.end + comma
+  }
+  return { start, end: span.end }
+}
+
+/**
  * Structural spans of one parsed Intl sentence: white knuckles by match,
  * goldfish mouths and indictments validated on terms.
  * @param {string} text
@@ -260,14 +302,19 @@ function structuralInSentence(text, range, doc) {
     doc.match('knuckles that? (turn|turned|turning|go|went|bleach|blanched) white'),
     byKey,
   )) {
-    found.push({
-      start: /** @type {Term} */ (matched[0]).start,
-      end: /** @type {Term} */ (matched[matched.length - 1]).end,
-    })
+    found.push(
+      extendOverPossessive(text, terms, {
+        start: /** @type {Term} */ (matched[0]).start,
+        end: /** @type {Term} */ (matched[matched.length - 1]).end,
+      }),
+    )
   }
-  for (const matched of matchTermLists(doc.match('(mouth|lips|jaw) #Verb+'), byKey)) {
+  for (const matched of matchTermLists(
+    doc.match('(mouth|lips|jaw) (that|#Adverb)* #Verb+'),
+    byKey,
+  )) {
     const span = goldfishRange(terms, matched)
-    if (span) found.push(span)
+    if (span) found.push(extendOverPossessive(text, terms, span))
   }
   for (const matched of matchTermLists(doc.match('you #Verb+'), byKey)) {
     const span = indictmentRange(text, range, terms, matched)
@@ -406,10 +453,27 @@ function parseLemmas(nlp, text) {
  * Entry forms whose base is a common word of another meaning (`log` the
  * wood, `note` the message, `fine` the penalty): lemmatizing them would
  * reach the base in another part of speech. They keep their exact match
- * only; listing the base form lemmatizes the base itself.
+ * only; listing the base form lemmatizes the base itself. The legal
+ * `-ing`/`-ed` nouns in the built-in list (`hearing`, `ruling`,
+ * `filing`) parse bare as gerunds, so they trap the same way: exact
+ * legal-noun matches stay, but `V:hear`/`V:file` never reach ordinary
+ * verbs (`heard a noise`, `filed a nail`).
  * @type {ReadonlySet<string>}
  */
-const TRAP_ENTRIES = new Set(['fined', 'logged', 'noted'])
+const TRAP_ENTRIES = new Set([
+  'fined',
+  'logged',
+  'noted',
+  'hearing',
+  'ruling',
+  'binding',
+  'filing',
+  'filed',
+  'billing',
+  'banking',
+  'accounting',
+  'financing',
+])
 
 /**
  * Typed lemmas of whole words parsed on their own: each word is tagged

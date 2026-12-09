@@ -103,6 +103,52 @@ test('drops a proper noun without breaking the phrase that follows it', async ()
   ])
 })
 
+test('drops an untagged capitalised possessive name', async () => {
+  const messages = [
+    { mes: 'Hello.' },
+    { mes: "Zorblax's knuckles turned white today." },
+    { mes: "Zorblax's knuckles turn white." },
+    { mes: "Gandalf's knuckles turning white." },
+  ]
+  assert.deepEqual(await findTics(messages), [
+    {
+      key: KEY,
+      phrase: 'knuckles turning white',
+      count: 3,
+      example: "Gandalf's knuckles turning white.",
+      lastReply: 3,
+    },
+  ])
+})
+
+test('phrase and example come from masked text, without tag fragments', async () => {
+  const messages = [
+    { mes: 'Hello.' },
+    { mes: 'Her <em>cold</em> eyes widened slowly.' },
+    { mes: 'Her <em>cold</em> eyes widened slowly.' },
+    { mes: 'Her <em>cold</em> eyes widened slowly.' },
+  ]
+  const rows = await findTics(messages)
+  assert.equal(rows.length, 1)
+  assert.equal(rows[0].phrase, 'cold eyes widened slowly')
+  assert.equal(rows[0].example, 'Her cold eyes widened slowly.')
+})
+
+test('tokens either side of an opaque tag never form a gram', async () => {
+  const messages = [
+    { mes: 'Hello.' },
+    { mes: 'Alpha <hud>secret stuff</hud> bravo runs quickly today.' },
+    { mes: 'Alpha <hud>secret stuff</hud> bravo runs quickly today.' },
+    { mes: 'Alpha <hud>secret stuff</hud> bravo runs quickly today.' },
+  ]
+  // Only the contiguous right-hand side may fire.
+  const rows = await findTics(messages, { opaqueTags: 'hud' })
+  assert.deepEqual(
+    rows.map((row) => row.phrase),
+    ['bravo runs quickly today'],
+  )
+})
+
 test('hides a row whose key is dismissed', async () => {
   assert.deepEqual(await findTics(workedMessages(), { dismissed: [KEY] }), [])
 })

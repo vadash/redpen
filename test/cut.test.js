@@ -7,6 +7,8 @@ import { DEFAULT_WORDS, splitList } from '../src/lists.js'
 import { parseMarkup, pruneEmptyTags, removeText } from '../src/markup.js'
 import { scorer } from './scorer.js'
 
+const SINGLE_WORD = /^[\p{L}\p{N}]+$/u
+
 // The model-lane tests turn scorch off so legal words in prose cannot interfere.
 // biome-ignore lint/style/useDefaultParameterLast: prob stays positional in existing calls while settings is usually omitted
 const run = async (text, hot, settings = {}, prob) =>
@@ -602,6 +604,17 @@ test('entry lemmas are typed, skip trap forms, and are cached by entry list', as
   assert.deepEqual(await pieceLemmas('   ', [{ start: 0, end: 1 }]), [null])
 })
 
+test('built-in gerund nouns do not lemmatize to ordinary verbs', async () => {
+  const lemmas = await entryLemmas(
+    splitList(DEFAULT_WORDS).filter((word) => SINGLE_WORD.test(word)),
+  )
+  // `rule` itself is a listed word and lemmatizes on its own reading;
+  // the trapped `-ing` forms must not add hear/file from legal nouns.
+  assert.equal(lemmas.has('V:hear'), false)
+  assert.equal(lemmas.has('V:file'), false)
+  assert.equal(lemmas.has('V:bind'), false)
+})
+
 test('curly apostrophes match straight list entries and the other way', async () => {
   const kept = 'He nods and stays there a while.'
   assert.equal(
@@ -772,42 +785,20 @@ test('built-in patterns spare ordinary English and still catch tally fragments',
 test('structural patterns cut goldfish-mouth and white-knuckles sentences', async () => {
   const defaults = { useDefaultWords: true, customWords: '' }
   const kept = 'He nods there. She sits down.'
-  assert.equal(
-    (
-      await scorch(
-        'He nods there. Her mouth opens, then closes, then opens again. She sits down.',
-        defaults,
-      )
-    ).text,
-    kept,
+  const tropes = [
+    'Her mouth opens, then closes, then opens again.',
+    'His jaw opens and closes and opens again.',
+    'His mouth slowly opened, closed, and opened again.',
+    'His mouth that opens, closes and opens again.',
+    'His knuckles turned white around the cup.',
+    'His knuckles that turn white gripped the cup.',
+  ]
+  const results = await Promise.all(
+    tropes.map((trope) => scorch(`He nods there. ${trope} She sits down.`, defaults)),
   )
-  assert.equal(
-    (
-      await scorch(
-        'He nods there. His jaw opens and closes and opens again. She sits down.',
-        defaults,
-      )
-    ).text,
-    kept,
-  )
-  assert.equal(
-    (
-      await scorch(
-        'He nods there. His knuckles turned white around the cup. She sits down.',
-        defaults,
-      )
-    ).text,
-    kept,
-  )
-  assert.equal(
-    (
-      await scorch(
-        'He nods there. His knuckles that turn white gripped the cup. She sits down.',
-        defaults,
-      )
-    ).text,
-    kept,
-  )
+  results.forEach((result) => {
+    assert.equal(result.text, kept)
+  })
   const spared = [
     'He nods there. She opens her mouth to speak. She sits down.',
     'He nods there. His knuckles turned red around the cup. She sits down.',
@@ -835,6 +826,9 @@ test('structural indictment cuts every verb, spare praise and uncommaed prose', 
   const spared = [
     'He nods there. You left the key on the counter at noon today. She sits down.',
     'He nods there. You did well, in fact, at least until dawn. She sits down.',
+    'He nods there. You sat down, in silence, at the table. She sits down.',
+    'He nods there. You looked up, in surprise, at the noise. She sits down.',
+    'He nods there. You sat down, in the chair, at the table. She sits down.',
   ]
   const sparedResults = await Promise.all(spared.map((text) => scorch(text, defaults)))
   sparedResults.forEach((result, at) => {
@@ -1024,6 +1018,51 @@ test('an unpaired quote does not expand a scorch fallback to the end of the repl
       })
     ).text,
     `He is 6'2" tall. She waits there.`,
+  )
+})
+
+test('a second quote at the sentence end falls whole with the first', async () => {
+  assert.equal(
+    (
+      await scorch(`He nods there. "That's a rule," he said, "that's illegal." She sits down.`, {
+        customWords: 'rule|illegal',
+      })
+    ).text,
+    'He nods there. She sits down.',
+  )
+})
+
+test('an inch mark before dialogue does not flip quote parity', async () => {
+  assert.equal(
+    (
+      await scorch(
+        `He nods there. She is 6'2" tall today. "That's illegal," he said slowly today now. She sits down.`,
+        { customWords: 'illegal' },
+      )
+    ).text,
+    `He nods there. She is 6'2" tall today. He said slowly today now. She sits down.`,
+  )
+})
+
+test('a comma-led knuckles clause trims instead of taking the main clause', async () => {
+  const defaults = { useDefaultWords: true, customWords: '' }
+  assert.equal(
+    (
+      await scorch(
+        'He nods there. She set the mug down, her knuckles turning white. She sits down.',
+        defaults,
+      )
+    ).text,
+    'He nods there. She set the mug down. She sits down.',
+  )
+  assert.equal(
+    (
+      await scorch(
+        'He nods there. She set the mug down, her knuckles turning white, and smiled at him today. She sits down.',
+        defaults,
+      )
+    ).text,
+    'He nods there. She set the mug down, and smiled at him today. She sits down.',
   )
 })
 

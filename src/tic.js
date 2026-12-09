@@ -26,6 +26,7 @@
  * @property {RetainedToken[]} tokens
  * @typedef {Object} AnalyzedMessage
  * @property {AnalyzedSentence[]} sentences
+ * @property {string} masked
  * @typedef {Object} Gram
  * @property {string} key
  * @property {number} length
@@ -46,10 +47,15 @@ import { eligible } from './history.js'
 import { splitList } from './lists.js'
 import { parseMarkup } from './markup.js'
 import { pieceLemmas, pieceTags } from './pos.js'
-import { blankRanges, sentences } from './text.js'
+import { blankRanges, mergeRanges, sentences } from './text.js'
 
 const WINDOW = 10
 const MIN_REPLIES = 3
+// Compromise tags known names, but invented possessive character names
+// (`Zorblax's`, `Gandalf's`) get no ProperNoun tag; a capitalised
+// possessive is a name for skeleton purposes. Stopwords are filtered
+// before this test, so `That's`/`It's` never reach it.
+const CAPITALISED_POSSESSIVE = /^[\p{Lu}][\p{L}\p{M}]*['’](?:s|S)?$/u
 
 // Analysis depends on which tags are opaque, so the tag list is part of the
 // key; reusing an entry masked under other tags would leak hidden text.
@@ -65,8 +71,9 @@ const cache = new Map()
  * @returns {Promise<AnalyzedMessage>}
  */
 async function analyze(mes, opaqueTags) {
-  const { modelMasked } = parseMarkup(mes, { opaqueTags })
-  const masked = blankRanges(modelMasked, statusRanges(modelMasked))
+  const { modelMasked, modelGuarded } = parseMarkup(mes, { opaqueTags })
+  const statuses = statusRanges(modelMasked)
+  const masked = blankRanges(modelMasked, statuses)
   const found = segmentWords(masked)
   const tags = await pieceTags(masked, found)
   const lemmas = await pieceLemmas(masked, found)
@@ -79,7 +86,7 @@ async function analyze(mes, opaqueTags) {
   }))
   found.forEach((piece, at) => {
     if (isStopWord(piece.text)) return
-    if (tags[at]?.includes('ProperNoun')) return
+    if (tags[at]?.includes('ProperNoun') || CAPITALISED_POSSESSIVE.test(piece.text)) return
     const rangeAt = ranges.findIndex(
       (range) => piece.start >= range.start && piece.start < range.end,
     )
@@ -91,7 +98,27 @@ async function analyze(mes, opaqueTags) {
       end: piece.end,
     })
   })
-  return { sentences: analyzed }
+  // Tokens either side of a blanked opaque/status range are not
+  // contiguous prose: split the sentence there so no gram bridges it.
+  // Plain markup (`<em>`) is not guarded, so emphasis still joins.
+  /** @type {AnalyzedSentence[]} */
+  let split = analyzed
+  for (const [start, end] of mergeRanges([...modelGuarded, ...statuses])) {
+    /** @type {AnalyzedSentence[]} */
+    const next = []
+    for (const sentence of split) {
+      if (end <= sentence.start || start >= sentence.end) {
+        next.push(sentence)
+        continue
+      }
+      const before = sentence.tokens.filter((token) => token.end <= start)
+      const after = sentence.tokens.filter((token) => token.start >= end)
+      if (before.length > 0) next.push({ start: sentence.start, end: start, tokens: before })
+      if (after.length > 0) next.push({ start: end, end: sentence.end, tokens: after })
+    }
+    split = next
+  }
+  return { sentences: split, masked }
 }
 
 /**
@@ -113,8 +140,9 @@ function cachedAnalysis(mes, opaqueTags) {
 }
 
 /**
- * Contiguous 3- and 4-token grams of a skeleton, plus the whole sentence
- * when it holds two to four tokens.
+ * Contiguous 3- and 4-token grams of a skeleton, plus the whole
+ * sentence when it holds exactly two tokens (three and four are
+ * already covered by the loop grams).
  * @param {AnalyzedSentence} sentence
  * @returns {Gram[]}
  */
@@ -136,7 +164,7 @@ function gramsOf(sentence) {
   }
   for (let at = 0; at + 3 <= tokens.length; at++) add(at, 3)
   for (let at = 0; at + 4 <= tokens.length; at++) add(at, 4)
-  if (tokens.length >= 2 && tokens.length <= 4) add(0, tokens.length)
+  if (tokens.length === 2) add(0, tokens.length)
   return found
 }
 
@@ -177,8 +205,11 @@ async function collectOccurrences(messages, indexes, opaqueTags) {
           found.set(gram.key, occurrence)
         }
         occurrence.replies.add(at)
-        occurrence.phrase = message.mes.slice(gram.start, gram.end)
-        occurrence.example = message.mes.slice(sentence.start, sentence.end)
+        occurrence.phrase = analysis.masked.slice(gram.start, gram.end).replace(/\s+/gu, ' ').trim()
+        occurrence.example = analysis.masked
+          .slice(sentence.start, sentence.end)
+          .replace(/\s+/gu, ' ')
+          .trim()
         occurrence.lastReply = at
       }
     }

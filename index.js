@@ -379,6 +379,9 @@ async function onMessage(id, type) {
     // The chat may have changed while the model loaded or scored; the old
     // message must not be rendered into, or saved over, the new chat.
     if (epoch !== chatEpoch) return
+    // Same chat, but the slot may have been deleted or replaced while
+    // loading/scoring; never render or save the detached message.
+    if (context().chat[id] !== message) return
     if (status === 'failed') {
       errorToast('Redpen could not cut this reply. It was left unchanged.')
       return
@@ -391,6 +394,7 @@ async function onMessage(id, type) {
     void refreshTics()
   } catch (error) {
     if (epoch !== chatEpoch) return
+    if (context().chat[id] !== message) return
     // biome-ignore lint/suspicious/noConsole: a failed run must stay visible to the host user because the host gives no other error channel here
     console.error('Redpen left the message untouched:', error)
     errorToast('Redpen could not cut this reply. It was left unchanged.')
