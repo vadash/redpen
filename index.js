@@ -11,7 +11,7 @@ import {
 } from './src/history.js'
 import { DEFAULT_WORDS, splitList } from './src/lists.js'
 import { loadScorer, modelCached } from './src/model.js'
-import { clearTicCache, findTics } from './src/tic.js'
+import { adoptionEntry, clearTicCache, findTics } from './src/tic.js'
 
 const KEY = 'redpen'
 const TRANSFORMERS = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2'
@@ -261,9 +261,10 @@ async function addTicToList(row) {
   try {
     const options = settings()
     const listed = splitList(options.customWords)
-    const already = listed.some((entry) => entry.toLowerCase() === row.phrase.toLowerCase())
+    const entry = adoptionEntry(row.surfaceForms)
+    const already = listed.some((item) => item.toLowerCase() === entry.toLowerCase())
     if (!already) {
-      const next = [...listed, row.phrase].join('\n')
+      const next = [...listed, entry].join('\n')
       options.customWords = next
       if (wordsEl) wordsEl.value = next
       context().saveSettingsDebounced()

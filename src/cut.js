@@ -276,7 +276,7 @@ function quoteStep(text, at, open, found) {
  * @param {string} text
  * @returns {Range[]}
  */
-function quoteRanges(text) {
+export function quoteRanges(text) {
   /** @type {Range[]} */
   const found = []
   let open = -1

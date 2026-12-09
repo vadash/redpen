@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
-import { clearTicCache, findTics } from '../src/tic.js'
+import { adoptionEntry, clearTicCache, findTics } from '../src/tic.js'
 
 const KEY = 'N:knuckle V:turn white'
 
@@ -23,6 +23,7 @@ test('fires once for the same phrase across three replies with different verb fo
     {
       key: KEY,
       phrase: 'knuckles turning white',
+      surfaceForms: ['knuckles turned white', 'knuckles turn white', 'knuckles turning white'],
       count: 3,
       example: 'Her knuckles turning white.',
       lastReply: 3,
@@ -81,7 +82,14 @@ test('fires for a whole two-token sentence repeated across three replies', async
     { mes: 'Noted down.' },
   ]
   assert.deepEqual(await findTics(messages), [
-    { key: 'V:note down', phrase: 'Noted down', count: 3, example: 'Noted down.', lastReply: 3 },
+    {
+      key: 'V:note down',
+      phrase: 'Noted down',
+      surfaceForms: ['Noted down'],
+      count: 3,
+      example: 'Noted down.',
+      lastReply: 3,
+    },
   ])
 })
 
@@ -96,6 +104,7 @@ test('drops a proper noun without breaking the phrase that follows it', async ()
     {
       key: KEY,
       phrase: 'knuckles turning white',
+      surfaceForms: ['knuckles turned white', 'knuckles turn white', 'knuckles turning white'],
       count: 3,
       example: "Maria's knuckles turning white.",
       lastReply: 3,
@@ -114,6 +123,7 @@ test('drops an untagged capitalised possessive name', async () => {
     {
       key: KEY,
       phrase: 'knuckles turning white',
+      surfaceForms: ['knuckles turned white', 'knuckles turn white', 'knuckles turning white'],
       count: 3,
       example: "Gandalf's knuckles turning white.",
       lastReply: 3,
@@ -172,6 +182,11 @@ test('keeps only the longest gram when shorter grams share the same reply set', 
     {
       key: 'N:knuckle V:turn white today',
       phrase: 'knuckles turning white today',
+      surfaceForms: [
+        'knuckles turned white today',
+        'knuckles turn white today',
+        'knuckles turning white today',
+      ],
       count: 3,
       example: 'Her knuckles turning white today.',
       lastReply: 3,
@@ -202,11 +217,108 @@ test('counts a repeated phrase inside dialogue sentences', async () => {
     {
       key: KEY,
       phrase: 'Knuckles turning white',
+      surfaceForms: ['knuckles turned white', 'knuckles turn white', 'Knuckles turning white'],
       count: 3,
       example: '"Knuckles turning white."',
       lastReply: 3,
     },
   ])
+})
+
+/** @param {string} entry */
+function patternOf(entry) {
+  return new RegExp(entry.slice(1, entry.lastIndexOf('/')), 'iu')
+}
+
+test('adopts a regex alternating the aligned slots that varied', async () => {
+  const rows = await findTics(workedMessages())
+  assert.equal(rows.length, 1)
+  assert.deepEqual(rows[0].surfaceForms, [
+    'knuckles turned white',
+    'knuckles turn white',
+    'knuckles turning white',
+  ])
+  const entry = adoptionEntry(rows[0].surfaceForms)
+  assert.equal(entry, String.raw`/\bknuckles\s+(?:turned|turn|turning)\s+white\b/iu`)
+  const pattern = patternOf(entry)
+  assert.ok(pattern.test('Her knuckles turned white.'))
+  assert.ok(pattern.test('His knuckles turn white.'))
+  assert.ok(!pattern.test('His knuckles turned black.'))
+})
+
+test('adopts the plain phrase when every occurrence surfaces identically', async () => {
+  const messages = [
+    { mes: 'Hello.' },
+    { mes: 'Noted down.' },
+    { mes: 'Noted down.' },
+    { mes: 'Noted down.' },
+  ]
+  const rows = await findTics(messages)
+  assert.equal(rows.length, 1)
+  assert.equal(adoptionEntry(rows[0].surfaceForms), rows[0].phrase)
+})
+
+test('keeps intervening possessive variants aligned for adoption', async () => {
+  const messages = [
+    { mes: 'Hello.' },
+    { mes: 'He goes in his pocket.' },
+    { mes: 'She went in her pocket.' },
+    { mes: 'It goes in my pocket.' },
+  ]
+  const rows = await findTics(messages)
+  assert.equal(rows.length, 1)
+  assert.deepEqual(rows[0].surfaceForms, [
+    'goes in his pocket',
+    'went in her pocket',
+    'goes in my pocket',
+  ])
+  const entry = adoptionEntry(rows[0].surfaceForms)
+  assert.equal(entry, String.raw`/\b(?:goes|went)\s+in\s+(?:his|her|my)\s+pocket\b/iu`)
+  assert.ok(patternOf(entry).test('She went in my pocket.'))
+  assert.ok(!patternOf(entry).test('She went in my coat.'))
+})
+
+test('builds aligned slots across punctuation-bearing variants', () => {
+  const entry = adoptionEntry([
+    'mouth opened, closed, and opened',
+    'mouth opens, closes, and opens',
+  ])
+  assert.equal(
+    entry,
+    String.raw`/\bmouth\s+(?:opened|opens),\s+(?:closed|closes),\s+and\s+(?:opened|opens)\b/iu`,
+  )
+  assert.ok(patternOf(entry).test('Her mouth opened, closes, and opens.'))
+  assert.ok(!patternOf(entry).test('Her mouth opened, closed, and shut.'))
+  assert.equal(
+    adoptionEntry(['goes in his pocket', 'goes in pocket']),
+    String.raw`/\b(?:goes\s+in\s+his\s+pocket|goes\s+in\s+pocket)\b/iu`,
+  )
+})
+
+test('hides a row whose adoption regex is already listed', async () => {
+  const entry = adoptionEntry([
+    'knuckles turned white',
+    'knuckles turn white',
+    'knuckles turning white',
+  ])
+  assert.deepEqual(await findTics(workedMessages(), { listed: [entry] }), [])
+})
+
+test('never forms a gram across a quote boundary', async () => {
+  const closing = [
+    { mes: 'Hello.' },
+    { mes: '"Arithmetic." she nodded.' },
+    { mes: '"Arithmetic." he nodded.' },
+    { mes: '"Arithmetic." she nodded.' },
+  ]
+  assert.deepEqual(await findTics(closing), [])
+  const opening = [
+    { mes: 'Hello.' },
+    { mes: 'She nodded at "arithmetic" today.' },
+    { mes: 'He nodded at "arithmetic" today.' },
+    { mes: 'She nodded at "arithmetic" today.' },
+  ]
+  assert.deepEqual(await findTics(opening), [])
 })
 
 test('never fires on the greeting alone', async () => {

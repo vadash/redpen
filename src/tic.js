@@ -13,6 +13,7 @@
  * @typedef {Object} TicRow
  * @property {string} key
  * @property {string} phrase
+ * @property {string[]} surfaceForms
  * @property {number} count
  * @property {string} example
  * @property {number} lastReply
@@ -37,17 +38,18 @@
  * @property {number} length
  * @property {Set<number>} replies
  * @property {string} phrase
+ * @property {Set<string>} surfaceForms
  * @property {string} example
  * @property {number} lastReply
  * @property {string} setKey
  */
 
-import { isStopWord, segmentWords, statusRanges } from './cut.js'
+import { isStopWord, quoteRanges, segmentWords, statusRanges } from './cut.js'
 import { eligible } from './history.js'
 import { splitList } from './lists.js'
 import { parseMarkup } from './markup.js'
 import { pieceLemmas, pieceTags } from './pos.js'
-import { blankRanges, mergeRanges, sentences } from './text.js'
+import { blankRanges, mergeRanges, pieces, sentences } from './text.js'
 
 const WINDOW = 10
 const MIN_REPLIES = 3
@@ -57,10 +59,72 @@ const MIN_REPLIES = 3
 // before this test, so `That's`/`It's` never reach it.
 const CAPITALISED_POSSESSIVE = /^[\p{Lu}][\p{L}\p{M}]*['’](?:s|S)?$/u
 
+// Escaped for literal use inside a `/.../iu` adoption regex; `/` is
+// included so an entry stays a single regex entry in the word lists.
+const REGEX_ESCAPE = /[.*+?^${}()|[\]\\/]/gu
+const WHITESPACE_ONLY = /^\s+$/u
+const WHITESPACE_RUN = /\s+/gu
+
 // Analysis depends on which tags are opaque, so the tag list is part of the
 // key; reusing an entry masked under other tags would leak hidden text.
 /** @type {Map<string, Promise<AnalyzedMessage>>} */
 const cache = new Map()
+
+/**
+ * Quote-delimited segments of one sentence, clipped to its range and
+ * closed with the tail after the last overlapping quote.
+ * @param {AnalyzedSentence} sentence
+ * @param {[number, number][]} quotes
+ * @returns {{ start: number, end: number }[]}
+ */
+function quoteSegments(sentence, quotes) {
+  /** @type {{ start: number, end: number }[]} */
+  const segments = []
+  let at = sentence.start
+  for (const [start, end] of quotes) {
+    if (end <= sentence.start) continue
+    if (start >= sentence.end) break
+    const clippedStart = Math.max(start, sentence.start)
+    const clippedEnd = Math.min(end, sentence.end)
+    if (clippedStart > at) segments.push({ start: at, end: clippedStart })
+    segments.push({ start: clippedStart, end: clippedEnd })
+    at = clippedEnd
+  }
+  if (at < sentence.end) segments.push({ start: at, end: sentence.end })
+  return segments
+}
+
+/**
+ * Splits sentences at quote boundaries, keeping quoted wording as its
+ * own fragment: tokens either side of a quote are not contiguous
+ * prose, so no gram bridges the marks, while dialogue still counts on
+ * its own tokens.
+ * @param {AnalyzedSentence[]} analyzed
+ * @param {[number, number][]} quotes
+ * @returns {AnalyzedSentence[]}
+ */
+function splitAtQuotes(analyzed, quotes) {
+  /** @type {AnalyzedSentence[]} */
+  const split = []
+  for (const sentence of analyzed) {
+    const segments = quoteSegments(sentence, quotes)
+    const [only] = segments
+    if (
+      segments.length === 0 ||
+      (segments.length === 1 && only?.start === sentence.start && only?.end === sentence.end)
+    ) {
+      split.push(sentence)
+      continue
+    }
+    for (const segment of segments) {
+      const tokens = sentence.tokens.filter(
+        (token) => token.start >= segment.start && token.start < segment.end,
+      )
+      if (tokens.length > 0) split.push({ start: segment.start, end: segment.end, tokens })
+    }
+  }
+  return split
+}
 
 /**
  * Retained skeleton tokens per sentence of one message. Masking blanks
@@ -118,6 +182,8 @@ async function analyze(mes, opaqueTags) {
     }
     split = next
   }
+  const quotes = quoteRanges(masked)
+  if (quotes.length > 0) split = splitAtQuotes(split, quotes)
   return { sentences: split, masked }
 }
 
@@ -169,6 +235,18 @@ function gramsOf(sentence) {
 }
 
 /**
+ * Records a surface form once, ignoring case: forms differing only by
+ * capitalisation (sentence-initial `Knuckles …`) are one variant.
+ * @param {Occurrence} occurrence
+ * @param {string} phrase
+ */
+function rememberSurface(occurrence, phrase) {
+  if (![...occurrence.surfaceForms].some((form) => form.toLowerCase() === phrase.toLowerCase())) {
+    occurrence.surfaceForms.add(phrase)
+  }
+}
+
+/**
  * Every gram occurrence in the windowed replies, visited in chat order so
  * the stored surface form is that of the most recent reply.
  * @param {ChatMessage[]} messages
@@ -198,6 +276,7 @@ async function collectOccurrences(messages, indexes, opaqueTags) {
             length: gram.length,
             replies: new Set(),
             phrase: '',
+            surfaceForms: new Set(),
             example: '',
             lastReply: at,
             setKey: '',
@@ -205,7 +284,9 @@ async function collectOccurrences(messages, indexes, opaqueTags) {
           found.set(gram.key, occurrence)
         }
         occurrence.replies.add(at)
-        occurrence.phrase = analysis.masked.slice(gram.start, gram.end).replace(/\s+/gu, ' ').trim()
+        const phrase = analysis.masked.slice(gram.start, gram.end).replace(/\s+/gu, ' ').trim()
+        occurrence.phrase = phrase
+        rememberSurface(occurrence, phrase)
         occurrence.example = analysis.masked
           .slice(sentence.start, sentence.end)
           .replace(/\s+/gu, ' ')
@@ -215,6 +296,78 @@ async function collectOccurrences(messages, indexes, opaqueTags) {
     }
   })
   return found
+}
+
+/**
+ * Regex join between aligned pieces: `\s+` where every form had
+ * whitespace, nothing where all were tight (`opened,`), `\s*` where
+ * forms disagreed.
+ * @param {string[]} forms
+ * @param {ReturnType<typeof pieces>[]} lists
+ * @param {number} at piece index being joined from the previous one
+ * @returns {string}
+ */
+function joinerFor(forms, lists, at) {
+  const gaps = lists.map((list, index) => {
+    const before = list[at - 1]
+    const current = list[at]
+    return before && current ? (forms[index]?.slice(before.end, current.start) ?? '') : ''
+  })
+  if (gaps.every((gap) => gap === '')) return ''
+  return gaps.every((gap) => WHITESPACE_ONLY.test(gap)) ? '\\s+' : '\\s*'
+}
+
+/**
+ * Distinct piece texts at one aligned position, in first-seen order,
+ * ignoring case: the adoption regex is `/i`, so a `Knuckles`/`knuckles`
+ * slot would be redundant.
+ * @param {ReturnType<typeof pieces>[]} lists
+ * @param {number} at
+ * @returns {string[]}
+ */
+function variantsAt(lists, at) {
+  /** @type {string[]} */
+  const variants = []
+  for (const list of lists) {
+    const seen = list[at]
+    if (seen && !variants.some((variant) => variant.toLowerCase() === seen.text.toLowerCase())) {
+      variants.push(seen.text)
+    }
+  }
+  return variants
+}
+
+/**
+ * Regex body for forms whose piece lists align position by position.
+ * @param {string[]} forms
+ * @param {ReturnType<typeof pieces>[]} lists equal-length piece lists
+ * @returns {string}
+ */
+function alignedBody(forms, lists) {
+  const [first] = lists
+  if (!first) return ''
+  let body = ''
+  for (let at = 0; at < first.length; at++) {
+    if (!first[at]) continue
+    if (at > 0) body += joinerFor(forms, lists, at)
+    const variants = variantsAt(lists, at)
+    body +=
+      variants.length === 1
+        ? (variants[0] ?? '').replace(REGEX_ESCAPE, '\\$&')
+        : `(?:${variants.map((variant) => variant.replace(REGEX_ESCAPE, '\\$&')).join('|')})`
+  }
+  return body
+}
+
+/**
+ * Regex body alternating the whole forms, whitespace-flexible.
+ * @param {string[]} forms
+ * @returns {string}
+ */
+function wholeBody(forms) {
+  return `(?:${forms
+    .map((form) => form.replace(REGEX_ESCAPE, '\\$&').replace(WHITESPACE_RUN, '\\s+'))
+    .join('|')})`
 }
 
 /**
@@ -242,11 +395,13 @@ function rowsFrom(candidates, options) {
       (occurrence) =>
         !dismissed.has(occurrence.key) &&
         !adopted.has(occurrence.key) &&
-        !listed.has(occurrence.phrase.toLowerCase()),
+        !listed.has(occurrence.phrase.toLowerCase()) &&
+        !listed.has(adoptionEntry(occurrence.surfaceForms).toLowerCase()),
     )
     .map((occurrence) => ({
       key: occurrence.key,
       phrase: occurrence.phrase,
+      surfaceForms: [...occurrence.surfaceForms],
       count: occurrence.replies.size,
       example: occurrence.example,
       lastReply: occurrence.lastReply,
@@ -279,4 +434,26 @@ export async function findTics(messages, options = {}) {
 /** Drops every cached message analysis. */
 export function clearTicCache() {
   cache.clear()
+}
+
+/**
+ * The `customWords` entry adopting a row: the plain phrase when every
+ * occurrence surfaced identically, else a `/.../iu` regex alternating
+ * the aligned pieces that varied (verb inflections, intervening
+ * possessives), so unseen combinations of seen variants still match.
+ * Pieces are words plus single punctuation marks. Forms with differing
+ * piece counts fall back to alternating the whole forms.
+ * @param {Iterable<string>} surfaceForms
+ * @returns {string}
+ */
+export function adoptionEntry(surfaceForms) {
+  const forms = [...new Set(surfaceForms)].filter(Boolean)
+  if (forms.length <= 1) return forms[0] ?? ''
+  const lists = forms.map((form) => pieces(form))
+  const [first] = lists
+  const body =
+    first && lists.every((list) => list.length === first.length)
+      ? alignedBody(forms, lists)
+      : wholeBody(forms)
+  return `/\\b${body}\\b/iu`
 }
