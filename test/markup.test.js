@@ -17,8 +17,19 @@ test('tokenRanges covers a whole tag and keeps a quoted > out of the token bound
   assert.deepEqual(tokenRanges('<span title="a > b">x</span>'), [[0, 20], [21, 28]])
 })
 
+test('a bare < stays prose', () => {
+  assert.deepEqual(tokenRanges('a < b'), [])
+  assert.equal(maskForScoring('a < b'), 'a < b')
+})
+
+test('an unclosed comment is markup to the end', () => {
+  assert.deepEqual(tokenRanges('a<!-- b'), [[1, 7]])
+  assert.equal(maskForScoring('a<!-- b'), 'a      ')
+})
+
 test('removeText deletes prose and keeps tag bytes when a range crosses them', () => {
   assert.equal(removeText('<b>x</b>y', [[0, 9]]), '<b></b>')
+  assert.equal(removeText('abc', [[0, 2], [1, 3]]), '')
 })
 
 test('pruneEmptyTags removes nested empty content tags from the inside out', () => {
