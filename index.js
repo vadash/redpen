@@ -9,7 +9,7 @@ import {
   restorableCounts,
   revertAll,
 } from './src/history.js'
-import { loadScorer } from './src/model.js'
+import { loadScorer, modelCached } from './src/model.js'
 
 const KEY = 'redpen'
 const TRANSFORMERS = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2'
@@ -62,8 +62,10 @@ function loadedScorer() {
     place = remote ? 'server' : 'browser'
     showPlace()
     if (remote) return remote
-    globalThis.toastr?.info('Loading the Redpen model (44 MB on first use).', 'Redpen')
-    return loadScorer(await import(TRANSFORMERS))
+    const transformers = await import(TRANSFORMERS)
+    if (!(await modelCached(transformers.env, globalThis.caches)))
+      globalThis.toastr?.info('Loading the Redpen model (44 MB on first use).', 'Redpen')
+    return loadScorer(transformers)
   })().catch((error) => {
     scorer = undefined
     throw error

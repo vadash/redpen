@@ -1,6 +1,8 @@
 import { pieces } from './text.js'
 
 const MAX_TOKENS = 128
+const LEADING_SLASHES = /^\/+/u
+const TRAILING_SLASHES = /\/+$/u
 
 /**
  * @param {typeof import('@huggingface/transformers')} transformers
@@ -49,3 +51,24 @@ export async function loadScorer(transformers, { model = MODEL, onProgress } = {
 }
 
 export const MODEL = 'dempfi/redpen-slop-11m'
+
+/**
+ * Whether the model file is already in the browser cache, so loading it
+ * downloads nothing. Any failure (no Cache API, cache disabled, lookup
+ * error) reports false, so callers fall back to warning about a download.
+ * @param {{ useBrowserCache?: boolean, cacheKey: string, remoteHost: string, remotePathTemplate: string }} env
+ * @param {Pick<CacheStorage, 'open'>} [caches]
+ */
+export async function modelCached(env, caches) {
+  if (!env.useBrowserCache || !caches) return false
+  const cache = await caches.open(env.cacheKey).catch(() => null)
+  if (!cache) return false
+  const host = env.remoteHost.endsWith('/') ? env.remoteHost.slice(0, -1) : env.remoteHost
+  const path = env.remotePathTemplate
+    .replaceAll('{model}', MODEL)
+    .replaceAll('{revision}', 'main')
+    .replace(LEADING_SLASHES, '')
+    .replace(TRAILING_SLASHES, '')
+  const url = `${host}/${path}/onnx/model.onnx`
+  return (await cache.match(url).catch(() => undefined)) !== undefined
+}
