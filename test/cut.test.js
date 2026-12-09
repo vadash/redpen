@@ -193,6 +193,10 @@ test('fallback removes the sentence once the removed fraction reaches the slider
   assert.equal((await scorch('He nods. Her legal claim stands firm.', { words: 'legal claim', scorchFallback: 0.5 })).text, 'He nods. Her stands firm.')
 })
 
+test('word deletion never leaves a sentence under three words', async () => {
+  assert.equal((await scorch('He nods. She is legal.', { words: 'legal' })).text, 'He nods.')
+})
+
 test('a line-leading field label is never scorched', async () => {
   assert.equal((await scorch('Evidence: legal claim stands.', { words: 'evidence|legal' })).text, 'Evidence: claim stands.')
 })
@@ -223,6 +227,10 @@ test('style, script, and comment contents are untouched', async () => {
   assert.equal((await scorch('<!-- legal --> He nods.', { words: 'legal' })).text, '<!-- legal --> He nods.')
 })
 
+test('tag attributes are untouched', async () => {
+  assert.equal((await scorch('<span title="legal">He nods.</span>', { words: 'legal' })).text, '<span title="legal">He nods.</span>')
+})
+
 test('cleanup never rewrites an empty attribute', async () => {
   assert.equal((await scorch('<span title="">Legal. He nods.</span>', { words: 'legal' })).text, '<span title=""> He nods.</span>')
 })
@@ -235,4 +243,8 @@ test('cleanup never rewrites attribute whitespace or punctuation', async () => {
 test('an empty word list is a no-op', async () => {
   assert.deepEqual(await scorch('Legal stuff.', { words: '' }), { text: 'Legal stuff.', cuts: [] })
   assert.deepEqual(await scorch('Legal stuff.', { words: [] }), { text: 'Legal stuff.', cuts: [] })
+})
+
+test('a status line is protected', async () => {
+  assert.equal((await scorch('[legal status]\nHe nods.', { words: 'legal' })).text, '[legal status]\nHe nods.')
 })
