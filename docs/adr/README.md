@@ -2,3 +2,5 @@
 
 - [0001](./0001-tag-aware-scorch-cut.md): raw-span tag-safe cutting; the model scores narration only; a deterministic scorch pass handles legal filler.
 - [0002](./0002-plain-js-quality-gate.md): quality gate on shipped plain JavaScript — Biome lint/format, tsc checkJs with JSDoc, zero-dependency committed hooks.
+- [0003](./0003-retain-original-restore-on-demand.md): the full pre-cut reply is retained per swipe in the chat file; review and restore are on demand.
+- [0004](./0004-vendored-libraries-native-sentences.md): text libraries are vendored as pinned single files in `3rdparty/` and loaded locally; sentences come from `Intl.Segmenter` with no fallback; Dialogue ranges and `pieces()` stay hand-rolled.

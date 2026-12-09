@@ -69,6 +69,7 @@ Greetings and your own messages are never changed. A cut reply keeps its pre-Red
 ## Limits
 
 - English only.
+- Needs a current browser with `Intl.Segmenter` (Chrome/Edge 87+, Safari 14.1+, Firefox 125+).
 - Trained on fiction and roleplay prose.
 - The model trims; it does not improve.
 - Scorch can leave broken grammar below the fallback, because it deletes words rather than rewriting around them.
