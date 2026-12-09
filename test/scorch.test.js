@@ -11,8 +11,20 @@ test('a listed word is deleted and the spacing closes up', () => {
 })
 
 test('a listed phrase deletes its whole sentence', () => {
-  assert.equal(run('That goes in my ledger.', { words: 'that goes in my ledger' }).text, '')
   assert.equal(run('He nods. That goes in my ledger.', { words: 'that goes in my ledger' }).text, 'He nods.')
+})
+
+test('a single all-slop sentence stays the original', () => {
+  assert.deepEqual(
+    run('That goes in my ledger.', { words: 'that goes in my ledger' }),
+    { text: 'That goes in my ledger.', cuts: [] },
+  )
+})
+
+test('when every sentence is all slop, the last sentence survives and the rest are scorched', () => {
+  const { text, cuts } = run('That goes in my ledger. I logged it.', { words: 'ledger|logged', scorchFallback: 0 })
+  assert.equal(text, 'I logged it.')
+  assert.deepEqual(cuts.map(cut => cut.removed), ['That goes in my ledger.'])
 })
 
 test('fallback removes the sentence once the removed fraction reaches the slider', () => {
@@ -60,6 +72,15 @@ test('style, script, and comment contents are untouched', () => {
 
 test('tag attributes are untouched', () => {
   assert.equal(run('<span title="legal">He nods.</span>', { words: 'legal' }).text, '<span title="legal">He nods.</span>')
+})
+
+test('cleanup never rewrites an empty attribute', () => {
+  assert.equal(run('<span title="">Legal. He nods.</span>', { words: 'legal' }).text, '<span title=""> He nods.</span>')
+})
+
+test('cleanup never rewrites attribute whitespace or punctuation', () => {
+  const text = '<sola_hud title="a  ,  b">Legal.</sola_hud> x'
+  assert.equal(run(text, { words: 'legal', opaqueTags: 'sola_hud' }).text, '<sola_hud title="a  ,  b"></sola_hud> x')
 })
 
 test('an empty word list is a no-op', () => {

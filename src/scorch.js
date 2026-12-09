@@ -1,31 +1,10 @@
 import { splitList } from './lists.js'
 import { maskMarkup, pruneEmptyTags, removeText, scanMarkup } from './markup.js'
-import { pieces, sentences } from './text.js'
+import { blankRanges, mergeRanges, pieces, sentences } from './text.js'
 
 const STATUS_LINE = /^\s*\[[^\]]*\]\s*$/u
 const FIELD_LABEL = /^\s*[A-Za-z][A-Za-z0-9 _-]{0,40}:/u
 const ESCAPE = /[.*+?^${}()|[\]\\]/g
-
-function merge(ranges) {
-  const merged = []
-  for (const [start, end] of ranges.filter(([start, end]) => start < end).sort((a, b) => a[0] - b[0])) {
-    const last = merged.at(-1)
-    if (last && start <= last[1]) last[1] = Math.max(last[1], end)
-    else merged.push([start, end])
-  }
-  return merged
-}
-
-function blank(text, ranges) {
-  const parts = []
-  let at = 0
-  for (const [start, end] of merge(ranges)) {
-    parts.push(text.slice(at, start), text.slice(start, end).replace(/[^\n]/g, ' '))
-    at = end
-  }
-  parts.push(text.slice(at))
-  return parts.join('')
-}
 
 function subtract(ranges, cuts) {
   const found = []
@@ -71,17 +50,27 @@ function matcher(words) {
 }
 
 function clean(text) {
-  return text
-    .replace(/"[ \t]*"/g, '')
-    .replace(/“[ \t]*”/gu, '')
-    .replace(/«[ \t]*»/gu, '')
-    .replace(/[ \t]{2,}/g, ' ')
-    .replace(/[ \t]+([,.;:!?…])/gu, '$1')
-    .replace(/[ \t]+\n/g, '\n')
-    .split('\n')
-    .map(line => line.trimEnd())
-    .join('\n')
-    .trim()
+  const { markupRanges, rawRanges } = scanMarkup(text)
+  const scrub = (fragment, start, end) => {
+    let out = fragment
+      .replace(/"[ \t]*"/g, '')
+      .replace(/“[ \t]*”/gu, '')
+      .replace(/«[ \t]*»/gu, '')
+      .replace(/[ \t]{2,}/g, ' ')
+      .replace(/[ \t]+([,.;:!?…])/gu, '$1')
+      .replace(/[ \t]+\n/g, '\n')
+    if (start === 0) out = out.replace(/^[ \t\n]+/u, '')
+    if (end === text.length) out = out.replace(/[ \t\n]+$/u, '')
+    return out
+  }
+  const parts = []
+  let at = 0
+  for (const [start, end] of mergeRanges([...markupRanges, ...rawRanges])) {
+    parts.push(scrub(text.slice(at, start), at, start), text.slice(start, end))
+    at = end
+  }
+  parts.push(scrub(text.slice(at), at, text.length))
+  return parts.join('')
 }
 
 export function scorch(text, settings = {}) {
@@ -92,9 +81,9 @@ export function scorch(text, settings = {}) {
   const fallback = settings.scorchFallback ?? 0.35
   const scan = scanMarkup(text, { opaqueTags })
   const unclosed = scan.tags.filter(tag => tag.unclosed).map(tag => [tag.openEnd, text.length])
-  const masked = blank(maskMarkup(text, { opaqueTags }), [...statusRanges(text), ...unclosed])
+  const masked = blankRanges(maskMarkup(text, { opaqueTags }), [...statusRanges(text), ...unclosed])
   const labels = labelRanges(masked)
-  const protectedRanges = merge([...scan.rawRanges, ...unclosed])
+  const protectedRanges = mergeRanges([...scan.rawRanges, ...unclosed])
 
   const pattern = matcher(words)
   if (!pattern) return { text, cuts: [] }
@@ -107,7 +96,7 @@ export function scorch(text, settings = {}) {
   if (!matches.length) return { text, cuts: [] }
 
   const found = pieces(masked).filter(piece => piece.word)
-  const removals = []
+  const planned = []
   for (const sentence of sentences(masked)) {
     const inSentence = matches.filter(match => match.start < sentence.end && sentence.start < match.end)
     if (!inSentence.length) continue
@@ -117,14 +106,26 @@ export function scorch(text, settings = {}) {
     if (!removed) continue
     const remaining = wordPieces.length - removed
     const whole = removed / wordPieces.length >= fallback || remaining < 3
-    removals.push(...(whole
-      ? subtract([[sentence.start, sentence.end]], merge([...labels, ...protectedRanges]))
-      : inSentence.map(match => [match.start, match.end])))
+    planned.push({
+      whole,
+      ranges: whole
+        ? subtract([[sentence.start, sentence.end]], mergeRanges([...labels, ...protectedRanges]))
+        : inSentence.map(match => [match.start, match.end]),
+    })
   }
 
+  // Keep the last sentence when removal would take every word, so redpen never reverts the whole reply.
+  const collected = mergeRanges(planned.flatMap(entry => entry.ranges))
+  const covered = found.every(piece => collected.some(([start, end]) => piece.start >= start && piece.end <= end))
+  if (covered) {
+    const last = planned.findLast(entry => entry.whole && entry.ranges.length)
+    if (last) last.ranges = []
+  }
+
+  const removals = planned.flatMap(entry => entry.ranges)
   if (!removals.length) return { text, cuts: [] }
 
-  const ranges = merge(removals)
+  const ranges = mergeRanges(removals)
   const cuts = ranges
     .map(([start, end]) => ({ kind: 'scorch', removed: text.slice(start, end).trim() }))
     .filter(cut => cut.removed)

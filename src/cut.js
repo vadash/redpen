@@ -1,7 +1,7 @@
 import { DEFAULT_OPAQUE, DEFAULT_WORDS } from './lists.js'
 import { maskMarkup, pruneEmptyTags, removeText, scanMarkup } from './markup.js'
 import { scorch } from './scorch.js'
-import { pieces, sentences } from './text.js'
+import { blankRanges, mergeRanges, pieces, sentences } from './text.js'
 
 export { pieces, sentences }
 
@@ -27,27 +27,6 @@ const CLAUSE_OPENERS = new Set([
 const OPENING_QUOTES = new Set(['“', '«'])
 const CLOSING_QUOTES = new Set(['”', '»'])
 const MARKUP = new Set(['*', '_', '"', ...OPENING_QUOTES, ...CLOSING_QUOTES])
-
-function merge(ranges) {
-  const merged = []
-  for (const [start, end] of ranges.filter(([start, end]) => start < end).sort((a, b) => a[0] - b[0])) {
-    const last = merged.at(-1)
-    if (last && start <= last[1]) last[1] = Math.max(last[1], end)
-    else merged.push([start, end])
-  }
-  return merged
-}
-
-function blank(text, ranges) {
-  const parts = []
-  let at = 0
-  for (const [start, end] of merge(ranges)) {
-    parts.push(text.slice(at, start), text.slice(start, end).replace(/[^\n]/g, ' '))
-    at = end
-  }
-  parts.push(text.slice(at))
-  return parts.join('')
-}
 
 function statusRanges(text) {
   const found = []
@@ -160,11 +139,11 @@ async function modelCuts(text, score, settings) {
 
   const scan = scanMarkup(text, { opaqueTags: settings.opaqueTags })
   const unclosed = scan.tags.filter(tag => tag.unclosed).map(tag => [tag.openEnd, text.length])
-  const masked = blank(maskMarkup(text, { hideOpaque: true, opaqueTags: settings.opaqueTags }), unclosed)
+  const masked = blankRanges(maskMarkup(text, { hideOpaque: true, opaqueTags: settings.opaqueTags }), unclosed)
   const statuses = statusRanges(masked)
   const quotes = quoteRanges(masked)
-  const narration = blank(masked, [...statuses, ...quotes])
-  const guarded = merge([...quotes, ...scan.opaqueRanges, ...scan.rawRanges, ...unclosed, ...statuses])
+  const narration = blankRanges(masked, [...statuses, ...quotes])
+  const guarded = mergeRanges([...quotes, ...scan.opaqueRanges, ...scan.rawRanges, ...unclosed, ...statuses])
   const candidates = []
 
   for (const sentence of sentences(masked)) {
@@ -216,5 +195,6 @@ export async function redpen(text, score, settings = DEFAULTS) {
   const result = tidy(pruneEmptyTags(scorched.text, { opaqueTags: config.opaqueTags }))
   if (!result) return { text, cuts: [] }
   if (!HAS_WORD.test(result) && HAS_WORD.test(text)) return { text, cuts: [] }
+  if (result === text) return { text, cuts: [] }
   return { text: result, cuts }
 }

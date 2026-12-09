@@ -1,3 +1,24 @@
+export function mergeRanges(ranges) {
+  const merged = []
+  for (const [start, end] of ranges.filter(([start, end]) => start < end).sort((a, b) => a[0] - b[0])) {
+    const last = merged.at(-1)
+    if (last && start <= last[1]) last[1] = Math.max(last[1], end)
+    else merged.push([start, end])
+  }
+  return merged
+}
+
+export function blankRanges(text, ranges) {
+  const parts = []
+  let at = 0
+  for (const [start, end] of mergeRanges(ranges)) {
+    parts.push(text.slice(at, start), text.slice(start, end).replace(/[^\n]/g, ' '))
+    at = end
+  }
+  parts.push(text.slice(at))
+  return parts.join('')
+}
+
 export function pieces(text) {
   return [...text.matchAll(/[\p{L}\p{N}]+|[^\s\p{L}\p{N}]/gu)].map(match => ({
     text: match[0],
