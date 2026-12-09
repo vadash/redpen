@@ -4,6 +4,10 @@
   gap: 8px;
 }
 
+.redpen-settings .menu_button {
+  width: 100%;
+}
+
 .redpen-settings small {
   opacity: 0.7;
 }
