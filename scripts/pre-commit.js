@@ -10,7 +10,11 @@ const tscBin = join(root, 'node_modules', 'typescript', 'bin', 'tsc')
 const EXTENSIONS = ['.js', '.ts', '.json', '.css']
 
 function git(args) {
-  return spawnSync('git', args, { cwd: root, encoding: 'utf8' })
+  return spawnSync('git', args, {
+    cwd: root,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'inherit'],
+  })
 }
 
 function gitFiles(args) {

@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
 const result = spawnSync('git', ['config', 'core.hooksPath', '.githooks'], {
   cwd: root,
-  stdio: 'ignore',
+  stdio: 'inherit',
 })
 
 if (result.error || result.status !== 0) {
