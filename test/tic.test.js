@@ -30,6 +30,20 @@ test('fires once for the same phrase across three replies with different verb fo
   ])
 })
 
+test('surfaces the last duplicate gram within the latest sentence', async () => {
+  const messages = [
+    { mes: 'Hello.' },
+    { mes: 'Her knuckles turned white today.' },
+    { mes: 'His knuckles turn white.' },
+    { mes: 'Her knuckles turned white and his knuckles turn white.' },
+  ]
+  const rows = await findTics(messages)
+  assert.equal(rows.length, 1)
+  assert.equal(rows[0].key, KEY)
+  assert.equal(rows[0].phrase, 'knuckles turn white')
+  assert.equal(rows[0].example, 'Her knuckles turned white and his knuckles turn white.')
+})
+
 test('does not fire when only two of three occurrences fall in the last ten replies', async () => {
   const messages = [{ mes: 'Hello.' }]
   for (let at = 1; at <= 24; at++) messages.push({ mes: `Unique${at} passage.` })

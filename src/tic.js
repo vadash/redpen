@@ -122,8 +122,6 @@ function gramsOf(sentence) {
   const { tokens } = sentence
   /** @type {Gram[]} */
   const found = []
-  /** @type {Set<string>} */
-  const seen = new Set()
   /**
    * @param {number} from
    * @param {number} length
@@ -134,8 +132,6 @@ function gramsOf(sentence) {
     const last = part.at(-1)
     if (!first || !last) return
     const key = part.map((token) => token.token).join(' ')
-    if (seen.has(key)) return
-    seen.add(key)
     found.push({ key, length, start: first.start, end: last.end })
   }
   for (let at = 0; at + 3 <= tokens.length; at++) add(at, 3)
@@ -249,6 +245,7 @@ export async function findTics(messages, options = {}) {
   return rowsFrom(candidates, options)
 }
 
+/** Drops every cached message analysis. */
 export function clearTicCache() {
   cache.clear()
 }
