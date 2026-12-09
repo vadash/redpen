@@ -6,11 +6,15 @@ const MAX_TOKENS = 128
 export async function loadScorer(transformers, { model = MODEL, onProgress } = {}) {
   const { AutoTokenizer, AutoModelForTokenClassification, Tensor } = transformers
   const tokenizer = await AutoTokenizer.from_pretrained(model)
-  const network = await AutoModelForTokenClassification.from_pretrained(model, { dtype: 'fp32', progress_callback: onProgress })
+  const network = await AutoModelForTokenClassification.from_pretrained(model, {
+    dtype: 'fp32',
+    progress_callback: onProgress,
+  })
   const [cls, sep] = tokenizer.encode('')
-  const tensor = values => new Tensor('int64', BigInt64Array.from(values, BigInt), [1, values.length])
+  const tensor = (values) =>
+    new Tensor('int64', BigInt64Array.from(values, BigInt), [1, values.length])
 
-  return async text => {
+  return async (text) => {
     const found = pieces(text)
     const ids = [cls]
     const owner = [-1]

@@ -5,10 +5,15 @@
   "type": "module",
   "scripts": {
     "test": "node --test test/*.test.js",
-    "lab": "node scripts/lab.js"
+    "lab": "node scripts/lab.js",
+    "fix": "biome check --write .",
+    "check": "biome ci ."
   },
   "main": "server/plugin.js",
   "dependencies": {
     "@huggingface/transformers": "4.3.2"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10"
   }
 }

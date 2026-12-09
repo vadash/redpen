@@ -20,11 +20,31 @@ const STILL_SLOP = 0.7
 const HAS_WORD = /[\p{L}\p{N}]/u
 const STATUS_LINE = /^\s*\[[^\]]*\]\s*$/u
 const FIELD_LABEL = /^\s*[A-Za-z][A-Za-z0-9 _-]{0,40}:/u
-const ESCAPE = /[.*+?^${}()|[\]\\]/g
+const ESCAPE = /[.*+?^${}()|[\]\\]/gu
 const TAIL_PUNCTUATION = new Set([',', ';', '—', '–'])
 const CLAUSE_OPENERS = new Set([
-  'and', 'but', 'or', 'nor', 'so', 'yet',
-  'as', 'while', 'when', 'whenever', 'because', 'before', 'after', 'until', 'till', 'since', 'though', 'although', 'if', 'unless', 'whereas', 'once',
+  'and',
+  'but',
+  'or',
+  'nor',
+  'so',
+  'yet',
+  'as',
+  'while',
+  'when',
+  'whenever',
+  'because',
+  'before',
+  'after',
+  'until',
+  'till',
+  'since',
+  'though',
+  'although',
+  'if',
+  'unless',
+  'whereas',
+  'once',
 ])
 const OPENING_QUOTES = new Set(['“', '«'])
 const CLOSING_QUOTES = new Set(['”', '»'])
@@ -78,17 +98,17 @@ function quoteRanges(text) {
 }
 
 function core(text, sentence) {
-  const edge = char => MARKUP.has(char) || /\s/u.test(char)
+  const edge = (char) => MARKUP.has(char) || /\s/u.test(char)
   let { start, end } = sentence
   while (start < end && edge(text[start])) start++
   while (end > start && edge(text[end - 1])) end--
   return { start, end, lead: start - sentence.start, trail: sentence.end - end }
 }
 
-const hot = piece => piece.prob >= SPAN_FLOOR
+const hot = (piece) => piece.prob >= SPAN_FLOOR
 
 function tailOf(scored) {
-  const words = scored.filter(piece => piece.word)
+  const words = scored.filter((piece) => piece.word)
   const w = words.findIndex(hot)
   if (w < MIN_WORDS_KEPT || !words.slice(w).every(hot)) return null
   const first = words[w]
@@ -100,21 +120,22 @@ function tailOf(scored) {
 }
 
 async function readsClean(text, score) {
-  return (await score(text)).every(piece => !piece.word || piece.prob < STILL_SLOP)
+  return (await score(text)).every((piece) => !piece.word || piece.prob < STILL_SLOP)
 }
 
 async function modelSentence(body, score, settings) {
   const scored = await score(body)
-  const words = scored.filter(piece => piece.word)
+  const words = scored.filter((piece) => piece.word)
   const hotWords = words.filter(hot)
   if (!hotWords.length) return null
-  const top = Math.max(...hotWords.map(piece => piece.prob))
+  const top = Math.max(...hotWords.map((piece) => piece.prob))
   if (top < settings.threshold) return null
   const whole = settings.cutSentences ? { kind: 'sentence', score: top } : null
   if (hotWords.length === words.length) return whole
 
   const tail = settings.cutTails ? tailOf(scored) : null
-  if (tail && (await readsClean(body.slice(0, tail.start) + body.slice(tail.end), score))) return { kind: 'tail', score: top, ...tail }
+  if (tail && (await readsClean(body.slice(0, tail.start) + body.slice(tail.end), score)))
+    return { kind: 'tail', score: top, ...tail }
   return hotWords.length * 2 > words.length ? whole : null
 }
 
@@ -128,7 +149,13 @@ function sentenceRange(text, sentence, inner) {
   }
   let space = end
   while (text[space] === ' ') space++
-  if (space > end && text[space] !== undefined && text[space] !== '\n' && !(inner.trail && !balanced)) return { start, end: space }
+  if (
+    space > end &&
+    text[space] !== undefined &&
+    text[space] !== '\n' &&
+    !(inner.trail && !balanced)
+  )
+    return { start, end: space }
   while (start > 0 && text[start - 1] === ' ') start--
   return { start, end }
 }
@@ -141,27 +168,30 @@ function tailRange(text, start, end) {
 function tidy(text) {
   return text
     .split('\n')
-    .map(line => line.trimEnd())
+    .map((line) => line.trimEnd())
     .join('\n')
-    .replace(/\n{3,}/g, '\n\n')
+    .replace(/\n{3,}/gu, '\n\n')
     .trim()
 }
 
 function matcher(words) {
   const unique = [...new Set(words)].sort((a, b) => b.length - a.length)
   if (!unique.length) return null
-  return new RegExp(`\\b(?:${unique.map(word => word.replace(ESCAPE, '\\$&')).join('|')})\\b`, 'giu')
+  return new RegExp(
+    `\\b(?:${unique.map((word) => word.replace(ESCAPE, '\\$&')).join('|')})\\b`,
+    'giu',
+  )
 }
 
 function clean(text) {
   const scrub = (fragment, start, end) => {
     let out = fragment
-      .replace(/"[ \t]*"/g, '')
+      .replace(/"[ \t]*"/gu, '')
       .replace(/“[ \t]*”/gu, '')
       .replace(/«[ \t]*»/gu, '')
-      .replace(/[ \t]{2,}/g, ' ')
+      .replace(/[ \t]{2,}/gu, ' ')
       .replace(/[ \t]+([,.;:!?…])/gu, '$1')
-      .replace(/[ \t]+\n/g, '\n')
+      .replace(/[ \t]+\n/gu, '\n')
     if (start === 0) out = out.replace(/^[ \t\n]+/u, '')
     if (end === text.length) out = out.replace(/[ \t\n]+$/u, '')
     return out
@@ -192,9 +222,10 @@ async function modelDecide(sentence, context, settings, score) {
   if (!HAS_WORD.test(body)) return null
   const decision = await modelSentence(body, score, settings)
   if (!decision) return null
-  const range = decision.kind === 'sentence'
-    ? sentenceRange(context.narration, sentence, inner)
-    : tailRange(context.narration, inner.start + decision.start, inner.start + decision.end)
+  const range =
+    decision.kind === 'sentence'
+      ? sentenceRange(context.narration, sentence, inner)
+      : tailRange(context.narration, inner.start + decision.start, inner.start + decision.end)
   if (range.end <= range.start) return null
   return { kind: decision.kind, score: decision.score, ranges: [[range.start, range.end]] }
 }
@@ -209,17 +240,19 @@ function scorchContext(text, settings) {
   const parsed = parseMarkup(text, { opaqueTags })
   const masked = blankRanges(parsed.scorchMasked, statusRanges(text))
   const labels = labelRanges(masked)
-  const matches = [...masked.matchAll(pattern)].map(match => ({
-    start: match.index,
-    end: match.index + match[0].length,
-  })).filter(match => !labels.some(([start, end]) => match.start < end && start < match.end))
+  const matches = [...masked.matchAll(pattern)]
+    .map((match) => ({
+      start: match.index,
+      end: match.index + match[0].length,
+    }))
+    .filter((match) => !labels.some(([start, end]) => match.start < end && start < match.end))
   if (!matches.length) return null
 
   return {
     masked,
     labels,
     matches,
-    found: pieces(masked).filter(piece => piece.word),
+    found: pieces(masked).filter((piece) => piece.word),
     fallback: settings.scorchFallback ?? 0.35,
     guarded: parsed.scorchGuarded,
   }
@@ -227,17 +260,23 @@ function scorchContext(text, settings) {
 
 function scorchDecide(sentence, context) {
   const { matches, found, labels } = context
-  const inSentence = matches.filter(match => match.start < sentence.end && sentence.start < match.end)
+  const inSentence = matches.filter(
+    (match) => match.start < sentence.end && sentence.start < match.end,
+  )
   if (!inSentence.length) return null
-  const wordPieces = found.filter(piece => piece.start >= sentence.start && piece.end <= sentence.end)
+  const wordPieces = found.filter(
+    (piece) => piece.start >= sentence.start && piece.end <= sentence.end,
+  )
   if (!wordPieces.length) return null
-  const removed = wordPieces.filter(piece => inSentence.some(match => piece.start >= match.start && piece.end <= match.end)).length
+  const removed = wordPieces.filter((piece) =>
+    inSentence.some((match) => piece.start >= match.start && piece.end <= match.end),
+  ).length
   if (!removed) return null
   const remaining = wordPieces.length - removed
   const whole = removed / wordPieces.length >= context.fallback || remaining < MIN_WORDS_KEPT
   const ranges = whole
     ? subtractRanges([[sentence.start, sentence.end]], mergeRanges([...labels, ...context.guarded]))
-    : inSentence.map(match => [match.start, match.end])
+    : inSentence.map((match) => [match.start, match.end])
   return { whole, ranges }
 }
 
@@ -250,13 +289,16 @@ async function sentenceDecisions(text, settings, lane) {
     if (!decision) continue
     const { ranges } = decision
     if (!ranges.length) continue
-    if (ranges.some(([start, end]) => context.guarded.some(([from, to]) => start < to && from < end))) continue
+    if (
+      ranges.some(([start, end]) => context.guarded.some(([from, to]) => start < to && from < end))
+    )
+      continue
     planned.push(decision)
   }
   return { context, planned }
 }
 
-const modelLane = score => ({
+const modelLane = (score) => ({
   context: modelContext,
   decide: (sentence, context, settings) => modelDecide(sentence, context, settings, score),
 })
@@ -267,7 +309,7 @@ const scorchLane = {
 }
 
 async function modelCuts(text, score, settings) {
-  if (!settings.cutSentences && !settings.cutTails) return []
+  if (!(settings.cutSentences || settings.cutTails)) return []
 
   const found = await sentenceDecisions(text, settings, modelLane(score))
   if (!found) return []
@@ -293,20 +335,22 @@ async function scorchCuts(text, settings) {
   const { context, planned } = found
 
   // Keep the last sentence when removal would take every word, so redpen never reverts the whole reply.
-  const collected = mergeRanges(planned.flatMap(entry => entry.ranges))
-  const covered = context.found.every(piece => collected.some(([start, end]) => piece.start >= start && piece.end <= end))
+  const collected = mergeRanges(planned.flatMap((entry) => entry.ranges))
+  const covered = context.found.every((piece) =>
+    collected.some(([start, end]) => piece.start >= start && piece.end <= end),
+  )
   if (covered) {
-    const last = planned.findLast(entry => entry.whole && entry.ranges.length)
+    const last = planned.findLast((entry) => entry.whole && entry.ranges.length)
     if (last) last.ranges = []
   }
 
-  const removals = planned.flatMap(entry => entry.ranges)
+  const removals = planned.flatMap((entry) => entry.ranges)
   if (!removals.length) return { text, cuts: [] }
 
   const ranges = mergeRanges(removals)
   const cuts = ranges
     .map(([start, end]) => ({ kind: 'scorch', removed: text.slice(start, end).trim() }))
-    .filter(cut => cut.removed)
+    .filter((cut) => cut.removed)
   if (!cuts.length) return { text, cuts: [] }
   const removed = removeText(text, ranges)
   return { text: clean(pruneEmptyTags(removed, { opaqueTags: settings.opaqueTags })), cuts }
@@ -318,14 +362,20 @@ export async function redpen(text, score, settings = DEFAULTS) {
   try {
     model = await modelCuts(text, score, config)
   } catch (error) {
+    // biome-ignore lint/suspicious/noConsole: a scorer failure must stay visible to the host user because the host gives no other error channel here
     console.error('redpen: scorer failed', error)
     return { text, cuts: [] }
   }
 
-  const intermediate = model.length ? removeText(text, model.map(cut => cut.ranges[0])) : text
+  const intermediate = model.length
+    ? removeText(
+        text,
+        model.map((cut) => cut.ranges[0]),
+      )
+    : text
   const scorched = await scorchCuts(intermediate, config)
   const cuts = [
-    ...model.map(cut => ({
+    ...model.map((cut) => ({
       kind: cut.kind,
       score: cut.score,
       removed: text.slice(cut.ranges[0][0], cut.ranges[0][1]).trim(),

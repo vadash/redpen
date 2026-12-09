@@ -4,13 +4,27 @@ import { DEFAULTS, pieces, redpen, sentences } from '../src/cut.js'
 import { splitList } from '../src/lists.js'
 import { parseMarkup, pruneEmptyTags, removeText } from '../src/markup.js'
 
-const scorer = (hot, prob = 0.999) => async text => {
-  const spans = hot.filter(h => text.includes(h)).map(h => [text.indexOf(h), text.indexOf(h) + h.length])
-  return pieces(text).map(p => ({ ...p, prob: spans.some(([a, z]) => p.start >= a && p.end <= z) ? prob : 0.01 }))
-}
+const scorer =
+  (hot, prob = 0.999) =>
+  (text) => {
+    const spans = hot
+      .filter((h) => text.includes(h))
+      .map((h) => [text.indexOf(h), text.indexOf(h) + h.length])
+    return pieces(text).map((p) => ({
+      ...p,
+      prob: spans.some(([a, z]) => p.start >= a && p.end <= z) ? prob : 0.01,
+    }))
+  }
 // The model-lane tests turn scorch off so legal words in prose cannot interfere.
 const run = async (text, hot, settings = {}, prob) =>
-  (await redpen(text, scorer(hot, prob), { ...DEFAULTS, words: '', maxCutFraction: 1, ...settings })).text
+  (
+    await redpen(text, scorer(hot, prob), {
+      ...DEFAULTS,
+      words: '',
+      maxCutFraction: 1,
+      ...settings,
+    })
+  ).text
 
 test('defaults carry the settled settings', () => {
   assert.equal(DEFAULTS.threshold, 0.95)
@@ -30,27 +44,45 @@ test('splitList accepts pipes, newlines, or arrays, then trims and dedupes', () 
 })
 
 test('pieces split words and punctuation the way BERT does, with offsets', () => {
-  assert.deepEqual(pieces("He didn't.").map(p => p.text), ['He', 'didn', "'", 't', '.'])
+  assert.deepEqual(
+    pieces("He didn't.").map((p) => p.text),
+    ['He', 'didn', "'", 't', '.'],
+  )
   const [, didn] = pieces("He didn't.")
   assert.deepEqual([didn.start, didn.end, didn.word], [3, 7, true])
 })
 
 test('sentences are found across lines and inside emphasis', () => {
   const text = '*He nods. She sits.*\n"Hi," she says.'
-  assert.deepEqual(sentences(text).map(s => text.slice(s.start, s.end)), ['*He nods.', 'She sits.*', '"Hi," she says.'])
+  assert.deepEqual(
+    sentences(text).map((s) => text.slice(s.start, s.end)),
+    ['*He nods.', 'She sits.*', '"Hi," she says.'],
+  )
 })
 
 test('a flagged tail after a comma is cut and the sentence keeps its full stop', async () => {
-  assert.equal(await run('He sets the cup down, jaw tight.', ['jaw tight']), 'He sets the cup down.')
+  assert.equal(
+    await run('He sets the cup down, jaw tight.', ['jaw tight']),
+    'He sets the cup down.',
+  )
 })
 
 test('a flagged tail that starts at a clause opener is cut with its leading space', async () => {
-  assert.equal(await run('She crosses the room and stays there, chest heaving.', ['and stays there, chest heaving']), 'She crosses the room.')
+  assert.equal(
+    await run('She crosses the room and stays there, chest heaving.', [
+      'and stays there, chest heaving',
+    ]),
+    'She crosses the room.',
+  )
 })
 
 test('a fully flagged sentence is removed with its spacing', async () => {
-  const text = 'He takes the chair by the window. Her breath hitches. He opens the book on the table.'
-  assert.equal(await run(text, ['Her breath hitches']), 'He takes the chair by the window. He opens the book on the table.')
+  const text =
+    'He takes the chair by the window. Her breath hitches. He opens the book on the table.'
+  assert.equal(
+    await run(text, ['Her breath hitches']),
+    'He takes the chair by the window. He opens the book on the table.',
+  )
 })
 
 test('a flagged span in the middle or at the start of a sentence is left alone', async () => {
@@ -76,7 +108,10 @@ test('a narration tail after a quote is cut while the quote stays intact', async
 })
 
 test('a hot sentence inside a content tag is cut and the empty tag is pruned', async () => {
-  assert.equal(await run('<hotpink>Her breath hitches.</hotpink> She sits.', ['Her breath hitches']), 'She sits.')
+  assert.equal(
+    await run('<hotpink>Her breath hitches.</hotpink> She sits.', ['Her breath hitches']),
+    'She sits.',
+  )
 })
 
 test('a hot sentence inside an opaque tag is left alone', async () => {
@@ -85,7 +120,10 @@ test('a hot sentence inside an opaque tag is left alone', async () => {
 })
 
 test('a status line is protected and is not scored', async () => {
-  assert.equal(await run('[🕰️ 3 days later]\nHer breath hitches.', ['Her breath hitches']), '[🕰️ 3 days later]')
+  assert.equal(
+    await run('[🕰️ 3 days later]\nHer breath hitches.', ['Her breath hitches']),
+    '[🕰️ 3 days later]',
+  )
 })
 
 test('a malformed or unclosed tag is opaque', async () => {
@@ -99,7 +137,8 @@ test('tag attributes are markup and are never scored or altered', async () => {
 })
 
 test('scores under the threshold cut nothing', async () => {
-  const text = 'He takes the chair by the window. Her breath hitches. He opens the book on the table.'
+  const text =
+    'He takes the chair by the window. Her breath hitches. He opens the book on the table.'
   assert.equal(await run(text, ['Her breath hitches'], { threshold: 0.99 }, 0.95), text)
   assert.notEqual(await run(text, ['Her breath hitches'], { threshold: 0.9 }, 0.95), text)
 })
@@ -111,29 +150,50 @@ test('a tail is kept when cutting it would leave fewer than three words', async 
 
 test('sentence cuts and tail cuts can be switched off independently', async () => {
   const sentencesOnly = 'Her breath hitches.'
-  assert.equal(await run(sentencesOnly, ['Her breath hitches'], { cutSentences: false }), sentencesOnly)
+  assert.equal(
+    await run(sentencesOnly, ['Her breath hitches'], { cutSentences: false }),
+    sentencesOnly,
+  )
   const tailOnly = 'He sets the cup down, jaw tight.'
   assert.equal(await run(tailOnly, ['jaw tight'], { cutTails: false }), tailOnly)
   const text = 'He sets the cup down, jaw tight. Her breath hitches.'
-  assert.equal(await run(text, ['jaw tight', 'Her breath hitches'], { cutTails: false, cutSentences: false }), text)
+  assert.equal(
+    await run(text, ['jaw tight', 'Her breath hitches'], { cutTails: false, cutSentences: false }),
+    text,
+  )
 })
 
 test('the cut budget counts narration letters and digits only', async () => {
-  const text = 'Her breath hitches. He takes the chair by the window and opens the book on the table.'
+  const text =
+    'Her breath hitches. He takes the chair by the window and opens the book on the table.'
   assert.equal(await run(text, ['Her breath hitches'], { maxCutFraction: 0.2 }), text)
-  assert.equal(await run(text, ['Her breath hitches'], { maxCutFraction: 0.3 }), 'He takes the chair by the window and opens the book on the table.')
+  assert.equal(
+    await run(text, ['Her breath hitches'], { maxCutFraction: 0.3 }),
+    'He takes the chair by the window and opens the book on the table.',
+  )
 })
 
 test('the result never goes empty', async () => {
   const text = 'Her breath hitches. He goes still.'
-  const result = await redpen(text, scorer(['Her breath hitches', 'He goes still']), { ...DEFAULTS, words: '', maxCutFraction: 1 })
+  const result = await redpen(text, scorer(['Her breath hitches', 'He goes still']), {
+    ...DEFAULTS,
+    words: '',
+    maxCutFraction: 1,
+  })
   assert.equal(result.text, text)
   assert.deepEqual(result.cuts, [])
 })
 
 test('the result reports what was cut', async () => {
-  const { cuts } = await redpen('He sets the cup down, jaw tight.', scorer(['jaw tight']), { ...DEFAULTS, words: '', maxCutFraction: 1 })
-  assert.deepEqual(cuts.map(c => [c.kind, c.removed]), [['tail', ', jaw tight']])
+  const { cuts } = await redpen('He sets the cup down, jaw tight.', scorer(['jaw tight']), {
+    ...DEFAULTS,
+    words: '',
+    maxCutFraction: 1,
+  })
+  assert.deepEqual(
+    cuts.map((c) => [c.kind, c.removed]),
+    [['tail', ', jaw tight']],
+  )
 })
 
 test('a cut leaves surrounding tags intact', async () => {
@@ -148,7 +208,13 @@ test('a scorer failure leaves the message untouched and logs', async () => {
   const original = console.error
   console.error = (...args) => logged.push(args)
   try {
-    const result = await redpen(text, async () => { throw new Error('model down') }, { ...DEFAULTS, words: '' })
+    const result = await redpen(
+      text,
+      () => {
+        throw new Error('model down')
+      },
+      { ...DEFAULTS, words: '' },
+    )
     assert.deepEqual(result, { text, cuts: [] })
   } finally {
     console.error = original
@@ -158,19 +224,28 @@ test('a scorer failure leaves the message untouched and logs', async () => {
 
 // Scorch-lane tests use a cold model scorer so only the word list can cut.
 const scorch = (text, settings = {}) =>
-  redpen(text, scorer([]), { ...DEFAULTS, words: [], opaqueTags: [], scorchFallback: 0.35, ...settings })
+  redpen(text, scorer([]), {
+    ...DEFAULTS,
+    words: [],
+    opaqueTags: [],
+    scorchFallback: 0.35,
+    ...settings,
+  })
 
 test('the model lane runs before scorch', async () => {
   const text = 'He nods. That goes in my ledger.'
-  const cold = async value => pieces(value).map(p => ({ ...p, prob: 0.01 }))
+  const cold = async (value) => pieces(value).map((p) => ({ ...p, prob: 0.01 }))
   const result = await redpen(text, cold, DEFAULTS)
   assert.equal(result.text, 'He nods.')
-  assert.deepEqual(result.cuts.map(c => c.kind), ['scorch'])
+  assert.deepEqual(
+    result.cuts.map((c) => c.kind),
+    ['scorch'],
+  )
 })
 
 test('scorch cannot empty the message either', async () => {
   const text = 'That goes in my ledger.'
-  const cold = async value => pieces(value).map(p => ({ ...p, prob: 0.01 }))
+  const cold = async (value) => pieces(value).map((p) => ({ ...p, prob: 0.01 }))
   const result = await redpen(text, cold, DEFAULTS)
   assert.deepEqual(result, { text, cuts: [] })
 })
@@ -178,18 +253,38 @@ test('scorch cannot empty the message either', async () => {
 test('a listed word is deleted and the spacing closes up', async () => {
   const { text, cuts } = await scorch('like a legal gray area', { words: 'legal' })
   assert.equal(text, 'like a gray area')
-  assert.deepEqual(cuts.map(c => [c.kind, c.removed]), [['scorch', 'legal']])
+  assert.deepEqual(
+    cuts.map((c) => [c.kind, c.removed]),
+    [['scorch', 'legal']],
+  )
 })
 
 test('when every sentence is all slop, the last sentence survives and the rest are scorched', async () => {
-  const { text, cuts } = await scorch('That goes in my ledger. I logged it.', { words: 'ledger|logged', scorchFallback: 0 })
+  const { text, cuts } = await scorch('That goes in my ledger. I logged it.', {
+    words: 'ledger|logged',
+    scorchFallback: 0,
+  })
   assert.equal(text, 'I logged it.')
-  assert.deepEqual(cuts.map(cut => cut.removed), ['That goes in my ledger.'])
+  assert.deepEqual(
+    cuts.map((cut) => cut.removed),
+    ['That goes in my ledger.'],
+  )
 })
 
 test('fallback removes the sentence once the removed fraction reaches the slider', async () => {
-  assert.equal((await scorch('He nods. Her legal claim stands firm.', { words: 'legal claim' })).text, 'He nods.')
-  assert.equal((await scorch('He nods. Her legal claim stands firm.', { words: 'legal claim', scorchFallback: 0.5 })).text, 'He nods. Her stands firm.')
+  assert.equal(
+    (await scorch('He nods. Her legal claim stands firm.', { words: 'legal claim' })).text,
+    'He nods.',
+  )
+  assert.equal(
+    (
+      await scorch('He nods. Her legal claim stands firm.', {
+        words: 'legal claim',
+        scorchFallback: 0.5,
+      })
+    ).text,
+    'He nods. Her stands firm.',
+  )
 })
 
 test('word deletion never leaves a sentence under three words', async () => {
@@ -197,11 +292,17 @@ test('word deletion never leaves a sentence under three words', async () => {
 })
 
 test('a line-leading field label is never scorched', async () => {
-  assert.equal((await scorch('Evidence: legal claim stands.', { words: 'evidence|legal' })).text, 'Evidence: claim stands.')
+  assert.equal(
+    (await scorch('Evidence: legal claim stands.', { words: 'evidence|legal' })).text,
+    'Evidence: claim stands.',
+  )
 })
 
 test('a fallback keeps the field label and removes the value', async () => {
-  assert.equal((await scorch('Evidence: filed as proof.', { words: 'evidence|filed|proof' })).text, 'Evidence:')
+  assert.equal(
+    (await scorch('Evidence: filed as proof.', { words: 'evidence|filed|proof' })).text,
+    'Evidence:',
+  )
 })
 
 test('scorch deletes inside quotation marks', async () => {
@@ -212,31 +313,55 @@ test('scorch deletes inside quotation marks', async () => {
 })
 
 test('an emptied quote pair and its spare spaces are cleaned away', async () => {
-  assert.equal((await scorch('He said "legal" loudly.', { words: 'legal' })).text, 'He said loudly.')
+  assert.equal(
+    (await scorch('He said "legal" loudly.', { words: 'legal' })).text,
+    'He said loudly.',
+  )
 })
 
 test('opaque tag values are scorched while the tags themselves survive', async () => {
   const text = '<sola_hud>Legal.</sola_hud> He nods.'
-  assert.equal((await scorch(text, { words: 'legal', opaqueTags: 'sola_hud' })).text, '<sola_hud></sola_hud> He nods.')
+  assert.equal(
+    (await scorch(text, { words: 'legal', opaqueTags: 'sola_hud' })).text,
+    '<sola_hud></sola_hud> He nods.',
+  )
 })
 
 test('style, script, and comment contents are untouched', async () => {
-  assert.equal((await scorch('<style>.legal{}</style> He nods.', { words: 'legal' })).text, '<style>.legal{}</style> He nods.')
-  assert.equal((await scorch('<script>legal()</script> He nods.', { words: 'legal' })).text, '<script>legal()</script> He nods.')
-  assert.equal((await scorch('<!-- legal --> He nods.', { words: 'legal' })).text, '<!-- legal --> He nods.')
+  assert.equal(
+    (await scorch('<style>.legal{}</style> He nods.', { words: 'legal' })).text,
+    '<style>.legal{}</style> He nods.',
+  )
+  assert.equal(
+    (await scorch('<script>legal()</script> He nods.', { words: 'legal' })).text,
+    '<script>legal()</script> He nods.',
+  )
+  assert.equal(
+    (await scorch('<!-- legal --> He nods.', { words: 'legal' })).text,
+    '<!-- legal --> He nods.',
+  )
 })
 
 test('tag attributes are untouched', async () => {
-  assert.equal((await scorch('<span title="legal">He nods.</span>', { words: 'legal' })).text, '<span title="legal">He nods.</span>')
+  assert.equal(
+    (await scorch('<span title="legal">He nods.</span>', { words: 'legal' })).text,
+    '<span title="legal">He nods.</span>',
+  )
 })
 
 test('cleanup never rewrites an empty attribute', async () => {
-  assert.equal((await scorch('<span title="">Legal. He nods.</span>', { words: 'legal' })).text, '<span title=""> He nods.</span>')
+  assert.equal(
+    (await scorch('<span title="">Legal. He nods.</span>', { words: 'legal' })).text,
+    '<span title=""> He nods.</span>',
+  )
 })
 
 test('cleanup never rewrites attribute whitespace or punctuation', async () => {
   const text = '<sola_hud title="a  ,  b">Legal.</sola_hud> x'
-  assert.equal((await scorch(text, { words: 'legal', opaqueTags: 'sola_hud' })).text, '<sola_hud title="a  ,  b"></sola_hud> x')
+  assert.equal(
+    (await scorch(text, { words: 'legal', opaqueTags: 'sola_hud' })).text,
+    '<sola_hud title="a  ,  b"></sola_hud> x',
+  )
 })
 
 test('an empty word list is a no-op', async () => {
@@ -245,7 +370,10 @@ test('an empty word list is a no-op', async () => {
 })
 
 test('a status line is protected', async () => {
-  assert.equal((await scorch('[legal status]\nHe nods.', { words: 'legal' })).text, '[legal status]\nHe nods.')
+  assert.equal(
+    (await scorch('[legal status]\nHe nods.', { words: 'legal' })).text,
+    '[legal status]\nHe nods.',
+  )
 })
 
 test('parse blanks opaque contents for the model but not for scorch', () => {
@@ -255,7 +383,10 @@ test('parse blanks opaque contents for the model but not for scorch', () => {
   assert.equal(parsed.scorchMasked, ' '.repeat(10) + 'x' + ' '.repeat(11) + ' hi')
   assert.deepEqual(parsed.modelGuarded, [[10, 11]])
   assert.deepEqual(parsed.scorchGuarded, [])
-  assert.deepEqual(parsed.tokenRanges, [[0, 10], [11, 22]])
+  assert.deepEqual(parsed.tokenRanges, [
+    [0, 10],
+    [11, 22],
+  ])
 })
 
 test('parse masks preserve length and newlines', () => {
@@ -270,8 +401,15 @@ test('parse masks preserve length and newlines', () => {
 test('parse guards raw contents and unclosed tails in both lanes and opaque contents only for the model', () => {
   const text = '<style>a{}</style><sola_hud>x</sola_hud> <b>y'
   const parsed = parseMarkup(text, { opaqueTags: ['sola_hud'] })
-  assert.deepEqual(parsed.modelGuarded, [[7, 10], [28, 29], [44, 45]])
-  assert.deepEqual(parsed.scorchGuarded, [[7, 10], [44, 45]])
+  assert.deepEqual(parsed.modelGuarded, [
+    [7, 10],
+    [28, 29],
+    [44, 45],
+  ])
+  assert.deepEqual(parsed.scorchGuarded, [
+    [7, 10],
+    [44, 45],
+  ])
 })
 
 test('parse hides an unclosed tail from both lanes', () => {
@@ -283,7 +421,10 @@ test('parse hides an unclosed tail from both lanes', () => {
 })
 
 test('parse keeps a quoted > inside the tag token', () => {
-  assert.deepEqual(parseMarkup('<span title="a > b">x</span>').tokenRanges, [[0, 20], [21, 28]])
+  assert.deepEqual(parseMarkup('<span title="a > b">x</span>').tokenRanges, [
+    [0, 20],
+    [21, 28],
+  ])
 })
 
 test('parse leaves a bare < as prose', () => {
@@ -301,7 +442,13 @@ test('parse treats an unclosed comment as markup to the end', () => {
 
 test('removeText deletes prose and keeps tag bytes when a range crosses them', () => {
   assert.equal(removeText('<b>x</b>y', [[0, 9]]), '<b></b>')
-  assert.equal(removeText('abc', [[0, 2], [1, 3]]), '')
+  assert.equal(
+    removeText('abc', [
+      [0, 2],
+      [1, 3],
+    ]),
+    '',
+  )
 })
 
 test('pruneEmptyTags removes nested empty content tags from the inside out', () => {
@@ -314,5 +461,8 @@ test('pruneEmptyTags keeps the surrounding space when it removes an empty tag', 
 
 test('pruneEmptyTags keeps a tag whose only child is void or opaque', () => {
   assert.equal(pruneEmptyTags('<div><br></div>'), '<div><br></div>')
-  assert.equal(pruneEmptyTags('<b><sola_hud></sola_hud></b>', { opaqueTags: ['sola_hud'] }), '<b><sola_hud></sola_hud></b>')
+  assert.equal(
+    pruneEmptyTags('<b><sola_hud></sola_hud></b>', { opaqueTags: ['sola_hud'] }),
+    '<b><sola_hud></sola_hud></b>',
+  )
 })

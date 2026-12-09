@@ -1,14 +1,29 @@
 import { blankRanges, mergeRanges, subtractRanges } from './text.js'
 
 const RAW_TAGS = new Set(['style', 'script', 'svg'])
-const VOID_TAGS = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr'])
+const VOID_TAGS = new Set([
+  'area',
+  'base',
+  'br',
+  'col',
+  'embed',
+  'hr',
+  'img',
+  'input',
+  'link',
+  'meta',
+  'param',
+  'source',
+  'track',
+  'wbr',
+])
 const HAS_CONTENT = /[\p{L}\p{N}]/u
-const OPEN_TAG = /<([A-Za-z][A-Za-z0-9:_-]*)/y
-const CLOSE_TAG = /<\/([A-Za-z][A-Za-z0-9:_-]*)\s*>/y
+const OPEN_TAG = /<([A-Za-z][A-Za-z0-9:_-]*)/uy
+const CLOSE_TAG = /<\/([A-Za-z][A-Za-z0-9:_-]*)\s*>/uy
 
 function tagNames(value) {
-  const names = typeof value === 'string' ? value.split(/[\s,|]+/) : [...(value ?? [])]
-  return new Set(names.filter(Boolean).map(name => String(name).toLowerCase()))
+  const names = typeof value === 'string' ? value.split(/[\s,|]+/u) : [...(value ?? [])]
+  return new Set(names.filter(Boolean).map((name) => String(name).toLowerCase()))
 }
 
 function openTagEnd(text, from) {
@@ -85,7 +100,7 @@ function scanMarkup(text, { opaqueTags = [] } = {}) {
       const end = start + close[0].length
       const name = close[1].toLowerCase()
       markupRanges.push([start, end])
-      const index = stack.findLastIndex(tag => tag.name === name)
+      const index = stack.findLastIndex((openTag) => openTag.name === name)
       if (index < 0) {
         at = end
         continue
@@ -120,7 +135,12 @@ function scanMarkup(text, { opaqueTags = [] } = {}) {
 
     const rawName = open[1]
     const name = rawName.toLowerCase()
-    const selfClosing = VOID_TAGS.has(name) || text.slice(start, openEnd - 1).trimEnd().endsWith('/')
+    const selfClosing =
+      VOID_TAGS.has(name) ||
+      text
+        .slice(start, openEnd - 1)
+        .trimEnd()
+        .endsWith('/')
     const raw = RAW_TAGS.has(name)
     const tag = {
       name,
@@ -145,13 +165,7 @@ function scanMarkup(text, { opaqueTags = [] } = {}) {
     // Raw contents are never parsed, so a close tag inside style, script, or svg stays inert.
     if (raw) {
       const pair = rawClose(name, text, openEnd)
-      if (!pair) {
-        tag.unclosed = true
-        tag.opaque = true
-        rawRanges.push([openEnd, text.length])
-        opaqueRanges.push([openEnd, text.length])
-        at = text.length
-      } else {
+      if (pair) {
         tag.closeStart = pair.closeStart
         tag.closeEnd = pair.closeEnd
         tag.end = pair.closeEnd
@@ -159,6 +173,12 @@ function scanMarkup(text, { opaqueTags = [] } = {}) {
         rawRanges.push([openEnd, pair.closeStart])
         opaqueRanges.push([openEnd, pair.closeStart])
         at = pair.closeEnd
+      } else {
+        tag.unclosed = true
+        tag.opaque = true
+        rawRanges.push([openEnd, text.length])
+        opaqueRanges.push([openEnd, text.length])
+        at = text.length
       }
       continue
     }
@@ -173,11 +193,17 @@ function scanMarkup(text, { opaqueTags = [] } = {}) {
   }
 
   const excluded = mergeRanges([...markupRanges, ...opaqueRanges, ...rawRanges])
-  return { tags, textRanges: complementRanges(excluded, text.length), markupRanges, opaqueRanges, rawRanges }
+  return {
+    tags,
+    textRanges: complementRanges(excluded, text.length),
+    markupRanges,
+    opaqueRanges,
+    rawRanges,
+  }
 }
 
 function unclosedRanges(tags, text) {
-  return tags.filter(tag => tag.unclosed).map(tag => [tag.openEnd, text.length])
+  return tags.filter((tag) => tag.unclosed).map((tag) => [tag.openEnd, text.length])
 }
 
 // The model lane reads no opaque content, while the scorch lane must find words inside it.
@@ -185,7 +211,7 @@ function unclosedRanges(tags, text) {
 export function parseMarkup(text, { opaqueTags = [] } = {}) {
   const { tags, markupRanges, rawRanges, opaqueRanges } = scanMarkup(text, { opaqueTags })
   const unclosed = unclosedRanges(tags, text)
-  const frozen = ranges => Object.freeze(mergeRanges(ranges).map(range => Object.freeze(range)))
+  const frozen = (ranges) => Object.freeze(mergeRanges(ranges).map((range) => Object.freeze(range)))
   return Object.freeze({
     modelMasked: blankRanges(text, [...markupRanges, ...rawRanges, ...unclosed, ...opaqueRanges]),
     scorchMasked: blankRanges(text, [...markupRanges, ...rawRanges, ...unclosed]),
@@ -201,20 +227,27 @@ export function removeText(text, ranges) {
 }
 
 export function pruneEmptyTags(text, { opaqueTags = [] } = {}) {
-  for (;;) {
+  while (true) {
     const { tags, markupRanges } = scanMarkup(text, { opaqueTags })
     const doomed = []
     for (const tag of tags) {
-      if (tag.selfClosing || tag.unclosed || tag.opaque || tag.raw || tag.closeStart === null) continue
+      if (tag.selfClosing || tag.unclosed || tag.opaque || tag.raw || tag.closeStart === null)
+        continue
       const open = tag.openEnd
       const close = tag.closeStart
-      const blocked = tags.some(other =>
-        other !== tag && other.start >= open && other.end <= close && (other.opaque || other.raw || other.selfClosing))
+      const blocked = tags.some(
+        (other) =>
+          other !== tag &&
+          other.start >= open &&
+          other.end <= close &&
+          (other.opaque || other.raw || other.selfClosing),
+      )
       if (blocked) continue
       const markup = markupRanges
         .filter(([start, end]) => start >= open && end <= close)
         .map(([start, end]) => [start - open, end - open])
-      if (!HAS_CONTENT.test(dropRanges(text.slice(open, close), markup))) doomed.push([tag.start, tag.end])
+      if (!HAS_CONTENT.test(dropRanges(text.slice(open, close), markup)))
+        doomed.push([tag.start, tag.end])
     }
     if (!doomed.length) return text
     text = dropRanges(text, doomed)

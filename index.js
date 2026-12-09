@@ -11,7 +11,11 @@ const context = () => globalThis.SillyTavern.getContext()
 
 function settings() {
   const store = context().extensionSettings
-  const current = (store[KEY] ??= {})
+  let current = store[KEY]
+  if (current === null || current === undefined) {
+    current = {}
+    store[KEY] = current
+  }
   for (const key of LEGACY) delete current[key]
   return Object.assign(current, { ...INITIAL, ...current })
 }
@@ -22,8 +26,12 @@ async function serverScorer() {
   const headers = () => ({ ...context().getRequestHeaders(), 'Content-Type': 'application/json' })
   const status = await fetch(`${SERVER}/status`, { headers: headers() }).catch(() => null)
   if (!status?.ok) return null
-  return async text => {
-    const response = await fetch(`${SERVER}/score`, { method: 'POST', headers: headers(), body: JSON.stringify({ texts: [text] }) })
+  return async (text) => {
+    const response = await fetch(`${SERVER}/score`, {
+      method: 'POST',
+      headers: headers(),
+      body: JSON.stringify({ texts: [text] }),
+    })
     if (!response.ok) throw new Error(`Redpen server plugin answered ${response.status}`)
     return (await response.json()).scores[0]
   }
@@ -39,7 +47,7 @@ function loadedScorer() {
     if (remote) return remote
     globalThis.toastr?.info('Loading the Redpen model (44 MB on first use).', 'Redpen')
     return loadScorer(await import(TRANSFORMERS))
-  })().catch(error => {
+  })().catch((error) => {
     scorer = undefined
     throw error
   })
@@ -48,12 +56,16 @@ function loadedScorer() {
 
 function showPlace() {
   const label = document.querySelector('[data-redpen-place]')
-  if (label && place) label.textContent = place === 'server' ? 'The model runs on your SillyTavern server.' : 'The model runs in this browser.'
+  if (label && place)
+    label.textContent =
+      place === 'server'
+        ? 'The model runs on your SillyTavern server.'
+        : 'The model runs in this browser.'
 }
 
 function summary(cuts) {
-  const shown = cuts.slice(0, NOTE_LIMIT).map(cut => {
-    const text = cut.removed.replace(/\s+/g, ' ').trim()
+  const shown = cuts.slice(0, NOTE_LIMIT).map((cut) => {
+    const text = cut.removed.replace(/\s+/gu, ' ').trim()
     return text.length > NOTE_CHARS ? `${text.slice(0, NOTE_CHARS - 1)}…` : text
   })
   if (cuts.length > NOTE_LIMIT) shown.push(`+${cuts.length - NOTE_LIMIT} more`)
@@ -71,11 +83,13 @@ async function onMessage(id, type) {
     const { text, cuts } = await redpen(message.mes, await loadedScorer(), options)
     if (!cuts.length) return
     message.mes = text
-    if (Array.isArray(message.swipes) && Number.isInteger(message.swipe_id)) message.swipes[message.swipe_id] = text
+    if (Array.isArray(message.swipes) && Number.isInteger(message.swipe_id))
+      message.swipes[message.swipe_id] = text
     if (document.querySelector(`#chat [mesid="${id}"]`)) updateMessageBlock(id, message)
     await saveChat()
     if (options.notify) globalThis.toastr?.info(summary(cuts), `Redpen cut ${cuts.length}`)
   } catch (error) {
+    // biome-ignore lint/suspicious/noConsole: a failed run must stay visible to the host user because the host gives no other error channel here
     console.error('Redpen left the message untouched:', error)
   }
 }
@@ -87,7 +101,9 @@ function readInput(input, percent) {
 }
 
 async function mountSettings() {
-  const host = document.querySelector('#extensions_settings2') ?? document.querySelector('#extensions_settings')
+  const host =
+    document.querySelector('#extensions_settings2') ??
+    document.querySelector('#extensions_settings')
   if (!host) return
   const panel = document.createElement('div')
   panel.innerHTML = await (await fetch(new URL('./settings.html', import.meta.url))).text()
@@ -100,7 +116,10 @@ async function mountSettings() {
     const percent = input.dataset.unit === 'percent'
     const show = () => {
       const label = panel.querySelector(`[data-redpen-value="${name}"]`)
-      if (label) label.textContent = percent ? `${Math.round(options[name] * 100)}%` : Number(options[name]).toFixed(3)
+      if (label)
+        label.textContent = percent
+          ? `${Math.round(options[name] * 100)}%`
+          : Number(options[name]).toFixed(3)
     }
     if (input.type === 'checkbox') input.checked = options[name]
     else input.value = percent ? options[name] * 100 : options[name]

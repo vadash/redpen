@@ -1,6 +1,8 @@
 export function mergeRanges(ranges) {
   const merged = []
-  for (const [start, end] of ranges.filter(([start, end]) => start < end).sort((a, b) => a[0] - b[0])) {
+  for (const [start, end] of ranges
+    .filter(([rangeStart, rangeEnd]) => rangeStart < rangeEnd)
+    .sort((a, b) => a[0] - b[0])) {
     const last = merged.at(-1)
     if (last && start <= last[1]) last[1] = Math.max(last[1], end)
     else merged.push([start, end])
@@ -12,6 +14,7 @@ export function blankRanges(text, ranges) {
   const parts = []
   let at = 0
   for (const [start, end] of mergeRanges(ranges)) {
+    // biome-ignore lint/style/useUnicodeRegex: the u flag collapses a surrogate pair into one space, so the mask would shrink and every later offset would shift
     parts.push(text.slice(at, start), text.slice(start, end).replace(/[^\n]/g, ' '))
     at = end
   }
@@ -36,7 +39,7 @@ export function subtractRanges(ranges, cuts) {
 }
 
 export function pieces(text) {
-  return [...text.matchAll(/[\p{L}\p{N}]+|[^\s\p{L}\p{N}]/gu)].map(match => ({
+  return [...text.matchAll(/[\p{L}\p{N}]+|[^\s\p{L}\p{N}]/gu)].map((match) => ({
     text: match[0],
     start: match.index,
     end: match.index + match[0].length,
@@ -49,13 +52,16 @@ export function sentences(text) {
   let lineStart = 0
   for (const line of text.split('\n')) {
     let from = 0
-    const push = to => {
+    // biome-ignore lint/suspicious/noLoopFunc: push runs synchronously in the same iteration and never leaves the loop
+    const push = (to) => {
       const raw = line.slice(from, to)
       const lead = raw.length - raw.trimStart().length
-      if (raw.trim()) found.push({ start: lineStart + from + lead, end: lineStart + from + raw.trimEnd().length })
+      if (raw.trim())
+        found.push({ start: lineStart + from + lead, end: lineStart + from + raw.trimEnd().length })
       from = to
     }
-    for (const match of line.matchAll(/[.!?…]+["”’»*_)\]]*(?=\s|$)/gu)) push(match.index + match[0].length)
+    for (const match of line.matchAll(/[.!?…]+["”’»*_)\]]*(?=\s|$)/gu))
+      push(match.index + match[0].length)
     push(line.length)
     lineStart += line.length + 1
   }

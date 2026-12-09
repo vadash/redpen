@@ -15,14 +15,21 @@ async function payload(request) {
   return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')
 }
 
+// biome-ignore lint/suspicious/useAwait: callers await the exported init hook, so the async signature stays
 export async function init(router) {
   router.get('/status', (_request, response) => response.json({ ok: true }))
 
   router.post('/score', async (request, response) => {
     try {
       const { texts } = await payload(request)
-      if (!Array.isArray(texts) || texts.length > MAX_TEXTS || texts.some(text => typeof text !== 'string')) {
-        return response.status(400).json({ error: `texts must be an array of at most ${MAX_TEXTS} strings` })
+      if (
+        !Array.isArray(texts) ||
+        texts.length > MAX_TEXTS ||
+        texts.some((text) => typeof text !== 'string')
+      ) {
+        return response
+          .status(400)
+          .json({ error: `texts must be an array of at most ${MAX_TEXTS} strings` })
       }
       const score = await nodeScorer()
       const scores = []

@@ -1,0 +1,50 @@
+{
+  "$schema": "node_modules/@biomejs/biome/configuration_schema.json",
+  "files": {
+    "includes": ["**/*.js", "**/*.ts", "**/*.json", "**/*.css", "!test/reference.json"]
+  },
+  "formatter": {
+    "enabled": true,
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 100,
+    "lineEnding": "lf"
+  },
+  "javascript": {
+    "formatter": { "quoteStyle": "single", "semicolons": "asNeeded", "trailingCommas": "all" }
+  },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "recommended",
+      "correctness": "error",
+      "suspicious": "error",
+      "complexity": "warn",
+      "performance": "warn",
+      "style": "warn",
+      "a11y": "warn",
+      "nursery": "off"
+    }
+  },
+  "assist": { "actions": { "source": { "organizeImports": "off" } } },
+  "overrides": [
+    { "includes": ["index.js"], "javascript": { "globals": ["SillyTavern", "toastr"] } },
+    {
+      "includes": ["test/**/*.js", "scripts/**/*.js", "server/**/*.js"],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "preset": "recommended",
+            "noNodejsModules": "off",
+            "useQwikValidLexicalScope": "off"
+          },
+          "suspicious": { "preset": "recommended", "noConsole": "off" }
+        }
+      }
+    },
+    {
+      "includes": ["**/*.css"],
+      "linter": { "rules": { "suspicious": { "preset": "recommended", "useBaseline": "off" } } }
+    }
+  ]
+}

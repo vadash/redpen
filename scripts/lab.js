@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { DEFAULTS, redpen } from '../src/cut.js'
 import { loadScorer } from '../src/model.js'
+import process from 'node:process'
 
 const USAGE = 'Usage: node scripts/lab.js <chat.jsonl>'
 const SNIPPET = 120
@@ -23,7 +24,7 @@ try {
 
 const texts = []
 let skipped = 0
-for (const line of source.split(/\r?\n/)) {
+for (const line of source.split(/\r?\n/u)) {
   if (!line.trim()) continue
   try {
     const message = JSON.parse(line)
@@ -38,15 +39,30 @@ for (const line of source.split(/\r?\n/)) {
   }
 }
 
-const snippet = text => {
-  const flat = text.replace(/\s+/g, ' ').trim()
+const snippet = (text) => {
+  const flat = text.replace(/\s+/gu, ' ').trim()
   return flat.length > SNIPPET ? `${flat.slice(0, SNIPPET - 1)}…` : flat
 }
 
-const VOID_TAGS = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr'])
+const VOID_TAGS = new Set([
+  'area',
+  'base',
+  'br',
+  'col',
+  'embed',
+  'hr',
+  'img',
+  'input',
+  'link',
+  'meta',
+  'param',
+  'source',
+  'track',
+  'wbr',
+])
 const RAW_TAGS = new Set(['style', 'script', 'svg'])
-const OPEN_TAG = /<([A-Za-z][A-Za-z0-9:_-]*)/y
-const CLOSE_TAG = /<\/([A-Za-z][A-Za-z0-9:_-]*)\s*>/y
+const OPEN_TAG = /<([A-Za-z][A-Za-z0-9:_-]*)/uy
+const CLOSE_TAG = /<\/([A-Za-z][A-Za-z0-9:_-]*)\s*>/uy
 
 function tagEnd(text, from) {
   let quote = ''
@@ -95,7 +111,12 @@ function tagBalance(text) {
       continue
     }
     const name = match[1].toLowerCase()
-    const selfClosing = VOID_TAGS.has(name) || text.slice(start, end - 1).trimEnd().endsWith('/')
+    const selfClosing =
+      VOID_TAGS.has(name) ||
+      text
+        .slice(start, end - 1)
+        .trimEnd()
+        .endsWith('/')
     if (!selfClosing) open++
     at = end
     if (RAW_TAGS.has(name) && !selfClosing) {
@@ -124,13 +145,18 @@ try {
     if (after !== text) changed++
     if (!balance.balanced) unbalanced++
 
-    const kinds = KINDS
-      .map(kind => [kind, cuts.filter(cut => cut.kind === kind).length])
-      .filter(([, count]) => count)
+    const kinds = KINDS.map((kind) => [
+      kind,
+      cuts.filter((cut) => cut.kind === kind).length,
+    ]).filter(([, count]) => count)
     for (const cut of cuts) counts.set(cut.kind, (counts.get(cut.kind) ?? 0) + 1)
 
-    const detail = kinds.length ? ` (${kinds.map(([kind, count]) => `${kind} ${count}`).join(', ')})` : ''
-    console.log(`\n#${index + 1}  ${cuts.length} cuts${detail}  tags ${before.open}/${before.close} -> ${balance.open}/${balance.close}`)
+    const detail = kinds.length
+      ? ` (${kinds.map(([kind, count]) => `${kind} ${count}`).join(', ')})`
+      : ''
+    console.log(
+      `\n#${index + 1}  ${cuts.length} cuts${detail}  tags ${before.open}/${before.close} -> ${balance.open}/${balance.close}`,
+    )
     for (const cut of cuts) console.log(`  ${cut.kind}: ${snippet(cut.removed ?? '')}`)
   }
 } catch (error) {
@@ -139,10 +165,11 @@ try {
 }
 
 const total = [...counts.values()].reduce((sum, count) => sum + count, 0)
-const detail = KINDS
-  .map(kind => [kind, counts.get(kind) ?? 0])
+const detail = KINDS.map((kind) => [kind, counts.get(kind) ?? 0])
   .filter(([, count]) => count)
   .map(([kind, count]) => `${kind} ${count}`)
   .join(', ')
 
-console.log(`\n${texts.length} assistant messages, ${changed} changed, ${total} cuts${detail ? ` (${detail})` : ''}, ${unbalanced} unbalanced after, ${skipped} lines skipped`)
+console.log(
+  `\n${texts.length} assistant messages, ${changed} changed, ${total} cuts${detail ? ` (${detail})` : ''}, ${unbalanced} unbalanced after, ${skipped} lines skipped`,
+)
