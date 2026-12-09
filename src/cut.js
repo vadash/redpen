@@ -170,7 +170,7 @@ const QUOTE_END_PUNCTUATION = /[.!?,…]/u
  * @param {string} text
  * @returns {Range[]}
  */
-function statusRanges(text) {
+export function statusRanges(text) {
   /** @type {Range[]} */
   const found = []
   let lineStart = 0
@@ -674,7 +674,7 @@ async function scorchContext(text, settings) {
  * @param {string} word
  * @returns {boolean}
  */
-function isStopWord(word) {
+export function isStopWord(word) {
   const lower = word.toLowerCase().replaceAll('’', "'")
   if (STOPWORDS.has(lower)) return true
   if (lower.endsWith("n't")) return STOPWORDS.has(lower.slice(0, -3))
@@ -691,7 +691,7 @@ let WORD_SEGMENTER
  * @param {string} text
  * @returns {Piece[]}
  */
-function segmentWords(text) {
+export function segmentWords(text) {
   WORD_SEGMENTER ??= new Intl.Segmenter('en', { granularity: 'word' })
   /** @type {Piece[]} */
   const found = []
