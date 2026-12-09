@@ -15,3 +15,7 @@ _Avoid_: speech, quotes
 **Cut**:
 One span deleted from a reply. A reply can carry many cuts; restoring it brings back the pre-cut text whole.
 _Avoid_: deletion, trim
+
+**Tic**:
+A phrase repeated across one chat's replies until it reads as the model's habit, not as scene content.
+_Avoid_: catchphrase
