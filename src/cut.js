@@ -1,5 +1,5 @@
 import { DEFAULT_OPAQUE, DEFAULT_WORDS, splitList } from './lists.js'
-import { maskMarkup, pruneEmptyTags, removeText, scanMarkup } from './markup.js'
+import { guardedRanges, maskForScoring, pruneEmptyTags, removeText, tokenRanges } from './markup.js'
 import { blankRanges, mergeRanges, pieces, sentences, subtractRanges } from './text.js'
 
 export { pieces, sentences }
@@ -153,9 +153,7 @@ function matcher(words) {
   return new RegExp(`\\b(?:${unique.map(word => word.replace(ESCAPE, '\\$&')).join('|')})\\b`, 'giu')
 }
 
-// Rescan without opaque tags: the scorch lane has already pruned with the configured list.
-function clean(text, opaqueTags = []) {
-  const { markupRanges, rawRanges } = scanMarkup(text, { opaqueTags })
+function clean(text) {
   const scrub = (fragment, start, end) => {
     let out = fragment
       .replace(/"[ \t]*"/g, '')
@@ -170,7 +168,7 @@ function clean(text, opaqueTags = []) {
   }
   const parts = []
   let at = 0
-  for (const [start, end] of mergeRanges([...markupRanges, ...rawRanges])) {
+  for (const [start, end] of tokenRanges(text)) {
     parts.push(scrub(text.slice(at, start), at, start), text.slice(start, end))
     at = end
   }
@@ -178,19 +176,17 @@ function clean(text, opaqueTags = []) {
   return parts.join('')
 }
 
-function guardRanges(scan, unclosed, ranges = []) {
-  return mergeRanges([...scan.rawRanges, ...unclosed, ...ranges])
-}
-
 function modelContext(text, settings) {
-  const scan = scanMarkup(text, { opaqueTags: settings.opaqueTags })
-  const unclosed = scan.tags.filter(tag => tag.unclosed).map(tag => [tag.openEnd, text.length])
-  const masked = blankRanges(maskMarkup(text, { hideOpaque: true, opaqueTags: settings.opaqueTags }), unclosed)
+  const masked = maskForScoring(text, { hideOpaque: true, opaqueTags: settings.opaqueTags })
   const statuses = statusRanges(masked)
   const quotes = quoteRanges(masked)
   const narration = blankRanges(masked, [...statuses, ...quotes])
-  const guarded = guardRanges(scan, unclosed, [...scan.opaqueRanges, ...quotes, ...statuses])
-  return { scan, unclosed, masked, statuses, quotes, narration, guarded }
+  const guarded = mergeRanges([
+    ...guardedRanges(text, { opaqueTags: settings.opaqueTags }),
+    ...quotes,
+    ...statuses,
+  ])
+  return { masked, statuses, quotes, narration, guarded }
 }
 
 async function modelDecide(sentence, context, settings, score) {
@@ -213,9 +209,7 @@ function scorchContext(text, settings) {
   if (!pattern) return null
 
   const opaqueTags = settings.opaqueTags ?? []
-  const scan = scanMarkup(text, { opaqueTags })
-  const unclosed = scan.tags.filter(tag => tag.unclosed).map(tag => [tag.openEnd, text.length])
-  const masked = blankRanges(maskMarkup(text, { opaqueTags }), [...statusRanges(text), ...unclosed])
+  const masked = blankRanges(maskForScoring(text, { opaqueTags }), statusRanges(text))
   const labels = labelRanges(masked)
   const matches = [...masked.matchAll(pattern)].map(match => ({
     start: match.index,
@@ -224,13 +218,12 @@ function scorchContext(text, settings) {
   if (!matches.length) return null
 
   return {
-    scan,
     masked,
     labels,
     matches,
     found: pieces(masked).filter(piece => piece.word),
     fallback: settings.scorchFallback ?? 0.35,
-    guarded: guardRanges(scan, unclosed),
+    guarded: guardedRanges(text, { opaqueTags, opaqueContents: false }),
   }
 }
 
@@ -317,7 +310,7 @@ async function scorchCuts(text, settings) {
     .map(([start, end]) => ({ kind: 'scorch', removed: text.slice(start, end).trim() }))
     .filter(cut => cut.removed)
   if (!cuts.length) return { text, cuts: [] }
-  const removed = removeText(text, ranges, context.scan.markupRanges)
+  const removed = removeText(text, ranges)
   return { text: clean(pruneEmptyTags(removed, { opaqueTags: settings.opaqueTags })), cuts }
 }
 
@@ -331,8 +324,7 @@ export async function redpen(text, score, settings = DEFAULTS) {
     return { text, cuts: [] }
   }
 
-  const scan = scanMarkup(text, { opaqueTags: config.opaqueTags })
-  const intermediate = model.length ? removeText(text, model.map(cut => cut.ranges[0]), scan.markupRanges) : text
+  const intermediate = model.length ? removeText(text, model.map(cut => cut.ranges[0])) : text
   const scorched = await scorchCuts(intermediate, config)
   const cuts = [
     ...model.map(cut => ({

@@ -183,8 +183,31 @@ export function maskMarkup(text, { hideOpaque = false, opaqueTags = [] } = {}) {
   return blankRanges(text, ranges)
 }
 
-export function removeText(text, ranges, markupRanges = null) {
-  const markup = mergeRanges(markupRanges ?? scanMarkup(text).markupRanges)
+function unclosedRanges(tags, text) {
+  return tags.filter(tag => tag.unclosed).map(tag => [tag.openEnd, text.length])
+}
+
+// The model lane reads no opaque content, while the scorch lane must find words inside it.
+// Both lanes hide an unclosed tag's tail because it has no known end.
+export function maskForScoring(text, { hideOpaque = false, opaqueTags = [] } = {}) {
+  const { tags, markupRanges, rawRanges, opaqueRanges } = scanMarkup(text, { opaqueTags })
+  const ranges = [...markupRanges, ...rawRanges, ...unclosedRanges(tags, text)]
+  if (hideOpaque) ranges.push(...opaqueRanges)
+  return blankRanges(text, ranges)
+}
+
+export function guardedRanges(text, { opaqueTags = [], opaqueContents = true } = {}) {
+  const { tags, rawRanges, opaqueRanges } = scanMarkup(text, { opaqueTags })
+  return mergeRanges([...(opaqueContents ? opaqueRanges : []), ...rawRanges, ...unclosedRanges(tags, text)])
+}
+
+export function tokenRanges(text) {
+  const { markupRanges, rawRanges } = scanMarkup(text)
+  return mergeRanges([...markupRanges, ...rawRanges])
+}
+
+export function removeText(text, ranges) {
+  const markup = mergeRanges(scanMarkup(text).markupRanges)
   return dropRanges(text, subtractRanges(mergeRanges(ranges), markup))
 }
 
