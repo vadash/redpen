@@ -57,14 +57,14 @@
  * @property {number} end
  * @typedef {Object} ModelContext
  * @property {string} masked
- * @property {Range[]} statuses
- * @property {Range[]} quotes
+ * @property {ReadonlyArray<readonly [number, number]>} statuses
+ * @property {ReadonlyArray<readonly [number, number]>} quotes
  * @property {string} narration
- * @property {Range[]} guarded
+ * @property {ReadonlyArray<readonly [number, number]>} guarded
  * @typedef {Object} ScorchContext
  * @property {string} masked
- * @property {Range[]} labels
- * @property {Range[]} quotes
+ * @property {ReadonlyArray<readonly [number, number]>} labels
+ * @property {ReadonlyArray<readonly [number, number]>} quotes
  * @property {Match[]} matches
  * @property {string[][]} pieceTags
  * @property {Piece[]} found
@@ -78,9 +78,15 @@
 
 import { eng } from '../3rdparty/stopwords-eng-3.1.5.js'
 import { DEFAULT_OPAQUE, DEFAULT_WORDS, splitList } from './lists.js'
-import { parseMarkup, pruneEmptyTags, removeText } from './markup.js'
+import {
+  CLOSING_QUOTES,
+  OPENING_QUOTES,
+  parseMarkup,
+  pruneEmptyTags,
+  removeText,
+} from './markup.js'
 import { analyzeSentences, entryLemmas } from './pos.js'
-import { blankRanges, mergeRanges, pieces, sentences, subtractRanges } from './text.js'
+import { mergeRanges, pieces, sentences, subtractRanges } from './text.js'
 
 const MIN_WORDS_KEPT = 3
 const MIN_CONTENT_WORDS_KEPT = 2
@@ -96,9 +102,6 @@ const STILL_SLOP = 0.7
 // at least a few words. It only binds while the percentage is below it.
 const BUDGET_FLOOR = 35
 const HAS_WORD = /[\p{L}\p{N}]/u
-const DIGIT_CHAR = /\d/u
-const STATUS_LINE = /^\s*\[[^\]]*\]\s*$/u
-const FIELD_LABEL = /^\s*[A-Za-z][A-Za-z0-9 _-]{0,40}:/u
 const ESCAPE = /[.*+?^${}()|[\]\\]/gu
 const IS_SPACE = /\s/u
 const SINGLE_WORD = /^[\p{L}\p{N}]+$/u
@@ -155,8 +158,6 @@ const TAIL_FILLER = new Set([
   'her',
   'their',
 ])
-const OPENING_QUOTES = new Set(['“', '«'])
-const CLOSING_QUOTES = new Set(['”', '»'])
 const MARKUP = new Set(['*', '_', '"', ...OPENING_QUOTES, ...CLOSING_QUOTES])
 // A kept function word left heading a deleted noun phrase (`lost her`,
 // `broke the`) is not a sentence. Tags decide, with the plain words as a
@@ -168,40 +169,9 @@ const GAP_PUNCTUATION = /[^\s\p{L}\p{N}]/u
 const QUOTE_END_PUNCTUATION = /[.!?,…]/u
 
 /**
- * @param {string} text
- * @returns {Range[]}
- */
-export function statusRanges(text) {
-  /** @type {Range[]} */
-  const found = []
-  let lineStart = 0
-  for (const line of text.split('\n')) {
-    if (STATUS_LINE.test(line)) found.push([lineStart, lineStart + line.length])
-    lineStart += line.length + 1
-  }
-  return found
-}
-
-/**
- * @param {string} text
- * @returns {Range[]}
- */
-function labelRanges(text) {
-  /** @type {Range[]} */
-  const found = []
-  let lineStart = 0
-  for (const line of text.split('\n')) {
-    const match = line.match(FIELD_LABEL)
-    if (match) found.push([lineStart, lineStart + match[0].length])
-    lineStart += line.length + 1
-  }
-  return found
-}
-
-/**
  * Whether [start, end) lies inside a label range. The end must stay
  * before the label end, so a match reaching the colon is not excluded.
- * @param {Range[]} labels
+ * @param {ReadonlyArray<ReadonlyRange>} labels
  * @param {number} start
  * @param {number} end
  * @returns {boolean}
@@ -211,77 +181,6 @@ function insideLabel(labels, start, end) {
     ([labelStart, labelEnd]) =>
       start >= labelStart && end < labelEnd && start < labelEnd && labelStart < end,
   )
-}
-
-/**
- * @param {string} text
- * @param {number} at
- * @returns {boolean}
- */
-function atLineStart(text, at) {
-  let before = at - 1
-  while (text[before] === ' ' || text[before] === '\t') before--
-  return before < 0 || text[before] === '\n'
-}
-
-/**
- * A reopening quote is followed directly by dialogue (skipping emphasis
- * markers); a closing quote at a line start is followed by prose instead.
- * @param {string} text
- * @param {number} at
- * @returns {boolean}
- */
-function quoteReopens(text, at) {
-  let next = at + 1
-  while (text[next] === '*' || text[next] === '_') next++
-  return HAS_WORD.test(text[next] ?? '')
-}
-
-/**
- * @param {string} text
- * @param {number} at
- * @param {number} open
- * @param {Range[]} found
- * @returns {number} the open-quote offset after this character, or -1
- */
-function quoteStep(text, at, open, found) {
-  const char = text[at]
-  if (char === '"') {
-    // An inch mark after a digit (`6'2" tall`) is not an opening quote;
-    // only skip it while no quote is open, so a closing quote after a
-    // digit inside dialogue still closes.
-    if (open < 0 && DIGIT_CHAR.test(text[at - 1] ?? '')) return open
-    if (open >= 0 && atLineStart(text, at) && quoteReopens(text, at)) {
-      found.push([open, at])
-      return at
-    }
-    if (open < 0) return at
-    found.push([open, at + 1])
-    return -1
-  }
-  if (OPENING_QUOTES.has(char)) return open < 0 ? at : open
-  if (CLOSING_QUOTES.has(char) && open >= 0) {
-    found.push([open, at + 1])
-    return -1
-  }
-  return open
-}
-
-/**
- * Quotes are scanned over the whole text because dialogue routinely spans
- * paragraphs. A paragraph that reopens its quote (`"Para one\n\n"Para two"`)
- * closes the previous span at the reopening quote instead of carrying it.
- * A quote left open at EOF names no range: a stray `"` (an inch mark, a
- * missed close) would otherwise turn the whole narration tail into dialogue.
- * @param {string} text
- * @returns {Range[]}
- */
-export function quoteRanges(text) {
-  /** @type {Range[]} */
-  const found = []
-  let open = -1
-  for (let at = 0; at < text.length; at++) open = quoteStep(text, at, open, found)
-  return found
 }
 
 /**
@@ -560,8 +459,7 @@ function matchers(words) {
  * @returns {string}
  */
 function clean(text, opaqueTags = []) {
-  const parsed = parseMarkup(text, { opaqueTags })
-  const skip = mergeRanges([...parsed.tokenRanges, ...parsed.modelGuarded])
+  const skip = parseMarkup(text, { opaqueTags }).skipRanges
   /** @type {(fragment: string, start: number, end: number) => string} */
   const scrub = (fragment, start, end) => {
     let out = fragment
@@ -599,13 +497,7 @@ function clean(text, opaqueTags = []) {
  * @returns {ModelContext}
  */
 function modelContext(text, settings) {
-  const parsed = parseMarkup(text, { opaqueTags: settings.opaqueTags })
-  const masked = parsed.modelMasked
-  const statuses = statusRanges(masked)
-  const quotes = quoteRanges(masked)
-  const narration = blankRanges(masked, [...statuses, ...quotes])
-  const guarded = mergeRanges([...parsed.modelGuarded, ...quotes, ...statuses])
-  return { masked, statuses, quotes, narration, guarded }
+  return parseMarkup(text, { opaqueTags: settings.opaqueTags }).model
 }
 
 /**
@@ -696,7 +588,7 @@ function lemmaEntrySet(masked, words, found) {
  * Adds lemma matches to `matches` in place from one shared sentence
  * analysis. Only plain single-word entries normalize by lemma; lemma
  * matches pass the same label exclusion as the exact matches.
- * @param {Range[]} labels
+ * @param {ReadonlyArray<ReadonlyRange>} labels
  * @param {Match[]} matches
  * @param {Piece[]} found
  * @param {Set<string>} entry
@@ -717,7 +609,7 @@ function applyLemmaMatches(labels, matches, found, entry, lemmasBySpan) {
 /**
  * Adds structural trope spans to `matches` in place from one shared
  * sentence analysis, with the same label exclusion as the exact matches.
- * @param {Range[]} labels
+ * @param {ReadonlyArray<ReadonlyRange>} labels
  * @param {Match[]} matches
  * @param {Match[]} structural
  */
@@ -747,10 +639,8 @@ async function scorchContext(text, settings) {
   if (patterns.length === 0) return null
 
   const opaqueTags = settings.opaqueTags ?? []
-  const parsed = parseMarkup(text, { opaqueTags })
-  const statuses = statusRanges(parsed.scorchMasked)
-  const masked = blankRanges(parsed.scorchMasked, statuses)
-  const labels = labelRanges(masked)
+  const lane = parseMarkup(text, { opaqueTags }).scorch
+  const { masked, labels } = lane
   // A label alone (up to its colon) is protected; a match that reaches the
   // colon or runs past it, e.g. `Count: three`, is an intentional pattern.
   const matches = patterns
@@ -776,12 +666,12 @@ async function scorchContext(text, settings) {
   return {
     masked,
     labels,
-    quotes: quoteRanges(masked),
+    quotes: lane.quotes,
     matches,
     pieceTags: found.map((piece) => analysis.tagsBySpan.get(`${piece.start}:${piece.end}`) ?? []),
     found,
     fallback: settings.scorchFallback ?? 0.35,
-    guarded: mergeRanges([...parsed.scorchGuarded, ...statuses]),
+    guarded: lane.guarded,
   }
 }
 
@@ -1090,7 +980,6 @@ function fallenQuoteDecision(sentence, context, inSentence) {
   const removedMatches = [...fallen.map(([start, end]) => ({ start, end })), ...outside]
   if (quoteRemainderFails(sentence, context, removedMatches)) {
     const [wholeStart, wholeEnd] = wholeSpan(sentence, context, true)
-    /** @type {Range[]} */
     const wholeLabels = context.labels.filter(
       ([labelStart, labelEnd]) => labelEnd <= wholeStart || labelStart >= wholeEnd,
     )
@@ -1100,7 +989,6 @@ function fallenQuoteDecision(sentence, context, inSentence) {
     )
     return { whole: true, ranges }
   }
-  /** @type {Range[]} */
   const keptLabels = context.labels.filter(([labelStart, labelEnd]) =>
     fallen.every(([start, end]) => labelEnd <= start || labelStart >= end),
   )
@@ -1337,7 +1225,6 @@ function scorchDecide(sentence, context) {
   const [wholeStart, wholeEnd] = wholeSpan(sentence, context, whole)
   // A label overlapped by the fallback range goes with it; keeping it
   // would leave an empty `Evidence:` header behind.
-  /** @type {Range[]} */
   const keptLabels = labels.filter(
     ([labelStart, labelEnd]) => !whole || labelEnd <= wholeStart || labelStart >= wholeEnd,
   )
@@ -1363,7 +1250,7 @@ function markerRun(text, from, marker, step) {
 /**
  * @param {string} text
  * @param {Sentence} sentence
- * @param {Range[]} quotes
+ * @param {ReadonlyArray<ReadonlyRange>} quotes
  * @param {Range} span
  * @returns {Range}
  */

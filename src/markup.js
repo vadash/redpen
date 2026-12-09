@@ -22,6 +22,22 @@
  * @property {Range[]} markupRanges
  * @property {Range[]} opaqueRanges
  * @property {Range[]} rawRanges
+ * @typedef {Object} ModelLane
+ * @property {string} masked
+ * @property {string} narration
+ * @property {ReadonlyArray<readonly [number, number]>} statuses
+ * @property {ReadonlyArray<readonly [number, number]>} quotes
+ * @property {ReadonlyArray<readonly [number, number]>} guarded
+ * @typedef {Object} ScorchLane
+ * @property {string} masked
+ * @property {ReadonlyArray<readonly [number, number]>} statuses
+ * @property {ReadonlyArray<readonly [number, number]>} labels
+ * @property {ReadonlyArray<readonly [number, number]>} quotes
+ * @property {ReadonlyArray<readonly [number, number]>} guarded
+ * @typedef {Object} TicLane
+ * @property {string} masked
+ * @property {ReadonlyArray<readonly [number, number]>} quotes
+ * @property {ReadonlyArray<readonly [number, number]>} guarded
  * @typedef {Object} ParsedMarkup
  * @property {string} modelMasked
  * @property {string} scorchMasked
@@ -29,6 +45,10 @@
  * @property {ReadonlyArray<readonly [number, number]>} scorchGuarded
  * @property {ReadonlyArray<readonly [number, number]>} markupRanges
  * @property {ReadonlyArray<readonly [number, number]>} tokenRanges
+ * @property {ReadonlyArray<readonly [number, number]>} skipRanges
+ * @property {ModelLane} model
+ * @property {ScorchLane} scorch
+ * @property {TicLane} tic
  * @typedef {Object} MarkupOptions
  * @property {string | string[]} [opaqueTags]
  */
@@ -295,6 +315,7 @@ function unclosedRanges(tags) {
 
 // The model lane reads no opaque content, while the scorch lane must find words inside it.
 // Both lanes hide an unclosed tag up to its known end: an ancestor's close, or EOF.
+// Lane views build on first access, so a caller pays only for its lane.
 /**
  * @param {string} text
  * @param {MarkupOptions} [options]
@@ -303,15 +324,42 @@ function unclosedRanges(tags) {
 export function parseMarkup(text, { opaqueTags = [] } = {}) {
   const { tags, markupRanges, rawRanges, opaqueRanges } = scanMarkup(text, { opaqueTags })
   const unclosed = unclosedRanges(tags)
-  /** @type {(ranges: ReadonlyArray<ReadonlyRange>) => ReadonlyArray<readonly [number, number]>} */
-  const frozen = (ranges) => Object.freeze(mergeRanges(ranges).map((range) => Object.freeze(range)))
+  const modelMasked = blankRanges(text, [
+    ...markupRanges,
+    ...rawRanges,
+    ...unclosed,
+    ...opaqueRanges,
+  ])
+  const scorchMasked = blankRanges(text, [...markupRanges, ...rawRanges, ...unclosed])
+  const modelGuarded = frozenRanges([...opaqueRanges, ...rawRanges, ...unclosed])
+  const scorchGuarded = frozenRanges([...rawRanges, ...unclosed])
+  const tokenRanges = frozenRanges([...markupRanges, ...rawRanges])
+  /** @type {ModelLane | undefined} */
+  let model
+  /** @type {ScorchLane | undefined} */
+  let scorch
+  /** @type {TicLane | undefined} */
+  let tic
   return Object.freeze({
-    modelMasked: blankRanges(text, [...markupRanges, ...rawRanges, ...unclosed, ...opaqueRanges]),
-    scorchMasked: blankRanges(text, [...markupRanges, ...rawRanges, ...unclosed]),
-    modelGuarded: frozen([...opaqueRanges, ...rawRanges, ...unclosed]),
-    scorchGuarded: frozen([...rawRanges, ...unclosed]),
-    markupRanges: frozen(markupRanges),
-    tokenRanges: frozen([...markupRanges, ...rawRanges]),
+    modelMasked,
+    scorchMasked,
+    modelGuarded,
+    scorchGuarded,
+    tokenRanges,
+    markupRanges: frozenRanges(markupRanges),
+    skipRanges: frozenRanges([...tokenRanges, ...modelGuarded]),
+    get model() {
+      model ??= modelLane(modelMasked, modelGuarded)
+      return model
+    },
+    get scorch() {
+      scorch ??= scorchLane(scorchMasked, scorchGuarded)
+      return scorch
+    },
+    get tic() {
+      tic ??= ticLane(modelMasked, modelGuarded)
+      return tic
+    },
   })
 }
 
@@ -358,4 +406,169 @@ export function pruneEmptyTags(text, { opaqueTags = [] } = {}) {
     if (doomed.length === 0) return current
     current = dropRanges(current, doomed)
   }
+}
+const HAS_WORD = /[\p{L}\p{N}]/u
+const DIGIT_CHAR = /\d/u
+const STATUS_LINE = /^\s*\[[^\]]*\]\s*$/u
+const FIELD_LABEL = /^\s*[A-Za-z][A-Za-z0-9 _-]{0,40}:/u
+export const OPENING_QUOTES = new Set(['“', '«'])
+export const CLOSING_QUOTES = new Set(['”', '»'])
+
+/**
+ * @param {string} text
+ * @returns {Range[]}
+ */
+export function statusRanges(text) {
+  /** @type {Range[]} */
+  const found = []
+  let lineStart = 0
+  for (const line of text.split('\n')) {
+    if (STATUS_LINE.test(line)) found.push([lineStart, lineStart + line.length])
+    lineStart += line.length + 1
+  }
+  return found
+}
+
+/**
+ * @param {string} text
+ * @returns {Range[]}
+ */
+function labelRanges(text) {
+  /** @type {Range[]} */
+  const found = []
+  let lineStart = 0
+  for (const line of text.split('\n')) {
+    const match = line.match(FIELD_LABEL)
+    if (match) found.push([lineStart, lineStart + match[0].length])
+    lineStart += line.length + 1
+  }
+  return found
+}
+
+/**
+ * @param {string} text
+ * @param {number} at
+ * @returns {boolean}
+ */
+function atLineStart(text, at) {
+  let before = at - 1
+  while (text[before] === ' ' || text[before] === '\t') before--
+  return before < 0 || text[before] === '\n'
+}
+
+/**
+ * A reopening quote is followed directly by dialogue (skipping emphasis
+ * markers); a closing quote at a line start is followed by prose instead.
+ * @param {string} text
+ * @param {number} at
+ * @returns {boolean}
+ */
+function quoteReopens(text, at) {
+  let next = at + 1
+  while (text[next] === '*' || text[next] === '_') next++
+  return HAS_WORD.test(text[next] ?? '')
+}
+
+/**
+ * @param {string} text
+ * @param {number} at
+ * @param {number} open
+ * @param {Range[]} found
+ * @returns {number} the open-quote offset after this character, or -1
+ */
+function quoteStep(text, at, open, found) {
+  const char = text[at]
+  if (char === '"') {
+    // An inch mark after a digit (`6'2" tall`) is not an opening quote;
+    // only skip it while no quote is open, so a closing quote after a
+    // digit inside dialogue still closes.
+    if (open < 0 && DIGIT_CHAR.test(text[at - 1] ?? '')) return open
+    if (open >= 0 && atLineStart(text, at) && quoteReopens(text, at)) {
+      found.push([open, at])
+      return at
+    }
+    if (open < 0) return at
+    found.push([open, at + 1])
+    return -1
+  }
+  if (OPENING_QUOTES.has(char)) return open < 0 ? at : open
+  if (CLOSING_QUOTES.has(char) && open >= 0) {
+    found.push([open, at + 1])
+    return -1
+  }
+  return open
+}
+
+/**
+ * Quotes are scanned over the whole text because dialogue routinely spans
+ * paragraphs. A paragraph that reopens its quote (`"Para one\n\n"Para two"`)
+ * closes the previous span at the reopening quote instead of carrying it.
+ * A quote left open at EOF names no range: a stray `"` (an inch mark, a
+ * missed close) would otherwise turn the whole narration tail into dialogue.
+ * @param {string} text
+ * @returns {Range[]}
+ */
+export function quoteRanges(text) {
+  /** @type {Range[]} */
+  const found = []
+  let open = -1
+  for (let at = 0; at < text.length; at++) open = quoteStep(text, at, open, found)
+  return found
+}
+
+/**
+ * @param {ReadonlyArray<ReadonlyRange>} ranges
+ * @returns {ReadonlyArray<readonly [number, number]>}
+ */
+function frozenRanges(ranges) {
+  return Object.freeze(mergeRanges(ranges).map((range) => Object.freeze(range)))
+}
+
+/**
+ * @param {string} masked
+ * @param {ReadonlyArray<ReadonlyRange>} guarded
+ * @returns {ModelLane}
+ */
+function modelLane(masked, guarded) {
+  const statuses = statusRanges(masked)
+  const quotes = quoteRanges(masked)
+  return Object.freeze({
+    masked,
+    narration: blankRanges(masked, [...statuses, ...quotes]),
+    statuses: frozenRanges(statuses),
+    quotes: frozenRanges(quotes),
+    guarded: frozenRanges([...guarded, ...quotes, ...statuses]),
+  })
+}
+
+/**
+ * @param {string} scorchMasked
+ * @param {ReadonlyArray<ReadonlyRange>} guarded
+ * @returns {ScorchLane}
+ */
+function scorchLane(scorchMasked, guarded) {
+  const statuses = statusRanges(scorchMasked)
+  const masked = blankRanges(scorchMasked, statuses)
+  return Object.freeze({
+    masked,
+    statuses: frozenRanges(statuses),
+    labels: frozenRanges(labelRanges(masked)),
+    quotes: frozenRanges(quoteRanges(masked)),
+    guarded: frozenRanges([...guarded, ...statuses]),
+  })
+}
+
+/**
+ * @param {string} masked
+ * @param {ReadonlyArray<ReadonlyRange>} guarded
+ * @returns {TicLane}
+ */
+function ticLane(masked, guarded) {
+  const statuses = statusRanges(masked)
+  const ticMasked = blankRanges(masked, statuses)
+  return Object.freeze({
+    masked: ticMasked,
+    quotes: frozenRanges(quoteRanges(ticMasked)),
+    guarded: frozenRanges([...guarded, ...statuses]),
+  })
 }

@@ -44,12 +44,12 @@
  * @property {string} setKey
  */
 
-import { isStopWord, quoteRanges, segmentWords, statusRanges } from './cut.js'
+import { isStopWord, segmentWords } from './cut.js'
 import { eligible } from './history.js'
 import { splitList } from './lists.js'
 import { parseMarkup } from './markup.js'
 import { analyzeSentences } from './pos.js'
-import { blankRanges, mergeRanges, pieces, sentences } from './text.js'
+import { pieces, sentences } from './text.js'
 
 const WINDOW = 10
 const MIN_REPLIES = 3
@@ -77,7 +77,7 @@ const cache = new Map()
  * Quote-delimited segments of one sentence, clipped to its range and
  * closed with the tail after the last overlapping quote.
  * @param {AnalyzedSentence} sentence
- * @param {[number, number][]} quotes
+ * @param {ReadonlyArray<readonly [number, number]>} quotes
  * @returns {{ start: number, end: number }[]}
  */
 function quoteSegments(sentence, quotes) {
@@ -103,7 +103,7 @@ function quoteSegments(sentence, quotes) {
  * prose, so no gram bridges the marks, while dialogue still counts on
  * its own tokens.
  * @param {AnalyzedSentence[]} analyzed
- * @param {[number, number][]} quotes
+ * @param {ReadonlyArray<readonly [number, number]>} quotes
  * @returns {AnalyzedSentence[]}
  */
 function splitAtQuotes(analyzed, quotes) {
@@ -167,9 +167,8 @@ function fillSkeletonTokens(analyzed, ranges, found, tagsBySpan, lemmasBySpan) {
  */
 
 async function analyze(mes, opaqueTags) {
-  const { modelMasked, modelGuarded } = parseMarkup(mes, { opaqueTags })
-  const statuses = statusRanges(modelMasked)
-  const masked = blankRanges(modelMasked, statuses)
+  const { tic: lane } = parseMarkup(mes, { opaqueTags })
+  const { masked, quotes } = lane
   const found = segmentWords(masked)
   const ranges = sentences(masked)
   // One compromise parse per sentence feeds both tags and lemmas.
@@ -191,7 +190,7 @@ async function analyze(mes, opaqueTags) {
   // Plain markup (`<em>`) is not guarded, so emphasis still joins.
   /** @type {AnalyzedSentence[]} */
   let split = analyzed
-  for (const [start, end] of mergeRanges([...modelGuarded, ...statuses])) {
+  for (const [start, end] of lane.guarded) {
     /** @type {AnalyzedSentence[]} */
     const next = []
     for (const sentence of split) {
@@ -206,7 +205,6 @@ async function analyze(mes, opaqueTags) {
     }
     split = next
   }
-  const quotes = quoteRanges(masked)
   if (quotes.length > 0) split = splitAtQuotes(split, quotes)
   return { sentences: split, masked }
 }
