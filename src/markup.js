@@ -30,7 +30,6 @@
  * @property {ReadonlyArray<readonly [number, number]>} guarded
  * @typedef {Object} ScorchLane
  * @property {string} masked
- * @property {ReadonlyArray<readonly [number, number]>} statuses
  * @property {ReadonlyArray<readonly [number, number]>} labels
  * @property {ReadonlyArray<readonly [number, number]>} quotes
  * @property {ReadonlyArray<readonly [number, number]>} guarded
@@ -525,6 +524,14 @@ function frozenRanges(ranges) {
 }
 
 /**
+ * @param {ReadonlyArray<ReadonlyRange>} ranges
+ * @returns {ReadonlyArray<readonly [number, number]>}
+ */
+function frozenCopy(ranges) {
+  return Object.freeze(ranges.map((range) => Object.freeze(range)))
+}
+
+/**
  * @param {string} masked
  * @param {ReadonlyArray<ReadonlyRange>} guarded
  * @returns {ModelLane}
@@ -535,8 +542,8 @@ function modelLane(masked, guarded) {
   return Object.freeze({
     masked,
     narration: blankRanges(masked, [...statuses, ...quotes]),
-    statuses: frozenRanges(statuses),
-    quotes: frozenRanges(quotes),
+    statuses: frozenCopy(statuses),
+    quotes: frozenCopy(quotes),
     guarded: frozenRanges([...guarded, ...quotes, ...statuses]),
   })
 }
@@ -551,9 +558,8 @@ function scorchLane(scorchMasked, guarded) {
   const masked = blankRanges(scorchMasked, statuses)
   return Object.freeze({
     masked,
-    statuses: frozenRanges(statuses),
-    labels: frozenRanges(labelRanges(masked)),
-    quotes: frozenRanges(quoteRanges(masked)),
+    labels: frozenCopy(labelRanges(masked)),
+    quotes: frozenCopy(quoteRanges(masked)),
     guarded: frozenRanges([...guarded, ...statuses]),
   })
 }
@@ -568,7 +574,7 @@ function ticLane(masked, guarded) {
   const ticMasked = blankRanges(masked, statuses)
   return Object.freeze({
     masked: ticMasked,
-    quotes: frozenRanges(quoteRanges(ticMasked)),
+    quotes: frozenCopy(quoteRanges(ticMasked)),
     guarded: frozenRanges([...guarded, ...statuses]),
   })
 }
