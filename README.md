@@ -9,7 +9,7 @@ Redpen reads every reply your model writes and cuts the slop out of it before yo
 
 It only cuts. It never rewrites a word, never calls a second LLM, and never touches your own messages.
 
-<img src="assets/demo.gif" width="640" alt="A SillyTavern chat showing the same reply twice. With Redpen off it reads “Her breath hitches. She crosses the room and stays there, chest heaving.” With Redpen on it reads “She crosses the room.” and a notice lists the two cuts.">
+<img src="assets/demo.gif" width="640" alt="A SillyTavern chat showing the same reply twice. With Redpen off it reads “Her breath hitches. She crosses the room and stays there, chest heaving.” With Redpen on it reads “She crosses the room.” and the ⋯ menu on that reply offers Redpen cuts (2) to see or restore them.">
 
 The model behind it is [Redpen Slop 11M](https://huggingface.co/dempfi/redpen-slop-11m), an 11M-parameter token classifier. It runs on your own machine, in the browser or on your SillyTavern server, so nothing you write goes to a third party.
 
@@ -78,9 +78,10 @@ Redpen cuts raw source spans, never a rendered DOM. A tag parser scans the store
 | Scorch fallback | 35% | When deleting the listed words would take this share of a sentence, remove the whole sentence or quote instead. |
 | Words and phrases scorch removes | A built-in legal and financial list | One per line, or separated by `\|`. Case-insensitive, whole-word. |
 | Opaque tags | A built-in preset HUD list | One per line, or separated by `\|`. The model ignores their contents; scorch still removes listed words there. Empty ones are never pruned. |
-| Show what was cut | On | A small notice listing up to five cuts, plus how many more there were. |
+| Cut slop in this whole chat | — | A button that cuts every reply in the active chat at once, with a Cancel button while it runs. |
+| Restore all | — | A button that restores every cut reply to its pre-Redpen text. Messages edited by hand are skipped. |
 
-Greetings and your own messages are never changed, and Redpen never restores an earlier copy of a reply.
+Greetings and your own messages are never changed. A cut reply keeps its pre-Redpen text in the chat file: open the ⋯ menu on the reply and choose Redpen cuts (N) to see what was removed or restore it, or use Restore all in the settings panel.
 
 ## Limits
 

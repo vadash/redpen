@@ -1,12 +1,21 @@
-import { DEFAULTS, redpen } from './src/cut.js'
+import { DEFAULTS } from './src/cut.js'
+import {
+  clearRecord,
+  isDiverged,
+  menuCount,
+  processAll,
+  processMessage,
+  recordOf,
+  restoreMessage,
+  restorableCounts,
+  revertAll,
+} from './src/history.js'
 import { loadScorer } from './src/model.js'
 
 const KEY = 'redpen'
 const TRANSFORMERS = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2'
-const INITIAL = Object.freeze({ enabled: true, ...DEFAULTS, notify: true })
-const LEGACY = ['keepOriginal', 'skipDialogue']
-const NOTE_LIMIT = 5
-const NOTE_CHARS = 80
+const INITIAL = Object.freeze({ enabled: true, ...DEFAULTS })
+const LEGACY = ['keepOriginal', 'skipDialogue', 'notify']
 const context = () => globalThis.SillyTavern.getContext()
 
 function settings() {
@@ -39,6 +48,15 @@ async function serverScorer() {
 
 let scorer
 let place
+/** @type {HTMLButtonElement | null} */
+let processButton = null
+/** @type {HTMLButtonElement | null} */
+let restoreButton = null
+/** @type {HTMLElement | null} */
+let statusEl = null
+let batchRunning = false
+let batchCancelled = false
+let chatChanged = false
 function loadedScorer() {
   scorer ??= (async () => {
     const remote = await serverScorer()
@@ -63,35 +81,247 @@ function showPlace() {
         : 'The model runs in this browser.'
 }
 
-function summary(cuts) {
-  const shown = cuts.slice(0, NOTE_LIMIT).map((cut) => {
-    const text = cut.removed.replace(/\s+/gu, ' ').trim()
-    return text.length > NOTE_CHARS ? `${text.slice(0, NOTE_CHARS - 1)}…` : text
-  })
-  if (cuts.length > NOTE_LIMIT) shown.push(`+${cuts.length - NOTE_LIMIT} more`)
-  return shown.join(' · ')
+function errorToast(text) {
+  globalThis.toastr?.error(text, 'Redpen')
+}
+
+function setStatus(text) {
+  if (statusEl) statusEl.textContent = text
+}
+
+function appendStatus(suffix) {
+  if (!statusEl) return
+  statusEl.textContent = statusEl.textContent ? `${statusEl.textContent} · ${suffix}` : suffix
+}
+
+async function trySave() {
+  try {
+    await context().saveChat()
+    return true
+  } catch (error) {
+    // biome-ignore lint/suspicious/noConsole: a failed save must stay visible because the host gives no other error channel here
+    console.error('Redpen kept its changes in memory but could not save the chat:', error)
+    errorToast('Redpen could not save the chat. The cuts stay in memory for now.')
+    appendStatus('Save failed')
+    return false
+  }
+}
+
+function refreshCounts() {
+  if (!restoreButton) return
+  const { restorable } = restorableCounts(context().chat)
+  restoreButton.textContent = `Restore all (${restorable})`
+  restoreButton.disabled = restorable === 0
+}
+
+function escapeHtml(text) {
+  return text
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;')
+}
+
+function cutsBody(record) {
+  let html = ''
+  let pos = 0
+  for (const [start, end] of record.spans) {
+    const from = Math.max(start, pos)
+    if (from > pos) html += escapeHtml(record.original.slice(pos, from))
+    const removed = record.original.slice(from, Math.max(end, from))
+    html += `<span class="redpen-deleted">${escapeHtml(removed)}</span>`
+    pos = Math.max(end, from)
+  }
+  return html + escapeHtml(record.original.slice(pos))
+}
+
+function sweepOne(mesid) {
+  const block = document.querySelector(`#chat .mes[mesid="${mesid}"]`)
+  if (!block) return
+  const host = block.querySelector('.extraMesButtons')
+  if (!host) return
+  const message = context().chat[Number(mesid)]
+  const count = message ? menuCount(message) : 0
+  const existing = host.querySelector('.redpen_cuts')
+  if (!count) {
+    existing?.remove()
+    return
+  }
+  const title = `Redpen cuts (${count})`
+  if (existing) {
+    existing.setAttribute('title', title)
+    return
+  }
+  const item = document.createElement('div')
+  item.className = 'mes_button fa-solid fa-scissors redpen_cuts'
+  item.title = title
+  host.append(item)
+}
+
+function sweep(id) {
+  if (id !== undefined && id !== null && id !== '') {
+    sweepOne(String(id))
+    return
+  }
+  for (const block of document.querySelectorAll('#chat .mes')) {
+    const mesid = block.getAttribute('mesid')
+    if (mesid !== null) sweepOne(mesid)
+  }
 }
 
 async function onMessage(id, type) {
   const options = settings()
   if (!options.enabled || type === 'first_message') return
-  const { chat, updateMessageBlock, saveChat } = context()
+  const { chat, updateMessageBlock } = context()
   const message = chat[id]
   if (!message || message.is_user || message.is_system || !message.mes) return
 
   try {
-    const { text, cuts } = await redpen(message.mes, await loadedScorer(), options)
-    if (!cuts.length) return
-    message.mes = text
-    if (Array.isArray(message.swipes) && Number.isInteger(message.swipe_id))
-      message.swipes[message.swipe_id] = text
+    const status = await processMessage(message, await loadedScorer(), options, id)
+    if (status === 'failed') {
+      errorToast('Redpen could not cut this reply. It was left unchanged.')
+      return
+    }
+    if (status !== 'cut' && status !== 'clean') return
     if (document.querySelector(`#chat [mesid="${id}"]`)) updateMessageBlock(id, message)
-    await saveChat()
-    if (options.notify) globalThis.toastr?.info(summary(cuts), `Redpen cut ${cuts.length}`)
+    await trySave()
+    sweep(id)
+    refreshCounts()
   } catch (error) {
     // biome-ignore lint/suspicious/noConsole: a failed run must stay visible to the host user because the host gives no other error channel here
     console.error('Redpen left the message untouched:', error)
+    errorToast('Redpen could not cut this reply. It was left unchanged.')
   }
+}
+
+async function openCuts(id) {
+  const { chat, callGenericPopup, POPUP_TYPE, POPUP_RESULT } = context()
+  const message = chat[id]
+  if (!message) return
+  const record = recordOf(message)
+  if (!(record && record.cuts.length)) return
+  const html =
+    `<h3>Redpen cut ${record.cuts.length} from this message</h3>` +
+    `<div class="redpen-cuts-text">${cutsBody(record)}</div>`
+  const result = await callGenericPopup(html, POPUP_TYPE.TEXT, '', {
+    wide: true,
+    large: true,
+    allowVerticalScrolling: true,
+    okButton: 'Close',
+    customButtons: [{ text: 'Restore original', result: POPUP_RESULT.CUSTOM1 }],
+  })
+  if (result !== POPUP_RESULT.CUSTOM1) return
+  const current = context().chat[id]
+  if (!current) return
+  if (isDiverged(current)) {
+    const confirm = await callGenericPopup(
+      'This message changed since Redpen cut it. Restoring discards those changes.',
+      POPUP_TYPE.CONFIRM,
+      '',
+      { okButton: 'Restore original', cancelButton: 'Cancel' },
+    )
+    if (confirm !== POPUP_RESULT.AFFIRMATIVE) return
+    // restoreMessage refuses diverged records, so a confirmed restore applies the original here.
+    const divergedRecord = recordOf(current)
+    if (!divergedRecord) return
+    current.mes = divergedRecord.original
+    if (Array.isArray(current.swipes) && current.swipes.length) {
+      const swipeId = current.swipe_id
+      const swipe =
+        Number.isInteger(swipeId) && swipeId >= 0 && swipeId < current.swipes.length ? swipeId : 0
+      current.swipes[swipe] = divergedRecord.original
+    }
+    clearRecord(current)
+  } else if (restoreMessage(current) !== 'restored') {
+    return
+  }
+  const { updateMessageBlock } = context()
+  if (document.querySelector(`#chat [mesid="${id}"]`)) updateMessageBlock(id, current)
+  await trySave()
+  sweep(id)
+  refreshCounts()
+}
+
+async function runBatch() {
+  if (batchRunning) return
+  batchRunning = true
+  batchCancelled = false
+  chatChanged = false
+  const label = processButton?.textContent
+  if (processButton) processButton.textContent = 'Cancel'
+  try {
+    let score
+    try {
+      score = await loadedScorer()
+    } catch (error) {
+      // biome-ignore lint/suspicious/noConsole: a failed model load must stay visible because the host gives no other error channel here
+      console.error('Redpen could not load the model:', error)
+      errorToast('Redpen could not load the model. The chat was not changed.')
+      setStatus('Model failed to load. Nothing was cut.')
+      return
+    }
+    // ST splices the live chat array on chat load, so the run holds its own snapshot of the message references.
+    const snapshot = [...context().chat]
+    const beforeTexts = snapshot.map((message) => message.mes)
+    const counts = await processAll(snapshot, score, settings(), {
+      cancelled: () => batchCancelled,
+      onProgress: (done, total) => setStatus(`Cutting slop… ${done} of ${total}`),
+    })
+    if (!chatChanged) {
+      const { updateMessageBlock } = context()
+      for (let index = 0; index < snapshot.length; index++) {
+        const message = snapshot[index]
+        if (message.mes === beforeTexts[index]) continue
+        if (document.querySelector(`#chat [mesid="${index}"]`)) updateMessageBlock(index, message)
+      }
+    }
+    const attempted = counts.cut + counts.clean + counts.failed + counts.recorded
+    let text =
+      `Cut ${counts.cut} · Clean ${counts.clean} · Failed ${counts.failed}` +
+      ` · Already processed ${counts.recorded}`
+    if (counts.stopped) text += ` · Stopped at ${attempted} of ${counts.total}`
+    setStatus(text)
+    if (chatChanged) setStatus(`${text} · Nothing saved (chat changed)`)
+    else await trySave()
+    sweep()
+    refreshCounts()
+  } finally {
+    batchRunning = false
+    if (processButton) processButton.textContent = label ?? 'Cut slop in this whole chat'
+  }
+}
+
+async function runRevertAll() {
+  const { callGenericPopup, POPUP_TYPE, POPUP_RESULT } = context()
+  const before = restorableCounts(context().chat)
+  if (!before.restorable) {
+    refreshCounts()
+    return
+  }
+  let text = `Restore ${before.restorable} messages to pre-Redpen text?`
+  if (before.diverged > 0) text += ` ${before.diverged} changed message(s) will be skipped.`
+  const result = await callGenericPopup(text, POPUP_TYPE.CONFIRM, '', {
+    okButton: 'Restore all',
+    cancelButton: 'Cancel',
+  })
+  if (result !== POPUP_RESULT.AFFIRMATIVE) return
+  const { chat, updateMessageBlock } = context()
+  const restoredIds = []
+  chat.forEach((message, index) => {
+    if (menuCount(message) > 0 && !isDiverged(message)) restoredIds.push(index)
+  })
+  const counts = revertAll(chat)
+  for (const id of restoredIds) {
+    if (document.querySelector(`#chat [mesid="${id}"]`)) updateMessageBlock(id, chat[id])
+  }
+  const status =
+    `Restored ${counts.restored} · Skipped changed ${counts.skippedChanged}` +
+    ` · Cleared clean ${counts.clearedClean}`
+  setStatus(status)
+  await trySave()
+  sweep()
+  refreshCounts()
 }
 
 function readInput(input, percent) {
@@ -137,10 +367,53 @@ async function mountSettings() {
       save()
     })
   }
+  processButton = /** @type {HTMLButtonElement | null} */ (
+    panel.querySelector('[data-redpen-process]')
+  )
+  restoreButton = /** @type {HTMLButtonElement | null} */ (
+    panel.querySelector('[data-redpen-restore]')
+  )
+  statusEl = /** @type {HTMLElement | null} */ (panel.querySelector('[data-redpen-status]'))
+  processButton?.addEventListener('click', () => {
+    if (batchRunning) batchCancelled = true
+    else void runBatch()
+  })
+  restoreButton?.addEventListener('click', () => void runRevertAll())
+  refreshCounts()
   place = (await serverScorer()) ? 'server' : 'browser'
   showPlace()
 }
 
 const { eventSource, eventTypes } = context()
 eventSource.on(eventTypes.MESSAGE_RECEIVED, onMessage)
+eventSource.on(eventTypes.CHARACTER_MESSAGE_RENDERED, (id) => sweep(id))
+eventSource.on(eventTypes.USER_MESSAGE_RENDERED, (id) => sweep(id))
+eventSource.on(eventTypes.MORE_MESSAGES_LOADED, () => sweep())
+eventSource.on(eventTypes.MESSAGE_SWIPED, (id) => {
+  sweep(id)
+  refreshCounts()
+})
+eventSource.on(eventTypes.MESSAGE_UPDATED, (id) => {
+  sweep(id)
+  refreshCounts()
+})
+eventSource.on(eventTypes.MESSAGE_EDITED, (id) => {
+  sweep(id)
+  refreshCounts()
+})
+eventSource.on(eventTypes.CHAT_CHANGED, () => {
+  if (batchRunning) chatChanged = true
+  sweep()
+  refreshCounts()
+})
+document.addEventListener('click', (event) => {
+  const target = event.target
+  if (!(target instanceof Element)) return
+  const item = target.closest('.redpen_cuts')
+  if (!item) return
+  const mesid = item.closest('.mes')?.getAttribute('mesid')
+  if (mesid === null || mesid === undefined) return
+  void openCuts(Number(mesid))
+})
 await mountSettings()
+sweep()

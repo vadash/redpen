@@ -13,3 +13,13 @@
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   resize: vertical;
 }
+
+.redpen-deleted {
+  color: var(--error-color, #e5534b);
+  text-decoration: line-through;
+}
+
+.redpen-cuts-text {
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
