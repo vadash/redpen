@@ -1,4 +1,5 @@
 // @ts-strict
+// biome-ignore-all lint/complexity/noExcessiveCognitiveComplexity lint/complexity/noExcessiveLinesPerFunction: scanMarkup is one scanner over coupled tag and stack state; splitting it scatters that state across helpers
 
 /**
  * @typedef {[number, number]} Range
@@ -53,13 +54,14 @@ const VOID_TAGS = new Set([
 const HAS_CONTENT = /[\p{L}\p{N}]/u
 const OPEN_TAG = /<([A-Za-z][A-Za-z0-9:_-]*)/uy
 const CLOSE_TAG = /<\/([A-Za-z][A-Za-z0-9:_-]*)\s*>/uy
+const TAG_SPLIT = /[\s,|]+/u
 
 /**
  * @param {string | string[] | null | undefined} value
  * @returns {Set<string>}
  */
 function tagNames(value) {
-  const names = typeof value === 'string' ? value.split(/[\s,|]+/u) : [...(value ?? [])]
+  const names = typeof value === 'string' ? value.split(TAG_SPLIT) : [...(value ?? [])]
   return new Set(names.filter(Boolean).map((name) => String(name).toLowerCase()))
 }
 
@@ -92,7 +94,7 @@ function openTagEnd(text, from) {
  * @returns {{ closeStart: number, closeEnd: number } | null}
  */
 function rawClose(name, text, from) {
-  const close = new RegExp(`</${name}\\s*>`, 'gi')
+  const close = new RegExp(`</${name}\\s*>`, 'giu')
   close.lastIndex = from
   const match = close.exec(text)
   return match ? { closeStart: match.index, closeEnd: match.index + match[0].length } : null
@@ -205,7 +207,7 @@ function scanMarkup(text, { opaqueTags = [] } = {}) {
       continue
     }
 
-    const rawName = open[1]
+    const [, rawName] = open
     const name = rawName.toLowerCase()
     const selfClosing =
       VOID_TAGS.has(name) ||
@@ -322,8 +324,9 @@ export function removeText(text, ranges) {
  * @returns {string}
  */
 export function pruneEmptyTags(text, { opaqueTags = [] } = {}) {
+  let current = text
   while (true) {
-    const { tags, markupRanges } = scanMarkup(text, { opaqueTags })
+    const { tags, markupRanges } = scanMarkup(current, { opaqueTags })
     /** @type {Range[]} */
     const doomed = []
     for (const tag of tags) {
@@ -342,10 +345,10 @@ export function pruneEmptyTags(text, { opaqueTags = [] } = {}) {
       const markup = markupRanges
         .filter(([start, end]) => start >= open && end <= close)
         .map(([start, end]) => /** @type {Range} */ ([start - open, end - open]))
-      if (!HAS_CONTENT.test(dropRanges(text.slice(open, close), markup)))
+      if (!HAS_CONTENT.test(dropRanges(current.slice(open, close), markup)))
         doomed.push([tag.start, tag.end])
     }
-    if (!doomed.length) return text
-    text = dropRanges(text, doomed)
+    if (doomed.length === 0) return current
+    current = dropRanges(current, doomed)
   }
 }

@@ -2,12 +2,6 @@ import { nodeScorer } from './scorer.js'
 
 const MAX_TEXTS = 512
 
-export const info = {
-  id: 'redpen',
-  name: 'Redpen',
-  description: 'Scores model replies for slop on the server, so no browser has to run the model.',
-}
-
 async function payload(request) {
   if (request.body && typeof request.body === 'object') return request.body
   const chunks = []
@@ -33,6 +27,7 @@ export async function init(router) {
       }
       const score = await nodeScorer()
       const scores = []
+      // biome-ignore lint/performance/noAwaitInLoops: one shared model instance scores sequentially; parallel calls would interleave its tensor work
       for (const text of texts) scores.push(await score(text))
       return response.json({ scores })
     } catch (error) {
@@ -40,4 +35,10 @@ export async function init(router) {
       return response.status(500).json({ error: 'scoring failed' })
     }
   })
+}
+
+export const info = {
+  id: 'redpen',
+  name: 'Redpen',
+  description: 'Scores model replies for slop on the server, so no browser has to run the model.',
 }

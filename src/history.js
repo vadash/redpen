@@ -48,7 +48,7 @@ import { redpen } from './cut.js'
  * @returns {number} active swipe index, or -1 when the message carries no swipes
  */
 function swipeIndex(message) {
-  if (!(Array.isArray(message.swipes) && message.swipes.length)) return -1
+  if (!(Array.isArray(message.swipes) && message.swipes.length > 0)) return -1
   const id = message.swipe_id
   return typeof id === 'number' && Number.isInteger(id) && id >= 0 && id < message.swipes.length
     ? id
@@ -112,9 +112,11 @@ export function writeRecord(message, record) {
  * @returns {void}
  */
 export function clearRecord(message) {
+  // biome-ignore lint/performance/noDelete: clearing must remove the key so the host no longer sees the record
   if (message.extra) delete message.extra.redpen
   const index = swipeIndex(message)
   const extra = index >= 0 ? message.swipe_info?.[index]?.extra : undefined
+  // biome-ignore lint/performance/noDelete: clearing must remove the key so the host no longer sees the record
   if (extra) delete extra.redpen
 }
 
@@ -174,7 +176,7 @@ export async function processMessage(message, score, settings, index) {
     cuts: result.cuts,
     spans: result.spans,
   })
-  return result.cuts.length ? 'cut' : 'clean'
+  return result.cuts.length > 0 ? 'cut' : 'clean'
 }
 
 /**
@@ -196,6 +198,7 @@ export async function processAll(messages, score, settings, hooks) {
       counts.stopped = true
       break
     }
+    // biome-ignore lint/performance/noAwaitInLoops: messages process in order so cancellation and progress hooks observe each result before the next starts
     const status = await processMessage(message, score, settings, index)
     if (status === 'cut') counts.cut++
     else if (status === 'clean') counts.clean++

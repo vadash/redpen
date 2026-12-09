@@ -13,6 +13,48 @@
  * @property {number} end
  */
 
+const WORD_CHAR = /[\p{L}\p{N}]/u
+
+/**
+ * @param {ReadonlyRange} range
+ * @param {ReadonlyArray<ReadonlyRange>} cuts
+ * @param {Range[]} found
+ * @returns {void}
+ */
+function subtractOne(range, cuts, found) {
+  const [start, end] = range
+  let at = start
+  for (const [cutStart, cutEnd] of cuts) {
+    if (cutEnd <= at) continue
+    if (cutStart >= end) break
+    if (cutStart > at) found.push([at, cutStart])
+    at = Math.max(at, cutEnd)
+    if (at >= end) break
+  }
+  if (at < end) found.push([at, end])
+}
+
+/**
+ * @param {string} line
+ * @param {number} lineStart
+ * @param {Sentence[]} found
+ * @returns {void}
+ */
+function sentencesInLine(line, lineStart, found) {
+  let from = 0
+  /** @type {(to: number) => void} */
+  const push = (to) => {
+    const raw = line.slice(from, to)
+    const lead = raw.length - raw.trimStart().length
+    if (raw.trim())
+      found.push({ start: lineStart + from + lead, end: lineStart + from + raw.trimEnd().length })
+    from = to
+  }
+  for (const match of line.matchAll(/[.!?…]+["”’»*_)\]]*(?=\s|$)/gu))
+    push(match.index + match[0].length)
+  push(line.length)
+}
+
 /**
  * @param {ReadonlyArray<ReadonlyRange>} ranges
  * @returns {Range[]}
@@ -56,17 +98,7 @@ export function blankRanges(text, ranges) {
 export function subtractRanges(ranges, cuts) {
   /** @type {Range[]} */
   const found = []
-  for (const [start, end] of ranges) {
-    let at = start
-    for (const [cutStart, cutEnd] of cuts) {
-      if (cutEnd <= at) continue
-      if (cutStart >= end) break
-      if (cutStart > at) found.push([at, cutStart])
-      at = Math.max(at, cutEnd)
-      if (at >= end) break
-    }
-    if (at < end) found.push([at, end])
-  }
+  for (const range of ranges) subtractOne(range, cuts, found)
   return found
 }
 
@@ -79,7 +111,7 @@ export function pieces(text) {
     text: match[0],
     start: match.index,
     end: match.index + match[0].length,
-    word: /[\p{L}\p{N}]/u.test(match[0]),
+    word: WORD_CHAR.test(match[0]),
   }))
 }
 
@@ -92,19 +124,7 @@ export function sentences(text) {
   const found = []
   let lineStart = 0
   for (const line of text.split('\n')) {
-    let from = 0
-    /** @type {(to: number) => void} */
-    // biome-ignore lint/suspicious/noLoopFunc: push runs synchronously in the same iteration and never leaves the loop
-    const push = (to) => {
-      const raw = line.slice(from, to)
-      const lead = raw.length - raw.trimStart().length
-      if (raw.trim())
-        found.push({ start: lineStart + from + lead, end: lineStart + from + raw.trimEnd().length })
-      from = to
-    }
-    for (const match of line.matchAll(/[.!?…]+["”’»*_)\]]*(?=\s|$)/gu))
-      push(match.index + match[0].length)
-    push(line.length)
+    sentencesInLine(line, lineStart, found)
     lineStart += line.length + 1
   }
   return found

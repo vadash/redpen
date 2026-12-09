@@ -1,4 +1,4 @@
-import { pieces } from '../src/cut.js'
+import { pieces } from '../src/text.js'
 
 const scorer =
   (hot, prob = 0.999) =>

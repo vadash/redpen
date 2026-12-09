@@ -19,9 +19,36 @@
       "preset": "recommended",
       "correctness": "error",
       "suspicious": "error",
-      "complexity": "warn",
+      "complexity": {
+        "preset": "recommended",
+        "noVoid": "off",
+        "noExcessiveCognitiveComplexity": "warn",
+        "noExcessiveLinesPerFunction": "warn",
+        "useOptionalChain": "warn"
+      },
       "performance": "warn",
-      "style": "warn",
+      "style": {
+        "preset": "recommended",
+        "useBlockStatements": "off",
+        "noTernary": "off",
+        "noContinue": "off",
+        "noIncrementDecrement": "off",
+        "noMagicNumbers": "off",
+        "useNamingConvention": "off",
+        "noExcessiveLinesPerFile": "off",
+        "useNamedCaptureGroup": "off",
+        "useExplicitLengthCheck": "warn",
+        "useConsistentMethodSignatures": "warn",
+        "useDestructuring": "warn",
+        "useTemplate": "warn",
+        "useExportsLast": "warn",
+        "useUnicodeRegex": "warn",
+        "noParameterAssign": "warn",
+        "noExportedImports": "warn",
+        "useDefaultParameterLast": "warn",
+        "noHexColors": "warn",
+        "noProcessEnv": "warn"
+      },
       "a11y": "warn",
       "nursery": "off"
     }
@@ -38,7 +65,8 @@
             "noNodejsModules": "off",
             "useQwikValidLexicalScope": "off"
           },
-          "suspicious": { "preset": "recommended", "noConsole": "off" }
+          "suspicious": { "preset": "recommended", "noConsole": "off" },
+          "style": { "preset": "recommended", "noProcessEnv": "off" }
         }
       }
     },

@@ -59,16 +59,16 @@ interface RedpenPopupOptions {
 
 interface SillyTavernContext {
   extensionSettings: Record<string, RedpenExtensionSettings | undefined>
-  getRequestHeaders(): Record<string, string>
-  saveSettingsDebounced(): void
-  saveChat(): Promise<void>
-  updateMessageBlock(id: number, message: RedpenChatMessage): void
-  callGenericPopup(
+  getRequestHeaders: () => Record<string, string>
+  saveSettingsDebounced: () => void
+  saveChat: () => Promise<void>
+  updateMessageBlock: (id: number, message: RedpenChatMessage) => void
+  callGenericPopup: (
     content: string,
     type: number,
     inputValue?: string,
     options?: RedpenPopupOptions,
-  ): Promise<number | null>
+  ) => Promise<number | null>
   POPUP_TYPE: {
     TEXT: number
     CONFIRM: number
@@ -81,7 +81,7 @@ interface SillyTavernContext {
   }
   chat: RedpenChatMessage[]
   eventSource: {
-    on(event: string, listener: (...args: unknown[]) => void): void
+    on: (event: string, listener: (...args: unknown[]) => void) => void
   }
   eventTypes: {
     MESSAGE_RECEIVED: string
@@ -96,12 +96,12 @@ interface SillyTavernContext {
 }
 
 interface SillyTavernHost {
-  getContext(): SillyTavernContext
+  getContext: () => SillyTavernContext
 }
 
 interface ToastrHost {
-  info(message: string, title?: string): void
-  error(message: string, title?: string): void
+  info: (message: string, title?: string) => void
+  error: (message: string, title?: string) => void
 }
 
 declare var SillyTavern: SillyTavernHost

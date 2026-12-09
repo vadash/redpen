@@ -157,6 +157,7 @@ test('ineligible messages are skipped without calling the scorer', async () => {
   ]
   for (const { message, index } of cases) {
     const calls = []
+    // biome-ignore lint/performance/noAwaitInLoops: cases run sequentially so a failure names its case
     const status = await processMessage(message, trackingScorer(calls), settings, index)
     assert.equal(status, 'ineligible')
     assert.deepEqual(calls, [])
@@ -301,6 +302,7 @@ test('revertAll and restorableCounts bucket restored, diverged, and clean record
   assert.equal(plain.mes, 'Never processed at all.')
 })
 
+// biome-ignore lint/complexity/noExcessiveLinesPerFunction: one scenario assertion sequence; splitting it would scatter the setup it verifies
 test('processAll buckets cut, clean, failed, and recorded over eligible messages', async () => {
   const greeting = { mes: 'Greeting unique phrase opens the chat.' }
   const recordedText = 'Recorded unique phrase remains. Another sentence stays.'

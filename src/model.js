@@ -1,6 +1,5 @@
 import { pieces } from './text.js'
 
-export const MODEL = 'dempfi/redpen-slop-11m'
 const MAX_TOKENS = 128
 
 /**
@@ -48,3 +47,5 @@ export async function loadScorer(transformers, { model = MODEL, onProgress } = {
     return found.map((piece, index) => ({ ...piece, prob: probs[index] }))
   }
 }
+
+export const MODEL = 'dempfi/redpen-slop-11m'

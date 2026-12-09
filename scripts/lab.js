@@ -7,7 +7,7 @@ const USAGE = 'Usage: node scripts/lab.js <chat.jsonl>'
 const SNIPPET = 120
 const KINDS = ['sentence', 'tail', 'scorch']
 
-const path = process.argv[2]
+const [, , path] = process.argv
 if (!path) {
   console.error(USAGE)
   process.exit(1)
@@ -81,6 +81,7 @@ function tagEnd(text, from) {
   return -1
 }
 
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: a single-pass tag scanner mirroring the markup parser; splitting it scatters the scan state
 function tagBalance(text) {
   let open = 0
   let close = 0
@@ -120,7 +121,7 @@ function tagBalance(text) {
     if (!selfClosing) open++
     at = end
     if (RAW_TAGS.has(name) && !selfClosing) {
-      const rawClose = new RegExp(`</${name}\\s*>`, 'gi')
+      const rawClose = new RegExp(`</${name}\\s*>`, 'giu')
       rawClose.lastIndex = end
       const found = rawClose.exec(text)
       if (!found) break
@@ -140,6 +141,7 @@ try {
 
   for (const [index, text] of texts.entries()) {
     const before = tagBalance(text)
+    // biome-ignore lint/performance/noAwaitInLoops: messages score sequentially against one model and print in order
     const { text: after, cuts } = await redpen(text, score, DEFAULTS)
     const balance = tagBalance(after)
     if (after !== text) changed++
@@ -151,9 +153,8 @@ try {
     ]).filter(([, count]) => count)
     for (const cut of cuts) counts.set(cut.kind, (counts.get(cut.kind) ?? 0) + 1)
 
-    const detail = kinds.length
-      ? ` (${kinds.map(([kind, count]) => `${kind} ${count}`).join(', ')})`
-      : ''
+    const detail =
+      kinds.length > 0 ? ` (${kinds.map(([kind, count]) => `${kind} ${count}`).join(', ')})` : ''
     console.log(
       `\n#${index + 1}  ${cuts.length} cuts${detail}  tags ${before.open}/${before.close} -> ${balance.open}/${balance.close}`,
     )

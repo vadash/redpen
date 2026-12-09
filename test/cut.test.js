@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { DEFAULTS, pieces, redpen, sentences } from '../src/cut.js'
+import { DEFAULTS, redpen } from '../src/cut.js'
+import { pieces, sentences } from '../src/text.js'
 import { splitList } from '../src/lists.js'
 import { parseMarkup, pruneEmptyTags, removeText } from '../src/markup.js'
 import { scorer } from './scorer.js'
 
 // The model-lane tests turn scorch off so legal words in prose cannot interfere.
+// biome-ignore lint/style/useDefaultParameterLast: prob stays positional in existing calls while settings is usually omitted
 const run = async (text, hot, settings = {}, prob) =>
   (
     await redpen(text, scorer(hot, prob), {
@@ -446,8 +448,8 @@ test('a status line is protected', async () => {
 test('parse blanks opaque contents for the model but not for scorch', () => {
   const parsed = parseMarkup('<sola_hud>x</sola_hud> hi', { opaqueTags: ['sola_hud'] })
   assert.equal(parsed.modelMasked.length, 25)
-  assert.equal(parsed.modelMasked, ' '.repeat(22) + ' hi')
-  assert.equal(parsed.scorchMasked, ' '.repeat(10) + 'x' + ' '.repeat(11) + ' hi')
+  assert.equal(parsed.modelMasked, `${' '.repeat(22)} hi`)
+  assert.equal(parsed.scorchMasked, `${' '.repeat(10)}x${' '.repeat(11)} hi`)
   assert.deepEqual(parsed.modelGuarded, [[10, 11]])
   assert.deepEqual(parsed.scorchGuarded, [])
   assert.deepEqual(parsed.tokenRanges, [
@@ -458,7 +460,7 @@ test('parse blanks opaque contents for the model but not for scorch', () => {
 
 test('parse masks preserve length and newlines', () => {
   const text = '<hotpink>\nHer breath hitches.\n</hotpink>'
-  const expected = ' '.repeat(9) + '\nHer breath hitches.\n' + ' '.repeat(10)
+  const expected = `${' '.repeat(9)}\nHer breath hitches.\n${' '.repeat(10)}`
   const parsed = parseMarkup(text)
   assert.equal(parsed.modelMasked, expected)
   assert.equal(parsed.scorchMasked, expected)

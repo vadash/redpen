@@ -19,7 +19,7 @@
 }
 
 .redpen-deleted {
-  color: var(--error-color, #e5534b);
+  color: var(--error-color, rgb(229, 83, 75));
   text-decoration: line-through;
 }
 

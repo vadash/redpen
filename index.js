@@ -199,7 +199,7 @@ async function openCuts(id) {
   const message = chat[id]
   if (!message) return
   const record = recordOf(message)
-  if (!(record && record.cuts.length)) return
+  if (!(record?.cuts.length > 0)) return
   const html =
     `<h3>Redpen cut ${record.cuts.length} from this message</h3>` +
     `<div class="redpen-cuts-text">${cutsBody(record)}</div>`
@@ -231,6 +231,7 @@ async function openCuts(id) {
   refreshCounts()
 }
 
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: one host flow (load, batch, save, refresh) sharing batch state; the steps do not separate cleanly
 async function runBatch() {
   if (batchRunning) return
   batchRunning = true
@@ -399,7 +400,7 @@ eventSource.on(eventTypes.CHAT_CHANGED, () => {
   refreshCounts()
 })
 document.addEventListener('click', (event) => {
-  const target = event.target
+  const { target } = event
   if (!(target instanceof Element)) return
   const item = target.closest('.redpen_cuts')
   if (!item) return
