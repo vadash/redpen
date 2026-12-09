@@ -1,3 +1,5 @@
+import { blankRanges, mergeRanges, subtractRanges } from './text.js'
+
 const RAW_TAGS = new Set(['style', 'script', 'svg'])
 const VOID_TAGS = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr'])
 const HAS_CONTENT = /[\p{L}\p{N}]/u
@@ -33,16 +35,6 @@ function rawClose(name, text, from) {
   return match ? { closeStart: match.index, closeEnd: match.index + match[0].length } : null
 }
 
-function mergeRanges(ranges) {
-  const merged = []
-  for (const [start, end] of ranges.filter(([start, end]) => start < end).sort((a, b) => a[0] - b[0])) {
-    const last = merged.at(-1)
-    if (last && start <= last[1]) last[1] = Math.max(last[1], end)
-    else merged.push([start, end])
-  }
-  return merged
-}
-
 function complementRanges(ranges, length) {
   const found = []
   let at = 0
@@ -54,39 +46,12 @@ function complementRanges(ranges, length) {
   return found
 }
 
-function subtractRanges(ranges, cuts) {
-  const found = []
-  for (const [start, end] of ranges) {
-    let at = start
-    for (const [cutStart, cutEnd] of cuts) {
-      if (cutEnd <= at) continue
-      if (cutStart >= end) break
-      if (cutStart > at) found.push([at, cutStart])
-      at = Math.max(at, cutEnd)
-      if (at >= end) break
-    }
-    if (at < end) found.push([at, end])
-  }
-  return found
-}
-
 function dropRanges(text, ranges) {
   const merged = mergeRanges(ranges)
   const parts = []
   let at = 0
   for (const [start, end] of merged) {
     parts.push(text.slice(at, start))
-    at = end
-  }
-  parts.push(text.slice(at))
-  return parts.join('')
-}
-
-function blankRanges(text, ranges) {
-  const parts = []
-  let at = 0
-  for (const [start, end] of mergeRanges(ranges)) {
-    parts.push(text.slice(at, start), text.slice(start, end).replace(/[^\n]/g, ' '))
     at = end
   }
   parts.push(text.slice(at))

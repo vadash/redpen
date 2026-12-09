@@ -1,26 +1,10 @@
 import { splitList } from './lists.js'
 import { maskMarkup, pruneEmptyTags, removeText, scanMarkup } from './markup.js'
-import { blankRanges, mergeRanges, pieces, sentences } from './text.js'
+import { blankRanges, mergeRanges, pieces, sentences, subtractRanges } from './text.js'
 
 const STATUS_LINE = /^\s*\[[^\]]*\]\s*$/u
 const FIELD_LABEL = /^\s*[A-Za-z][A-Za-z0-9 _-]{0,40}:/u
 const ESCAPE = /[.*+?^${}()|[\]\\]/g
-
-function subtract(ranges, cuts) {
-  const found = []
-  for (const [start, end] of ranges) {
-    let at = start
-    for (const [cutStart, cutEnd] of cuts) {
-      if (cutEnd <= at) continue
-      if (cutStart >= end) break
-      if (cutStart > at) found.push([at, cutStart])
-      at = Math.max(at, cutEnd)
-      if (at >= end) break
-    }
-    if (at < end) found.push([at, end])
-  }
-  return found
-}
 
 function statusRanges(text) {
   const found = []
@@ -109,7 +93,7 @@ export function scorch(text, settings = {}) {
     planned.push({
       whole,
       ranges: whole
-        ? subtract([[sentence.start, sentence.end]], mergeRanges([...labels, ...protectedRanges]))
+        ? subtractRanges([[sentence.start, sentence.end]], mergeRanges([...labels, ...protectedRanges]))
         : inSentence.map(match => [match.start, match.end]),
     })
   }

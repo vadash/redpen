@@ -19,6 +19,22 @@ export function blankRanges(text, ranges) {
   return parts.join('')
 }
 
+export function subtractRanges(ranges, cuts) {
+  const found = []
+  for (const [start, end] of ranges) {
+    let at = start
+    for (const [cutStart, cutEnd] of cuts) {
+      if (cutEnd <= at) continue
+      if (cutStart >= end) break
+      if (cutStart > at) found.push([at, cutStart])
+      at = Math.max(at, cutEnd)
+      if (at >= end) break
+    }
+    if (at < end) found.push([at, end])
+  }
+  return found
+}
+
 export function pieces(text) {
   return [...text.matchAll(/[\p{L}\p{N}]+|[^\s\p{L}\p{N}]/gu)].map(match => ({
     text: match[0],
