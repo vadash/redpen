@@ -19,6 +19,7 @@
 
         <label for="redpen_budget">Most narration the model may remove: <span data-redpen-value="maxCutFraction"></span></label>
         <input id="redpen_budget" type="range" min="5" max="60" step="5" data-redpen="maxCutFraction" data-unit="percent">
+        <small>Very short replies keep a small minimum allowance, or one slop sentence would always exceed the share.</small>
 
         <label class="checkbox_label"><input type="checkbox" data-redpen="cutSentences"><span>Remove a sentence when most of it is slop</span></label>
         <label class="checkbox_label"><input type="checkbox" data-redpen="cutTails"><span>Trim a slop tail that starts a new clause</span></label>

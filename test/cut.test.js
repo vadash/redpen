@@ -99,6 +99,18 @@ test('a narration tail after a quote is cut while the quote stays intact', async
   )
 })
 
+test('dialogue spanning paragraphs is never cut, reopened or carried', async () => {
+  const carried = '"I know the way.\n\nCome up here, or send me away." He waits by the door.'
+  assert.equal(await run(carried, ['Come up here']), carried)
+  const reopened = '"I know the way.\n\n"Come up here, or send me away." He waits by the door.'
+  assert.equal(await run(reopened, ['Come up here']), reopened)
+  const after = '"I know the way.\n\nCome up here, or send me away." Her breath hitches. He waits.'
+  assert.equal(
+    await run(after, ['Her breath hitches']),
+    '"I know the way.\n\nCome up here, or send me away." He waits.',
+  )
+})
+
 test('a hot sentence inside a content tag is cut and the empty tag is pruned', async () => {
   assert.equal(
     await run('<hotpink>Her breath hitches.</hotpink> She sits.', ['Her breath hitches']),
@@ -156,12 +168,21 @@ test('sentence cuts and tail cuts can be switched off independently', async () =
 })
 
 test('the cut budget counts narration letters and digits only', async () => {
-  const text =
-    'Her breath hitches. He takes the chair by the window and opens the book on the table.'
-  assert.equal(await run(text, ['Her breath hitches'], { maxCutFraction: 0.2 }), text)
+  const hot = 'Her breath hitches and she catches at the air with both hands now.'
+  const text = `${hot} He takes the chair by the window and opens the book on the table and reads a while in the quiet room. The rain keeps tapping softly against the glass beside them through the evening.`
+  assert.equal(await run(text, [hot], { maxCutFraction: 0.2 }), text)
   assert.equal(
-    await run(text, ['Her breath hitches'], { maxCutFraction: 0.3 }),
-    'He takes the chair by the window and opens the book on the table.',
+    await run(text, [hot], { maxCutFraction: 0.3 }),
+    'He takes the chair by the window and opens the book on the table and reads a while in the quiet room. The rain keeps tapping softly against the glass beside them through the evening.',
+  )
+})
+
+test('a short reply still affords one typical slop sentence', async () => {
+  assert.equal(
+    await run('Her breath hitches. She crosses the room.', ['Her breath hitches'], {
+      maxCutFraction: 0.3,
+    }),
+    'She crosses the room.',
   )
 })
 
@@ -315,6 +336,46 @@ test('a listed word is deleted and the spacing closes up', async () => {
   assert.deepEqual(
     cuts.map((c) => [c.kind, c.removed]),
     [['scorch', 'legal']],
+  )
+})
+
+test('curly apostrophes match straight list entries and the other way', async () => {
+  const kept = 'He nods and stays there a while.'
+  assert.equal(
+    (
+      await scorch('It’s arithmetic. He nods and stays there a while.', {
+        words: "it's arithmetic",
+      })
+    ).text,
+    kept,
+  )
+  assert.equal(
+    (
+      await scorch("It's arithmetic. He nods and stays there a while.", {
+        words: 'it’s arithmetic',
+      })
+    ).text,
+    kept,
+  )
+  assert.equal(
+    (await scorch('His legal, claim stands firm today now.', { words: 'legal,' })).text,
+    'His claim stands firm today now.',
+  )
+})
+
+test('whole-sentence cuts keep unbalanced emphasis delimiters', async () => {
+  const settings = { words: 'breath|hitches', cutSentences: false, cutTails: false }
+  assert.equal(
+    (await scorch('*Her breath hitches. He walked in and sat down.*', settings)).text,
+    '*He walked in and sat down.*',
+  )
+  assert.equal(
+    (await scorch('*He walked in. Her breath hitches.*', settings)).text,
+    '*He walked in.*',
+  )
+  assert.equal(
+    await run('*He walked in. Her breath hitches.*', ['Her breath hitches']),
+    '*He walked in.*',
   )
 })
 

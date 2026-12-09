@@ -179,7 +179,7 @@ async function onMessage(id, type) {
   if (!message || message.is_user || message.is_system || !message.mes) return
 
   try {
-    const status = await processMessage(message, await loadedScorer(), options, id)
+    const status = await processMessage(message, await loadedScorer(), options, id, type)
     if (status === 'failed') {
       errorToast('Redpen could not cut this reply. It was left unchanged.')
       return

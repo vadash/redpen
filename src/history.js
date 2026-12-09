@@ -73,9 +73,28 @@ function diverged(record, message) {
 }
 
 /**
+ * @param {unknown} a
+ * @param {unknown} b
+ * @returns {boolean}
+ */
+function sameRecord(a, b) {
+  if (a === b) return true
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false
+  const left = /** @type {HistoryRecord} */ (a)
+  const right = /** @type {HistoryRecord} */ (b)
+  return left.original === right.original && left.result === right.result
+}
+
+/**
  * The active swipe slot holds the record for swipeable messages and the top
  * level mirrors it, because a swipe switch replaces the top level from the
- * slot. A top level record still counts when a slot has none.
+ * slot. A top level record still counts when no slot carries one (a record
+ * written before swipe slots existed). When another slot carries a record,
+ * an active slot without one is an unprocessed swipe: its top level still
+ * mirrors the previous swipe, so it must not count as recorded. The host
+ * also clones the top level into a fresh swipe's slot when saving it, so a
+ * slot holding another swipe's record while the message differs from that
+ * record's result is stale for the same reason.
  * @param {ChatMessage} message
  * @returns {HistoryRecord | null}
  */
@@ -83,7 +102,19 @@ export function recordOf(message) {
   const index = swipeIndex(message)
   if (index >= 0) {
     const slot = message.swipe_info?.[index]?.extra?.redpen
-    if (slot !== undefined && slot !== null) return /** @type {HistoryRecord} */ (slot)
+    if (slot !== undefined && slot !== null) {
+      const record = /** @type {HistoryRecord} */ (slot)
+      const stale =
+        message.mes !== record.result &&
+        (message.swipe_info ?? []).some(
+          (entry, at) => at !== index && sameRecord(entry?.extra?.redpen, record),
+        )
+      return stale ? null : record
+    }
+    const anySlot = (message.swipe_info ?? []).some(
+      (entry) => entry?.extra?.redpen !== undefined && entry?.extra?.redpen !== null,
+    )
+    if (anySlot) return null
   }
   const top = message.extra?.redpen
   if (top !== undefined && top !== null) return /** @type {HistoryRecord} */ (top)
@@ -154,17 +185,32 @@ export function menuCount(message) {
 /**
  * Eligibility is decided before the recorded check, so an ineligible message
  * is never counted as recorded. A scorer failure is reported without
- * applying or recording anything.
+ * applying or recording anything. A `continue` or `append` receipt carries
+ * text appended to the recorded result; when the message still starts with
+ * that result, the whole reply is rebuilt from the recorded original plus
+ * the appended text and processed again, so a sentence or quote spanning
+ * the join is scored whole and restore returns the joined original. A
+ * hand-edited message does not start with the recorded result and stays
+ * recorded, keeping its diverged restore behaviour.
  * @param {ChatMessage} message
  * @param {Parameters<typeof redpen>[1]} score
  * @param {Parameters<typeof redpen>[2]} settings
  * @param {number} [index]
+ * @param {string} [type] MESSAGE_RECEIVED type (`continue` or `append` continue the same message)
  * @returns {Promise<'ineligible' | 'recorded' | 'failed' | 'cut' | 'clean'>}
  */
-export async function processMessage(message, score, settings, index) {
+export async function processMessage(message, score, settings, index, type) {
   if (!eligible(message, index)) return 'ineligible'
-  if (recordOf(message)) return 'recorded'
-  const original = message.mes
+  let original = message.mes
+  const record = recordOf(message)
+  if (record) {
+    const continues =
+      (type === 'continue' || type === 'append') &&
+      message.mes.startsWith(record.result) &&
+      message.mes.length > record.result.length
+    if (!continues) return 'recorded'
+    original = record.original + message.mes.slice(record.result.length)
+  }
   const result = await redpen(original, score, settings)
   if (result.failed) return 'failed'
   message.mes = result.text

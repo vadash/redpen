@@ -80,6 +80,10 @@ import { blankRanges, mergeRanges, pieces, sentences, subtractRanges } from './t
 const MIN_WORDS_KEPT = 3
 const SPAN_FLOOR = 0.5
 const STILL_SLOP = 0.7
+// On a short reply the proportional budget is smaller than one typical
+// slop sentence and would block every cut; the floor keeps the allowance
+// at least a few words. It only binds while the percentage is below it.
+const BUDGET_FLOOR = 35
 const HAS_WORD = /[\p{L}\p{N}]/u
 const STATUS_LINE = /^\s*\[[^\]]*\]\s*$/u
 const FIELD_LABEL = /^\s*[A-Za-z][A-Za-z0-9 _-]{0,40}:/u
@@ -148,43 +152,68 @@ function labelRanges(text) {
 }
 
 /**
- * @param {string} line
- * @param {number} lineStart
- * @param {Range[]} found
- * @returns {void}
+ * @param {string} text
+ * @param {number} at
+ * @returns {boolean}
  */
-function quoteRangesInLine(line, lineStart, found) {
-  let open = -1
-  for (let at = 0; at < line.length; at++) {
-    const char = line[at]
-    if (char === '"') {
-      if (open < 0) open = at
-      else {
-        found.push([lineStart + open, lineStart + at + 1])
-        open = -1
-      }
-    } else if (OPENING_QUOTES.has(char)) {
-      if (open < 0) open = at
-    } else if (CLOSING_QUOTES.has(char) && open >= 0) {
-      found.push([lineStart + open, lineStart + at + 1])
-      open = -1
-    }
-  }
-  if (open >= 0) found.push([lineStart + open, lineStart + line.length])
+function atLineStart(text, at) {
+  let before = at - 1
+  while (text[before] === ' ' || text[before] === '\t') before--
+  return before < 0 || text[before] === '\n'
 }
 
 /**
+ * A reopening quote is followed directly by dialogue (skipping emphasis
+ * markers); a closing quote at a line start is followed by prose instead.
+ * @param {string} text
+ * @param {number} at
+ * @returns {boolean}
+ */
+function quoteReopens(text, at) {
+  let next = at + 1
+  while (text[next] === '*' || text[next] === '_') next++
+  return HAS_WORD.test(text[next] ?? '')
+}
+
+/**
+ * @param {string} text
+ * @param {number} at
+ * @param {number} open
+ * @param {Range[]} found
+ * @returns {number} the open-quote offset after this character, or -1
+ */
+function quoteStep(text, at, open, found) {
+  const char = text[at]
+  if (char === '"') {
+    if (open >= 0 && atLineStart(text, at) && quoteReopens(text, at)) {
+      found.push([open, at])
+      return at
+    }
+    if (open < 0) return at
+    found.push([open, at + 1])
+    return -1
+  }
+  if (OPENING_QUOTES.has(char)) return open < 0 ? at : open
+  if (CLOSING_QUOTES.has(char) && open >= 0) {
+    found.push([open, at + 1])
+    return -1
+  }
+  return open
+}
+
+/**
+ * Quotes are scanned over the whole text because dialogue routinely spans
+ * paragraphs. A paragraph that reopens its quote (`"Para one\n\n"Para two"`)
+ * closes the previous span at the reopening quote instead of carrying it.
  * @param {string} text
  * @returns {Range[]}
  */
 function quoteRanges(text) {
   /** @type {Range[]} */
   const found = []
-  let lineStart = 0
-  for (const line of text.split('\n')) {
-    quoteRangesInLine(line, lineStart, found)
-    lineStart += line.length + 1
-  }
+  let open = -1
+  for (let at = 0; at < text.length; at++) open = quoteStep(text, at, open, found)
+  if (open >= 0) found.push([open, text.length])
   return found
 }
 
@@ -312,10 +341,12 @@ function tidy(text) {
 function matcher(words) {
   const unique = [...new Set(words)].sort((a, b) => b.length - a.length)
   if (unique.length === 0) return null
-  return new RegExp(
-    `\\b(?:${unique.map((word) => word.replace(ESCAPE, '\\$&')).join('|')})\\b`,
-    'giu',
-  )
+  // Model output uses typographic apostrophes where the word lists use
+  // straight ones, and \b only sees ASCII word characters; Unicode
+  // lookarounds keep custom entries starting or ending with punctuation
+  // matchable too.
+  const parts = unique.map((word) => word.replace(ESCAPE, '\\$&').replace(/['‘’]/gu, "['‘’]"))
+  return new RegExp(`(?<![\\p{L}\\p{N}_])(?:${parts.join('|')})(?![\\p{L}\\p{N}_])`, 'giu')
 }
 
 /**
@@ -441,8 +472,19 @@ function scorchDecide(sentence, context) {
   if (!removed) return null
   const remaining = wordPieces.length - removed
   const whole = removed / wordPieces.length >= context.fallback || remaining < MIN_WORDS_KEPT
+  // An unbalanced emphasis delimiter at a sentence edge stays with the
+  // kept text, as in the model lane; a balanced sentence keeps the plain
+  // sentence range. Only the one adjacent space the model lane eats is
+  // followed here, because masked-out markup also reads as spaces.
+  const inner = core(context.masked, sentence)
+  const balanced = inner.lead === inner.trail
+  let wholeStart = balanced ? sentence.start : inner.start
+  let wholeEnd = balanced ? sentence.end : inner.end
+  if (!balanced && inner.lead && !inner.trail && context.masked[wholeEnd] === ' ') wholeEnd++
+  if (!balanced && inner.trail && !inner.lead && context.masked[wholeStart - 1] === ' ')
+    wholeStart--
   const ranges = whole
-    ? subtractRanges([[sentence.start, sentence.end]], mergeRanges([...labels, ...context.guarded]))
+    ? subtractRanges([[wholeStart, wholeEnd]], mergeRanges([...labels, ...context.guarded]))
     : inSentence.map((match) => /** @type {Range} */ ([match.start, match.end]))
   return { whole, ranges }
 }
@@ -501,7 +543,7 @@ async function modelCuts(text, score, settings) {
   )
 
   const size = (context.narration.match(/[\p{L}\p{N}]/gu) ?? []).length
-  const budget = size * settings.maxCutFraction
+  const budget = Math.max(size * settings.maxCutFraction, BUDGET_FLOOR)
   /** @type {ModelDecision[]} */
   const accepted = []
   let spent = 0

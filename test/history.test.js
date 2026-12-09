@@ -222,6 +222,101 @@ test('only the active swipe is applied and recorded', async () => {
   assert.equal(message.extra.redpen, undefined)
 })
 
+test('a fresh swipe does not inherit the previous swipe record', async () => {
+  const first = {
+    mes: worked,
+    swipes: [worked],
+    swipe_id: 0,
+    extra: {},
+    swipe_info: [{ extra: {} }],
+  }
+  await processMessage(first, scorer(['Her breath hitches', 'jaw tight']), settings, 1)
+  const previous = recordOf(first)
+  const fresh = 'He opens the book on the window seat now. Her breath hitches.'
+  const message = {
+    mes: fresh,
+    swipes: [workedResult, fresh],
+    swipe_id: 1,
+    extra: { redpen: previous },
+    swipe_info: [{ extra: { redpen: previous } }, { extra: {} }],
+  }
+  assert.equal(recordOf(message), null)
+  assert.equal(menuCount(message), 0)
+  assert.equal(await processMessage(message, scorer(['Her breath hitches']), settings, 1), 'cut')
+  assert.equal(message.mes, 'He opens the book on the window seat now.')
+  assert.equal(message.swipes[0], workedResult)
+  assert.equal(restoreMessage(message), 'restored')
+  assert.equal(message.mes, fresh)
+  assert.equal(message.swipes[0], workedResult)
+})
+
+test('a fresh swipe slot cloned from the previous record is not recorded', async () => {
+  const first = {
+    mes: worked,
+    swipes: [worked],
+    swipe_id: 0,
+    extra: {},
+    swipe_info: [{ extra: {} }],
+  }
+  await processMessage(first, scorer(['Her breath hitches', 'jaw tight']), settings, 1)
+  const previous = recordOf(first)
+  const fresh = 'He opens the book on the window seat now. Her breath hitches.'
+  const message = {
+    mes: fresh,
+    swipes: [workedResult, fresh],
+    swipe_id: 1,
+    extra: { redpen: previous },
+    swipe_info: [{ extra: { redpen: previous } }, { extra: { redpen: { ...previous } } }],
+  }
+  assert.equal(recordOf(message), null)
+  assert.equal(await processMessage(message, scorer(['Her breath hitches']), settings, 1), 'cut')
+  assert.equal(message.mes, 'He opens the book on the window seat now.')
+  assert.equal(restoreMessage(message), 'restored')
+  assert.equal(message.mes, fresh)
+})
+
+test('a continued reply reprocesses the joined original and records it', async () => {
+  const score = scorer(['Her breath hitches', 'jaw tight'])
+  const message = {
+    mes: worked,
+    swipes: [worked],
+    swipe_id: 0,
+    extra: {},
+    swipe_info: [{ extra: {} }],
+  }
+  await processMessage(message, score, settings, 1)
+  const appended = ' Her breath hitches.'
+  message.mes = workedResult + appended
+  message.swipes[0] = message.mes
+  assert.equal(await processMessage(message, score, settings, 1), 'recorded')
+  assert.equal(message.mes, workedResult + appended)
+  assert.equal(await processMessage(message, score, settings, 1, 'continue'), 'cut')
+  assert.equal(message.mes, workedResult)
+  assert.equal(recordOf(message)?.original, worked + appended)
+  message.mes = workedResult + appended
+  message.swipes[0] = message.mes
+  assert.equal(await processMessage(message, score, settings, 1, 'append'), 'cut')
+  assert.equal(recordOf(message)?.original, worked + appended + appended)
+  assert.equal(restoreMessage(message), 'restored')
+  assert.equal(message.mes, worked + appended + appended)
+})
+
+test('a continued hand-edited reply stays recorded and untouched', async () => {
+  const score = scorer(['Her breath hitches', 'jaw tight'])
+  const message = {
+    mes: worked,
+    swipes: [worked],
+    swipe_id: 0,
+    extra: {},
+    swipe_info: [{ extra: {} }],
+  }
+  await processMessage(message, score, settings, 1)
+  message.mes = 'The user rewrote this reply. Her breath hitches.'
+  assert.equal(await processMessage(message, score, settings, 1, 'continue'), 'recorded')
+  assert.equal(message.mes, 'The user rewrote this reply. Her breath hitches.')
+  assert.equal(isDiverged(message), true)
+})
+
 test('writeRecord creates missing containers without clobbering existing keys', () => {
   const record = { original: 'a', result: 'a', cuts: [], spans: [] }
   const bare = { mes: 'a' }
