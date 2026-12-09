@@ -47,6 +47,12 @@
  * @typedef {Object} ScorchDecision
  * @property {boolean} whole
  * @property {Range[]} ranges
+ * @typedef {Object} Remnant
+ * @property {number} totalPieces
+ * @property {number} removedPieces
+ * @property {number} keptPieces
+ * @property {number} keptContent
+ * @property {boolean} fractionHit
  * @typedef {ModelDecision | ScorchDecision} Decision
  * @typedef {Object} Cut
  * @property {string} kind
@@ -822,6 +828,69 @@ function quoteEndsPunctuation(text, start, end) {
 }
 
 /**
+ * Word pieces of the context inside `[start, end]`.
+ * @param {ScorchContext} context
+ * @param {number} start
+ * @param {number} end
+ * @returns {Piece[]}
+ */
+function piecesIn(context, start, end) {
+  return context.found.filter((piece) => piece.start >= start && piece.end <= end)
+}
+
+/**
+ * Merged word segments of the masked text inside `[start, end]`, offsets
+ * rebased to the full text.
+ * @param {ScorchContext} context
+ * @param {number} start
+ * @param {number} end
+ * @returns {Piece[]}
+ */
+function segmentsIn(context, start, end) {
+  return segmentWords(context.masked.slice(start, end)).map((segment) => ({
+    ...segment,
+    start: segment.start + start,
+    end: segment.end + start,
+  }))
+}
+
+/**
+ * What cutting `removed` from `range` leaves behind, counted once for
+ * every viability rule: kept pieces, kept content segments, and whether
+ * the removed share passes the fallback fraction. Density counts merged
+ * word segments, not pieces, because contractions are one word.
+ * @param {Sentence} range
+ * @param {ScorchContext} context
+ * @param {Match[]} removed
+ * @returns {Remnant}
+ */
+function remnant(range, context, removed) {
+  const inside = piecesIn(context, range.start, range.end)
+  const removedPieces = inside.filter((piece) => removedBy(piece, removed)).length
+  const segments = segmentsIn(context, range.start, range.end)
+  const removedSegments = segments.filter((segment) => removedBy(segment, removed))
+  return {
+    totalPieces: inside.length,
+    removedPieces,
+    keptPieces: inside.length - removedPieces,
+    keptContent: segments.filter(
+      (segment) => !removedSegments.includes(segment) && !isStopWord(segment.text),
+    ).length,
+    fractionHit:
+      segments.length > 0 && removedSegments.length / segments.length >= context.fallback,
+  }
+}
+
+/**
+ * Whether a remnant drops below the kept-word or content-word floors.
+ * @param {Remnant} counts
+ * @returns {boolean}
+ */
+function belowFloors(counts) {
+  return counts.keptPieces < MIN_WORDS_KEPT || counts.keptContent < MIN_CONTENT_WORDS_KEPT
+}
+
+/**
  * Whether the matches inside one quote make it fall on its own words:
  * the same removed fraction, kept-word, content-word, and dangling
  * checks as a whole sentence, scored on the quote alone.
@@ -832,24 +901,11 @@ function quoteEndsPunctuation(text, start, end) {
  * @returns {boolean}
  */
 function quoteFalls(context, quoteStart, quoteEnd, quoteMatches) {
-  const quotePieces = context.found.filter(
-    (piece) => piece.start >= quoteStart && piece.end <= quoteEnd,
-  )
-  const removedPieces = quotePieces.filter((piece) => removedBy(piece, quoteMatches)).length
-  if (!removedPieces) return false
-  const segments = segmentWords(context.masked.slice(quoteStart, quoteEnd)).map((segment) => ({
-    ...segment,
-    start: segment.start + quoteStart,
-    end: segment.end + quoteStart,
-  }))
-  const removedSegments = segments.filter((segment) => removedBy(segment, quoteMatches))
-  const contentRemaining = segments.filter(
-    (segment) => !removedSegments.includes(segment) && !isStopWord(segment.text),
-  ).length
+  const counts = remnant({ start: quoteStart, end: quoteEnd }, context, quoteMatches)
+  if (!counts.removedPieces) return false
   return (
-    (segments.length > 0 && removedSegments.length / segments.length >= context.fallback) ||
-    quotePieces.length - removedPieces < MIN_WORDS_KEPT ||
-    contentRemaining < MIN_CONTENT_WORDS_KEPT ||
+    counts.fractionHit ||
+    belowFloors(counts) ||
     leavesDangling({ start: quoteStart, end: quoteEnd }, context, quoteMatches)
   )
 }
@@ -931,28 +987,8 @@ function moreFallenQuotes(sentence, context, fallen, outside) {
  * @returns {boolean}
  */
 function quoteRemainderFails(sentence, context, removedMatches) {
-  const wordPieces = context.found.filter(
-    (piece) => piece.start >= sentence.start && piece.end <= sentence.end,
-  )
-  const remaining = wordPieces.filter((piece) => !removedBy(piece, removedMatches)).length
-  const segments = segmentWords(context.masked.slice(sentence.start, sentence.end)).map(
-    (segment) => ({
-      ...segment,
-      start: segment.start + sentence.start,
-      end: segment.end + sentence.start,
-    }),
-  )
-  const removedSegments = segments.filter((segment) =>
-    removedMatches.some((match) => segment.start >= match.start && segment.end <= match.end),
-  )
-  const contentRemaining = segments.filter(
-    (segment) => !removedSegments.includes(segment) && !isStopWord(segment.text),
-  ).length
-  return (
-    remaining < MIN_WORDS_KEPT ||
-    contentRemaining < MIN_CONTENT_WORDS_KEPT ||
-    leavesDangling(sentence, context, removedMatches)
-  )
+  const counts = remnant(sentence, context, removedMatches)
+  return belowFloors(counts) || leavesDangling(sentence, context, removedMatches)
 }
 
 /**
@@ -1019,16 +1055,9 @@ function fallenQuoteDecision(sentence, context, inSentence) {
 function trimsCommaClause(sentence, context, inSentence) {
   for (const match of inSentence) {
     if (context.masked[match.start] !== ',') continue
-    const before = segmentWords(context.masked.slice(sentence.start, match.start))
-      .map((segment) => ({
-        ...segment,
-        start: segment.start + sentence.start,
-        end: segment.end + sentence.start,
-      }))
-      .filter(
-        (segment) =>
-          !inSentence.some((other) => segment.start >= other.start && segment.end <= other.end),
-      )
+    const before = segmentsIn(context, sentence.start, match.start).filter(
+      (segment) => !removedBy(segment, inSentence),
+    )
     if (before.length < MIN_WORDS_KEPT) continue
     if (before.filter((segment) => !isStopWord(segment.text)).length < MIN_CONTENT_WORDS_KEPT)
       continue
@@ -1131,56 +1160,17 @@ function strandsVerb(sentence, context, inSentence) {
  * @param {Sentence} sentence
  * @param {ScorchContext} context
  * @param {Match[]} inSentence
- * @param {{ start: number, end: number }[]} segments
- * @param {{ start: number, end: number }[]} removedSegments
- * @param {number} contentRemaining
- * @param {number} remaining
+ * @param {Remnant} counts
  * @returns {boolean}
  */
-function scorchWhole(
-  sentence,
-  context,
-  inSentence,
-  segments,
-  removedSegments,
-  contentRemaining,
-  remaining,
-) {
+function scorchWhole(sentence, context, inSentence, counts) {
   const commaTrim = trimsCommaClause(sentence, context, inSentence)
-  const fallbackHit =
-    segments.length > 0 && removedSegments.length / segments.length >= context.fallback
   return (
-    (fallbackHit && !commaTrim) ||
-    remaining < MIN_WORDS_KEPT ||
-    contentRemaining < MIN_CONTENT_WORDS_KEPT ||
+    (counts.fractionHit && !commaTrim) ||
+    belowFloors(counts) ||
     leavesDangling(sentence, context, inSentence) ||
     strandsVerb(sentence, context, inSentence)
   )
-}
-
-/**
- * Merged word segments of the sentence with the removed ones flagged and
- * the kept content words counted.
- * @param {Sentence} sentence
- * @param {ScorchContext} context
- * @param {Match[]} inSentence
- * @returns {{ segments: Piece[], removedSegments: Piece[], contentRemaining: number }}
- */
-function scorchSegments(sentence, context, inSentence) {
-  const segments = segmentWords(context.masked.slice(sentence.start, sentence.end)).map(
-    (segment) => ({
-      ...segment,
-      start: segment.start + sentence.start,
-      end: segment.end + sentence.start,
-    }),
-  )
-  const removedSegments = segments.filter((segment) =>
-    inSentence.some((match) => segment.start >= match.start && segment.end <= match.end),
-  )
-  const contentRemaining = segments.filter(
-    (segment) => !removedSegments.includes(segment) && !isStopWord(segment.text),
-  ).length
-  return { segments, removedSegments, contentRemaining }
 }
 
 /**
@@ -1189,39 +1179,20 @@ function scorchSegments(sentence, context, inSentence) {
  * @returns {ScorchDecision | null}
  */
 function scorchDecide(sentence, context) {
-  const { matches, found, labels } = context
+  const { matches, labels } = context
   const inSentence = matches.filter(
     (match) => match.start < sentence.end && sentence.start < match.end,
   )
   if (inSentence.length === 0) return null
-  const wordPieces = found.filter(
-    (piece) => piece.start >= sentence.start && piece.end <= sentence.end,
-  )
+  const wordPieces = piecesIn(context, sentence.start, sentence.end)
   if (wordPieces.length === 0) return null
-  const removed = wordPieces.filter((piece) =>
-    inSentence.some((match) => piece.start >= match.start && piece.end <= match.end),
-  ).length
+  const removed = wordPieces.filter((piece) => removedBy(piece, inSentence)).length
   if (!removed) return null
-  const remaining = wordPieces.length - removed
   // A falling quote goes whole before the mixed-sentence checks.
   const fallenDecision = fallenQuoteDecision(sentence, context, inSentence)
   if (fallenDecision) return fallenDecision
-  // Density counts merged word segments, not pieces: contractions are one
-  // word, and a remnant with fewer than two content words is not a sentence.
-  const { segments, removedSegments, contentRemaining } = scorchSegments(
-    sentence,
-    context,
-    inSentence,
-  )
-  const whole = scorchWhole(
-    sentence,
-    context,
-    inSentence,
-    segments,
-    removedSegments,
-    contentRemaining,
-    remaining,
-  )
+  const counts = remnant(sentence, context, inSentence)
+  const whole = scorchWhole(sentence, context, inSentence, counts)
   const [wholeStart, wholeEnd] = wholeSpan(sentence, context, whole)
   // A label overlapped by the fallback range goes with it; keeping it
   // would leave an empty `Evidence:` header behind.
