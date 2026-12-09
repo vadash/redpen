@@ -617,13 +617,15 @@ test('listed logged, noted, and fined never lemma-match log, note, or fine', asy
 })
 
 test('a trap form still deletes by exact match, and its base form lemmatizes the verb', async () => {
+  // Deleting just the verb would strand `I the ozone`; the verb guard
+  // takes the whole sentence instead.
   assert.equal(
-    (await scorch('I logged the ozone today now.', { customWords: 'logged' })).text,
-    'I the ozone today now.',
+    (await scorch('I logged the ozone today now. He sits there.', { customWords: 'logged' })).text,
+    'He sits there.',
   )
   assert.equal(
-    (await scorch('He logged the ozone today now.', { customWords: 'log' })).text,
-    'He the ozone today now.',
+    (await scorch('He logged the ozone today now. She sits there.', { customWords: 'log' })).text,
+    'She sits there.',
   )
 })
 

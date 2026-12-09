@@ -333,6 +333,23 @@ function tailOf(scored, keptCredit = 0) {
 }
 
 /**
+ * Whether a clause-boundary mark lies between two adjacent word pieces in
+ * the scored stream: the head scan walks bare words and would otherwise
+ * jump over a comma into cold filler (`Heart hammering, the cold ...`
+ * reaching `the` past `,`). Intra-word marks like the `'` in `didn't`
+ * are not boundaries.
+ * @param {ScoredPiece[]} scored
+ * @param {Map<ScoredPiece, number>} atWord
+ * @param {ScoredPiece} prev
+ * @param {ScoredPiece} next
+ * @returns {boolean}
+ */
+function crossesClause(scored, atWord, prev, next) {
+  const gap = scored.slice(/** @type {number} */ (atWord.get(prev)) + 1, atWord.get(next))
+  return gap.some((mark) => TAIL_PUNCTUATION.has(mark.text))
+}
+
+/**
  * Mirror of tailOf for a leading clause: hot-or-filler words from the
  * sentence start, cut at the clause punctuation that follows them. The
  * kept remainder still has to pass readsClean in modelSentence.
@@ -343,16 +360,19 @@ function headOf(scored) {
   const words = scored.filter((piece) => piece.word)
   const [first] = words
   if (!first || !hot(first)) return null
+  const atWord = new Map(scored.map((piece, index) => [piece, index]))
   let last = -1
   for (let at = 0; at < words.length; at++) {
+    if (at > 0 && crossesClause(scored, atWord, words[at - 1], words[at])) break
     const piece = words[at]
     if (!hot(piece) && !TAIL_FILLER.has(piece.text.toLowerCase())) break
     last = at
   }
+  if (last < 0 || !hot(words[last])) return null
   if (words.length - last - 1 < MIN_WORDS_KEPT) return null
   const head = words.slice(0, last + 1)
   if (head.filter(hot).length * 2 < head.length) return null
-  const after = scored[scored.indexOf(/** @type {ScoredPiece} */ (words[last])) + 1]
+  const after = scored[/** @type {number} */ (atWord.get(words[last])) + 1]
   if (!after || !TAIL_PUNCTUATION.has(after.text)) return null
   return { start: first.start, end: after.end }
 }
@@ -536,9 +556,12 @@ function matchers(words) {
 
 /**
  * @param {string} text
+ * @param {string | string[]} [opaqueTags]
  * @returns {string}
  */
-function clean(text) {
+function clean(text, opaqueTags = []) {
+  const parsed = parseMarkup(text, { opaqueTags })
+  const skip = mergeRanges([...parsed.tokenRanges, ...parsed.modelGuarded])
   /** @type {(fragment: string, start: number, end: number) => string} */
   const scrub = (fragment, start, end) => {
     let out = fragment
@@ -562,7 +585,7 @@ function clean(text) {
   /** @type {string[]} */
   const parts = []
   let at = 0
-  for (const [start, end] of parseMarkup(text).tokenRanges) {
+  for (const [start, end] of skip) {
     parts.push(scrub(text.slice(at, start), at, start), text.slice(start, end))
     at = end
   }
@@ -771,6 +794,9 @@ async function scorchContext(text, settings) {
 export function isStopWord(word) {
   const lower = word.toLowerCase().replaceAll('’', "'")
   if (STOPWORDS.has(lower)) return true
+  // Irregular negative contractions whose n't-stripped stem is not a word
+  // (`wo`, `ca`, `sha`, `ai`); their bases are stopwords.
+  if (lower === "won't" || lower === "can't" || lower === "shan't" || lower === "ain't") return true
   if (lower.endsWith("n't")) return STOPWORDS.has(lower.slice(0, -3))
   const [base] = lower.split("'")
   return base !== lower && STOPWORDS.has(base)
@@ -862,6 +888,10 @@ function keptAfter(found, sentence, match, matches, from) {
 function leavesDangling(sentence, context, inSentence) {
   const { found } = context
   for (const match of inSentence) {
+    // A comma-led clause trim (`..., her knuckles white`) leaves its own
+    // junction comma behind, so the word before that comma never counts as
+    // stranded by this match; other matches in the sentence still count.
+    if (context.masked[match.start] === ',') continue
     const before = keptBefore(found, sentence, match, inSentence)
     if (before < 0) continue
     const piece = /** @type {Piece} */ (found[before])
@@ -1087,11 +1117,12 @@ function fallenQuoteDecision(sentence, context, inSentence) {
 /**
  * Whether a match trims a comma-led clause (`She set the mug down,
  * her knuckles turning white.`): the match starts at the comma
- * (structural spans extended over their possessive) and the text
- * before the comma is a viable sentence on its own. Such a match
- * stays a partial cut even when its share of the sentence passes
- * the whole-sentence fallback fraction, or the word before the
- * comma reads as a dangling function word at the junction.
+ * (structural spans extended over their possessive) and the words kept
+ * before the comma form a viable sentence on their own. Only words that
+ * survive the other matches in the sentence count: a first clause gutted
+ * by earlier cuts is not viable. Such a trim stays partial when only its
+ * share of the sentence passes the whole-sentence fallback fraction; the
+ * kept-word, content-word, and dangling floors still apply.
  * @param {Sentence} sentence
  * @param {ScorchContext} context
  * @param {Match[]} inSentence
@@ -1101,12 +1132,167 @@ function trimsCommaClause(sentence, context, inSentence) {
   for (const match of inSentence) {
     if (context.masked[match.start] !== ',') continue
     const before = segmentWords(context.masked.slice(sentence.start, match.start))
+      .map((segment) => ({
+        ...segment,
+        start: segment.start + sentence.start,
+        end: segment.end + sentence.start,
+      }))
+      .filter(
+        (segment) =>
+          !inSentence.some((other) => segment.start >= other.start && segment.end <= other.end),
+      )
     if (before.length < MIN_WORDS_KEPT) continue
     if (before.filter((segment) => !isStopWord(segment.text)).length < MIN_CONTENT_WORDS_KEPT)
       continue
     return true
   }
   return false
+}
+/**
+ * Pushes the sentence's removed `#Verb` pieces of one match.
+ * @param {Sentence} sentence
+ * @param {ScorchContext} context
+ * @param {Match} match
+ * @param {Piece[]} verbs
+ * @returns {void}
+ */
+function verbsInMatch(sentence, context, match, verbs) {
+  for (const [index, piece] of context.found.entries()) {
+    if (piece.start < match.start || piece.end > match.end) continue
+    if (piece.start < sentence.start || piece.end > sentence.end) continue
+    if (!(context.pieceTags[index] ?? []).includes('Verb')) continue
+    verbs.push(piece)
+  }
+}
+
+/**
+ * Removed `#Verb` pieces in the sentence whose match is not a comma-led
+ * clause trim.
+ * @param {Sentence} sentence
+ * @param {ScorchContext} context
+ * @param {Match[]} inSentence
+ * @returns {Piece[]}
+ */
+function removedVerbs(sentence, context, inSentence) {
+  /** @type {Piece[]} */
+  const verbs = []
+  for (const match of inSentence) {
+    if (context.masked[match.start] === ',') continue
+    verbsInMatch(sentence, context, match, verbs)
+  }
+  return verbs
+}
+
+/**
+ * Whether a removed verb sits directly between its kept subject and its
+ * kept object (`She noted down the exact time` leaves `She the exact
+ * time`): a kept `#Noun`/`#Pronoun` immediately before it and a kept
+ * `#Determiner`/`#Noun`/`#Pronoun`/`#Adjective` immediately after it,
+ * with no comma between them (a clause boundary).
+ * @param {Sentence} sentence
+ * @param {ScorchContext} context
+ * @param {Match[]} inSentence
+ * @param {Piece} piece
+ * @returns {boolean}
+ */
+function strandsAt(sentence, context, inSentence, piece) {
+  const { found } = context
+  const point = { start: piece.start, end: piece.start }
+  const before = keptBefore(found, sentence, point, inSentence)
+  if (before < 0) return false
+  if (!(context.pieceTags[before] ?? []).some((tag) => tag === 'Noun' || tag === 'Pronoun'))
+    return false
+  const kept = /** @type {Piece} */ (found[before])
+  const after = keptAfter(
+    found,
+    sentence,
+    { start: piece.end, end: piece.end },
+    inSentence,
+    before + 1,
+  )
+  if (!after) return false
+  const afterIndex = found.indexOf(after)
+  const afterTags = context.pieceTags[afterIndex] ?? []
+  const headed = afterTags.some(
+    (tag) => tag === 'Determiner' || tag === 'Noun' || tag === 'Pronoun' || tag === 'Adjective',
+  )
+  return headed && !context.masked.slice(kept.end, after.start).includes(',')
+}
+
+/**
+ * Whether a partial cut deletes a verb directly between its kept subject
+ * and its kept object (`She noted down the exact time`): the removed verb
+ * leaves `She the exact time`, which no floor catches when the subject is
+ * a pronoun and the object a plain noun phrase. Promotes to whole.
+ * @param {Sentence} sentence
+ * @param {ScorchContext} context
+ * @param {Match[]} inSentence
+ * @returns {boolean}
+ */
+function strandsVerb(sentence, context, inSentence) {
+  return removedVerbs(sentence, context, inSentence).some((piece) =>
+    strandsAt(sentence, context, inSentence, piece),
+  )
+}
+
+/**
+ * Whether the sentence falls on its in-sentence matches: the removed share
+ * passes the fallback fraction (a comma-clause trim exempted), the remnant
+ * drops below the kept-word or content-word floors, a dangling function
+ * word is stranded, or a verb is cut between its subject and its object.
+ * @param {Sentence} sentence
+ * @param {ScorchContext} context
+ * @param {Match[]} inSentence
+ * @param {{ start: number, end: number }[]} segments
+ * @param {{ start: number, end: number }[]} removedSegments
+ * @param {number} contentRemaining
+ * @param {number} remaining
+ * @returns {boolean}
+ */
+function scorchWhole(
+  sentence,
+  context,
+  inSentence,
+  segments,
+  removedSegments,
+  contentRemaining,
+  remaining,
+) {
+  const commaTrim = trimsCommaClause(sentence, context, inSentence)
+  const fallbackHit =
+    segments.length > 0 && removedSegments.length / segments.length >= context.fallback
+  return (
+    (fallbackHit && !commaTrim) ||
+    remaining < MIN_WORDS_KEPT ||
+    contentRemaining < MIN_CONTENT_WORDS_KEPT ||
+    leavesDangling(sentence, context, inSentence) ||
+    strandsVerb(sentence, context, inSentence)
+  )
+}
+
+/**
+ * Merged word segments of the sentence with the removed ones flagged and
+ * the kept content words counted.
+ * @param {Sentence} sentence
+ * @param {ScorchContext} context
+ * @param {Match[]} inSentence
+ * @returns {{ segments: Piece[], removedSegments: Piece[], contentRemaining: number }}
+ */
+function scorchSegments(sentence, context, inSentence) {
+  const segments = segmentWords(context.masked.slice(sentence.start, sentence.end)).map(
+    (segment) => ({
+      ...segment,
+      start: segment.start + sentence.start,
+      end: segment.end + sentence.start,
+    }),
+  )
+  const removedSegments = segments.filter((segment) =>
+    inSentence.some((match) => segment.start >= match.start && segment.end <= match.end),
+  )
+  const contentRemaining = segments.filter(
+    (segment) => !removedSegments.includes(segment) && !isStopWord(segment.text),
+  ).length
+  return { segments, removedSegments, contentRemaining }
 }
 
 /**
@@ -1134,25 +1320,20 @@ function scorchDecide(sentence, context) {
   if (fallenDecision) return fallenDecision
   // Density counts merged word segments, not pieces: contractions are one
   // word, and a remnant with fewer than two content words is not a sentence.
-  const segments = segmentWords(context.masked.slice(sentence.start, sentence.end)).map(
-    (segment) => ({
-      ...segment,
-      start: segment.start + sentence.start,
-      end: segment.end + sentence.start,
-    }),
+  const { segments, removedSegments, contentRemaining } = scorchSegments(
+    sentence,
+    context,
+    inSentence,
   )
-  const removedSegments = segments.filter((segment) =>
-    inSentence.some((match) => segment.start >= match.start && segment.end <= match.end),
+  const whole = scorchWhole(
+    sentence,
+    context,
+    inSentence,
+    segments,
+    removedSegments,
+    contentRemaining,
+    remaining,
   )
-  const contentRemaining = segments.filter(
-    (segment) => !removedSegments.includes(segment) && !isStopWord(segment.text),
-  ).length
-  const whole =
-    !trimsCommaClause(sentence, context, inSentence) &&
-    ((segments.length > 0 && removedSegments.length / segments.length >= context.fallback) ||
-      remaining < MIN_WORDS_KEPT ||
-      contentRemaining < MIN_CONTENT_WORDS_KEPT ||
-      leavesDangling(sentence, context, inSentence))
   const [wholeStart, wholeEnd] = wholeSpan(sentence, context, whole)
   // A label overlapped by the fallback range goes with it; keeping it
   // would leave an empty `Evidence:` header behind.
@@ -1581,7 +1762,11 @@ async function scorchCuts(text, settings) {
     .filter((cut) => cut.removed)
   if (cuts.length === 0) return { text, cuts: [], ranges: [] }
   const removed = capitaliseAttributions(text, ranges, removeText(text, ranges))
-  return { text: clean(pruneEmptyTags(removed, { opaqueTags: settings.opaqueTags })), cuts, ranges }
+  return {
+    text: clean(pruneEmptyTags(removed, { opaqueTags: settings.opaqueTags }), settings.opaqueTags),
+    cuts,
+    ranges,
+  }
 }
 
 /**
@@ -1691,7 +1876,9 @@ export async function redpen(text, score, settings = DEFAULTS) {
   ]
   if (cuts.length === 0) return { text, cuts: [], spans: [], failed: false }
 
-  const result = tidy(pruneEmptyTags(clean(scorched.text), { opaqueTags: config.opaqueTags }))
+  const result = tidy(
+    pruneEmptyTags(clean(scorched.text, config.opaqueTags), { opaqueTags: config.opaqueTags }),
+  )
   if (!result) return { text, cuts: [], spans: [], failed: false }
   if (!HAS_WORD.test(result) && HAS_WORD.test(text))
     return { text, cuts: [], spans: [], failed: false }

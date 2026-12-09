@@ -186,7 +186,7 @@ function ticFooterEl(count) {
   const footer = document.createElement('div')
   footer.className = 'redpen-tic-footer'
   const label = document.createElement('small')
-  label.textContent = `Dismissed in this chat (${count})`
+  label.textContent = `Hidden in this chat (${count})`
   footer.append(
     label,
     ticButton('Clear', () => void clearTics()),
@@ -245,7 +245,10 @@ async function refreshTics() {
         opaqueTags: options.opaqueTags,
         dismissed: lists.dismissed,
         adopted: lists.adopted,
-        listed: splitList(options.customWords),
+        listed: [
+          ...(options.useDefaultWords !== false ? splitList(DEFAULT_WORDS) : []),
+          ...splitList(options.customWords),
+        ],
       })
     } catch (error) {
       // biome-ignore lint/suspicious/noConsole: a failed lookup must stay visible because the drawer section is where the user sees it

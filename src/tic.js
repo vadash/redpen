@@ -67,6 +67,9 @@ const WHITESPACE_RUN = /\s+/gu
 
 // Analysis depends on which tags are opaque, so the tag list is part of the
 // key; reusing an entry masked under other tags would leak hidden text.
+// Bounded like the sentence cache in pos.js: a long single-chat session
+// otherwise retains every intermediate swipe/edit `mes` string in memory.
+const TIC_CACHE_LIMIT = 256
 /** @type {Map<string, Promise<AnalyzedMessage>>} */
 const cache = new Map()
 
@@ -219,6 +222,10 @@ function cachedAnalysis(mes, opaqueTags) {
   if (!found) {
     found = analyze(mes, opaqueTags)
     cache.set(key, found)
+    if (cache.size > TIC_CACHE_LIMIT) {
+      const oldest = cache.keys().next().value
+      if (oldest !== undefined && oldest !== key) cache.delete(oldest)
+    }
     found.catch(() => {
       if (cache.get(key) === found) cache.delete(key)
     })
@@ -359,6 +366,16 @@ function variantsAt(lists, at) {
 }
 
 /**
+ * Escapes literal text for the adoption regex, folding straight and
+ * curly apostrophes into one class like the word-list matchers do.
+ * @param {string} text
+ * @returns {string}
+ */
+function quoteClass(text) {
+  return text.replace(REGEX_ESCAPE, '\\$&').replace(/['‘’]/gu, "['‘’]")
+}
+
+/**
  * Regex body for forms whose piece lists align position by position.
  * @param {string[]} forms
  * @param {ReturnType<typeof pieces>[]} lists equal-length piece lists
@@ -374,8 +391,8 @@ function alignedBody(forms, lists) {
     const variants = variantsAt(lists, at)
     body +=
       variants.length === 1
-        ? (variants[0] ?? '').replace(REGEX_ESCAPE, '\\$&')
-        : `(?:${variants.map((variant) => variant.replace(REGEX_ESCAPE, '\\$&')).join('|')})`
+        ? quoteClass(variants[0] ?? '')
+        : `(?:${variants.map((variant) => quoteClass(variant)).join('|')})`
   }
   return body
 }
@@ -386,9 +403,7 @@ function alignedBody(forms, lists) {
  * @returns {string}
  */
 function wholeBody(forms) {
-  return `(?:${forms
-    .map((form) => form.replace(REGEX_ESCAPE, '\\$&').replace(WHITESPACE_RUN, '\\s+'))
-    .join('|')})`
+  return `(?:${forms.map((form) => quoteClass(form).replace(WHITESPACE_RUN, '\\s+')).join('|')})`
 }
 
 /**
@@ -476,5 +491,5 @@ export function adoptionEntry(surfaceForms) {
     first && lists.every((list) => list.length === first.length)
       ? alignedBody(forms, lists)
       : wholeBody(forms)
-  return `/\\b${body}\\b/iu`
+  return `/(?<![\\p{L}\\p{N}_])${body}(?![\\p{L}\\p{N}_])/iu`
 }

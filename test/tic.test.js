@@ -239,7 +239,10 @@ test('adopts a regex alternating the aligned slots that varied', async () => {
     'knuckles turning white',
   ])
   const entry = adoptionEntry(rows[0].surfaceForms)
-  assert.equal(entry, String.raw`/\bknuckles\s+(?:turned|turn|turning)\s+white\b/iu`)
+  assert.equal(
+    entry,
+    String.raw`/(?<![\p{L}\p{N}_])knuckles\s+(?:turned|turn|turning)\s+white(?![\p{L}\p{N}_])/iu`,
+  )
   const pattern = patternOf(entry)
   assert.ok(pattern.test('Her knuckles turned white.'))
   assert.ok(pattern.test('His knuckles turn white.'))
@@ -273,7 +276,10 @@ test('keeps intervening possessive variants aligned for adoption', async () => {
     'goes in my pocket',
   ])
   const entry = adoptionEntry(rows[0].surfaceForms)
-  assert.equal(entry, String.raw`/\b(?:goes|went)\s+in\s+(?:his|her|my)\s+pocket\b/iu`)
+  assert.equal(
+    entry,
+    String.raw`/(?<![\p{L}\p{N}_])(?:goes|went)\s+in\s+(?:his|her|my)\s+pocket(?![\p{L}\p{N}_])/iu`,
+  )
   assert.ok(patternOf(entry).test('She went in my pocket.'))
   assert.ok(!patternOf(entry).test('She went in my coat.'))
 })
@@ -285,13 +291,13 @@ test('builds aligned slots across punctuation-bearing variants', () => {
   ])
   assert.equal(
     entry,
-    String.raw`/\bmouth\s+(?:opened|opens),\s+(?:closed|closes),\s+and\s+(?:opened|opens)\b/iu`,
+    String.raw`/(?<![\p{L}\p{N}_])mouth\s+(?:opened|opens),\s+(?:closed|closes),\s+and\s+(?:opened|opens)(?![\p{L}\p{N}_])/iu`,
   )
   assert.ok(patternOf(entry).test('Her mouth opened, closes, and opens.'))
   assert.ok(!patternOf(entry).test('Her mouth opened, closed, and shut.'))
   assert.equal(
     adoptionEntry(['goes in his pocket', 'goes in pocket']),
-    String.raw`/\b(?:goes\s+in\s+his\s+pocket|goes\s+in\s+pocket)\b/iu`,
+    String.raw`/(?<![\p{L}\p{N}_])(?:goes\s+in\s+his\s+pocket|goes\s+in\s+pocket)(?![\p{L}\p{N}_])/iu`,
   )
 })
 
