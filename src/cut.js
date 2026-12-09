@@ -320,6 +320,40 @@ async function modelHead(body, head, score, keptCredit, top) {
 }
 
 /**
+ * Gating shared by the decision path and the batch pre-score: the hot
+ * stats of a scored body plus its partial-cut spans and the remainder
+ * texts each validates against. Spans stay null unless the body is
+ * partially hot at or over threshold with tail cuts on, so neither
+ * caller re-checks the gating.
+ * @param {string} body
+ * @param {ScoredPiece[]} scored
+ * @param {Settings} settings
+ * @param {number} keptCredit
+ * @returns {{ top: number, wordCount: number, hotCount: number, tail: Span | null, head: Span | null, tailText: string | null, headText: string | null }}
+ */
+function partialCuts(body, scored, settings, keptCredit) {
+  const words = scored.filter((piece) => piece.word)
+  const hotWords = words.filter(hot)
+  const top = hotWords.length > 0 ? Math.max(...hotWords.map((piece) => piece.prob)) : 0
+  const partiallyHot =
+    hotWords.length > 0 &&
+    hotWords.length < words.length &&
+    top >= settings.threshold &&
+    settings.cutTails
+  const tail = partiallyHot ? tailOf(scored, keptCredit) : null
+  const head = partiallyHot ? headOf(scored) : null
+  return {
+    top,
+    wordCount: words.length,
+    hotCount: hotWords.length,
+    tail,
+    head,
+    tailText: tail ? body.slice(0, tail.start) + body.slice(tail.end) : null,
+    headText: head ? body.slice(0, head.start) + body.slice(head.end) : null,
+  }
+}
+
+/**
  * @param {string} body
  * @param {Score} score
  * @param {Settings} settings
@@ -328,25 +362,19 @@ async function modelHead(body, head, score, keptCredit, top) {
  */
 async function modelSentence(body, score, settings, keptCredit = 0) {
   const scored = await score(body)
-  const words = scored.filter((piece) => piece.word)
-  const hotWords = words.filter(hot)
-  if (hotWords.length === 0) return null
-  const top = Math.max(...hotWords.map((piece) => piece.prob))
-  if (top < settings.threshold) return null
+  const partial = partialCuts(body, scored, settings, keptCredit)
+  if (partial.hotCount === 0 || partial.top < settings.threshold) return null
   const whole = /** @type {SentenceDecision | null} */ (
-    settings.cutSentences ? { kind: 'sentence', score: top } : null
+    settings.cutSentences ? { kind: 'sentence', score: partial.top } : null
   )
-  if (hotWords.length === words.length) return whole
-
-  const tail = settings.cutTails ? tailOf(scored, keptCredit) : null
-  if (tail && (await readsClean(body.slice(0, tail.start) + body.slice(tail.end), score)))
-    return { kind: 'tail', score: top, ...tail }
-  const head = settings.cutTails ? headOf(scored) : null
-  if (head) {
-    const headed = await modelHead(body, head, score, keptCredit, top)
+  if (partial.hotCount === partial.wordCount) return whole
+  if (partial.tail && partial.tailText && (await readsClean(partial.tailText, score)))
+    return { kind: 'tail', score: partial.top, ...partial.tail }
+  if (partial.head) {
+    const headed = await modelHead(body, partial.head, score, keptCredit, partial.top)
     if (headed) return headed
   }
-  return hotWords.length * 2 > words.length ? whole : null
+  return partial.hotCount * 2 > partial.wordCount ? whole : null
 }
 
 /**
@@ -1320,8 +1348,9 @@ const scorchLane = {
 
 /**
  * First-level `readsClean` follow-ups for pre-scored bodies: the tail core
- * and head remainder each partially-hot sentence validates against. Mirrors
- * `modelSentence` gating so only sentences that reach validation prefetch.
+ * and head remainder each partially-hot sentence validates against.
+ * Gating comes from `partialCuts`, the same helper the decision path
+ * uses, so only sentences that reach validation prefetch.
  * @param {{ body: string, keptCredit: number }[]} bodies
  * @param {Map<string, ScoredPiece[]>} cache
  * @param {Settings} settings
@@ -1333,14 +1362,9 @@ function followUpTexts(bodies, cache, settings) {
   for (const { body, keptCredit } of bodies) {
     const scored = cache.get(body)
     if (!scored) continue
-    const words = scored.filter((piece) => piece.word)
-    const hotWords = words.filter(hot)
-    if (hotWords.length === 0 || hotWords.length === words.length) continue
-    if (Math.max(...hotWords.map((piece) => piece.prob)) < settings.threshold) continue
-    const tail = tailOf(scored, keptCredit)
-    if (tail) follow.push(body.slice(0, tail.start) + body.slice(tail.end))
-    const head = headOf(scored)
-    if (head) follow.push(body.slice(0, head.start) + body.slice(head.end))
+    const partial = partialCuts(body, scored, settings, keptCredit)
+    if (partial.tailText) follow.push(partial.tailText)
+    if (partial.headText) follow.push(partial.headText)
   }
   return follow
 }
@@ -1378,7 +1402,7 @@ async function batchedScore(text, score, settings) {
     })
   }
   await fill(bodies.map(({ body }) => body))
-  if (settings.cutTails) await fill(followUpTexts(bodies, cache, settings))
+  await fill(followUpTexts(bodies, cache, settings))
   return async (candidate) => {
     const hit = cache.get(candidate)
     if (hit) return hit
