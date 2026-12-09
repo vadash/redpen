@@ -1,0 +1,33 @@
+{
+  "$schema": "https://repomix.com/schemas/latest/schema.json",
+  "output": {
+    "filePath": "repomix-output.md",
+    "style": "markdown",
+    "compress": false,
+    "patterns": [{ "pattern": "test/**/*.js", "compress": true }],
+    "headerText": "Redpen pack. Source, server, types, UI, and curated docs are verbatim. Tests are tree-sitter compressed (signatures and structure only). Omitted on purpose: package-lock.json, LICENSE, assets/, test/reference.json, hook scripts, and CI/editor config."
+  },
+  "include": [
+    "index.js",
+    "settings.html",
+    "style.css",
+    "manifest.json",
+    "src/**/*.js",
+    "server/**/*.js",
+    "types/globals.d.ts",
+    "scripts/lab.js",
+    "package.json",
+    "tsconfig.json",
+    "biome.json",
+    "repomix.config.json",
+    "README.md",
+    "GLOSSARY.md",
+    "docs/adr/*.md",
+    "test/**/*.js"
+  ],
+  "ignore": {
+    "useGitignore": true,
+    "useDefaultPatterns": true,
+    "customPatterns": ["repomix-output.md"]
+  }
+}

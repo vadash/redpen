@@ -98,6 +98,7 @@ npm install
 npm run check
 npm run fix
 npm test
+npm run repomix
 ```
 
 `npm install` runs `prepare`, which installs the pre-commit hook when git and a repository are available. The hook auto-fixes staged files and restages the fixes, aborts on partially staged files, then blocks the commit if the full check finds errors. Use `git commit --no-verify` only in an emergency: it bypasses the hook, but CI still runs the same check.
@@ -111,6 +112,8 @@ npm run lab -- chat.jsonl
 ```
 
 It prints every cut, its kind, and the tag balance before and after each message. It writes nothing.
+
+`npm run repomix` packs the source, server, types, UI, and selected docs into `repomix-output.md` for AI tools. Tests are compressed to signatures only. The output file is git-ignored. See `repomix.config.json` for the exact file list.
 
 The tests cover the tag parser, the cutting rules, scorch, and the server plugin's routes, and check the scoring against the PyTorch checkpoint.
 

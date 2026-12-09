@@ -6,6 +6,7 @@
   "scripts": {
     "test": "node --test test/*.test.js",
     "lab": "node scripts/lab.js",
+    "repomix": "repomix",
     "fix": "biome check --write .",
     "check": "biome ci . && tsc --noEmit",
     "prepare": "node scripts/setup-hooks.js"
@@ -17,6 +18,7 @@
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
     "@types/node": "22.20.7",
+    "repomix": "1.19.0",
     "typescript": "7.0.2"
   }
 }
