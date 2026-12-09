@@ -27,3 +27,34 @@
   white-space: pre-wrap;
   overflow-wrap: break-word;
 }
+
+.redpen-tics:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.redpen-tic-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.redpen-tic-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.redpen-tic-actions .menu_button {
+  flex: 1;
+}
+
+.redpen-tic-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.redpen-tic-footer .menu_button {
+  width: auto;
+}

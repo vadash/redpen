@@ -11,6 +11,7 @@ import {
 } from './src/history.js'
 import { DEFAULT_WORDS, splitList } from './src/lists.js'
 import { loadScorer, modelCached } from './src/model.js'
+import { clearTicCache, findTics } from './src/tic.js'
 
 const KEY = 'redpen'
 const TRANSFORMERS = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2'
@@ -68,6 +69,10 @@ let processButton = null
 let restoreButton = null
 /** @type {HTMLElement | null} */
 let statusEl = null
+/** @type {HTMLElement | null} */
+let ticsEl = null
+/** @type {HTMLTextAreaElement | null} */
+let wordsEl = null
 let batchRunning = false
 let batchCancelled = false
 let chatChanged = false
@@ -116,6 +121,183 @@ function refreshCounts() {
   const { restorable } = restorableCounts(context().chat)
   restoreButton.textContent = `Restore all (${restorable})`
   restoreButton.disabled = restorable === 0
+}
+
+function ticLists() {
+  const stored = context().chatMetadata?.redpen
+  const dismissed = stored?.dismissed
+  const adopted = stored?.adopted
+  return {
+    dismissed: Array.isArray(dismissed) ? dismissed : [],
+    adopted: Array.isArray(adopted) ? adopted : [],
+  }
+}
+
+function ensureTicLists() {
+  const host = context()
+  host.chatMetadata ??= {}
+  // biome-ignore lint/suspicious/noAssignInExpressions: stored is the live metadata record that callers mutate and save
+  const stored = (host.chatMetadata.redpen ??= {})
+  if (!Array.isArray(stored.dismissed)) stored.dismissed = []
+  if (!Array.isArray(stored.adopted)) stored.adopted = []
+  return stored
+}
+
+/**
+ * @param {string} text
+ * @param {() => void} onClick
+ */
+function ticButton(text, onClick) {
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.className = 'menu_button'
+  button.textContent = text
+  button.addEventListener('click', onClick)
+  return button
+}
+
+/** @param {Awaited<ReturnType<typeof findTics>>[number]} row */
+function ticRowEl(row) {
+  const block = document.createElement('div')
+  block.className = 'redpen-tic-row'
+  const phrase = document.createElement('div')
+  phrase.textContent = `${row.phrase} (×${row.count} replies)`
+  const example = document.createElement('small')
+  example.textContent = row.example
+  const actions = document.createElement('div')
+  actions.className = 'redpen-tic-actions'
+  actions.append(
+    ticButton('Add to list', () => void addTicToList(row)),
+    ticButton('Dismiss', () => void dismissTic(row)),
+  )
+  block.append(phrase, example, actions)
+  return block
+}
+
+/** @param {number} count */
+function ticFooterEl(count) {
+  const footer = document.createElement('div')
+  footer.className = 'redpen-tic-footer'
+  const label = document.createElement('small')
+  label.textContent = `Dismissed in this chat (${count})`
+  footer.append(
+    label,
+    ticButton('Clear', () => void clearTics()),
+  )
+  return footer
+}
+
+/** @param {Awaited<ReturnType<typeof findTics>>} rows */
+function renderTics(rows) {
+  if (!ticsEl) return
+  const lists = ticLists()
+  const stored = lists.dismissed.length + lists.adopted.length
+  ticsEl.textContent = ''
+  if (rows.length === 0 && stored === 0) {
+    ticsEl.hidden = true
+    return
+  }
+  ticsEl.hidden = false
+  if (rows.length > 0) {
+    const heading = document.createElement('div')
+    const title = document.createElement('b')
+    title.textContent = 'Repeated phrases'
+    heading.append(title)
+    ticsEl.append(heading)
+    for (const row of rows) ticsEl.append(ticRowEl(row))
+  }
+  if (stored > 0) ticsEl.append(ticFooterEl(stored))
+}
+
+function renderTicFailure() {
+  if (!ticsEl) return
+  const line = document.createElement('div')
+  line.textContent = 'Repeated phrases unavailable right now.'
+  ticsEl.textContent = ''
+  ticsEl.append(line)
+  ticsEl.hidden = false
+}
+
+async function refreshTics() {
+  try {
+    if (!ticsEl) return
+    const epoch = chatEpoch
+    const options = settings()
+    if (!options.enabled) {
+      ticsEl.textContent = ''
+      ticsEl.hidden = true
+      return
+    }
+    const lists = ticLists()
+    /** @type {Awaited<ReturnType<typeof findTics>>} */
+    let rows
+    try {
+      rows = await findTics(context().chat, {
+        opaqueTags: options.opaqueTags,
+        dismissed: lists.dismissed,
+        adopted: lists.adopted,
+        listed: splitList(options.customWords),
+      })
+    } catch (error) {
+      // biome-ignore lint/suspicious/noConsole: a failed lookup must stay visible because the drawer section is where the user sees it
+      console.error('Redpen could not look for repeated phrases:', error)
+      if (epoch === chatEpoch) renderTicFailure()
+      return
+    }
+    if (epoch !== chatEpoch) return
+    renderTics(rows)
+  } catch (error) {
+    // biome-ignore lint/suspicious/noConsole: a failed refresh must stay visible because the host gives no other error channel here
+    console.error('Redpen could not look for repeated phrases:', error)
+  }
+}
+
+/** @param {Awaited<ReturnType<typeof findTics>>[number]} row */
+async function addTicToList(row) {
+  try {
+    const options = settings()
+    const listed = splitList(options.customWords)
+    const already = listed.some((entry) => entry.toLowerCase() === row.phrase.toLowerCase())
+    if (!already) {
+      const next = [...listed, row.phrase].join('\n')
+      options.customWords = next
+      if (wordsEl) wordsEl.value = next
+      context().saveSettingsDebounced()
+    }
+    const stored = ensureTicLists()
+    if (!stored.adopted.includes(row.key)) stored.adopted.push(row.key)
+    await trySave()
+    await refreshTics()
+  } catch (error) {
+    // biome-ignore lint/suspicious/noConsole: a failed add must stay visible because the host gives no other error channel here
+    console.error('Redpen could not add the repeated phrase to its list:', error)
+  }
+}
+
+/** @param {Awaited<ReturnType<typeof findTics>>[number]} row */
+async function dismissTic(row) {
+  try {
+    const stored = ensureTicLists()
+    if (!stored.dismissed.includes(row.key)) stored.dismissed.push(row.key)
+    await trySave()
+    await refreshTics()
+  } catch (error) {
+    // biome-ignore lint/suspicious/noConsole: a failed dismiss must stay visible because the host gives no other error channel here
+    console.error('Redpen could not dismiss the repeated phrase:', error)
+  }
+}
+
+async function clearTics() {
+  try {
+    const stored = ensureTicLists()
+    stored.dismissed.length = 0
+    stored.adopted.length = 0
+    await trySave()
+    await refreshTics()
+  } catch (error) {
+    // biome-ignore lint/suspicious/noConsole: a failed clear must stay visible because the host gives no other error channel here
+    console.error('Redpen could not clear the dismissed phrases:', error)
+  }
 }
 
 function escapeHtml(text) {
@@ -196,6 +378,7 @@ async function onMessage(id, type) {
     await trySave()
     sweep(id)
     refreshCounts()
+    void refreshTics()
   } catch (error) {
     if (epoch !== chatEpoch) return
     // biome-ignore lint/suspicious/noConsole: a failed run must stay visible to the host user because the host gives no other error channel here
@@ -289,6 +472,7 @@ async function runBatch() {
     else await trySave()
     sweep()
     refreshCounts()
+    void refreshTics()
   } finally {
     batchRunning = false
     if (processButton) processButton.textContent = label ?? 'Cut slop in this whole chat'
@@ -325,6 +509,7 @@ async function runRevertAll() {
   await trySave()
   sweep()
   refreshCounts()
+  void refreshTics()
 }
 
 function readInput(input, percent) {
@@ -368,6 +553,7 @@ async function mountSettings() {
       options[name] = readInput(input, percent)
       show()
       save()
+      if (name === 'enabled' || name === 'customWords' || name === 'opaqueTags') void refreshTics()
     })
   }
   processButton = /** @type {HTMLButtonElement | null} */ (
@@ -377,12 +563,15 @@ async function mountSettings() {
     panel.querySelector('[data-redpen-restore]')
   )
   statusEl = /** @type {HTMLElement | null} */ (panel.querySelector('[data-redpen-status]'))
+  ticsEl = /** @type {HTMLElement | null} */ (panel.querySelector('[data-redpen-tics]'))
+  wordsEl = /** @type {HTMLTextAreaElement | null} */ (panel.querySelector('#redpen_words'))
   processButton?.addEventListener('click', () => {
     if (batchRunning) batchCancelled = true
     else void runBatch()
   })
   restoreButton?.addEventListener('click', () => void runRevertAll())
   refreshCounts()
+  void refreshTics()
 }
 
 const { eventSource, eventTypes } = context()
@@ -393,6 +582,7 @@ eventSource.on(eventTypes.MORE_MESSAGES_LOADED, () => sweep())
 eventSource.on(eventTypes.MESSAGE_SWIPED, (id) => {
   sweep(id)
   refreshCounts()
+  void refreshTics()
 })
 eventSource.on(eventTypes.MESSAGE_UPDATED, (id) => {
   sweep(id)
@@ -401,12 +591,15 @@ eventSource.on(eventTypes.MESSAGE_UPDATED, (id) => {
 eventSource.on(eventTypes.MESSAGE_EDITED, (id) => {
   sweep(id)
   refreshCounts()
+  void refreshTics()
 })
 eventSource.on(eventTypes.CHAT_CHANGED, () => {
   chatEpoch++
   if (batchRunning) chatChanged = true
   sweep()
   refreshCounts()
+  clearTicCache()
+  void refreshTics()
 })
 document.addEventListener('click', (event) => {
   const { target } = event

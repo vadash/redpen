@@ -84,6 +84,10 @@ interface SillyTavernContext {
     CUSTOM1: number
   }
   chat: RedpenChatMessage[]
+  chatMetadata?: {
+    redpen?: { dismissed?: string[]; adopted?: string[] }
+    [key: string]: unknown
+  }
   eventSource: {
     on: (event: string, listener: (...args: unknown[]) => void) => void
   }
