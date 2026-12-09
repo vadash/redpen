@@ -88,7 +88,7 @@ import {
   OPENING_QUOTES,
   parseMarkup,
   pruneEmptyTags,
-  removeText,
+  removeRanges,
 } from './markup.js'
 import { analyzeSentences, entryLemmas } from './pos.js'
 import { mergeRanges, pieces, sentences, subtractRanges } from './text.js'
@@ -1512,21 +1512,20 @@ function attributionLetter(text, ranges, start, end) {
 /**
  * A removed quote can orphan its lowercase attribution: capitalise that
  * letter so the kept sentence still reads as a sentence.
- * removeText keeps markup bytes inside a range, so only the ranges it
- * actually dropped shift later indices in `out`.
+ * Removal keeps markup bytes inside a range, so only its dropped
+ * ranges shift later indices in `out`.
  * @param {string} text
  * @param {Range[]} ranges
- * @param {string} removed
+ * @param {{ text: string, dropped: Range[] }} removal
  * @returns {string}
  */
-function capitaliseAttributions(text, ranges, removed) {
-  const dropped = subtractRanges(mergeRanges(ranges), parseMarkup(text).markupRanges)
-  let out = removed
+function capitaliseAttributions(text, ranges, removal) {
+  let out = removal.text
   for (const [start, end] of [...ranges].reverse()) {
     const letterAt = attributionLetter(text, ranges, start, end)
     if (letterAt < 0) continue
     let shift = 0
-    for (const [from, to] of dropped) if (to <= letterAt) shift += to - from
+    for (const [from, to] of removal.dropped) if (to <= letterAt) shift += to - from
     const at = letterAt - shift
     out = out.slice(0, at) + out[at].toUpperCase() + out.slice(at + 1)
   }
@@ -1562,23 +1561,22 @@ function headStartLetter(text, ranges, end) {
 /**
  * A head cut removes the capitalised opener of its clause, so capitalise
  * the lowercase letter that now starts the kept sentence. As in
- * capitaliseAttributions, only the ranges removeText actually dropped
- * shift later indices in `out`.
+ * capitaliseAttributions, only the dropped ranges shift later indices
+ * in `out`.
  * @param {string} text
  * @param {Range[]} heads
  * @param {Range[]} ranges
- * @param {string} removed
+ * @param {{ text: string, dropped: Range[] }} removal
  * @returns {string}
  */
-function capitaliseHeads(text, heads, ranges, removed) {
-  if (heads.length === 0) return removed
-  const dropped = subtractRanges(mergeRanges(ranges), parseMarkup(text).markupRanges)
-  let out = removed
+function capitaliseHeads(text, heads, ranges, removal) {
+  if (heads.length === 0) return removal.text
+  let out = removal.text
   for (const [, end] of [...heads].reverse()) {
     const letterAt = headStartLetter(text, ranges, end)
     if (letterAt < 0) continue
     let shift = 0
-    for (const [from, to] of dropped) if (to <= letterAt) shift += to - from
+    for (const [from, to] of removal.dropped) if (to <= letterAt) shift += to - from
     const at = letterAt - shift
     out = out.slice(0, at) + out[at].toUpperCase() + out.slice(at + 1)
   }
@@ -1617,7 +1615,7 @@ async function scorchCuts(text, settings) {
     .map(([start, end]) => ({ kind: 'scorch', removed: text.slice(start, end).trim() }))
     .filter((cut) => cut.removed)
   if (cuts.length === 0) return { text, cuts: [], ranges: [] }
-  const removed = capitaliseAttributions(text, ranges, removeText(text, ranges))
+  const removed = capitaliseAttributions(text, ranges, removeRanges(text, ranges))
   return {
     text: clean(pruneEmptyTags(removed, { opaqueTags: settings.opaqueTags }), settings.opaqueTags),
     cuts,
@@ -1627,19 +1625,16 @@ async function scorchCuts(text, settings) {
 
 /**
  * Scorch ranges index the post-model text, so map each one back through the
- * characters the model lane kept. removeText holds markup bytes in place even
+ * characters the model lane kept. Removal holds markup bytes in place even
  * inside a model range, so kept segments follow the ranges it actually dropped.
  * @param {string} text
- * @param {Range[]} modelRanges
+ * @param {Range[]} dropped
  * @param {Range[]} intermediateRanges
  * @returns {Range[]}
  */
-function mapSpans(text, modelRanges, intermediateRanges) {
+function mapSpans(text, dropped, intermediateRanges) {
   if (intermediateRanges.length === 0) return []
-  if (modelRanges.length === 0) return mergeRanges(intermediateRanges)
-  const dropped = mergeRanges(
-    subtractRanges(mergeRanges(modelRanges), parseMarkup(text).markupRanges),
-  )
+  if (dropped.length === 0) return mergeRanges(intermediateRanges)
   /** @type {KeptSegment[]} */
   const segments = []
   let origAt = 0
@@ -1707,10 +1702,8 @@ export async function redpen(text, score, settings = DEFAULTS) {
   const heads = model.flatMap((cut) =>
     cut.kind === 'head' || cut.kind === 'both' ? [cut.ranges[0]] : [],
   )
-  const intermediate =
-    modelRanges.length > 0
-      ? capitaliseHeads(text, heads, modelRanges, removeText(text, modelRanges))
-      : text
+  const removal = modelRanges.length > 0 ? removeRanges(text, modelRanges) : null
+  const intermediate = removal ? capitaliseHeads(text, heads, modelRanges, removal) : text
   const scorched = await scorchCuts(intermediate, config)
   const cuts = [
     ...model.flatMap((cut) =>
@@ -1739,7 +1732,10 @@ export async function redpen(text, score, settings = DEFAULTS) {
   if (!HAS_WORD.test(result) && HAS_WORD.test(text))
     return { text, cuts: [], spans: [], failed: false }
   if (result === text) return { text, cuts: [], spans: [], failed: false }
-  const spans = mergeRanges([...modelRanges, ...mapSpans(text, modelRanges, scorched.ranges)])
+  const spans = mergeRanges([
+    ...modelRanges,
+    ...mapSpans(text, removal?.dropped ?? [], scorched.ranges),
+  ])
   return { text: result, cuts, spans, failed: false }
 }
 

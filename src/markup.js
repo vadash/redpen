@@ -37,6 +37,9 @@
  * @property {string} masked
  * @property {ReadonlyArray<readonly [number, number]>} quotes
  * @property {ReadonlyArray<readonly [number, number]>} guarded
+ * @typedef {Object} Removal
+ * @property {string} text
+ * @property {Range[]} dropped
  * @typedef {Object} ParsedMarkup
  * @property {string} modelMasked
  * @property {string} scorchMasked
@@ -363,13 +366,26 @@ export function parseMarkup(text, { opaqueTags = [] } = {}) {
 }
 
 /**
+ * Text with `ranges` removed, plus the ranges actually dropped: markup
+ * bytes inside a range stay, so the dropped set is the ranges minus the
+ * markup ranges. Coordinate remaps downstream shift by this set alone.
+ * @param {string} text
+ * @param {ReadonlyArray<ReadonlyRange>} ranges
+ * @returns {Removal}
+ */
+export function removeRanges(text, ranges) {
+  const markup = mergeRanges(scanMarkup(text).markupRanges)
+  const dropped = subtractRanges(mergeRanges(ranges), markup)
+  return { text: dropRanges(text, dropped), dropped }
+}
+
+/**
  * @param {string} text
  * @param {ReadonlyArray<ReadonlyRange>} ranges
  * @returns {string}
  */
 export function removeText(text, ranges) {
-  const markup = mergeRanges(scanMarkup(text).markupRanges)
-  return dropRanges(text, subtractRanges(mergeRanges(ranges), markup))
+  return removeRanges(text, ranges).text
 }
 
 /**
