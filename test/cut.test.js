@@ -429,6 +429,48 @@ test('a listed word is deleted and the spacing closes up', async () => {
   )
 })
 
+test('scorch deletes a verb whose infinitive is listed', async () => {
+  assert.equal(
+    (await scorch('He smelled of ozone.', { customWords: 'smell' })).text,
+    'He of ozone.',
+  )
+})
+
+test('scorch deletes a singular noun listed in the plural', async () => {
+  assert.equal(
+    (await scorch('The clause binds the parties.', { customWords: 'clauses' })).text,
+    'The binds the parties.',
+  )
+})
+
+test('scorch deletes a plural noun listed in the singular', async () => {
+  assert.equal(
+    (await scorch('The clauses bind the parties.', { customWords: 'clause' })).text,
+    'The bind the parties.',
+  )
+})
+
+test('scorch deletes a listed plural by exact match as well as lemma', async () => {
+  assert.equal(
+    (await scorch('The clauses bind the parties.', { customWords: 'clauses' })).text,
+    'The bind the parties.',
+  )
+})
+
+test('a phrase entry never lemma-matches its first word', async () => {
+  const text = 'He smelled test of ozone.'
+  assert.equal((await scorch(text, { customWords: 'smell test' })).text, text)
+})
+
+test('a regex entry stays exact and gains no lemma match', async () => {
+  const text = 'He smelled of ozone.'
+  assert.equal((await scorch(text, { customWords: '/smell/' })).text, text)
+  assert.equal(
+    (await scorch('He smelled of ozone.', { customWords: '/smelled/' })).text,
+    'He of ozone.',
+  )
+})
+
 test('curly apostrophes match straight list entries and the other way', async () => {
   const kept = 'He nods and stays there a while.'
   assert.equal(

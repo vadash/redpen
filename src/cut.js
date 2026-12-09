@@ -71,12 +71,13 @@
  * @property {ReadonlyArray<readonly [number, number]>} guarded
  * @typedef {ModelContext | ScorchContext} LaneContext
  * @typedef {Object} Lane
- * @property {(text: string, settings: Settings) => LaneContext | null} context
+ * @property {(text: string, settings: Settings) => LaneContext | null | Promise<LaneContext | null>} context
  * @property {(sentence: Sentence, context: LaneContext, settings: Settings) => Promise<Decision | null> | Decision | null} decide
  */
 
 import { DEFAULT_OPAQUE, DEFAULT_WORDS, splitList } from './lists.js'
 import { parseMarkup, pruneEmptyTags, removeText } from './markup.js'
+import { entryLemmas, pieceLemmas } from './pos.js'
 import { blankRanges, mergeRanges, pieces, sentences, subtractRanges } from './text.js'
 
 const MIN_WORDS_KEPT = 3
@@ -497,11 +498,48 @@ async function modelDecide(sentence, context, settings, score) {
 }
 
 /**
+ * Adds lemma matches to `matches` in place. Only plain single-word
+ * entries normalize by lemma; phrases and regex entries keep their
+ * exact match. Lemma matches pass the same label exclusion as the
+ * exact matches and merge without duplicating them. No eligible entry
+ * or no entry lemma means the POS wrapper is never invoked.
+ * @param {string} masked
+ * @param {string[]} words
+ * @param {Range[]} labels
+ * @param {Match[]} matches
+ * @param {Piece[]} found
+ * @returns {Promise<void>}
+ */
+async function addLemmaMatches(masked, words, labels, matches, found) {
+  const eligible = words.filter((word) => regexOf(word) === null && !IS_SPACE.test(word))
+  if (eligible.length === 0) return
+  const lemmas = await entryLemmas(eligible)
+  if (lemmas.size === 0) return
+  const replyLemmas = await pieceLemmas(masked, found)
+  const seen = new Set(matches.map((match) => `${match.start}:${match.end}`))
+  found.forEach((piece, at) => {
+    const lemma = replyLemmas[at]
+    if (!lemma || !lemmas.has(lemma)) return
+    const key = `${piece.start}:${piece.end}`
+    if (seen.has(key)) return
+    if (
+      labels.some(
+        ([start, end]) =>
+          piece.start >= start && piece.end < end && piece.start < end && start < piece.end,
+      )
+    )
+      return
+    seen.add(key)
+    matches.push({ start: piece.start, end: piece.end })
+  })
+}
+
+/**
  * @param {string} text
  * @param {Settings} settings
- * @returns {ScorchContext | null}
+ * @returns {Promise<ScorchContext | null>}
  */
-function scorchContext(text, settings) {
+async function scorchContext(text, settings) {
   const custom = splitList(settings.customWords)
   const words =
     settings.useDefaultWords === false
@@ -532,6 +570,8 @@ function scorchContext(text, settings) {
             match.start >= start && match.end < end && match.start < end && start < match.end,
         ),
     )
+  const found = pieces(masked).filter((piece) => piece.word)
+  await addLemmaMatches(masked, words, labels, matches, found)
   if (matches.length === 0) return null
 
   return {
@@ -539,7 +579,7 @@ function scorchContext(text, settings) {
     labels,
     quotes: quoteRanges(masked),
     matches,
-    found: pieces(masked).filter((piece) => piece.word),
+    found,
     fallback: settings.scorchFallback ?? 0.35,
     guarded: mergeRanges([...parsed.scorchGuarded, ...statuses]),
   }
@@ -663,7 +703,7 @@ function wholeSpan(sentence, context, whole) {
  * @returns {Promise<{ context: LaneContext, planned: Decision[] } | null>}
  */
 async function sentenceDecisions(text, settings, lane) {
-  const context = lane.context(text, settings)
+  const context = await lane.context(text, settings)
   if (!context) return null
   /** @type {Decision[]} */
   const planned = []
