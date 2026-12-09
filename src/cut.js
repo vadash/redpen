@@ -164,6 +164,7 @@ const MARKUP = new Set(['*', '_', '"', ...OPENING_QUOTES, ...CLOSING_QUOTES])
 const DANGLING_TAGS = new Set(['Determiner', 'Possessive', 'Preposition'])
 const DANGLING_WORDS = new Set(['the', 'a', 'an', 'my', 'his', 'their', 'of', 'on'])
 const GAP_PUNCTUATION = /[^\s\p{L}\p{N}]/u
+const QUOTE_END_PUNCTUATION = /[.!?,…]/u
 
 /**
  * @param {string} text
@@ -469,6 +470,10 @@ function clean(text) {
       .replace(/«[ \t]*»/gu, '')
       // A deletion at a quote's start can leave `", ` behind.
       .replace(/(^|\s)(["“«])\s*(?:[,;:]+|\.(?!\.))\s*/gu, '$1$2')
+      // Scrubbing a quote down to its punctuation can empty it (`"."` → `""`).
+      .replace(/"[ \t]*"/gu, '')
+      .replace(/“[ \t]*”/gu, '')
+      .replace(/«[ \t]*»/gu, '')
       .replace(/[ \t]{2,}/gu, ' ')
       .replace(/[ \t]+([,.;:!?…])/gu, '$1')
       .replace(/([,;:])\s*([.!?])/gu, '$2')
@@ -732,6 +737,127 @@ function leavesDangling(sentence, context, inSentence) {
 }
 
 /**
+ * Whether a quote range ends in punctuation before its closing mark,
+ * skipping spaces and emphasis markers. Only such a quote was merged
+ * with lowercase text after it; a word-final quote (`"legal" loudly`)
+ * is mid-sentence dialogue.
+ * @param {string} text
+ * @param {number} start
+ * @param {number} end
+ * @returns {boolean}
+ */
+function quoteEndsPunctuation(text, start, end) {
+  let punctAt = trailingQuote(text, start, end) - 1
+  while (
+    punctAt > start &&
+    (text[punctAt] === ' ' ||
+      text[punctAt] === '\t' ||
+      text[punctAt] === '*' ||
+      text[punctAt] === '_')
+  )
+    punctAt--
+  return QUOTE_END_PUNCTUATION.test(text[punctAt] ?? '')
+}
+
+/**
+ * Whether the matches inside one quote make it fall on its own words:
+ * the same removed fraction, kept-word, content-word, and dangling
+ * checks as a whole sentence, scored on the quote alone.
+ * @param {ScorchContext} context
+ * @param {number} quoteStart
+ * @param {number} quoteEnd
+ * @param {Match[]} quoteMatches
+ * @returns {boolean}
+ */
+function quoteFalls(context, quoteStart, quoteEnd, quoteMatches) {
+  const quotePieces = context.found.filter(
+    (piece) => piece.start >= quoteStart && piece.end <= quoteEnd,
+  )
+  const removedPieces = quotePieces.filter((piece) => removedBy(piece, quoteMatches)).length
+  if (!removedPieces) return false
+  const segments = segmentWords(context.masked.slice(quoteStart, quoteEnd)).map((segment) => ({
+    ...segment,
+    start: segment.start + quoteStart,
+    end: segment.end + quoteStart,
+  }))
+  const removedSegments = segments.filter((segment) => removedBy(segment, quoteMatches))
+  const contentRemaining = segments.filter(
+    (segment) => !removedSegments.includes(segment) && !isStopWord(segment.text),
+  ).length
+  return (
+    (segments.length > 0 && removedSegments.length / segments.length >= context.fallback) ||
+    quotePieces.length - removedPieces < MIN_WORDS_KEPT ||
+    contentRemaining < MIN_CONTENT_WORDS_KEPT ||
+    leavesDangling({ start: quoteStart, end: quoteEnd }, context, quoteMatches)
+  )
+}
+
+/**
+ * Quotes inside `sentence` that fall on their own words. The segmenter
+ * does not split a period inside a quote before a lowercase attribution
+ * (`"That is illegal." she said`), so the mixed sentence would score the
+ * quote's matches against the attribution's words and leave a partial
+ * quote behind. A falling quote is removed whole; the attribution stays
+ * for capitalisation. A quote covering the sentence keeps the
+ * sentence-wide decision.
+ * @param {Sentence} sentence
+ * @param {ScorchContext} context
+ * @param {Match[]} inSentence
+ * @returns {Range[]}
+ */
+function fallingQuotes(sentence, context, inSentence) {
+  /** @type {Range[]} */
+  const fallen = []
+  for (const [quoteStart, quoteEnd] of context.quotes) {
+    if (quoteStart < sentence.start || quoteEnd >= sentence.end) continue
+    if (!quoteEndsPunctuation(context.masked, quoteStart, quoteEnd)) continue
+    const attribution = spacedLowercase(context.masked, quoteEnd)
+    if (attribution < 0 || attribution >= sentence.end) continue
+    const quoteMatches = inSentence.filter(
+      (match) => match.start >= quoteStart && match.end <= quoteEnd,
+    )
+    if (quoteMatches.length === 0) continue
+    if (quoteFalls(context, quoteStart, quoteEnd, quoteMatches))
+      fallen.push(
+        expandToQuote(context.masked, { start: quoteStart, end: quoteEnd }, context.quotes, [
+          quoteStart,
+          quoteEnd,
+        ]),
+      )
+  }
+  return fallen
+}
+
+/**
+ * Decision for a sentence whose quote falls on its own words: the quote
+ * goes whole, matches outside it stay partial cuts, and a label
+ * overlapped by the quote goes with it.
+ * @param {Sentence} sentence
+ * @param {ScorchContext} context
+ * @param {Match[]} inSentence
+ * @returns {ScorchDecision | null}
+ */
+function fallenQuoteDecision(sentence, context, inSentence) {
+  const fallen = fallingQuotes(sentence, context, inSentence)
+  if (fallen.length === 0) return null
+  const outside = inSentence.filter(
+    (match) => !fallen.some(([start, end]) => match.start >= start && match.end <= end),
+  )
+  /** @type {Range[]} */
+  const keptLabels = context.labels.filter(([labelStart, labelEnd]) =>
+    fallen.every(([start, end]) => labelEnd <= start || labelStart >= end),
+  )
+  const ranges = subtractRanges(
+    mergeRanges([
+      ...fallen,
+      ...outside.map((match) => /** @type {Range} */ ([match.start, match.end])),
+    ]),
+    mergeRanges([...keptLabels, ...context.guarded]),
+  )
+  return { whole: true, ranges }
+}
+
+/**
  * @param {Sentence} sentence
  * @param {ScorchContext} context
  * @returns {ScorchDecision | null}
@@ -751,6 +877,9 @@ function scorchDecide(sentence, context) {
   ).length
   if (!removed) return null
   const remaining = wordPieces.length - removed
+  // A falling quote goes whole before the mixed-sentence checks.
+  const fallenDecision = fallenQuoteDecision(sentence, context, inSentence)
+  if (fallenDecision) return fallenDecision
   // Density counts merged word segments, not pieces: contractions are one
   // word, and a remnant with fewer than two content words is not a sentence.
   const segments = segmentWords(context.masked.slice(sentence.start, sentence.end)).map(

@@ -934,6 +934,44 @@ test('a cut quote behind emphasis or tags still capitalises its attribution', as
   )
 })
 
+test('a period-ended quote falls on its own words before a lowercase attribution', async () => {
+  assert.equal(
+    (
+      await scorch(
+        'He nods first. "That is illegal." she said slowly today now. She waits there.',
+        {
+          customWords: 'illegal',
+        },
+      )
+    ).text,
+    'He nods first. She said slowly today now. She waits there.',
+  )
+})
+
+test('a quote falls on its own removed fraction even when the mixed sentence does not', async () => {
+  assert.equal(
+    (
+      await scorch(
+        'He nods first. "Her legal claim stands firm." she said slowly today now. She waits there.',
+        { customWords: 'legal claim' },
+      )
+    ).text,
+    'He nods first. She said slowly today now. She waits there.',
+  )
+})
+
+test('a quote with a viable remainder keeps its lowercase attribution', async () => {
+  assert.equal(
+    (
+      await scorch(
+        'He nods first. "That illegal clause binds the parties today." she said slowly today now. She waits there.',
+        { customWords: 'illegal' },
+      )
+    ).text,
+    'He nods first. "That clause binds the parties today." she said slowly today now. She waits there.',
+  )
+})
+
 test('an unpaired quote does not expand a scorch fallback to the end of the reply', async () => {
   assert.equal(
     (
@@ -1011,6 +1049,28 @@ test('an emptied quote pair and its spare spaces are cleaned away', async () => 
   assert.equal(
     (await scorch('He said "legal" loudly today.', { customWords: 'legal' })).text,
     'He said loudly today.',
+  )
+})
+
+test('a quote emptied to its period leaves no empty quote pair behind', async () => {
+  const settings = { customWords: 'filed' }
+  assert.equal(
+    (
+      await scorch(
+        'He nods first. She slowly said those words, "Filed." She waits there.',
+        settings,
+      )
+    ).text,
+    'He nods first. She slowly said those words, She waits there.',
+  )
+  assert.equal(
+    (
+      await scorch(
+        'He nods first. She slowly said those words, “Filed.” She waits there.',
+        settings,
+      )
+    ).text,
+    'He nods first. She slowly said those words, She waits there.',
   )
 })
 
