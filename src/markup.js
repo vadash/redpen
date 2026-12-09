@@ -45,7 +45,6 @@
  * @property {string} scorchMasked
  * @property {ReadonlyArray<readonly [number, number]>} modelGuarded
  * @property {ReadonlyArray<readonly [number, number]>} scorchGuarded
- * @property {ReadonlyArray<readonly [number, number]>} markupRanges
  * @property {ReadonlyArray<readonly [number, number]>} tokenRanges
  * @property {ReadonlyArray<readonly [number, number]>} skipRanges
  * @property {ModelLane} model
@@ -348,7 +347,6 @@ function parseMarkup(text, { opaqueTags = [] } = {}) {
     modelGuarded,
     scorchGuarded,
     tokenRanges,
-    markupRanges: frozenRanges(markupRanges),
     skipRanges: frozenRanges([...tokenRanges, ...modelGuarded]),
     get model() {
       model ??= modelLane(modelMasked, modelGuarded)
@@ -586,12 +584,4 @@ function ticLane(masked, guarded) {
   })
 }
 
-export {
-  parseMarkup,
-  removeRanges,
-  pruneEmptyTags,
-  OPENING_QUOTES,
-  CLOSING_QUOTES,
-  statusRanges,
-  quoteRanges,
-}
+export { parseMarkup, removeRanges, pruneEmptyTags, OPENING_QUOTES, CLOSING_QUOTES }
