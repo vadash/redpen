@@ -7,13 +7,15 @@
     "test": "node --test test/*.test.js",
     "lab": "node scripts/lab.js",
     "fix": "biome check --write .",
-    "check": "biome ci ."
+    "check": "biome ci . && tsc --noEmit"
   },
   "main": "server/plugin.js",
   "dependencies": {
     "@huggingface/transformers": "4.3.2"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.10"
+    "@biomejs/biome": "2.6.10",
+    "@types/node": "22.20.7",
+    "typescript": "7.0.2"
   }
 }

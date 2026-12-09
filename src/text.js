@@ -1,4 +1,24 @@
+// @ts-strict
+
+/**
+ * @typedef {[number, number]} Range
+ * @typedef {readonly [number, number]} ReadonlyRange
+ * @typedef {Object} Piece
+ * @property {string} text
+ * @property {number} start
+ * @property {number} end
+ * @property {boolean} word
+ * @typedef {Object} Sentence
+ * @property {number} start
+ * @property {number} end
+ */
+
+/**
+ * @param {ReadonlyArray<ReadonlyRange>} ranges
+ * @returns {Range[]}
+ */
 export function mergeRanges(ranges) {
+  /** @type {Range[]} */
   const merged = []
   for (const [start, end] of ranges
     .filter(([rangeStart, rangeEnd]) => rangeStart < rangeEnd)
@@ -10,7 +30,13 @@ export function mergeRanges(ranges) {
   return merged
 }
 
+/**
+ * @param {string} text
+ * @param {ReadonlyArray<ReadonlyRange>} ranges
+ * @returns {string}
+ */
 export function blankRanges(text, ranges) {
+  /** @type {string[]} */
   const parts = []
   let at = 0
   for (const [start, end] of mergeRanges(ranges)) {
@@ -22,7 +48,13 @@ export function blankRanges(text, ranges) {
   return parts.join('')
 }
 
+/**
+ * @param {ReadonlyArray<ReadonlyRange>} ranges
+ * @param {ReadonlyArray<ReadonlyRange>} cuts
+ * @returns {Range[]}
+ */
 export function subtractRanges(ranges, cuts) {
+  /** @type {Range[]} */
   const found = []
   for (const [start, end] of ranges) {
     let at = start
@@ -38,6 +70,10 @@ export function subtractRanges(ranges, cuts) {
   return found
 }
 
+/**
+ * @param {string} text
+ * @returns {Piece[]}
+ */
 export function pieces(text) {
   return [...text.matchAll(/[\p{L}\p{N}]+|[^\s\p{L}\p{N}]/gu)].map((match) => ({
     text: match[0],
@@ -47,11 +83,17 @@ export function pieces(text) {
   }))
 }
 
+/**
+ * @param {string} text
+ * @returns {Sentence[]}
+ */
 export function sentences(text) {
+  /** @type {Sentence[]} */
   const found = []
   let lineStart = 0
   for (const line of text.split('\n')) {
     let from = 0
+    /** @type {(to: number) => void} */
     // biome-ignore lint/suspicious/noLoopFunc: push runs synchronously in the same iteration and never leaves the loop
     const push = (to) => {
       const raw = line.slice(from, to)

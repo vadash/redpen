@@ -45,6 +45,10 @@
     {
       "includes": ["**/*.css"],
       "linter": { "rules": { "suspicious": { "preset": "recommended", "useBaseline": "off" } } }
+    },
+    {
+      "includes": ["types/globals.d.ts"],
+      "linter": { "rules": { "suspicious": { "preset": "recommended", "noExplicitAny": "off" } } }
     }
   ]
 }

@@ -1,9 +1,81 @@
+// @ts-strict
+
+/**
+ * @typedef {[number, number]} Range
+ * @typedef {readonly [number, number]} ReadonlyRange
+ * @typedef {Object} Piece
+ * @property {string} text
+ * @property {number} start
+ * @property {number} end
+ * @property {boolean} word
+ * @typedef {Object} ScoredPiece
+ * @property {string} text
+ * @property {number} start
+ * @property {number} end
+ * @property {boolean} word
+ * @property {number} prob
+ * @typedef {(text: string) => Promise<ScoredPiece[]> | ScoredPiece[]} Score
+ * @typedef {Object} Sentence
+ * @property {number} start
+ * @property {number} end
+ * @typedef {Object} Span
+ * @property {number} start
+ * @property {number} end
+ * @typedef {Object} Core
+ * @property {number} start
+ * @property {number} end
+ * @property {number} lead
+ * @property {number} trail
+ * @typedef {Object} Settings
+ * @property {number} threshold
+ * @property {number} maxCutFraction
+ * @property {boolean} cutSentences
+ * @property {boolean} cutTails
+ * @property {number} scorchFallback
+ * @property {string | string[]} words
+ * @property {string | string[]} opaqueTags
+ * @typedef {{ kind: 'sentence', score: number } | { kind: 'tail', score: number, start: number, end: number }} SentenceDecision
+ * @typedef {Object} ModelDecision
+ * @property {'sentence' | 'tail'} kind
+ * @property {number} score
+ * @property {Range[]} ranges
+ * @typedef {Object} ScorchDecision
+ * @property {boolean} whole
+ * @property {Range[]} ranges
+ * @typedef {ModelDecision | ScorchDecision} Decision
+ * @typedef {Object} Cut
+ * @property {string} kind
+ * @property {number} [score]
+ * @property {string} removed
+ * @typedef {Object} Match
+ * @property {number} start
+ * @property {number} end
+ * @typedef {Object} ModelContext
+ * @property {string} masked
+ * @property {Range[]} statuses
+ * @property {Range[]} quotes
+ * @property {string} narration
+ * @property {Range[]} guarded
+ * @typedef {Object} ScorchContext
+ * @property {string} masked
+ * @property {Range[]} labels
+ * @property {Match[]} matches
+ * @property {Piece[]} found
+ * @property {number} fallback
+ * @property {ReadonlyArray<readonly [number, number]>} guarded
+ * @typedef {ModelContext | ScorchContext} LaneContext
+ * @typedef {Object} Lane
+ * @property {(text: string, settings: Settings) => LaneContext | null} context
+ * @property {(sentence: Sentence, context: LaneContext, settings: Settings) => Promise<Decision | null> | Decision | null} decide
+ */
+
 import { DEFAULT_OPAQUE, DEFAULT_WORDS, splitList } from './lists.js'
 import { parseMarkup, pruneEmptyTags, removeText } from './markup.js'
 import { blankRanges, mergeRanges, pieces, sentences, subtractRanges } from './text.js'
 
 export { pieces, sentences }
 
+/** @type {Readonly<Settings>} */
 export const DEFAULTS = Object.freeze({
   threshold: 0.95,
   maxCutFraction: 0.3,
@@ -50,7 +122,12 @@ const OPENING_QUOTES = new Set(['“', '«'])
 const CLOSING_QUOTES = new Set(['”', '»'])
 const MARKUP = new Set(['*', '_', '"', ...OPENING_QUOTES, ...CLOSING_QUOTES])
 
+/**
+ * @param {string} text
+ * @returns {Range[]}
+ */
 function statusRanges(text) {
+  /** @type {Range[]} */
   const found = []
   let lineStart = 0
   for (const line of text.split('\n')) {
@@ -60,7 +137,12 @@ function statusRanges(text) {
   return found
 }
 
+/**
+ * @param {string} text
+ * @returns {Range[]}
+ */
 function labelRanges(text) {
+  /** @type {Range[]} */
   const found = []
   let lineStart = 0
   for (const line of text.split('\n')) {
@@ -71,7 +153,12 @@ function labelRanges(text) {
   return found
 }
 
+/**
+ * @param {string} text
+ * @returns {Range[]}
+ */
 function quoteRanges(text) {
+  /** @type {Range[]} */
   const found = []
   let lineStart = 0
   for (const line of text.split('\n')) {
@@ -97,6 +184,11 @@ function quoteRanges(text) {
   return found
 }
 
+/**
+ * @param {string} text
+ * @param {Sentence} sentence
+ * @returns {Core}
+ */
 function core(text, sentence) {
   const edge = (char) => MARKUP.has(char) || /\s/u.test(char)
   let { start, end } = sentence
@@ -105,24 +197,40 @@ function core(text, sentence) {
   return { start, end, lead: start - sentence.start, trail: sentence.end - end }
 }
 
+/** @type {(piece: ScoredPiece) => boolean} */
 const hot = (piece) => piece.prob >= SPAN_FLOOR
 
+/**
+ * @param {ScoredPiece[]} scored
+ * @returns {{ start: number, end: number } | null}
+ */
 function tailOf(scored) {
   const words = scored.filter((piece) => piece.word)
   const w = words.findIndex(hot)
   if (w < MIN_WORDS_KEPT || !words.slice(w).every(hot)) return null
   const first = words[w]
   const before = scored[scored.indexOf(first) - 1]
-  const end = words.at(-1).end
+  const end = /** @type {ScoredPiece} */ (words.at(-1)).end
   if (before && TAIL_PUNCTUATION.has(before.text)) return { start: before.start, end }
   if (CLAUSE_OPENERS.has(first.text.toLowerCase())) return { start: first.start, end }
   return null
 }
 
+/**
+ * @param {string} text
+ * @param {Score} score
+ * @returns {Promise<boolean>}
+ */
 async function readsClean(text, score) {
   return (await score(text)).every((piece) => !piece.word || piece.prob < STILL_SLOP)
 }
 
+/**
+ * @param {string} body
+ * @param {Score} score
+ * @param {Settings} settings
+ * @returns {Promise<SentenceDecision | null>}
+ */
 async function modelSentence(body, score, settings) {
   const scored = await score(body)
   const words = scored.filter((piece) => piece.word)
@@ -130,7 +238,9 @@ async function modelSentence(body, score, settings) {
   if (!hotWords.length) return null
   const top = Math.max(...hotWords.map((piece) => piece.prob))
   if (top < settings.threshold) return null
-  const whole = settings.cutSentences ? { kind: 'sentence', score: top } : null
+  const whole = /** @type {SentenceDecision | null} */ (
+    settings.cutSentences ? { kind: 'sentence', score: top } : null
+  )
   if (hotWords.length === words.length) return whole
 
   const tail = settings.cutTails ? tailOf(scored) : null
@@ -139,6 +249,12 @@ async function modelSentence(body, score, settings) {
   return hotWords.length * 2 > words.length ? whole : null
 }
 
+/**
+ * @param {string} text
+ * @param {Sentence} sentence
+ * @param {Core} inner
+ * @returns {Span}
+ */
 function sentenceRange(text, sentence, inner) {
   const balanced = inner.lead === inner.trail
   let start = balanced ? sentence.start : inner.start
@@ -160,11 +276,21 @@ function sentenceRange(text, sentence, inner) {
   return { start, end }
 }
 
+/**
+ * @param {string} text
+ * @param {number} start
+ * @param {number} end
+ * @returns {Span}
+ */
 function tailRange(text, start, end) {
   while (start > 0 && text[start - 1] === ' ') start--
   return { start, end }
 }
 
+/**
+ * @param {string} text
+ * @returns {string}
+ */
 function tidy(text) {
   return text
     .split('\n')
@@ -174,6 +300,10 @@ function tidy(text) {
     .trim()
 }
 
+/**
+ * @param {string[]} words
+ * @returns {RegExp | null}
+ */
 function matcher(words) {
   const unique = [...new Set(words)].sort((a, b) => b.length - a.length)
   if (!unique.length) return null
@@ -183,7 +313,12 @@ function matcher(words) {
   )
 }
 
+/**
+ * @param {string} text
+ * @returns {string}
+ */
 function clean(text) {
+  /** @type {(fragment: string, start: number, end: number) => string} */
   const scrub = (fragment, start, end) => {
     let out = fragment
       .replace(/"[ \t]*"/gu, '')
@@ -196,6 +331,7 @@ function clean(text) {
     if (end === text.length) out = out.replace(/[ \t\n]+$/u, '')
     return out
   }
+  /** @type {string[]} */
   const parts = []
   let at = 0
   for (const [start, end] of parseMarkup(text).tokenRanges) {
@@ -206,6 +342,11 @@ function clean(text) {
   return parts.join('')
 }
 
+/**
+ * @param {string} text
+ * @param {Settings} settings
+ * @returns {ModelContext}
+ */
 function modelContext(text, settings) {
   const parsed = parseMarkup(text, { opaqueTags: settings.opaqueTags })
   const masked = parsed.modelMasked
@@ -216,6 +357,13 @@ function modelContext(text, settings) {
   return { masked, statuses, quotes, narration, guarded }
 }
 
+/**
+ * @param {Sentence} sentence
+ * @param {ModelContext} context
+ * @param {Settings} settings
+ * @param {Score} score
+ * @returns {Promise<ModelDecision | null>}
+ */
 async function modelDecide(sentence, context, settings, score) {
   const inner = core(context.narration, sentence)
   const body = context.narration.slice(inner.start, inner.end)
@@ -227,9 +375,18 @@ async function modelDecide(sentence, context, settings, score) {
       ? sentenceRange(context.narration, sentence, inner)
       : tailRange(context.narration, inner.start + decision.start, inner.start + decision.end)
   if (range.end <= range.start) return null
-  return { kind: decision.kind, score: decision.score, ranges: [[range.start, range.end]] }
+  return {
+    kind: decision.kind,
+    score: decision.score,
+    ranges: /** @type {Range[]} */ ([[range.start, range.end]]),
+  }
 }
 
+/**
+ * @param {string} text
+ * @param {Settings} settings
+ * @returns {ScorchContext | null}
+ */
 function scorchContext(text, settings) {
   const words = splitList(settings.words)
   if (!words.length) return null
@@ -258,6 +415,11 @@ function scorchContext(text, settings) {
   }
 }
 
+/**
+ * @param {Sentence} sentence
+ * @param {ScorchContext} context
+ * @returns {ScorchDecision | null}
+ */
 function scorchDecide(sentence, context) {
   const { matches, found, labels } = context
   const inSentence = matches.filter(
@@ -276,13 +438,20 @@ function scorchDecide(sentence, context) {
   const whole = removed / wordPieces.length >= context.fallback || remaining < MIN_WORDS_KEPT
   const ranges = whole
     ? subtractRanges([[sentence.start, sentence.end]], mergeRanges([...labels, ...context.guarded]))
-    : inSentence.map((match) => [match.start, match.end])
+    : inSentence.map((match) => /** @type {Range} */ ([match.start, match.end]))
   return { whole, ranges }
 }
 
+/**
+ * @param {string} text
+ * @param {Settings} settings
+ * @param {Lane} lane
+ * @returns {Promise<{ context: LaneContext, planned: Decision[] } | null>}
+ */
 async function sentenceDecisions(text, settings, lane) {
   const context = lane.context(text, settings)
   if (!context) return null
+  /** @type {Decision[]} */
   const planned = []
   for (const sentence of sentences(context.masked)) {
     const decision = await lane.decide(sentence, context, settings)
@@ -298,9 +467,11 @@ async function sentenceDecisions(text, settings, lane) {
   return { context, planned }
 }
 
+/** @type {(score: Score) => Lane} */
 const modelLane = (score) => ({
   context: modelContext,
-  decide: (sentence, context, settings) => modelDecide(sentence, context, settings, score),
+  decide: (sentence, context, settings) =>
+    modelDecide(sentence, /** @type {ModelContext} */ (context), settings, score),
 })
 
 const scorchLane = {
@@ -308,15 +479,24 @@ const scorchLane = {
   decide: scorchDecide,
 }
 
+/**
+ * @param {string} text
+ * @param {Score} score
+ * @param {Settings} settings
+ * @returns {Promise<ModelDecision[]>}
+ */
 async function modelCuts(text, score, settings) {
   if (!(settings.cutSentences || settings.cutTails)) return []
 
   const found = await sentenceDecisions(text, settings, modelLane(score))
   if (!found) return []
-  const { context, planned } = found
+  const { context, planned } = /** @type {{ context: ModelContext, planned: ModelDecision[] }} */ (
+    found
+  )
 
   const size = (context.narration.match(/[\p{L}\p{N}]/gu) ?? []).length
   const budget = size * settings.maxCutFraction
+  /** @type {ModelDecision[]} */
   const accepted = []
   let spent = 0
   for (const cut of planned.sort((a, b) => b.score - a.score || a.ranges[0][0] - b.ranges[0][0])) {
@@ -329,10 +509,16 @@ async function modelCuts(text, score, settings) {
   return accepted
 }
 
+/**
+ * @param {string} text
+ * @param {Settings} settings
+ * @returns {Promise<{ text: string, cuts: Cut[] }>}
+ */
 async function scorchCuts(text, settings) {
-  const found = await sentenceDecisions(text, settings, scorchLane)
+  const found = await sentenceDecisions(text, settings, /** @type {Lane} */ (scorchLane))
   if (!found) return { text, cuts: [] }
-  const { context, planned } = found
+  const { context, planned } =
+    /** @type {{ context: ScorchContext, planned: ScorchDecision[] }} */ (found)
 
   // Keep the last sentence when removal would take every word, so redpen never reverts the whole reply.
   const collected = mergeRanges(planned.flatMap((entry) => entry.ranges))
@@ -340,7 +526,10 @@ async function scorchCuts(text, settings) {
     collected.some(([start, end]) => piece.start >= start && piece.end <= end),
   )
   if (covered) {
-    const last = planned.findLast((entry) => entry.whole && entry.ranges.length)
+    const last =
+      /** @type {{ findLast: (predicate: (entry: ScorchDecision) => boolean | number) => ScorchDecision | undefined }} */ (
+        /** @type {unknown} */ (planned)
+      ).findLast((entry) => entry.whole && entry.ranges.length)
     if (last) last.ranges = []
   }
 
@@ -356,8 +545,15 @@ async function scorchCuts(text, settings) {
   return { text: clean(pruneEmptyTags(removed, { opaqueTags: settings.opaqueTags })), cuts }
 }
 
+/**
+ * @param {string} text
+ * @param {Score} score
+ * @param {Partial<Settings>} [settings]
+ * @returns {Promise<{ text: string, cuts: Cut[] }>}
+ */
 export async function redpen(text, score, settings = DEFAULTS) {
   const config = { ...DEFAULTS, ...settings }
+  /** @type {ModelDecision[]} */
   let model
   try {
     model = await modelCuts(text, score, config)

@@ -111,18 +111,25 @@ async function mountSettings() {
 
   const options = settings()
   const save = () => context().saveSettingsDebounced()
-  for (const input of panel.querySelectorAll('[data-redpen]')) {
+  for (const input of /** @type {NodeListOf<HTMLInputElement>} */ (
+    panel.querySelectorAll('[data-redpen]')
+  )) {
     const name = input.dataset.redpen
     const percent = input.dataset.unit === 'percent'
     const show = () => {
       const label = panel.querySelector(`[data-redpen-value="${name}"]`)
       if (label)
         label.textContent = percent
-          ? `${Math.round(options[name] * 100)}%`
+          ? `${Math.round(/** @type {number} */ (options[name]) * 100)}%`
           : Number(options[name]).toFixed(3)
     }
-    if (input.type === 'checkbox') input.checked = options[name]
-    else input.value = percent ? options[name] * 100 : options[name]
+    if (input.type === 'checkbox') input.checked = /** @type {boolean} */ (options[name])
+    else
+      input.value = percent
+        ? /** @type {string} */ (
+            /** @type {unknown} */ (/** @type {number} */ (options[name]) * 100)
+          )
+        : /** @type {string} */ (options[name])
     show()
     input.addEventListener('input', () => {
       options[name] = readInput(input, percent)

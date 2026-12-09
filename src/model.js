@@ -3,6 +3,10 @@ import { pieces } from './text.js'
 export const MODEL = 'dempfi/redpen-slop-11m'
 const MAX_TOKENS = 128
 
+/**
+ * @param {typeof import('@huggingface/transformers')} transformers
+ * @param {{ model?: string, onProgress?: import('@huggingface/transformers').ProgressCallback }} [options]
+ */
 export async function loadScorer(transformers, { model = MODEL, onProgress } = {}) {
   const { AutoTokenizer, AutoModelForTokenClassification, Tensor } = transformers
   const tokenizer = await AutoTokenizer.from_pretrained(model)

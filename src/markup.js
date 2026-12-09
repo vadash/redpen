@@ -1,3 +1,36 @@
+// @ts-strict
+
+/**
+ * @typedef {[number, number]} Range
+ * @typedef {readonly [number, number]} ReadonlyRange
+ * @typedef {Object} Tag
+ * @property {string} name
+ * @property {string} rawName
+ * @property {number} start
+ * @property {number} openEnd
+ * @property {number | null} closeStart
+ * @property {number | null} closeEnd
+ * @property {number} end
+ * @property {boolean} selfClosing
+ * @property {boolean} unclosed
+ * @property {boolean} opaque
+ * @property {boolean} raw
+ * @typedef {Object} ScanResult
+ * @property {Tag[]} tags
+ * @property {Range[]} textRanges
+ * @property {Range[]} markupRanges
+ * @property {Range[]} opaqueRanges
+ * @property {Range[]} rawRanges
+ * @typedef {Object} ParsedMarkup
+ * @property {string} modelMasked
+ * @property {string} scorchMasked
+ * @property {ReadonlyArray<readonly [number, number]>} modelGuarded
+ * @property {ReadonlyArray<readonly [number, number]>} scorchGuarded
+ * @property {ReadonlyArray<readonly [number, number]>} tokenRanges
+ * @typedef {Object} MarkupOptions
+ * @property {string | string[]} [opaqueTags]
+ */
+
 import { blankRanges, mergeRanges, subtractRanges } from './text.js'
 
 const RAW_TAGS = new Set(['style', 'script', 'svg'])
@@ -21,11 +54,20 @@ const HAS_CONTENT = /[\p{L}\p{N}]/u
 const OPEN_TAG = /<([A-Za-z][A-Za-z0-9:_-]*)/uy
 const CLOSE_TAG = /<\/([A-Za-z][A-Za-z0-9:_-]*)\s*>/uy
 
+/**
+ * @param {string | string[] | null | undefined} value
+ * @returns {Set<string>}
+ */
 function tagNames(value) {
   const names = typeof value === 'string' ? value.split(/[\s,|]+/u) : [...(value ?? [])]
   return new Set(names.filter(Boolean).map((name) => String(name).toLowerCase()))
 }
 
+/**
+ * @param {string} text
+ * @param {number} from
+ * @returns {number}
+ */
 function openTagEnd(text, from) {
   let quote = ''
   for (let at = from; at < text.length; at++) {
@@ -43,6 +85,12 @@ function openTagEnd(text, from) {
   return -1
 }
 
+/**
+ * @param {string} name
+ * @param {string} text
+ * @param {number} from
+ * @returns {{ closeStart: number, closeEnd: number } | null}
+ */
 function rawClose(name, text, from) {
   const close = new RegExp(`</${name}\\s*>`, 'gi')
   close.lastIndex = from
@@ -50,7 +98,13 @@ function rawClose(name, text, from) {
   return match ? { closeStart: match.index, closeEnd: match.index + match[0].length } : null
 }
 
+/**
+ * @param {ReadonlyArray<ReadonlyRange>} ranges
+ * @param {number} length
+ * @returns {Range[]}
+ */
 function complementRanges(ranges, length) {
+  /** @type {Range[]} */
   const found = []
   let at = 0
   for (const [start, end] of ranges) {
@@ -61,8 +115,14 @@ function complementRanges(ranges, length) {
   return found
 }
 
+/**
+ * @param {string} text
+ * @param {ReadonlyArray<ReadonlyRange>} ranges
+ * @returns {string}
+ */
 function dropRanges(text, ranges) {
   const merged = mergeRanges(ranges)
+  /** @type {string[]} */
   const parts = []
   let at = 0
   for (const [start, end] of merged) {
@@ -73,12 +133,22 @@ function dropRanges(text, ranges) {
   return parts.join('')
 }
 
+/**
+ * @param {string} text
+ * @param {MarkupOptions} [options]
+ * @returns {ScanResult}
+ */
 function scanMarkup(text, { opaqueTags = [] } = {}) {
   const opaqueNames = tagNames(opaqueTags)
+  /** @type {Tag[]} */
   const tags = []
+  /** @type {Range[]} */
   const markupRanges = []
+  /** @type {Range[]} */
   const opaqueRanges = []
+  /** @type {Range[]} */
   const rawRanges = []
+  /** @type {Tag[]} */
   const stack = []
   let at = 0
 
@@ -100,7 +170,9 @@ function scanMarkup(text, { opaqueTags = [] } = {}) {
       const end = start + close[0].length
       const name = close[1].toLowerCase()
       markupRanges.push([start, end])
-      const index = stack.findLastIndex((openTag) => openTag.name === name)
+      const index = /** @type {{ findLastIndex: (predicate: (tag: Tag) => boolean) => number }} */ (
+        /** @type {unknown} */ (stack)
+      ).findLastIndex((openTag) => openTag.name === name)
       if (index < 0) {
         at = end
         continue
@@ -202,15 +274,28 @@ function scanMarkup(text, { opaqueTags = [] } = {}) {
   }
 }
 
+/**
+ * @param {Tag[]} tags
+ * @param {string} text
+ * @returns {Range[]}
+ */
 function unclosedRanges(tags, text) {
-  return tags.filter((tag) => tag.unclosed).map((tag) => [tag.openEnd, text.length])
+  return tags
+    .filter((tag) => tag.unclosed)
+    .map((tag) => /** @type {Range} */ ([tag.openEnd, text.length]))
 }
 
 // The model lane reads no opaque content, while the scorch lane must find words inside it.
 // Both lanes hide an unclosed tag's tail because it has no known end.
+/**
+ * @param {string} text
+ * @param {MarkupOptions} [options]
+ * @returns {ParsedMarkup}
+ */
 export function parseMarkup(text, { opaqueTags = [] } = {}) {
   const { tags, markupRanges, rawRanges, opaqueRanges } = scanMarkup(text, { opaqueTags })
   const unclosed = unclosedRanges(tags, text)
+  /** @type {(ranges: ReadonlyArray<ReadonlyRange>) => ReadonlyArray<readonly [number, number]>} */
   const frozen = (ranges) => Object.freeze(mergeRanges(ranges).map((range) => Object.freeze(range)))
   return Object.freeze({
     modelMasked: blankRanges(text, [...markupRanges, ...rawRanges, ...unclosed, ...opaqueRanges]),
@@ -221,14 +306,25 @@ export function parseMarkup(text, { opaqueTags = [] } = {}) {
   })
 }
 
+/**
+ * @param {string} text
+ * @param {ReadonlyArray<ReadonlyRange>} ranges
+ * @returns {string}
+ */
 export function removeText(text, ranges) {
   const markup = mergeRanges(scanMarkup(text).markupRanges)
   return dropRanges(text, subtractRanges(mergeRanges(ranges), markup))
 }
 
+/**
+ * @param {string} text
+ * @param {MarkupOptions} [options]
+ * @returns {string}
+ */
 export function pruneEmptyTags(text, { opaqueTags = [] } = {}) {
   while (true) {
     const { tags, markupRanges } = scanMarkup(text, { opaqueTags })
+    /** @type {Range[]} */
     const doomed = []
     for (const tag of tags) {
       if (tag.selfClosing || tag.unclosed || tag.opaque || tag.raw || tag.closeStart === null)
@@ -245,7 +341,7 @@ export function pruneEmptyTags(text, { opaqueTags = [] } = {}) {
       if (blocked) continue
       const markup = markupRanges
         .filter(([start, end]) => start >= open && end <= close)
-        .map(([start, end]) => [start - open, end - open])
+        .map(([start, end]) => /** @type {Range} */ ([start - open, end - open]))
       if (!HAS_CONTENT.test(dropRanges(text.slice(open, close), markup)))
         doomed.push([tag.start, tag.end])
     }
