@@ -253,6 +253,20 @@ test('diverged messages block restore and keep their record', async () => {
   assert.notEqual(recordOf(message), null)
 })
 
+test('forced restore restores a diverged message and clears its record', async () => {
+  const message = { mes: worked, swipes: [worked], swipe_id: 0, swipe_info: [{ extra: {} }] }
+  await processMessage(message, scorer(['Her breath hitches', 'jaw tight']), settings, 1)
+  message.mes = 'The user rewrote this reply.'
+  assert.equal(restoreMessage(message), 'diverged')
+  assert.equal(message.mes, 'The user rewrote this reply.')
+  assert.equal(restoreMessage(message, true), 'restored')
+  assert.equal(message.mes, worked)
+  assert.equal(message.swipes[0], worked)
+  assert.equal(recordOf(message), null)
+  assert.equal('redpen' in message.extra, false)
+  assert.equal('redpen' in message.swipe_info[0].extra, false)
+})
+
 test('restoreMessage on an unrecorded message is none', () => {
   const message = { mes: 'Nothing was ever cut here.' }
   assert.equal(restoreMessage(message), 'none')

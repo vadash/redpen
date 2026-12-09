@@ -209,16 +209,17 @@ export async function processAll(messages, score, settings, hooks) {
 
 /**
  * @param {ChatMessage} message
+ * @param {boolean} [forceDiverged] restore a diverged message anyway, discarding the later edits
  * @returns {'restored' | 'clean-cleared' | 'diverged' | 'none'}
  */
-export function restoreMessage(message) {
+export function restoreMessage(message, forceDiverged = false) {
   const record = recordOf(message)
   if (!record) return 'none'
   if (!cutCount(record)) {
     clearRecord(message)
     return 'clean-cleared'
   }
-  if (diverged(record, message)) return 'diverged'
+  if (diverged(record, message) && !forceDiverged) return 'diverged'
   message.mes = record.original
   const swipe = swipeIndex(message)
   if (swipe >= 0 && message.swipes) message.swipes[swipe] = record.original

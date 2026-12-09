@@ -1,6 +1,5 @@
 import { DEFAULTS } from './src/cut.js'
 import {
-  clearRecord,
   isDiverged,
   menuCount,
   processAll,
@@ -214,7 +213,8 @@ async function openCuts(id) {
   if (result !== POPUP_RESULT.CUSTOM1) return
   const current = context().chat[id]
   if (!current) return
-  if (isDiverged(current)) {
+  const divergedNow = isDiverged(current)
+  if (divergedNow) {
     const confirm = await callGenericPopup(
       'This message changed since Redpen cut it. Restoring discards those changes.',
       POPUP_TYPE.CONFIRM,
@@ -222,20 +222,8 @@ async function openCuts(id) {
       { okButton: 'Restore original', cancelButton: 'Cancel' },
     )
     if (confirm !== POPUP_RESULT.AFFIRMATIVE) return
-    // restoreMessage refuses diverged records, so a confirmed restore applies the original here.
-    const divergedRecord = recordOf(current)
-    if (!divergedRecord) return
-    current.mes = divergedRecord.original
-    if (Array.isArray(current.swipes) && current.swipes.length) {
-      const swipeId = current.swipe_id
-      const swipe =
-        Number.isInteger(swipeId) && swipeId >= 0 && swipeId < current.swipes.length ? swipeId : 0
-      current.swipes[swipe] = divergedRecord.original
-    }
-    clearRecord(current)
-  } else if (restoreMessage(current) !== 'restored') {
-    return
   }
+  if (restoreMessage(current, divergedNow) !== 'restored') return
   const { updateMessageBlock } = context()
   if (document.querySelector(`#chat [mesid="${id}"]`)) updateMessageBlock(id, current)
   await trySave()
@@ -259,6 +247,10 @@ async function runBatch() {
       console.error('Redpen could not load the model:', error)
       errorToast('Redpen could not load the model. The chat was not changed.')
       setStatus('Model failed to load. Nothing was cut.')
+      return
+    }
+    if (chatChanged) {
+      setStatus('Nothing saved (chat changed)')
       return
     }
     // ST splices the live chat array on chat load, so the run holds its own snapshot of the message references.
