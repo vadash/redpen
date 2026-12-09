@@ -464,6 +464,21 @@ test('scorch deletes the main verb and keeps its auxiliary for a listed infiniti
   )
 })
 
+test('scorch deletes the main verb and leaves its complement gerund alone', async () => {
+  const text = 'He stopped smelling the ozone today now.'
+  assert.equal(
+    (await scorch(text, { customWords: 'stop' })).text,
+    'He smelling the ozone today now.',
+  )
+  assert.equal((await scorch(text, { customWords: 'smell' })).text, text)
+})
+
+test('scorch deletes a phrasal main verb and leaves its complement gerund alone', async () => {
+  const text = 'He gave up smoking today now.'
+  assert.equal((await scorch(text, { customWords: 'give' })).text, 'He up smoking today now.')
+  assert.equal((await scorch(text, { customWords: 'smoke' })).text, text)
+})
+
 test('scorch deletes a bare plural listed in the singular', async () => {
   assert.equal(
     (await scorch('He read clauses today now.', { customWords: 'clause' })).text,

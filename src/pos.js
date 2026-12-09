@@ -81,12 +81,29 @@ function transformedByIndex(doc, apply) {
 }
 
 /**
+ * First Verb term that is neither Auxiliary nor Particle: the head
+ * of a verb phrase. A later Verb term is a complement, not the head,
+ * so the head claims the phrase infinitive and the complement gets
+ * no lemma.
+ * @param {any[]} terms
+ * @returns {any}
+ */
+function mainVerbOf(terms) {
+  return terms.find(
+    (term) =>
+      term.tags.includes('Verb') &&
+      !term.tags.includes('Auxiliary') &&
+      !term.tags.includes('Particle'),
+  )
+}
+
+/**
  * Infinitive by main verb term index. A document-wide toInfinitive
  * collapses an auxiliary phrase onto the auxiliary term, so run the
  * transform per verb phrase and map the result onto the main term:
- * the last Verb term that is neither Auxiliary nor Particle. The
+ * the first Verb term that is neither Auxiliary nor Particle. The
  * transformed phrase sometimes retags the infinitive with a noun
- * reading, so fall back to the last term that is neither Auxiliary,
+ * reading, so fall back to the first term that is neither Auxiliary,
  * Particle, Adverb, nor Negative.
  * @param {any} doc
  * @returns {Map<string, string>}
@@ -98,14 +115,7 @@ function infinitivesOf(doc) {
   for (let at = 0; at < count; at++) {
     const phrase = doc.clone().verbs().eq(at)
     const original = phrase.json().flatMap((sentence) => sentence.terms)
-    const main = [...original]
-      .reverse()
-      .find(
-        (term) =>
-          term.tags.includes('Verb') &&
-          !term.tags.includes('Auxiliary') &&
-          !term.tags.includes('Particle'),
-      )
+    const main = mainVerbOf(original)
     if (!main) continue
     const key = main.index.join(':')
     const transformed = phrase
@@ -113,23 +123,14 @@ function infinitivesOf(doc) {
       .json()
       .flatMap((sentence) => sentence.terms)
     const infinitive =
-      [...transformed]
-        .reverse()
-        .find(
-          (term) =>
-            term.tags.includes('Verb') &&
-            !term.tags.includes('Auxiliary') &&
-            !term.tags.includes('Particle'),
-        ) ??
-      [...transformed]
-        .reverse()
-        .find(
-          (term) =>
-            !term.tags.includes('Auxiliary') &&
-            !term.tags.includes('Particle') &&
-            !term.tags.includes('Adverb') &&
-            !term.tags.includes('Negative'),
-        )
+      mainVerbOf(transformed) ??
+      transformed.find(
+        (term) =>
+          !term.tags.includes('Auxiliary') &&
+          !term.tags.includes('Particle') &&
+          !term.tags.includes('Adverb') &&
+          !term.tags.includes('Negative'),
+      )
     if (infinitive) byIndex.set(key, infinitive.text)
   }
   return byIndex
