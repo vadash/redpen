@@ -11,7 +11,7 @@ It only cuts. It never rewrites a word, never calls a second LLM, and never touc
 
 <img src="assets/demo.gif" width="640" alt="A SillyTavern chat showing the same reply twice. With Redpen off it reads “Her breath hitches. She crosses the room and stays there, chest heaving.” With Redpen on it reads “She crosses the room.” and the ⋯ menu on that reply offers Redpen cuts (2) to see or restore them.">
 
-The model behind it is [Redpen Slop 11M](https://huggingface.co/dempfi/redpen-slop-11m), an 11M-parameter token classifier. It runs on your own machine, in the browser or on your SillyTavern server, so nothing you write goes to a third party.
+The model behind it is [Redpen Slop 11M](https://huggingface.co/dempfi/redpen-slop-11m), an 11M-parameter token classifier. It runs on your own machine, in the browser, so nothing you write goes to a third party.
 
 ## SillyTavern
 
@@ -20,23 +20,6 @@ The model behind it is [Redpen Slop 11M](https://huggingface.co/dempfi/redpen-sl
 3. Open **Extensions → Redpen** to change the settings.
 
 The model (44 MB) downloads once, on the first reply after install, and is cached by the browser.
-
-### Run the model on the server
-
-By default each browser runs the model itself. To run it once on your SillyTavern server, so phones and tablets do no model work and download nothing, install Redpen as a server plugin too:
-
-1. Set `enableServerPlugins: true` in SillyTavern's `config.yaml`.
-2. Clone this repo into SillyTavern's `plugins` folder and install it:
-
-   ```sh
-   cd SillyTavern/plugins
-   git clone https://github.com/dempfi/redpen
-   cd redpen && npm install --omit=dev
-   ```
-
-3. Restart SillyTavern.
-
-The extension finds the plugin by itself and uses it. **Extensions → Redpen** shows where the model is running. Without the plugin, nothing changes: the extension keeps running the model in the browser.
 
 ## What it cuts
 
@@ -113,9 +96,9 @@ npm run lab -- chat.jsonl
 
 It prints every cut, its kind, and the tag balance before and after each message. It writes nothing.
 
-`npm run repomix` packs the source, server, types, UI, and selected docs into `repomix-output.md` for AI tools. Tests are compressed to signatures only. The output file is git-ignored. See `repomix.config.json` for the exact file list.
+`npm run repomix` packs the source, types, UI, and selected docs into `repomix-output.md` for AI tools. Tests are compressed to signatures only. The output file is git-ignored. See `repomix.config.json` for the exact file list.
 
-The tests cover the tag parser, the cutting rules, scorch, and the server plugin's routes, and check the scoring against the PyTorch checkpoint.
+The tests cover the tag parser, the cutting rules, scorch, and check the scoring against the PyTorch checkpoint.
 
 ## License
 

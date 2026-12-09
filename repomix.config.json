@@ -5,7 +5,7 @@
     "style": "markdown",
     "compress": false,
     "patterns": [{ "pattern": "test/**/*.js", "compress": true }],
-    "headerText": "Redpen pack. Source, server, types, UI, and curated docs are verbatim. Tests are tree-sitter compressed (signatures and structure only). Omitted on purpose: package-lock.json, LICENSE, assets/, test/reference.json, hook scripts, and CI/editor config."
+    "headerText": "Redpen pack. Source, types, UI, and curated docs are verbatim. Tests are tree-sitter compressed (signatures and structure only). Omitted on purpose: package-lock.json, LICENSE, assets/, test/reference.json, hook scripts, and CI/editor config."
   },
   "include": [
     "index.js",
@@ -13,7 +13,6 @@
     "style.css",
     "manifest.json",
     "src/**/*.js",
-    "server/**/*.js",
     "types/globals.d.ts",
     "scripts/lab.js",
     "package.json",

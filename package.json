@@ -11,12 +11,9 @@
     "check": "biome ci . && tsc --noEmit",
     "prepare": "node scripts/setup-hooks.js"
   },
-  "main": "server/plugin.js",
-  "dependencies": {
-    "@huggingface/transformers": "4.3.2"
-  },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
+    "@huggingface/transformers": "4.3.2",
     "@types/node": "22.20.7",
     "repomix": "1.19.0",
     "typescript": "7.0.2"

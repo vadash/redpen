@@ -13,12 +13,5 @@
     "forceConsistentCasingInFileNames": true,
     "types": ["node"]
   },
-  "include": [
-    "index.js",
-    "src/**/*.js",
-    "server/**/*.js",
-    "test/**/*.js",
-    "scripts/**/*.js",
-    "types/globals.d.ts"
-  ]
+  "include": ["index.js", "src/**/*.js", "test/**/*.js", "scripts/**/*.js", "types/globals.d.ts"]
 }

@@ -46,25 +46,7 @@ function settings() {
   return Object.assign(current, { ...INITIAL, ...current })
 }
 
-const SERVER = '/api/plugins/redpen'
-
-async function serverScorer() {
-  const headers = () => ({ ...context().getRequestHeaders(), 'Content-Type': 'application/json' })
-  const status = await fetch(`${SERVER}/status`, { headers: headers() }).catch(() => null)
-  if (!status?.ok) return null
-  return async (text) => {
-    const response = await fetch(`${SERVER}/score`, {
-      method: 'POST',
-      headers: headers(),
-      body: JSON.stringify({ texts: [text] }),
-    })
-    if (!response.ok) throw new Error(`Redpen server plugin answered ${response.status}`)
-    return (await response.json()).scores[0]
-  }
-}
-
 let scorer
-let place
 /** @type {HTMLButtonElement | null} */
 let processButton = null
 /** @type {HTMLButtonElement | null} */
@@ -76,10 +58,6 @@ let batchCancelled = false
 let chatChanged = false
 function loadedScorer() {
   scorer ??= (async () => {
-    const remote = await serverScorer()
-    place = remote ? 'server' : 'browser'
-    showPlace()
-    if (remote) return remote
     const transformers = await import(TRANSFORMERS)
     if (!(await modelCached(transformers.env, globalThis.caches)))
       globalThis.toastr?.info('Loading the Redpen model (44 MB on first use).', 'Redpen')
@@ -89,15 +67,6 @@ function loadedScorer() {
     throw error
   })
   return scorer
-}
-
-function showPlace() {
-  const label = document.querySelector('[data-redpen-place]')
-  if (label && place)
-    label.textContent =
-      place === 'server'
-        ? 'The model runs on your SillyTavern server.'
-        : 'The model runs in this browser.'
 }
 
 function errorToast(text) {
@@ -393,8 +362,6 @@ async function mountSettings() {
   })
   restoreButton?.addEventListener('click', () => void runRevertAll())
   refreshCounts()
-  place = (await serverScorer()) ? 'server' : 'browser'
-  showPlace()
 }
 
 const { eventSource, eventTypes } = context()

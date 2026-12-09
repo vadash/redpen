@@ -57,7 +57,7 @@
   "overrides": [
     { "includes": ["index.js"], "javascript": { "globals": ["SillyTavern", "toastr"] } },
     {
-      "includes": ["test/**/*.js", "scripts/**/*.js", "server/**/*.js"],
+      "includes": ["test/**/*.js", "scripts/**/*.js"],
       "linter": {
         "rules": {
           "correctness": {
