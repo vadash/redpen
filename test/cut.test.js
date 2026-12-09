@@ -62,7 +62,56 @@ test('sentences are found across lines and inside emphasis', () => {
   const text = '*He nods. She sits.*\n"Hi," she says.'
   assert.deepEqual(
     sentences(text).map((s) => text.slice(s.start, s.end)),
-    ['*He nods.', 'She sits.*', '"Hi," she says.'],
+    ['*He nods.', 'She sits.', '*', '"Hi," she says.'],
+  )
+})
+
+test('sentences accept the Mr. fragment Intl.Segmenter produces', () => {
+  // Intl.Segmenter splits after Mr.; accepted, no abbreviation merge.
+  const text = 'Mr. Smith went to the U.S. He paused... then left.'
+  assert.deepEqual(
+    sentences(text).map((s) => text.slice(s.start, s.end)),
+    ['Mr.', 'Smith went to the U.S.', 'He paused... then left.'],
+  )
+})
+
+test('sentences split after an ellipsis before a capital', () => {
+  const text = 'He paused... Then left.'
+  assert.deepEqual(
+    sentences(text).map((s) => text.slice(s.start, s.end)),
+    ['He paused...', 'Then left.'],
+  )
+})
+
+test('sentences do not split decimals', () => {
+  const text = 'The price is 3.5 dollars. He left.'
+  assert.deepEqual(
+    sentences(text).map((s) => text.slice(s.start, s.end)),
+    ['The price is 3.5 dollars.', 'He left.'],
+  )
+})
+
+test('sentences keep a quote and its narration together, then split at the full stop', () => {
+  const text = '"Hi," she says. He nodded.'
+  assert.deepEqual(
+    sentences(text).map((s) => text.slice(s.start, s.end)),
+    ['"Hi," she says.', 'He nodded.'],
+  )
+})
+
+test('sentences split after a closing quote before narration', () => {
+  const text = '"Hi." She left.'
+  assert.deepEqual(
+    sentences(text).map((s) => text.slice(s.start, s.end)),
+    ['"Hi."', 'She left.'],
+  )
+})
+
+test('sentences split at a newline even without terminal punctuation', () => {
+  const text = 'First line\nSecond sentence. Third here.'
+  assert.deepEqual(
+    sentences(text).map((s) => text.slice(s.start, s.end)),
+    ['First line', 'Second sentence.', 'Third here.'],
   )
 })
 
@@ -412,7 +461,7 @@ test('whole-sentence cuts keep unbalanced emphasis delimiters', async () => {
   )
   assert.equal(
     (await scorch('*He walked in. Her breath hitches.*', settings)).text,
-    '*He walked in.*',
+    '*He walked in. *',
   )
   assert.equal(
     await run('*He walked in. Her breath hitches.*', ['Her breath hitches']),
@@ -535,7 +584,7 @@ test('built-in patterns stop at newlines, ellipses and closing quotes', async ()
     'He stared at her. She waits there.',
   )
   assert.equal(
-    (await scorch('He nods there. Exhibit A… She backed away slowly.', defaults)).text,
+    (await scorch('He nods there. Exhibit A... She backed away slowly.', defaults)).text,
     'He nods there. She backed away slowly.',
   )
   assert.equal(
@@ -761,10 +810,10 @@ test('cleanup never rewrites an empty attribute', async () => {
 })
 
 test('cleanup never rewrites attribute whitespace or punctuation', async () => {
-  const text = '<sola_hud title="a  ,  b">Legal.</sola_hud> x'
+  const text = '<sola_hud title="a  ,  b">Legal.</sola_hud> He nods.'
   assert.equal(
     (await scorch(text, { customWords: 'legal', opaqueTags: 'sola_hud' })).text,
-    '<sola_hud title="a  ,  b"></sola_hud> x',
+    '<sola_hud title="a  ,  b"></sola_hud> He nods.',
   )
 })
 

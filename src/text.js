@@ -15,6 +15,8 @@
 
 const WORD_CHAR = /[\p{L}\p{N}]/u
 
+const SENTENCE_SEGMENTER = new Intl.Segmenter('en', { granularity: 'sentence' })
+
 /**
  * @param {ReadonlyRange} range
  * @param {ReadonlyArray<ReadonlyRange>} cuts
@@ -32,27 +34,6 @@ function subtractOne(range, cuts, found) {
     if (at >= end) break
   }
   if (at < end) found.push([at, end])
-}
-
-/**
- * @param {string} line
- * @param {number} lineStart
- * @param {Sentence[]} found
- * @returns {void}
- */
-function sentencesInLine(line, lineStart, found) {
-  let from = 0
-  /** @type {(to: number) => void} */
-  const push = (to) => {
-    const raw = line.slice(from, to)
-    const lead = raw.length - raw.trimStart().length
-    if (raw.trim())
-      found.push({ start: lineStart + from + lead, end: lineStart + from + raw.trimEnd().length })
-    from = to
-  }
-  for (const match of line.matchAll(/[.!?…]+["”’»*_)\]]*(?=\s|$)/gu))
-    push(match.index + match[0].length)
-  push(line.length)
 }
 
 /**
@@ -122,10 +103,13 @@ export function pieces(text) {
 export function sentences(text) {
   /** @type {Sentence[]} */
   const found = []
-  let lineStart = 0
-  for (const line of text.split('\n')) {
-    sentencesInLine(line, lineStart, found)
-    lineStart += line.length + 1
+  for (const part of SENTENCE_SEGMENTER.segment(text)) {
+    const lead = part.segment.length - part.segment.trimStart().length
+    if (!part.segment.trim()) continue
+    found.push({
+      start: part.index + lead,
+      end: part.index + part.segment.trimEnd().length,
+    })
   }
   return found
 }
