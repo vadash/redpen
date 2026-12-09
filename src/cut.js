@@ -1,14 +1,24 @@
+import { DEFAULT_OPAQUE, DEFAULT_WORDS } from './lists.js'
+import { maskMarkup, pruneEmptyTags, removeText, scanMarkup } from './markup.js'
+import { scorch } from './scorch.js'
+import { pieces, sentences } from './text.js'
+
+export { pieces, sentences }
+
 export const DEFAULTS = Object.freeze({
   threshold: 0.95,
+  maxCutFraction: 0.3,
   cutSentences: true,
   cutTails: true,
-  skipDialogue: true,
-  maxCutFraction: 0.3,
+  scorchFallback: 0.35,
+  words: DEFAULT_WORDS,
+  opaqueTags: DEFAULT_OPAQUE,
 })
 
 const MIN_WORDS_KEPT = 3
 const SPAN_FLOOR = 0.5
 const STILL_SLOP = 0.7
+const HAS_WORD = /[\p{L}\p{N}]/u
 const TAIL_PUNCTUATION = new Set([',', ';', '—', '–'])
 const CLAUSE_OPENERS = new Set([
   'and', 'but', 'or', 'nor', 'so', 'yet',
@@ -16,51 +26,70 @@ const CLAUSE_OPENERS = new Set([
 ])
 const OPENING_QUOTES = new Set(['“', '«'])
 const CLOSING_QUOTES = new Set(['”', '»'])
-const QUOTES = new Set(['"', ...OPENING_QUOTES, ...CLOSING_QUOTES])
-const MARKUP = new Set(['*', '_', ...QUOTES])
+const MARKUP = new Set(['*', '_', '"', ...OPENING_QUOTES, ...CLOSING_QUOTES])
 
-export function pieces(text) {
-  return [...text.matchAll(/[\p{L}\p{N}]+|[^\s\p{L}\p{N}]/gu)].map(match => ({
-    text: match[0],
-    start: match.index,
-    end: match.index + match[0].length,
-    word: /[\p{L}\p{N}]/u.test(match[0]),
-  }))
+function merge(ranges) {
+  const merged = []
+  for (const [start, end] of ranges.filter(([start, end]) => start < end).sort((a, b) => a[0] - b[0])) {
+    const last = merged.at(-1)
+    if (last && start <= last[1]) last[1] = Math.max(last[1], end)
+    else merged.push([start, end])
+  }
+  return merged
 }
 
-export function sentences(text) {
+function blank(text, ranges) {
+  const parts = []
+  let at = 0
+  for (const [start, end] of merge(ranges)) {
+    parts.push(text.slice(at, start), text.slice(start, end).replace(/[^\n]/g, ' '))
+    at = end
+  }
+  parts.push(text.slice(at))
+  return parts.join('')
+}
+
+function statusRanges(text) {
   const found = []
   let lineStart = 0
   for (const line of text.split('\n')) {
-    let from = 0
-    const push = to => {
-      const raw = line.slice(from, to)
-      const lead = raw.length - raw.trimStart().length
-      if (raw.trim()) found.push({ start: lineStart + from + lead, end: lineStart + from + raw.trimEnd().length })
-      from = to
-    }
-    for (const match of line.matchAll(/[.!?…]+["”’»*_)\]]*(?=\s|$)/gu)) push(match.index + match[0].length)
-    push(line.length)
+    if (/^\s*\[[^\]]*\]\s*$/u.test(line)) found.push([lineStart, lineStart + line.length])
     lineStart += line.length + 1
   }
   return found
 }
 
-function insideQuote(text, position) {
-  const lineStart = text.lastIndexOf('\n', position - 1) + 1
-  let open = false
-  for (const char of text.slice(lineStart, position)) {
-    if (char === '"') open = !open
-    else if (OPENING_QUOTES.has(char)) open = true
-    else if (CLOSING_QUOTES.has(char)) open = false
+function quoteRanges(text) {
+  const found = []
+  let lineStart = 0
+  for (const line of text.split('\n')) {
+    let open = -1
+    for (let at = 0; at < line.length; at++) {
+      const char = line[at]
+      if (char === '"') {
+        if (open < 0) open = at
+        else {
+          found.push([lineStart + open, lineStart + at + 1])
+          open = -1
+        }
+      } else if (OPENING_QUOTES.has(char)) {
+        if (open < 0) open = at
+      } else if (CLOSING_QUOTES.has(char) && open >= 0) {
+        found.push([lineStart + open, lineStart + at + 1])
+        open = -1
+      }
+    }
+    if (open >= 0) found.push([lineStart + open, lineStart + line.length])
+    lineStart += line.length + 1
   }
-  return open
+  return found
 }
 
 function core(text, sentence) {
+  const edge = char => MARKUP.has(char) || /\s/u.test(char)
   let { start, end } = sentence
-  while (start < end && MARKUP.has(text[start])) start++
-  while (end > start && MARKUP.has(text[end - 1])) end--
+  while (start < end && edge(text[start])) start++
+  while (end > start && edge(text[end - 1])) end--
   return { start, end, lead: start - sentence.start, trail: sentence.end - end }
 }
 
@@ -126,39 +155,66 @@ function tidy(text) {
     .trim()
 }
 
-export async function redpen(text, score, settings = DEFAULTS) {
+async function modelCuts(text, score, settings) {
+  if (!settings.cutSentences && !settings.cutTails) return []
+
+  const scan = scanMarkup(text, { opaqueTags: settings.opaqueTags })
+  const unclosed = scan.tags.filter(tag => tag.unclosed).map(tag => [tag.openEnd, text.length])
+  const masked = blank(maskMarkup(text, { hideOpaque: true, opaqueTags: settings.opaqueTags }), unclosed)
+  const statuses = statusRanges(masked)
+  const quotes = quoteRanges(masked)
+  const narration = blank(masked, [...statuses, ...quotes])
+  const guarded = merge([...quotes, ...scan.opaqueRanges, ...scan.rawRanges, ...unclosed, ...statuses])
   const candidates = []
-  for (const sentence of sentences(text)) {
-    const inner = core(text, sentence)
-    const body = text.slice(inner.start, inner.end)
-    const spoken = [...text.slice(sentence.start, sentence.end)].some(char => QUOTES.has(char)) || insideQuote(text, sentence.start)
-    if (settings.skipDialogue && spoken) continue
+
+  for (const sentence of sentences(masked)) {
+    const inner = core(narration, sentence)
+    const body = narration.slice(inner.start, inner.end)
+    if (!HAS_WORD.test(body)) continue
     const decision = await decide(body, score, settings)
     if (!decision) continue
-    const range =
-      decision.kind === 'sentence'
-        ? sentenceRange(text, sentence, inner)
-        : tailRange(text, inner.start + decision.start, inner.start + decision.end)
-    candidates.push({ kind: decision.kind, score: decision.score, ...range })
+    const range = decision.kind === 'sentence'
+      ? sentenceRange(narration, sentence, inner)
+      : tailRange(narration, inner.start + decision.start, inner.start + decision.end)
+    if (range.end <= range.start) continue
+    if (guarded.some(([start, end]) => range.start < end && start < range.end)) continue
+    candidates.push({ kind: decision.kind, score: decision.score, start: range.start, end: range.end })
   }
 
-  const size = text.replace(/\s/g, '').length
+  const size = (narration.match(/[\p{L}\p{N}]/gu) ?? []).length
   const budget = size * settings.maxCutFraction
   const accepted = []
   let spent = 0
-  for (const cut of [...candidates].sort((a, b) => b.score - a.score || a.start - b.start)) {
-    const cost = text.slice(cut.start, cut.end).replace(/\s/g, '').length
+  for (const cut of candidates.sort((a, b) => b.score - a.score || a.start - b.start)) {
+    const cost = (narration.slice(cut.start, cut.end).match(/[\p{L}\p{N}]/gu) ?? []).length
     if (spent + cost > budget) continue
     spent += cost
     accepted.push(cut)
   }
+  return accepted
+}
 
-  let result = text
-  for (const cut of [...accepted].sort((a, b) => b.start - a.start)) result = result.slice(0, cut.start) + result.slice(cut.end)
-  result = tidy(result)
-  if (!accepted.length || !result) return { text, cuts: [] }
-  return {
-    text: result,
-    cuts: accepted.sort((a, b) => a.start - b.start).map(cut => ({ kind: cut.kind, score: cut.score, removed: text.slice(cut.start, cut.end).trim() })),
+export async function redpen(text, score, settings = DEFAULTS) {
+  const config = { ...DEFAULTS, ...settings }
+  let model
+  try {
+    model = await modelCuts(text, score, config)
+  } catch (error) {
+    console.error('redpen: scorer failed', error)
+    return { text, cuts: [] }
   }
+
+  const scan = scanMarkup(text, { opaqueTags: config.opaqueTags })
+  const intermediate = model.length ? removeText(text, model.map(cut => [cut.start, cut.end]), scan.markupRanges) : text
+  const scorched = scorch(intermediate, config)
+  const cuts = [
+    ...model.map(cut => ({ kind: cut.kind, score: cut.score, removed: text.slice(cut.start, cut.end).trim() })),
+    ...scorched.cuts,
+  ]
+  if (!cuts.length) return { text, cuts: [] }
+
+  const result = tidy(pruneEmptyTags(scorched.text, { opaqueTags: config.opaqueTags }))
+  if (!result) return { text, cuts: [] }
+  if (!HAS_WORD.test(result) && HAS_WORD.test(text)) return { text, cuts: [] }
+  return { text: result, cuts }
 }

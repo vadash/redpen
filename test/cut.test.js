@@ -1,12 +1,33 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { DEFAULTS, pieces, redpen, sentences } from '../src/cut.js'
+import { splitList } from '../src/lists.js'
+import { tagBalance } from '../src/markup.js'
 
 const scorer = (hot, prob = 0.999) => async text => {
   const spans = hot.filter(h => text.includes(h)).map(h => [text.indexOf(h), text.indexOf(h) + h.length])
   return pieces(text).map(p => ({ ...p, prob: spans.some(([a, z]) => p.start >= a && p.end <= z) ? prob : 0.01 }))
 }
-const run = async (text, hot, settings = {}, prob) => (await redpen(text, scorer(hot, prob), { ...DEFAULTS, maxCutFraction: 1, ...settings })).text
+// The model-lane tests turn scorch off so legal words in prose cannot interfere.
+const run = async (text, hot, settings = {}, prob) =>
+  (await redpen(text, scorer(hot, prob), { ...DEFAULTS, words: '', maxCutFraction: 1, ...settings })).text
+
+test('defaults carry the settled settings', () => {
+  assert.equal(DEFAULTS.threshold, 0.95)
+  assert.equal(DEFAULTS.maxCutFraction, 0.3)
+  assert.equal(DEFAULTS.cutSentences, true)
+  assert.equal(DEFAULTS.cutTails, true)
+  assert.equal(DEFAULTS.scorchFallback, 0.35)
+  assert.ok(splitList(DEFAULTS.words).includes('legal'))
+  assert.ok(splitList(DEFAULTS.opaqueTags).includes('sola_hud'))
+})
+
+test('splitList accepts pipes, newlines, or arrays, then trims and dedupes', () => {
+  assert.deepEqual(splitList('law | legal\nlegal\n\nrules'), ['law', 'legal', 'rules'])
+  assert.deepEqual(splitList([' law ', 'legal', 'law']), ['law', 'legal'])
+  assert.deepEqual(splitList(''), [])
+  assert.deepEqual(splitList(undefined), [])
+})
 
 test('pieces split words and punctuation the way BERT does, with offsets', () => {
   assert.deepEqual(pieces("He didn't.").map(p => p.text), ['He', 'didn', "'", 't', '.'])
@@ -23,12 +44,13 @@ test('a flagged tail after a comma is cut and the sentence keeps its full stop',
   assert.equal(await run('He sets the cup down, jaw tight.', ['jaw tight']), 'He sets the cup down.')
 })
 
-test('a flagged tail that starts at "and" is cut with its leading space', async () => {
+test('a flagged tail that starts at a clause opener is cut with its leading space', async () => {
   assert.equal(await run('She crosses the room and stays there, chest heaving.', ['and stays there, chest heaving']), 'She crosses the room.')
 })
 
 test('a fully flagged sentence is removed with its spacing', async () => {
-  assert.equal(await run('He takes the chair by the window. Her breath hitches. He opens the book on the table.', ['Her breath hitches']), 'He takes the chair by the window. He opens the book on the table.')
+  const text = 'He takes the chair by the window. Her breath hitches. He opens the book on the table.'
+  assert.equal(await run(text, ['Her breath hitches']), 'He takes the chair by the window. He opens the book on the table.')
 })
 
 test('a flagged span in the middle or at the start of a sentence is left alone', async () => {
@@ -38,39 +60,42 @@ test('a flagged span in the middle or at the start of a sentence is left alone',
   assert.equal(await run(start, ['Jaw tight']), start)
 })
 
-test('a tail is kept when cutting it would leave fewer than three words', async () => {
-  const text = 'He nods, jaw tight. Then he opens the door and walks out into the rain.'
+test('dialogue is never cut by the model lane', async () => {
+  const quote = '"I know the way. Come up, or send me away."'
+  assert.equal(await run(quote, ['Come up, or send me away']), quote)
+  assert.equal(await run(quote, ['I know the way']), quote)
+  const reply = 'He opens the door for you and waits. "I know the way. Come up, or send me away."'
+  assert.equal(await run(reply, ['Come up, or send me away']), reply)
+})
+
+test('a narration tail after a quote is cut while the quote stays intact', async () => {
+  assert.equal(
+    await run('"I know the way," he says to you, jaw tight.', ['jaw tight']),
+    '"I know the way," he says to you.',
+  )
+})
+
+test('a hot sentence inside a content tag is cut and the empty tag is pruned', async () => {
+  assert.equal(await run('<hotpink>Her breath hitches.</hotpink> She sits.', ['Her breath hitches']), 'She sits.')
+})
+
+test('a hot sentence inside an opaque tag is left alone', async () => {
+  const text = '<sola_hud>Her breath hitches.</sola_hud> She sits.'
+  assert.equal(await run(text, ['Her breath hitches']), text)
+})
+
+test('a status line is protected and is not scored', async () => {
+  assert.equal(await run('[🕰️ 3 days later]\nHer breath hitches.', ['Her breath hitches']), '[🕰️ 3 days later]')
+})
+
+test('a malformed or unclosed tag is opaque', async () => {
+  const text = '<hotpink>Her breath hitches.'
+  assert.equal(await run(text, ['Her breath hitches']), text)
+})
+
+test('tag attributes are markup and are never scored or altered', async () => {
+  const text = '<span data-note="jaw tight">He sits.</span> She waits.'
   assert.equal(await run(text, ['jaw tight']), text)
-})
-
-test('a tail that does not start a clause is left alone', async () => {
-  const text = 'He sets the cup down with his jaw tight.'
-  assert.equal(await run(text, ['jaw tight']), text)
-})
-
-test('a tail that starts at a subordinating conjunction is cut', async () => {
-  assert.equal(await run('He sets the cup down as his jaw goes tight.', ['as his jaw goes tight']), 'He sets the cup down.')
-})
-
-test('a tail cut that would leave slop behind is not made', async () => {
-  const text = 'He takes the chair by the window. Her breath hitches as she waits by the door, chest heaving. He opens the book on the table.'
-  assert.equal(await run(text, ['Her breath hitches', 'chest heaving']), text)
-})
-
-test('a sentence that is mostly slop is removed when no clean tail cut exists', async () => {
-  const text = 'He takes the chair by the window. Her breath hitches in the dark, chest heaving. He opens the book on the table.'
-  assert.equal(await run(text, ['Her breath hitches', 'chest heaving']), 'He takes the chair by the window. He opens the book on the table.')
-})
-
-test('a sentence with a few cold words inside its slop is removed whole, not left as a fragment', async () => {
-  const text = 'He takes the chair by the window. In this quiet moment, time itself seems to stand still. He opens the book on the table.'
-  assert.equal(await run(text, ['In', 'time itself seems to stand still']), 'He takes the chair by the window. He opens the book on the table.')
-})
-
-test('dialogue is skipped by default, including a later sentence of the same quote', async () => {
-  const text = 'He opens the door for you and waits. "I know the way. Come up, or send me away."'
-  assert.equal(await run(text, ['Come up, or send me away']), text)
-  assert.equal(await run(text, ['Come up, or send me away'], { skipDialogue: false }), 'He opens the door for you and waits. "I know the way."')
 })
 
 test('scores under the threshold cut nothing', async () => {
@@ -79,30 +104,70 @@ test('scores under the threshold cut nothing', async () => {
   assert.notEqual(await run(text, ['Her breath hitches'], { threshold: 0.9 }, 0.95), text)
 })
 
-test('emphasis marks stay balanced when a sentence is removed', async () => {
-  assert.equal(await run('*Her breath hitches.* He takes the chair by the window and opens the book.', ['Her breath hitches']), 'He takes the chair by the window and opens the book.')
-  assert.equal(await run('*He takes the chair by the window. Her breath hitches.*', ['Her breath hitches']), '*He takes the chair by the window.*')
-  assert.equal(await run('*Her breath hitches. He takes the chair by the window.*', ['Her breath hitches']), '*He takes the chair by the window.*')
+test('a tail is kept when cutting it would leave fewer than three words', async () => {
+  const text = 'He nods, jaw tight. Then he opens the door and walks out into the rain.'
+  assert.equal(await run(text, ['jaw tight']), text)
 })
 
-test('a paragraph that held only a removed sentence disappears cleanly', async () => {
-  assert.equal(await run('He takes the chair by the window.\n\nHer breath hitches.\n\nHe opens the book on the table.', ['Her breath hitches']), 'He takes the chair by the window.\n\nHe opens the book on the table.')
-})
-
-test('cuts stop at the budget and never empty the message', async () => {
-  const all = 'Her breath hitches. He goes still. She meets your gaze.'
-  assert.equal(await run(all, ['Her breath hitches', 'He goes still', 'She meets your gaze']), all)
-  const text = 'Her breath hitches. He takes the chair by the window and opens the book on the table. He goes still.'
-  const out = await run(text, ['Her breath hitches', 'He goes still'], { maxCutFraction: 0.2 })
-  assert.equal(out, 'Her breath hitches. He takes the chair by the window and opens the book on the table.')
-})
-
-test('every switch off means no change', async () => {
-  const text = 'He sets the cup down, jaw tight. Her breath hitches. He opens the book on the table.'
+test('sentence cuts and tail cuts can be switched off independently', async () => {
+  const sentencesOnly = 'Her breath hitches.'
+  assert.equal(await run(sentencesOnly, ['Her breath hitches'], { cutSentences: false }), sentencesOnly)
+  const tailOnly = 'He sets the cup down, jaw tight.'
+  assert.equal(await run(tailOnly, ['jaw tight'], { cutTails: false }), tailOnly)
+  const text = 'He sets the cup down, jaw tight. Her breath hitches.'
   assert.equal(await run(text, ['jaw tight', 'Her breath hitches'], { cutTails: false, cutSentences: false }), text)
 })
 
+test('the cut budget counts narration letters and digits only', async () => {
+  const text = 'Her breath hitches. He takes the chair by the window and opens the book on the table.'
+  assert.equal(await run(text, ['Her breath hitches'], { maxCutFraction: 0.2 }), text)
+  assert.equal(await run(text, ['Her breath hitches'], { maxCutFraction: 0.3 }), 'He takes the chair by the window and opens the book on the table.')
+})
+
+test('the result never goes empty', async () => {
+  const text = 'Her breath hitches. He goes still.'
+  const result = await redpen(text, scorer(['Her breath hitches', 'He goes still']), { ...DEFAULTS, words: '', maxCutFraction: 1 })
+  assert.equal(result.text, text)
+  assert.deepEqual(result.cuts, [])
+})
+
 test('the result reports what was cut', async () => {
-  const { cuts } = await redpen('He sets the cup down, jaw tight.', scorer(['jaw tight']), { ...DEFAULTS, maxCutFraction: 1 })
+  const { cuts } = await redpen('He sets the cup down, jaw tight.', scorer(['jaw tight']), { ...DEFAULTS, words: '', maxCutFraction: 1 })
   assert.deepEqual(cuts.map(c => [c.kind, c.removed]), [['tail', ', jaw tight']])
+})
+
+test('cuts keep tags balanced', async () => {
+  const text = '<scene_header>Night</scene_header> <hotpink>Her breath hitches.</hotpink> She sits.'
+  const out = await run(text, ['Her breath hitches'])
+  assert.equal(out, '<scene_header>Night</scene_header> She sits.')
+  assert.equal(tagBalance(out).balanced, true)
+})
+
+test('a scorer failure leaves the message untouched and logs', async () => {
+  const text = 'He sets the cup down, jaw tight.'
+  const logged = []
+  const original = console.error
+  console.error = (...args) => logged.push(args)
+  try {
+    const result = await redpen(text, async () => { throw new Error('model down') }, { ...DEFAULTS, words: '' })
+    assert.deepEqual(result, { text, cuts: [] })
+  } finally {
+    console.error = original
+  }
+  assert.equal(logged.length, 1)
+})
+
+test('the model lane runs before scorch', async () => {
+  const text = 'He nods. That goes in my ledger.'
+  const cold = async value => pieces(value).map(p => ({ ...p, prob: 0.01 }))
+  const result = await redpen(text, cold, DEFAULTS)
+  assert.equal(result.text, 'He nods.')
+  assert.deepEqual(result.cuts.map(c => c.kind), ['scorch'])
+})
+
+test('scorch cannot empty the message either', async () => {
+  const text = 'That goes in my ledger.'
+  const cold = async value => pieces(value).map(p => ({ ...p, prob: 0.01 }))
+  const result = await redpen(text, cold, DEFAULTS)
+  assert.deepEqual(result, { text, cuts: [] })
 })

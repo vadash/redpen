@@ -1,4 +1,4 @@
-import { pieces } from './cut.js'
+import { pieces } from './text.js'
 
 export const MODEL = 'dempfi/redpen-slop-11m'
 const MAX_TOKENS = 128
