@@ -39,9 +39,9 @@
  * @property {boolean} useDefaultWords
  * @property {string | string[]} customWords
  * @property {string | string[]} opaqueTags
- * @typedef {{ kind: 'sentence', score: number } | { kind: 'tail', score: number, start: number, end: number }} SentenceDecision
+ * @typedef {{ kind: 'sentence', score: number } | { kind: 'tail' | 'head', score: number, start: number, end: number }} SentenceDecision
  * @typedef {Object} ModelDecision
- * @property {'sentence' | 'tail'} kind
+ * @property {'sentence' | 'tail' | 'head'} kind
  * @property {number} score
  * @property {Range[]} ranges
  * @typedef {Object} ScorchDecision
@@ -299,10 +299,10 @@ const hot = (piece) => piece.prob >= SPAN_FLOOR
  * @param {ScoredPiece[]} scored
  * @returns {{ start: number, end: number } | null}
  */
-function tailOf(scored) {
+function tailOf(scored, keptCredit = 0) {
   const words = scored.filter((piece) => piece.word)
   const w = words.findIndex(hot)
-  if (w < MIN_WORDS_KEPT) return null
+  if (w + keptCredit < MIN_WORDS_KEPT) return null
   const tail = words.slice(w)
   const last = /** @type {ScoredPiece} */ (tail.at(-1))
   const hotCount = tail.filter(hot).length
@@ -328,6 +328,31 @@ function tailOf(scored) {
 }
 
 /**
+ * Mirror of tailOf for a leading clause: hot-or-filler words from the
+ * sentence start, cut at the clause punctuation that follows them. The
+ * kept remainder still has to pass readsClean in modelSentence.
+ * @param {ScoredPiece[]} scored
+ * @returns {{ start: number, end: number } | null}
+ */
+function headOf(scored) {
+  const words = scored.filter((piece) => piece.word)
+  const [first] = words
+  if (!first || !hot(first)) return null
+  let last = -1
+  for (let at = 0; at < words.length; at++) {
+    const piece = words[at]
+    if (!hot(piece) && !TAIL_FILLER.has(piece.text.toLowerCase())) break
+    last = at
+  }
+  if (words.length - last - 1 < MIN_WORDS_KEPT) return null
+  const head = words.slice(0, last + 1)
+  if (head.filter(hot).length * 2 < head.length) return null
+  const after = scored[scored.indexOf(/** @type {ScoredPiece} */ (words[last])) + 1]
+  if (!after || !TAIL_PUNCTUATION.has(after.text)) return null
+  return { start: first.start, end: after.end }
+}
+
+/**
  * @param {string} text
  * @param {Score} score
  * @returns {Promise<boolean>}
@@ -340,9 +365,10 @@ async function readsClean(text, score) {
  * @param {string} body
  * @param {Score} score
  * @param {Settings} settings
+ * @param {number} [keptCredit]
  * @returns {Promise<SentenceDecision | null>}
  */
-async function modelSentence(body, score, settings) {
+async function modelSentence(body, score, settings, keptCredit = 0) {
   const scored = await score(body)
   const words = scored.filter((piece) => piece.word)
   const hotWords = words.filter(hot)
@@ -354,9 +380,12 @@ async function modelSentence(body, score, settings) {
   )
   if (hotWords.length === words.length) return whole
 
-  const tail = settings.cutTails ? tailOf(scored) : null
+  const tail = settings.cutTails ? tailOf(scored, keptCredit) : null
   if (tail && (await readsClean(body.slice(0, tail.start) + body.slice(tail.end), score)))
     return { kind: 'tail', score: top, ...tail }
+  const head = settings.cutTails ? headOf(scored) : null
+  if (head && (await readsClean(body.slice(0, head.start) + body.slice(head.end), score)))
+    return { kind: 'head', score: top, ...head }
   return hotWords.length * 2 > words.length ? whole : null
 }
 
@@ -397,6 +426,18 @@ function tailRange(text, start, end) {
   let from = start
   while (from > 0 && text[from - 1] === ' ') from--
   return { start: from, end }
+}
+
+/**
+ * @param {string} text
+ * @param {number} start
+ * @param {number} end
+ * @returns {Span}
+ */
+function headRange(text, start, end) {
+  let to = end
+  while (text[to] === ' ') to++
+  return { start, end: to }
 }
 
 /**
@@ -519,12 +560,19 @@ async function modelDecide(sentence, context, settings, score) {
   const inner = core(context.narration, sentence)
   const body = context.narration.slice(inner.start, inner.end)
   if (!HAS_WORD.test(body)) return null
-  const decision = await modelSentence(body, score, settings)
+  // A quote blanked at the sentence lead still counts as one kept word, so
+  // a short dialogue tag (`"..." she said,`) can carry a tail cut.
+  const leadQuote = context.quotes.some(
+    ([from, to]) => from < inner.start && to > sentence.start && to <= inner.start,
+  )
+  const decision = await modelSentence(body, score, settings, leadQuote ? 1 : 0)
   if (!decision) return null
   const range =
     decision.kind === 'sentence'
       ? sentenceRange(context.narration, sentence, inner)
-      : tailRange(context.narration, inner.start + decision.start, inner.start + decision.end)
+      : decision.kind === 'tail'
+        ? tailRange(context.narration, inner.start + decision.start, inner.start + decision.end)
+        : headRange(context.narration, inner.start + decision.start, inner.start + decision.end)
   if (range.end <= range.start) return null
   return {
     kind: decision.kind,
@@ -1167,6 +1215,58 @@ function capitaliseAttributions(text, ranges, removed) {
 }
 
 /**
+ * Index of the lowercase letter that starts the kept text after a head
+ * cut, skipping spaces, emphasis markers and tags, or -1 when the kept
+ * text starts with anything else.
+ * @param {string} text
+ * @param {Range[]} ranges
+ * @param {number} end
+ * @returns {number}
+ */
+function headStartLetter(text, ranges, end) {
+  let at = end
+  while (at < text.length) {
+    const char = text[at]
+    if (char === ' ' || char === '\t' || char === '\n' || char === '*' || char === '_') {
+      at++
+      continue
+    }
+    if (char !== '<') break
+    const after = tagTokenEnd(text, at)
+    if (after < 0) break
+    at = after
+  }
+  if (!LOWERCASE_LETTER.test(text[at] ?? '')) return -1
+  return ranges.some(([from, to]) => at >= from && at < to) ? -1 : at
+}
+
+/**
+ * A head cut removes the capitalised opener of its clause, so capitalise
+ * the lowercase letter that now starts the kept sentence. As in
+ * capitaliseAttributions, only the ranges removeText actually dropped
+ * shift later indices in `out`.
+ * @param {string} text
+ * @param {Range[]} heads
+ * @param {Range[]} ranges
+ * @param {string} removed
+ * @returns {string}
+ */
+function capitaliseHeads(text, heads, ranges, removed) {
+  if (heads.length === 0) return removed
+  const dropped = subtractRanges(mergeRanges(ranges), parseMarkup(text).markupRanges)
+  let out = removed
+  for (const [, end] of [...heads].reverse()) {
+    const letterAt = headStartLetter(text, ranges, end)
+    if (letterAt < 0) continue
+    let shift = 0
+    for (const [from, to] of dropped) if (to <= letterAt) shift += to - from
+    const at = letterAt - shift
+    out = out.slice(0, at) + out[at].toUpperCase() + out.slice(at + 1)
+  }
+  return out
+}
+
+/**
  * @param {string} text
  * @param {Settings} settings
  * @returns {Promise<{ text: string, cuts: Cut[], ranges: Range[] }>}
@@ -1281,7 +1381,11 @@ export async function redpen(text, score, settings = DEFAULTS) {
   }
 
   const modelRanges = model.map((cut) => cut.ranges[0])
-  const intermediate = modelRanges.length > 0 ? removeText(text, modelRanges) : text
+  const heads = model.filter((cut) => cut.kind === 'head').map((cut) => cut.ranges[0])
+  const intermediate =
+    modelRanges.length > 0
+      ? capitaliseHeads(text, heads, modelRanges, removeText(text, modelRanges))
+      : text
   const scorched = await scorchCuts(intermediate, config)
   const cuts = [
     ...model.map((cut) => ({

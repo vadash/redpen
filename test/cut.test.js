@@ -148,11 +148,33 @@ test('a fully flagged sentence is removed with its spacing', async () => {
   )
 })
 
-test('a flagged span in the middle or at the start of a sentence is left alone', async () => {
+test('a flagged span in the middle of a sentence is left alone', async () => {
   const mid = 'He sets, jaw tight, the cup down on the table.'
   assert.equal(await run(mid, ['jaw tight']), mid)
-  const start = 'Jaw tight, he sets the cup down on the table.'
-  assert.equal(await run(start, ['Jaw tight']), start)
+})
+
+test('a flagged leading clause is cut and the kept sentence is capitalised', async () => {
+  assert.equal(
+    await run("Letting out a breath he didn't know he was holding, he opened the door.", [
+      "Letting out a breath he didn't know he was holding",
+    ]),
+    'He opened the door.',
+  )
+  assert.equal(await run('Jaw tightening, she walked out.', ['Jaw tightening']), 'She walked out.')
+  assert.equal(await run('Jaw tightening — she walked out.', ['Jaw tightening']), 'She walked out.')
+  assert.equal(
+    await run('Jaw tight, he sets the cup down on the table.', ['Jaw tight']),
+    'He sets the cup down on the table.',
+  )
+  assert.equal(
+    await run('He pauses. Jaw tightening, she walked out.', ['Jaw tightening']),
+    'He pauses. She walked out.',
+  )
+})
+
+test('a leading clause is kept when cutting it would leave fewer than three words', async () => {
+  const text = 'Jaw tightening, she walked.'
+  assert.equal(await run(text, ['Jaw tightening']), text)
 })
 
 test('dialogue is never cut by the model lane', async () => {
@@ -167,6 +189,13 @@ test('a narration tail after a quote is cut while the quote stays intact', async
   assert.equal(
     await run('"I know the way," he says to you, jaw tight.', ['jaw tight']),
     '"I know the way," he says to you.',
+  )
+})
+
+test('a narration tail after a dialogue tag is cut', async () => {
+  assert.equal(
+    await run('"Wait," she said, knuckles turning white.', ['knuckles turning white']),
+    '"Wait," she said.',
   )
 })
 
@@ -238,6 +267,8 @@ test('sentence cuts and tail cuts can be switched off independently', async () =
   )
   const tailOnly = 'He sets the cup down, jaw tight.'
   assert.equal(await run(tailOnly, ['jaw tight'], { cutTails: false }), tailOnly)
+  const headOnly = 'Jaw tightening, she walked out.'
+  assert.equal(await run(headOnly, ['Jaw tightening'], { cutTails: false }), headOnly)
   const text = 'He sets the cup down, jaw tight. Her breath hitches.'
   assert.equal(
     await run(text, ['jaw tight', 'Her breath hitches'], { cutTails: false, cutSentences: false }),
@@ -286,6 +317,19 @@ test('the result reports what was cut', async () => {
   assert.deepEqual(
     cuts.map((c) => [c.kind, c.removed]),
     [['tail', ', jaw tight']],
+  )
+})
+
+test('the result reports a head cut', async () => {
+  const { cuts } = await redpen('Jaw tightening, she walked out.', scorer(['Jaw tightening']), {
+    ...DEFAULTS,
+    useDefaultWords: false,
+    customWords: '',
+    maxCutFraction: 1,
+  })
+  assert.deepEqual(
+    cuts.map((c) => [c.kind, c.removed]),
+    [['head', 'Jaw tightening,']],
   )
 })
 test('spans slice the original for model sentence and tail cuts', async () => {
