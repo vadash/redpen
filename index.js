@@ -3,12 +3,16 @@ import { loadScorer } from './src/model.js'
 
 const KEY = 'redpen'
 const TRANSFORMERS = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2'
-const INITIAL = Object.freeze({ enabled: true, ...DEFAULTS, keepOriginal: true, notify: true })
+const INITIAL = Object.freeze({ enabled: true, ...DEFAULTS, notify: true })
+const LEGACY = ['keepOriginal', 'skipDialogue']
+const NOTE_LIMIT = 5
+const NOTE_CHARS = 80
 const context = () => globalThis.SillyTavern.getContext()
 
 function settings() {
   const store = context().extensionSettings
   const current = (store[KEY] ??= {})
+  for (const key of LEGACY) delete current[key]
   return Object.assign(current, { ...INITIAL, ...current })
 }
 
@@ -47,6 +51,15 @@ function showPlace() {
   if (label && place) label.textContent = place === 'server' ? 'The model runs on your SillyTavern server.' : 'The model runs in this browser.'
 }
 
+function summary(cuts) {
+  const shown = cuts.slice(0, NOTE_LIMIT).map(cut => {
+    const text = cut.removed.replace(/\s+/g, ' ').trim()
+    return text.length > NOTE_CHARS ? `${text.slice(0, NOTE_CHARS - 1)}…` : text
+  })
+  if (cuts.length > NOTE_LIMIT) shown.push(`+${cuts.length - NOTE_LIMIT} more`)
+  return shown.join(' · ')
+}
+
 async function onMessage(id, type) {
   const options = settings()
   if (!options.enabled || type === 'first_message') return
@@ -57,28 +70,20 @@ async function onMessage(id, type) {
   try {
     const { text, cuts } = await redpen(message.mes, await loadedScorer(), options)
     if (!cuts.length) return
-    if (options.keepOriginal) message.extra = { ...message.extra, redpen_original: message.mes, redpen_cuts: cuts }
     message.mes = text
     if (Array.isArray(message.swipes) && Number.isInteger(message.swipe_id)) message.swipes[message.swipe_id] = text
     if (document.querySelector(`#chat [mesid="${id}"]`)) updateMessageBlock(id, message)
     await saveChat()
-    if (options.notify) globalThis.toastr?.info(cuts.map(cut => cut.removed).join(' · '), `Redpen cut ${cuts.length}`)
+    if (options.notify) globalThis.toastr?.info(summary(cuts), `Redpen cut ${cuts.length}`)
   } catch (error) {
     console.error('Redpen left the message untouched:', error)
   }
 }
 
-async function restoreLast() {
-  const { chat, updateMessageBlock, saveChat } = context()
-  const id = chat.findLastIndex(message => message.extra?.redpen_original)
-  if (id < 0) return globalThis.toastr?.info('No message to restore.', 'Redpen')
-  const message = chat[id]
-  message.mes = message.extra.redpen_original
-  if (Array.isArray(message.swipes) && Number.isInteger(message.swipe_id)) message.swipes[message.swipe_id] = message.mes
-  delete message.extra.redpen_original
-  delete message.extra.redpen_cuts
-  updateMessageBlock(id, message)
-  await saveChat()
+function readInput(input, percent) {
+  if (input.type === 'checkbox') return input.checked
+  if (input.tagName === 'TEXTAREA') return input.value
+  return percent ? Number(input.value) / 100 : Number(input.value)
 }
 
 async function mountSettings() {
@@ -101,12 +106,11 @@ async function mountSettings() {
     else input.value = percent ? options[name] * 100 : options[name]
     show()
     input.addEventListener('input', () => {
-      options[name] = input.type === 'checkbox' ? input.checked : percent ? Number(input.value) / 100 : Number(input.value)
+      options[name] = readInput(input, percent)
       show()
       save()
     })
   }
-  panel.querySelector('[data-redpen-restore]')?.addEventListener('click', restoreLast)
   place = (await serverScorer()) ? 'server' : 'browser'
   showPlace()
 }

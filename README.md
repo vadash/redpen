@@ -5,9 +5,9 @@
 
 # Redpen
 
-Redpen reads every reply your model writes and cuts the slop out of it before you see it. It works in SillyTavern as an extension, and in JanitorAI or any other OpenAI-compatible frontend as a proxy. *Her breath hitches.* is gone. *He sets the cup down, jaw tight.* becomes *He sets the cup down.*
+Redpen reads every reply your model writes and cuts the slop out of it before you see it. It is a SillyTavern extension. *Her breath hitches.* is gone. *He sets the cup down, jaw tight.* becomes *He sets the cup down.*
 
-It only cuts. It never rewrites a word, never calls an LLM, and never touches your own messages.
+It only cuts. It never rewrites a word, never calls a second LLM, and never touches your own messages.
 
 <img src="assets/demo.gif" width="640" alt="A SillyTavern chat showing the same reply twice. With Redpen off it reads “Her breath hitches. She crosses the room and stays there, chest heaving.” With Redpen on it reads “She crosses the room.” and a notice lists the two cuts.">
 
@@ -38,73 +38,57 @@ By default each browser runs the model itself. To run it once on your SillyTaver
 
 The extension finds the plugin by itself and uses it. **Extensions → Redpen** shows where the model is running. Without the plugin, nothing changes: the extension keeps running the model in the browser.
 
-## JanitorAI and other OpenAI-compatible frontends
-
-JanitorAI has no extensions, but it lets you point a chat at a custom proxy. Redpen ships a small proxy that sits between JanitorAI and your model provider, asks the provider for the reply, cuts the slop, and hands the cleaned reply back.
-
-```sh
-git clone https://github.com/dempfi/redpen
-cd redpen && npm install --omit=dev
-REDPEN_UPSTREAM=https://openrouter.ai/api/v1 npm run proxy
-```
-
-`REDPEN_UPSTREAM` is your provider's OpenAI-compatible address. Then, in JanitorAI's **API Settings → Proxy**:
-
-| Field | Value |
-| --- | --- |
-| Proxy URL | `http://localhost:8787/v1/chat/completions` |
-| API key | Your provider's key. The proxy passes it through and never stores it. |
-| Model | The model name your provider expects. |
-
-The proxy has to be reachable from wherever JanitorAI makes the request. If `localhost` is refused, or you chat from a phone, put the proxy behind an HTTPS address of your own, for example with a tunnel.
-
-Replies arrive all at once and not word by word, because Redpen needs the whole reply before it can cut. The same proxy works with any frontend that speaks the OpenAI chat API.
-
-| Variable | Default | What it does |
-| --- | --- | --- |
-| `REDPEN_UPSTREAM` | none, required | Your provider's address. |
-| `PORT` | 8787 | The port the proxy listens on. |
-| `REDPEN_THRESHOLD` | 0.95 | Confidence needed to cut. |
-| `REDPEN_MAX_CUT` | 0.3 | Most of a reply it may remove. |
-| `REDPEN_CUT_SENTENCES` | on | Set to `0` to keep sentences that are mostly slop. |
-| `REDPEN_CUT_TAILS` | on | Set to `0` to keep slop tails. |
-| `REDPEN_SKIP_DIALOGUE` | on | Set to `0` to let it cut inside quotation marks. |
-
 ## What it cuts
 
-Redpen makes two kinds of cut, and only when the model is confident:
+Redpen runs two lanes. Each is deterministic and local.
+
+**The model cuts narration only.** It scores the prose outside quotation marks, status lines, and opaque tags, then removes a sentence that is mostly slop or trims a slop tail that starts a new clause. It never cuts inside quotation marks, and it stays within a per-reply budget.
 
 | Cut | Before | After |
 | --- | --- | --- |
 | A sentence that is mostly slop | He takes the chair by the window. Her breath hitches. He opens the book. | He takes the chair by the window. He opens the book. |
 | A slop tail that starts a new clause, after a comma or a word like “and”, “as” or “while” | She crosses the room and stays there, chest heaving. | She crosses the room. |
 
-A tail is cut only when everything in front of it is clean, and when the model, reading the shortened sentence again, finds no slop left in it. When no clean cut exists and most of the sentence is slop, the whole sentence goes instead.
+**Scorch deletes the listed words and phrases.** It runs after the model, over every text node the tags allow, including dialogue and the values inside opaque tags. When deleting a word would take the fallback share of a sentence or leave fewer than three words, scorch removes the whole sentence or quote instead. It ignores the model's budget, so keep its list short.
 
-Everything else stays as the model wrote it. A flagged phrase in the middle of a sentence is left alone, because removing it would mean rewriting the sentence.
+| Before | List | After |
+| --- | --- | --- |
+| like a legal gray area | legal | like a gray area |
+| That goes in my ledger. | ledger | *(sentence removed)* |
+| Evidence: filed as proof. | filed | Evidence: as proof. |
+
+## Tag safety
+
+Redpen cuts raw source spans, never a rendered DOM. A tag parser scans the stored reply, and every byte outside an accepted cut survives: tag names, attributes, comments, `<style>`, `<script>`, and `<svg>` contents.
+
+- Content tags allow cuts in their inner text, and an empty content tag is removed.
+- Opaque tags are never cut and never removed. The model ignores their contents, but scorch still deletes listed words inside them. The default list covers common preset HUDs; add your own in settings.
+- A malformed or unclosed tag is treated as opaque.
+- Lines that are just a bracketed status, such as `[🕰️ Morning]`, are protected.
 
 ## Settings
-
-These are the SillyTavern extension's settings; the proxy takes the same ones as environment variables. At the default confidence, 92% of what the model flags is slop. Raise it to 0.99 and 97% is.
 
 | Setting | Default | What it does |
 | --- | --- | --- |
 | Cut slop from model replies | On | The master switch. |
 | Confidence needed to cut | 0.95 | How sure the model must be. Raise it to cut less. |
-| Remove a sentence when most of it is slop | On | The first kind of cut. |
-| Trim a slop tail that starts a new clause | On | The second kind of cut. |
-| Never touch dialogue | On | Leaves anything inside quotation marks alone. |
-| Most of a reply it may remove | 30% | A cap per reply. Redpen never empties a message. |
-| Keep the original text with the message | On | Stores the uncut reply so **Restore the last cut message** can bring it back. |
-| Show what was cut | On | A small notice listing each cut. |
+| Most narration the model may remove | 30% | A cap on the model lane. Scorch is not counted against it. |
+| Remove a sentence when most of it is slop | On | The first kind of model cut. |
+| Trim a slop tail that starts a new clause | On | The second kind of model cut. |
+| Scorch fallback | 35% | When deleting the listed words would take this share of a sentence, remove the whole sentence or quote instead. |
+| Words and phrases scorch removes | A built-in legal and financial list | One per line, or separated by `\|`. Case-insensitive, whole-word. |
+| Opaque tags | A built-in preset HUD list | One per line, or separated by `\|`. The model ignores their contents; scorch still removes listed words there. Empty ones are never pruned. |
+| Show what was cut | On | A small notice listing up to five cuts, plus how many more there were. |
 
-Greetings and your own messages are never changed.
+Greetings and your own messages are never changed, and Redpen never restores an earlier copy of a reply.
 
 ## Limits
 
 - English only.
 - Trained on fiction and roleplay prose.
-- It trims; it does not improve. A reply that is slop from end to end mostly stays, because Redpen will not remove more than the cap.
+- The model trims; it does not improve.
+- Scorch can leave broken grammar below the fallback, because it deletes words rather than rewriting around them.
+- Redpen never empties a message.
 
 ## Development
 
@@ -113,7 +97,17 @@ npm install
 npm test
 ```
 
-The tests cover the cutting rules, the server plugin's routes and the proxy, and check the scoring against the PyTorch checkpoint.
+`REDPEN_MODELS=/path/to/models npm test` runs the scorer tests offline against a local copy of the model.
+
+To watch the two lanes on real replies, pass a SillyTavern chat export (JSONL) to the lab:
+
+```sh
+npm run lab -- chat.jsonl
+```
+
+It prints every cut, its kind, and the tag balance before and after each message. It writes nothing.
+
+The tests cover the tag parser, the cutting rules, scorch, and the server plugin's routes, and check the scoring against the PyTorch checkpoint.
 
 ## License
 

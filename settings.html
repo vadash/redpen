@@ -12,17 +12,26 @@
         <input id="redpen_threshold" type="range" min="0.7" max="0.999" step="0.001" data-redpen="threshold">
         <small>Higher cuts less. At 0.95, 92% of what it flags is slop; at 0.99, 97% is.</small>
 
-        <label class="checkbox_label"><input type="checkbox" data-redpen="cutSentences"><span>Remove a sentence when most of it is slop</span></label>
-        <label class="checkbox_label"><input type="checkbox" data-redpen="cutTails"><span>Trim a slop tail that starts a new clause</span></label>
-        <label class="checkbox_label"><input type="checkbox" data-redpen="skipDialogue"><span>Never touch dialogue</span></label>
-
-        <label for="redpen_budget">Most of a reply it may remove: <span data-redpen-value="maxCutFraction"></span></label>
+        <label for="redpen_budget">Most narration the model may remove: <span data-redpen-value="maxCutFraction"></span></label>
         <input id="redpen_budget" type="range" min="5" max="60" step="5" data-redpen="maxCutFraction" data-unit="percent">
 
-        <label class="checkbox_label"><input type="checkbox" data-redpen="keepOriginal"><span>Keep the original text with the message</span></label>
+        <label class="checkbox_label"><input type="checkbox" data-redpen="cutSentences"><span>Remove a sentence when most of it is slop</span></label>
+        <label class="checkbox_label"><input type="checkbox" data-redpen="cutTails"><span>Trim a slop tail that starts a new clause</span></label>
+
+        <label for="redpen_scorch">Scorch fallback: <span data-redpen-value="scorchFallback"></span></label>
+        <input id="redpen_scorch" type="range" min="5" max="90" step="5" data-redpen="scorchFallback" data-unit="percent">
+        <small>When removing the listed words would take this share of a sentence, the whole sentence or quote goes instead.</small>
+
+        <label for="redpen_words">Words and phrases scorch removes</label>
+        <textarea id="redpen_words" rows="6" data-redpen="words" placeholder="law | legal | invoice"></textarea>
+        <small>One per line, or separated by |. Matching is case-insensitive and whole-word.</small>
+
+        <label for="redpen_opaque">Opaque tags</label>
+        <textarea id="redpen_opaque" rows="4" data-redpen="opaqueTags" placeholder="sola_hud | scene_header"></textarea>
+        <small>One per line, or separated by |. The model ignores their contents; scorch still removes listed words there. Empty ones are never pruned.</small>
+
         <label class="checkbox_label"><input type="checkbox" data-redpen="notify"><span>Show what was cut</span></label>
 
-        <div class="menu_button" data-redpen-restore>Restore the last cut message</div>
         <small data-redpen-place></small>
       </div>
     </div>
