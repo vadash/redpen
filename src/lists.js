@@ -7,12 +7,12 @@ const PLAIN_WORDS =
 
 /** @type {string[]} */
 const WORD_PATTERNS = [
-  String.raw`/\byou\s+did\b(?!\s+(?:well|right|great|good|fine|best)\b)[^.!?]{1,40},\s+in\b(?!\s+(?:fact|truth|reality|short)\b)[^.!?]{1,40},\s+at\b(?!\s+(?:least|once|all|first)\b)[^.!?]*/iu`,
-  String.raw`/\bthat['‘’]s\s+(?:one|two|three|four|five|\d+)\s+times?\s+now\b[^.!?]*/iu`,
-  String.raw`/\bstrike\s+(?:one|two|three)\b[^.!?]*/iu`,
+  String.raw`/\byou\s+did\b(?!\s+(?:well|right|great|good|fine|best)\b)[^.!?\n…\u0022”»]{1,40},\s+in\b(?!\s+(?:fact|truth|reality|short)\b)[^.!?\n…\u0022”»]{1,40},\s+at\b(?!\s+(?:least|once|all|first)\b)[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\bthat['‘’]s\s+(?:one|two|three|four|five|\d+)\s+times?\s+now\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\bstrike\s+(?:one|two|three)\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bpoint\s+(?:one|two|three)\s*[:.—-]/iu`,
-  String.raw`/\b[Ee]xhibit\s+[A-Z]\b(?![a-z])[^.!?]*/u`,
-  String.raw`/\bcount:\s*(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\b[^.!?]*/iu`,
+  String.raw`/\b[Ee]xhibit\s+[A-Z]\b(?![a-z])[^.!?\n…\u0022”»]*/u`,
+  String.raw`/\bcount:\s*(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\b[^.!?\n…\u0022”»]*/iu`,
 ]
 
 /**
@@ -27,6 +27,7 @@ function regexEntryEnd(text, at) {
   let inClass = false
   while (end < text.length) {
     const inner = text[end]
+    if (inner === '\n' || inner === '\r') return end
     if (inner === '\\') end++
     else if (inner === '[') inClass = true
     else if (inner === ']') inClass = false

@@ -25,6 +25,7 @@ function settings() {
     current = {}
     store[KEY] = current
   }
+  let migrated = false
   // One-time split of the old single `words` wall: entries beyond the
   // built-in list are the user's additions; a pared-down wall stays custom.
   if (current.words !== undefined) {
@@ -41,9 +42,23 @@ function settings() {
     }
     // biome-ignore lint/performance/noDelete: migration must remove the legacy key so it is not saved again
     delete current.words
+    migrated = true
   }
-  for (const key of LEGACY) delete current[key]
-  return Object.assign(current, { ...INITIAL, ...current })
+  for (const key of LEGACY) {
+    if (key in current) {
+      delete current[key]
+      migrated = true
+    }
+  }
+  // A stored `undefined` must not override the initial value it shadows.
+  for (const key of Object.keys(INITIAL)) {
+    if (current[key] === undefined) {
+      delete current[key]
+    }
+  }
+  const merged = Object.assign(current, { ...INITIAL, ...current })
+  if (migrated) context().saveSettingsDebounced()
+  return merged
 }
 
 let scorer
@@ -56,6 +71,7 @@ let statusEl = null
 let batchRunning = false
 let batchCancelled = false
 let chatChanged = false
+let chatEpoch = 0
 function loadedScorer() {
   scorer ??= (async () => {
     const transformers = await import(TRANSFORMERS)
@@ -159,6 +175,7 @@ function sweep(id) {
 }
 
 async function onMessage(id, type) {
+  const epoch = chatEpoch
   const options = settings()
   if (!options.enabled || type === 'first_message') return
   const { chat, updateMessageBlock } = context()
@@ -167,6 +184,9 @@ async function onMessage(id, type) {
 
   try {
     const status = await processMessage(message, await loadedScorer(), options, id, type)
+    // The chat may have changed while the model loaded or scored; the old
+    // message must not be rendered into, or saved over, the new chat.
+    if (epoch !== chatEpoch) return
     if (status === 'failed') {
       errorToast('Redpen could not cut this reply. It was left unchanged.')
       return
@@ -177,6 +197,7 @@ async function onMessage(id, type) {
     sweep(id)
     refreshCounts()
   } catch (error) {
+    if (epoch !== chatEpoch) return
     // biome-ignore lint/suspicious/noConsole: a failed run must stay visible to the host user because the host gives no other error channel here
     console.error('Redpen left the message untouched:', error)
     errorToast('Redpen could not cut this reply. It was left unchanged.')
@@ -382,6 +403,7 @@ eventSource.on(eventTypes.MESSAGE_EDITED, (id) => {
   refreshCounts()
 })
 eventSource.on(eventTypes.CHAT_CHANGED, () => {
+  chatEpoch++
   if (batchRunning) chatChanged = true
   sweep()
   refreshCounts()

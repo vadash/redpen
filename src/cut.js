@@ -95,7 +95,8 @@ const LEADING_BLANK = /^[ \t\n]+/u
 const TRAILING_BLANK = /[ \t\n]+$/u
 const ENTRY_WRAPPER = /^\/(.*)\/([a-z]*)$/isu
 const LEADING_PUNCTUATION = /^[,;:]\s*/u
-const ORPHAN_LETTER = /^[ \t]+(\p{Ll})/u
+const TAG_START = /^<\/?[A-Za-z]/u
+const LOWERCASE_LETTER = /^\p{Ll}/u
 const TAIL_PUNCTUATION = new Set([',', ';', '—', '–'])
 const CLAUSE_OPENERS = new Set([
   'and',
@@ -232,6 +233,8 @@ function quoteStep(text, at, open, found) {
  * Quotes are scanned over the whole text because dialogue routinely spans
  * paragraphs. A paragraph that reopens its quote (`"Para one\n\n"Para two"`)
  * closes the previous span at the reopening quote instead of carrying it.
+ * A quote left open at EOF names no range: a stray `"` (an inch mark, a
+ * missed close) would otherwise turn the whole narration tail into dialogue.
  * @param {string} text
  * @returns {Range[]}
  */
@@ -240,7 +243,6 @@ function quoteRanges(text) {
   const found = []
   let open = -1
   for (let at = 0; at < text.length; at++) open = quoteStep(text, at, open, found)
-  if (open >= 0) found.push([open, text.length])
   return found
 }
 
@@ -511,9 +513,11 @@ function scorchContext(text, settings) {
 
   const opaqueTags = settings.opaqueTags ?? []
   const parsed = parseMarkup(text, { opaqueTags })
-  const statuses = statusRanges(text)
+  const statuses = statusRanges(parsed.scorchMasked)
   const masked = blankRanges(parsed.scorchMasked, statuses)
   const labels = labelRanges(masked)
+  // A label alone (up to its colon) is protected; a match that reaches the
+  // colon or runs past it, e.g. `Count: three`, is an intentional pattern.
   const matches = patterns
     .flatMap((pattern) => [...masked.matchAll(pattern)])
     .map((match) => ({
@@ -523,7 +527,10 @@ function scorchContext(text, settings) {
     .filter(
       (match) =>
         match.end > match.start &&
-        !labels.some(([start, end]) => match.start < end && start < match.end),
+        !labels.some(
+          ([start, end]) =>
+            match.start >= start && match.end < end && match.start < end && start < match.end,
+        ),
     )
   if (matches.length === 0) return null
 
@@ -573,17 +580,44 @@ function scorchDecide(sentence, context) {
 }
 
 /**
+ * @param {string} text
+ * @param {number} from
+ * @param {string} marker
+ * @param {number} step
+ * @returns {number}
+ */
+function markerRun(text, from, marker, step) {
+  let run = 0
+  while (text[from + step * run] === marker) run++
+  return run
+}
+
+/**
+ * @param {string} text
  * @param {Sentence} sentence
  * @param {Range[]} quotes
  * @param {Range} span
  * @returns {Range}
  */
-function expandToQuote(sentence, quotes, span) {
+function expandToQuote(text, sentence, quotes, span) {
   let [wholeStart, wholeEnd] = span
   for (const [quoteStart, quoteEnd] of quotes) {
     if (sentence.start < quoteEnd && quoteStart < sentence.end) {
-      wholeStart = Math.min(wholeStart, quoteStart)
-      wholeEnd = Math.max(wholeEnd, quoteEnd)
+      let start = quoteStart
+      let end = quoteEnd
+      // Balanced emphasis hugging the quote (`*"..."*`) goes with it, or
+      // the kept text inherits a dangling star on each side.
+      const marker = text[start - 1]
+      if (marker === '*' || marker === '_') {
+        const openRun = markerRun(text, start - 1, marker, -1)
+        const closeRun = markerRun(text, end, marker, 1)
+        if (openRun > 0 && openRun === closeRun) {
+          start -= openRun
+          end += closeRun
+        }
+      }
+      wholeStart = Math.min(wholeStart, start)
+      wholeEnd = Math.max(wholeEnd, end)
     }
   }
   return [wholeStart, wholeEnd]
@@ -609,7 +643,10 @@ function wholeSpan(sentence, context, whole) {
   if (!balanced && inner.trail && !inner.lead && context.masked[wholeStart - 1] === ' ')
     wholeStart--
   if (whole)
-    [wholeStart, wholeEnd] = expandToQuote(sentence, context.quotes, [wholeStart, wholeEnd])
+    [wholeStart, wholeEnd] = expandToQuote(context.masked, sentence, context.quotes, [
+      wholeStart,
+      wholeEnd,
+    ])
   if (
     whole &&
     (wholeStart === 0 || context.masked[wholeStart - 1] === '\n') &&
@@ -688,8 +725,75 @@ async function modelCuts(text, score, settings) {
 }
 
 /**
+ * @param {string} text
+ * @param {number} from
+ * @returns {number}
+ */
+function tagTokenEnd(text, from) {
+  if (text[from] !== '<') return -1
+  const gt = text.indexOf('>', from)
+  if (gt < 0 || !TAG_START.test(text.slice(from, gt + 1))) return -1
+  return gt + 1
+}
+
+/**
+ * Index of the closing quote at the end of `[start, end)`, skipping trailing
+ * spaces, emphasis markers and HTML tags, or -1 when there is none.
+ * @param {string} text
+ * @param {number} start
+ * @param {number} end
+ * @returns {number}
+ */
+function trailingQuote(text, start, end) {
+  let last = end - 1
+  while (last > start) {
+    const char = text[last]
+    if (char === ' ' || char === '\t' || char === '*' || char === '_') last--
+    else if (char === '>') {
+      const lt = text.lastIndexOf('<', last)
+      if (lt < start || tagTokenEnd(text, lt) !== last + 1) break
+      last = lt - 1
+    } else break
+  }
+  return text[last] === '"' || CLOSING_QUOTES.has(text[last]) ? last : -1
+}
+
+/**
+ * Index of the first lowercase letter at or after `from`, skipping spaces,
+ * emphasis markers and HTML tags, or -1 when no space precedes it.
+ * @param {string} text
+ * @param {number} from
+ * @returns {number}
+ */
+function spacedLowercase(text, from) {
+  let at = from
+  let spaced = false
+  while (at < text.length) {
+    const char = text[at]
+    if (char === ' ' || char === '\t') {
+      spaced = true
+      at++
+      continue
+    }
+    if (char === '*' || char === '_') {
+      at++
+      continue
+    }
+    if (char !== '<') break
+    const after = tagTokenEnd(text, at)
+    if (after < 0) break
+    at = after
+  }
+  if (!spaced) return -1
+  return LOWERCASE_LETTER.test(text[at] ?? '') ? at : -1
+}
+
+/**
  * Index of the lowercase letter orphaned by removing a range that ends
  * in a closing quote, or -1 when the range leaves no such attribution.
+ * Emphasis markers and HTML tags may sit between the quote and the
+ * attribution (`*"..."* she`, `<em>"..."</em> she`); skip them, but a
+ * space or tab somewhere in the gap is still required.
  * @param {string} text
  * @param {Range[]} ranges
  * @param {number} start
@@ -697,13 +801,11 @@ async function modelCuts(text, score, settings) {
  * @returns {number}
  */
 function attributionLetter(text, ranges, start, end) {
-  let last = end - 1
-  while (last > start && text[last] === ' ') last--
-  if (text[last] !== '"' && !CLOSING_QUOTES.has(text[last])) return -1
-  const match = text.slice(last + 1).match(ORPHAN_LETTER)
-  if (!match) return -1
-  const letterAt = last + match[0].length
-  return ranges.some(([from, to]) => letterAt >= from && letterAt < to) ? -1 : letterAt
+  const quote = trailingQuote(text, start, end)
+  if (quote < 0) return -1
+  const at = spacedLowercase(text, quote + 1)
+  if (at < 0) return -1
+  return ranges.some(([from, to]) => at >= from && at < to) ? -1 : at
 }
 
 /**
@@ -857,7 +959,7 @@ export async function redpen(text, score, settings = DEFAULTS) {
   ]
   if (cuts.length === 0) return { text, cuts: [], spans: [], failed: false }
 
-  const result = tidy(pruneEmptyTags(scorched.text, { opaqueTags: config.opaqueTags }))
+  const result = tidy(pruneEmptyTags(clean(scorched.text), { opaqueTags: config.opaqueTags }))
   if (!result) return { text, cuts: [], spans: [], failed: false }
   if (!HAS_WORD.test(result) && HAS_WORD.test(text))
     return { text, cuts: [], spans: [], failed: false }

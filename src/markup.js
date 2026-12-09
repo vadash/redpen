@@ -52,7 +52,7 @@ const VOID_TAGS = new Set([
   'track',
   'wbr',
 ])
-const HAS_CONTENT = /[\p{L}\p{N}]/u
+const HAS_CONTENT = /\S/u
 const OPEN_TAG = /<([A-Za-z][A-Za-z0-9:_-]*)/uy
 const CLOSE_TAG = /<\/([A-Za-z][A-Za-z0-9:_-]*)\s*>/uy
 const TAG_SPLIT = /[\s,|]+/u
@@ -183,6 +183,10 @@ function scanMarkup(text, { opaqueTags = [] } = {}) {
       for (let above = stack.length - 1; above > index; above--) {
         stack[above].unclosed = true
         stack[above].opaque = true
+        // An ancestor's close implicitly closes this tag here, so its
+        // unclosed span ends at the ancestor's close, not at EOF.
+        stack[above].closeStart = start
+        stack[above].end = start
       }
       const tag = stack[index]
       stack.length = index
@@ -251,6 +255,7 @@ function scanMarkup(text, { opaqueTags = [] } = {}) {
       } else {
         tag.unclosed = true
         tag.opaque = true
+        tag.end = text.length
         rawRanges.push([openEnd, text.length])
         opaqueRanges.push([openEnd, text.length])
         at = text.length
@@ -265,6 +270,7 @@ function scanMarkup(text, { opaqueTags = [] } = {}) {
   for (const tag of stack) {
     tag.unclosed = true
     tag.opaque = true
+    tag.end = text.length
   }
 
   const excluded = mergeRanges([...markupRanges, ...opaqueRanges, ...rawRanges])
@@ -279,17 +285,16 @@ function scanMarkup(text, { opaqueTags = [] } = {}) {
 
 /**
  * @param {Tag[]} tags
- * @param {string} text
  * @returns {Range[]}
  */
-function unclosedRanges(tags, text) {
+function unclosedRanges(tags) {
   return tags
     .filter((tag) => tag.unclosed)
-    .map((tag) => /** @type {Range} */ ([tag.openEnd, text.length]))
+    .map((tag) => /** @type {Range} */ ([tag.openEnd, Math.max(tag.end, tag.openEnd)]))
 }
 
 // The model lane reads no opaque content, while the scorch lane must find words inside it.
-// Both lanes hide an unclosed tag's tail because it has no known end.
+// Both lanes hide an unclosed tag up to its known end: an ancestor's close, or EOF.
 /**
  * @param {string} text
  * @param {MarkupOptions} [options]
@@ -297,7 +302,7 @@ function unclosedRanges(tags, text) {
  */
 export function parseMarkup(text, { opaqueTags = [] } = {}) {
   const { tags, markupRanges, rawRanges, opaqueRanges } = scanMarkup(text, { opaqueTags })
-  const unclosed = unclosedRanges(tags, text)
+  const unclosed = unclosedRanges(tags)
   /** @type {(ranges: ReadonlyArray<ReadonlyRange>) => ReadonlyArray<readonly [number, number]>} */
   const frozen = (ranges) => Object.freeze(mergeRanges(ranges).map((range) => Object.freeze(range)))
   return Object.freeze({

@@ -94,7 +94,10 @@ function sameRecord(a, b) {
  * mirrors the previous swipe, so it must not count as recorded. The host
  * also clones the top level into a fresh swipe's slot when saving it, so a
  * slot holding another swipe's record while the message differs from that
- * record's result is stale for the same reason.
+ * record's result is stale for the same reason. The clone lands in a later
+ * slot than the record's owner, so only an earlier carrier makes the active
+ * slot a clone; the first carrier whose swipe is hand-edited keeps its
+ * record (and its diverged state) even if a later clone exists.
  * @param {ChatMessage} message
  * @returns {HistoryRecord | null}
  */
@@ -104,11 +107,10 @@ export function recordOf(message) {
     const slot = message.swipe_info?.[index]?.extra?.redpen
     if (slot !== undefined && slot !== null) {
       const record = /** @type {HistoryRecord} */ (slot)
-      const stale =
-        message.mes !== record.result &&
-        (message.swipe_info ?? []).some(
-          (entry, at) => at !== index && sameRecord(entry?.extra?.redpen, record),
-        )
+      const first = (message.swipe_info ?? []).findIndex((entry) =>
+        sameRecord(entry?.extra?.redpen, record),
+      )
+      const stale = message.mes !== record.result && first >= 0 && first !== index
       return stale ? null : record
     }
     const anySlot = (message.swipe_info ?? []).some(
@@ -191,7 +193,9 @@ export function menuCount(message) {
  * the appended text and processed again, so a sentence or quote spanning
  * the join is scored whole and restore returns the joined original. A
  * hand-edited message does not start with the recorded result and stays
- * recorded, keeping its diverged restore behaviour.
+ * recorded, keeping its diverged restore behaviour. A swipe or edit that
+ * lands while scoring runs also stays recorded: the result is discarded
+ * rather than written over the new text or into the new swipe's slot.
  * @param {ChatMessage} message
  * @param {Parameters<typeof redpen>[1]} score
  * @param {Parameters<typeof redpen>[2]} settings
@@ -211,11 +215,13 @@ export async function processMessage(message, score, settings, index, type) {
     if (!continues) return 'recorded'
     original = record.original + message.mes.slice(record.result.length)
   }
+  const mesAtStart = message.mes
+  const swipeAtStart = swipeIndex(message)
   const result = await redpen(original, score, settings)
   if (result.failed) return 'failed'
+  if (message.mes !== mesAtStart || swipeIndex(message) !== swipeAtStart) return 'recorded'
   message.mes = result.text
-  const swipe = swipeIndex(message)
-  if (swipe >= 0 && message.swipes) message.swipes[swipe] = result.text
+  if (swipeAtStart >= 0 && message.swipes) message.swipes[swipeAtStart] = result.text
   writeRecord(message, {
     original,
     result: result.text,

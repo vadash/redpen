@@ -147,6 +147,56 @@ test('a recorded message is skipped without calling the scorer', async () => {
   assert.equal(message.mes, workedResult)
 })
 
+test('a swipe or edit during scoring discards the result', async () => {
+  const base = scorer(['Her breath hitches', 'jaw tight'])
+  const fresh = 'A brand new swipe opens the scene. Her breath hitches.'
+  const swiped = {
+    mes: worked,
+    swipes: [worked],
+    swipe_id: 0,
+    extra: {},
+    swipe_info: [{ extra: {} }],
+  }
+  let swapped = false
+  const swapping = (text) => {
+    if (!swapped) {
+      swapped = true
+      swiped.swipes.push(fresh)
+      swiped.swipe_info.push({ extra: {} })
+      swiped.swipe_id = 1
+      swiped.mes = fresh
+    }
+    return base(text)
+  }
+  assert.equal(await processMessage(swiped, swapping, settings, 1), 'recorded')
+  assert.equal(swiped.mes, fresh)
+  assert.deepEqual(swiped.swipes, [worked, fresh])
+  assert.equal(recordOf(swiped), null)
+  assert.equal(swiped.extra.redpen, undefined)
+
+  const editedText = 'The user rewrote this reply by hand.'
+  const edited = {
+    mes: worked,
+    swipes: [worked],
+    swipe_id: 0,
+    extra: {},
+    swipe_info: [{ extra: {} }],
+  }
+  let didEdit = false
+  const editing = (text) => {
+    if (!didEdit) {
+      didEdit = true
+      edited.mes = editedText
+      edited.swipes[0] = editedText
+    }
+    return base(text)
+  }
+  assert.equal(await processMessage(edited, editing, settings, 1), 'recorded')
+  assert.equal(edited.mes, editedText)
+  assert.equal(edited.swipes[0], editedText)
+  assert.equal(recordOf(edited), null)
+})
+
 test('ineligible messages are skipped without calling the scorer', async () => {
   const cases = [
     { message: { mes: worked, is_user: true }, index: 1 },
@@ -273,6 +323,34 @@ test('a fresh swipe slot cloned from the previous record is not recorded', async
   assert.equal(message.mes, 'He opens the book on the window seat now.')
   assert.equal(restoreMessage(message), 'restored')
   assert.equal(message.mes, fresh)
+})
+
+test('a hand-edited owner swipe keeps its record despite a later clone', async () => {
+  const first = {
+    mes: worked,
+    swipes: [worked],
+    swipe_id: 0,
+    extra: {},
+    swipe_info: [{ extra: {} }],
+  }
+  await processMessage(first, scorer(['Her breath hitches', 'jaw tight']), settings, 1)
+  const previous = recordOf(first)
+  const fresh = 'He opens the book on the window seat now. Her breath hitches.'
+  const edited = `${workedResult} She pats the table twice.`
+  const message = {
+    mes: edited,
+    swipes: [edited, fresh],
+    swipe_id: 0,
+    extra: { redpen: previous },
+    swipe_info: [{ extra: { redpen: previous } }, { extra: { redpen: { ...previous } } }],
+  }
+  assert.notEqual(recordOf(message), null)
+  assert.equal(isDiverged(message), true)
+  assert.equal(menuCount(message), 2)
+  const calls = []
+  assert.equal(await processMessage(message, trackingScorer(calls), settings, 1), 'recorded')
+  assert.deepEqual(calls, [])
+  assert.equal(message.mes, edited)
 })
 
 test('a continued reply reprocesses the joined original and records it', async () => {

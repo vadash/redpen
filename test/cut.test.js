@@ -44,6 +44,11 @@ test('splitList keeps regex entries whole across pipes and slashes', () => {
     [String.raw`/a|b\/c/i`, 'and/or', String.raw`/^\s*three\./imu`],
   )
 })
+
+test('splitList does not let an unclosed regex swallow following lines', () => {
+  assert.deepEqual(splitList('/typo\nlegal'), ['/typo', 'legal'])
+})
+
 test('pieces split words and punctuation the way BERT does, with offsets', () => {
   assert.deepEqual(
     pieces("He didn't.").map((p) => p.text),
@@ -64,6 +69,13 @@ test('sentences are found across lines and inside emphasis', () => {
 test('a flagged tail after a comma is cut and the sentence keeps its full stop', async () => {
   assert.equal(
     await run('He sets the cup down, jaw tight.', ['jaw tight']),
+    'He sets the cup down.',
+  )
+})
+
+test('cleanup also runs when only the model lane cuts', async () => {
+  assert.equal(
+    await run('He sets the cup down, jaw tight .', ['jaw tight']),
     'He sets the cup down.',
   )
 })
@@ -117,6 +129,13 @@ test('dialogue spanning paragraphs is never cut, reopened or carried', async () 
   assert.equal(
     await run(after, ['Her breath hitches']),
     '"I know the way.\n\nCome up here, or send me away." He waits.',
+  )
+})
+
+test('an unpaired quote does not hide the narration after it from the model', async () => {
+  assert.equal(
+    await run(`He is 6'2" tall and broad. Her breath hitches. He waits.`, ['Her breath hitches']),
+    `He is 6'2" tall and broad. He waits.`,
   )
 })
 
@@ -509,6 +528,30 @@ test('built-in patterns spare ordinary English and still catch tally fragments',
   )
 })
 
+test('built-in patterns stop at newlines, ellipses and closing quotes', async () => {
+  const defaults = { useDefaultWords: true, customWords: '' }
+  assert.equal(
+    (await scorch('"Strike one"\n\nHe stared at her. She waits there.', defaults)).text,
+    'He stared at her. She waits there.',
+  )
+  assert.equal(
+    (await scorch('He nods there. Exhibit A… She backed away slowly.', defaults)).text,
+    'He nods there. She backed away slowly.',
+  )
+  assert.equal(
+    (await scorch('He nods there. Strike one\n\nShe sits down.', defaults)).text,
+    'He nods there.\n\nShe sits down.',
+  )
+  assert.equal(
+    (await scorch('Count: three for the ledger.\nShe sits down.', defaults)).text,
+    'She sits down.',
+  )
+  assert.equal(
+    (await scorch('Point one: the ledger page.\nShe sits down.', defaults)).text,
+    'She sits down.',
+  )
+})
+
 test('a deletion at a quote start leaves no stray punctuation', async () => {
   assert.equal(
     (
@@ -566,6 +609,48 @@ test('capitalisation ignores markup kept inside an earlier cut', async () => {
       )
     ).text,
     'He nods first. She snapped at him loudly. She waits there.',
+  )
+})
+
+test('a cut quote behind emphasis or tags still capitalises its attribution', async () => {
+  const settings = { customWords: "that's illegal" }
+  assert.equal(
+    (
+      await scorch(
+        'He nods first. *"That\'s illegal!"* she snapped at him loudly. She waits there.',
+        settings,
+      )
+    ).text,
+    'He nods first. She snapped at him loudly. She waits there.',
+  )
+  assert.equal(
+    (
+      await scorch(
+        'He nods first. <em>"That\'s illegal!"</em> she snapped at him loudly. She waits there.',
+        settings,
+      )
+    ).text,
+    'He nods first. She snapped at him loudly. She waits there.',
+  )
+  assert.equal(
+    (
+      await scorch(
+        'He nods first. *"Hello there. That\'s illegal!"* she snapped at him loudly. She waits there.',
+        settings,
+      )
+    ).text,
+    'He nods first. She snapped at him loudly. She waits there.',
+  )
+})
+
+test('an unpaired quote does not expand a scorch fallback to the end of the reply', async () => {
+  assert.equal(
+    (
+      await scorch(`He is 6'2" tall. That legal claim stands firm. She waits there.`, {
+        customWords: 'legal claim',
+      })
+    ).text,
+    `He is 6'2" tall. She waits there.`,
   )
 })
 
@@ -705,6 +790,17 @@ test('a status line is protected', async () => {
   )
 })
 
+test('a status line wrapped in tags is protected from scorch', async () => {
+  assert.equal(
+    (await scorch('<small>[legal status]</small>\nHe nods.', { customWords: 'legal' })).text,
+    '<small>[legal status]</small>\nHe nods.',
+  )
+  assert.equal(
+    (await scorch('<p>[legal status]</p>\nHe nods.', { customWords: 'legal' })).text,
+    '<p>[legal status]</p>\nHe nods.',
+  )
+})
+
 test('a status line inside a scorched quote is protected', async () => {
   const { text } = await scorch(
     '"That\'s a new rule.\n[🕰️ Morning]\nI just made it up tonight." She smiles at him there.',
@@ -757,6 +853,22 @@ test('parse hides an unclosed tail from both lanes', () => {
   assert.deepEqual(parsed.scorchGuarded, [[3, 4]])
 })
 
+test('an unclosed tag inside a closed parent ends at the parent close', async () => {
+  const parsed = parseMarkup('<details><b>Note:</details>\n\nHer breath hitches.', {
+    opaqueTags: ['details'],
+  })
+  assert.deepEqual(parsed.scorchGuarded, [[12, 17]])
+  assert.deepEqual(parsed.modelGuarded, [[9, 17]])
+  assert.equal(parsed.scorchMasked.endsWith('\n\nHer breath hitches.'), true)
+  assert.equal(parsed.modelMasked.endsWith('\n\nHer breath hitches.'), true)
+  assert.equal(
+    await run('<details><b>Note:</details>\n\nHer breath hitches. He waits.', [
+      'Her breath hitches',
+    ]),
+    '<details><b>Note:</details>\n\nHe waits.',
+  )
+})
+
 test('parse keeps a quoted > inside the tag token', () => {
   assert.deepEqual(parseMarkup('<span title="a > b">x</span>').tokenRanges, [
     [0, 20],
@@ -801,5 +913,16 @@ test('pruneEmptyTags keeps a tag whose only child is void or opaque', () => {
   assert.equal(
     pruneEmptyTags('<b><sola_hud></sola_hud></b>', { opaqueTags: ['sola_hud'] }),
     '<b><sola_hud></sola_hud></b>',
+  )
+})
+
+test('pruneEmptyTags keeps punctuation-only tags', async () => {
+  assert.equal(pruneEmptyTags('She stood up<em>.</em>'), 'She stood up<em>.</em>')
+  assert.equal(pruneEmptyTags('<span>—</span>'), '<span>—</span>')
+  assert.equal(pruneEmptyTags('<i>...</i>'), '<i>...</i>')
+  assert.equal(pruneEmptyTags('a<b> </b>b'), 'ab')
+  assert.equal(
+    await run('She stood up, <em>her breath hitching.</em>', ['her breath hitching']),
+    'She stood up<em>.</em>',
   )
 })
