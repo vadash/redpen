@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { DEFAULTS, pieces, redpen, sentences } from '../src/cut.js'
 import { splitList } from '../src/lists.js'
-import { tagBalance } from '../src/markup.js'
+import { parseMarkup, pruneEmptyTags, removeText } from '../src/markup.js'
 
 const scorer = (hot, prob = 0.999) => async text => {
   const spans = hot.filter(h => text.includes(h)).map(h => [text.indexOf(h), text.indexOf(h) + h.length])
@@ -136,11 +136,10 @@ test('the result reports what was cut', async () => {
   assert.deepEqual(cuts.map(c => [c.kind, c.removed]), [['tail', ', jaw tight']])
 })
 
-test('cuts keep tags balanced', async () => {
+test('a cut leaves surrounding tags intact', async () => {
   const text = '<scene_header>Night</scene_header> <hotpink>Her breath hitches.</hotpink> She sits.'
   const out = await run(text, ['Her breath hitches'])
   assert.equal(out, '<scene_header>Night</scene_header> She sits.')
-  assert.equal(tagBalance(out).balanced, true)
 })
 
 test('a scorer failure leaves the message untouched and logs', async () => {
@@ -247,4 +246,73 @@ test('an empty word list is a no-op', async () => {
 
 test('a status line is protected', async () => {
   assert.equal((await scorch('[legal status]\nHe nods.', { words: 'legal' })).text, '[legal status]\nHe nods.')
+})
+
+test('parse blanks opaque contents for the model but not for scorch', () => {
+  const parsed = parseMarkup('<sola_hud>x</sola_hud> hi', { opaqueTags: ['sola_hud'] })
+  assert.equal(parsed.modelMasked.length, 25)
+  assert.equal(parsed.modelMasked, ' '.repeat(22) + ' hi')
+  assert.equal(parsed.scorchMasked, ' '.repeat(10) + 'x' + ' '.repeat(11) + ' hi')
+  assert.deepEqual(parsed.modelGuarded, [[10, 11]])
+  assert.deepEqual(parsed.scorchGuarded, [])
+  assert.deepEqual(parsed.tokenRanges, [[0, 10], [11, 22]])
+})
+
+test('parse masks preserve length and newlines', () => {
+  const text = '<hotpink>\nHer breath hitches.\n</hotpink>'
+  const expected = ' '.repeat(9) + '\nHer breath hitches.\n' + ' '.repeat(10)
+  const parsed = parseMarkup(text)
+  assert.equal(parsed.modelMasked, expected)
+  assert.equal(parsed.scorchMasked, expected)
+  assert.equal(parsed.modelMasked.length, text.length)
+})
+
+test('parse guards raw contents and unclosed tails in both lanes and opaque contents only for the model', () => {
+  const text = '<style>a{}</style><sola_hud>x</sola_hud> <b>y'
+  const parsed = parseMarkup(text, { opaqueTags: ['sola_hud'] })
+  assert.deepEqual(parsed.modelGuarded, [[7, 10], [28, 29], [44, 45]])
+  assert.deepEqual(parsed.scorchGuarded, [[7, 10], [44, 45]])
+})
+
+test('parse hides an unclosed tail from both lanes', () => {
+  const parsed = parseMarkup('<b>y')
+  assert.equal(parsed.modelMasked, ' '.repeat(4))
+  assert.equal(parsed.scorchMasked, ' '.repeat(4))
+  assert.deepEqual(parsed.modelGuarded, [[3, 4]])
+  assert.deepEqual(parsed.scorchGuarded, [[3, 4]])
+})
+
+test('parse keeps a quoted > inside the tag token', () => {
+  assert.deepEqual(parseMarkup('<span title="a > b">x</span>').tokenRanges, [[0, 20], [21, 28]])
+})
+
+test('parse leaves a bare < as prose', () => {
+  const parsed = parseMarkup('a < b')
+  assert.deepEqual(parsed.tokenRanges, [])
+  assert.equal(parsed.modelMasked, 'a < b')
+  assert.equal(parsed.scorchMasked, 'a < b')
+})
+
+test('parse treats an unclosed comment as markup to the end', () => {
+  const parsed = parseMarkup('a<!-- b')
+  assert.deepEqual(parsed.tokenRanges, [[1, 7]])
+  assert.equal(parsed.modelMasked, 'a      ')
+})
+
+test('removeText deletes prose and keeps tag bytes when a range crosses them', () => {
+  assert.equal(removeText('<b>x</b>y', [[0, 9]]), '<b></b>')
+  assert.equal(removeText('abc', [[0, 2], [1, 3]]), '')
+})
+
+test('pruneEmptyTags removes nested empty content tags from the inside out', () => {
+  assert.equal(pruneEmptyTags('a<b><i></i></b>b'), 'ab')
+})
+
+test('pruneEmptyTags keeps the surrounding space when it removes an empty tag', () => {
+  assert.equal(pruneEmptyTags('<hotpink></hotpink> She sits.'), ' She sits.')
+})
+
+test('pruneEmptyTags keeps a tag whose only child is void or opaque', () => {
+  assert.equal(pruneEmptyTags('<div><br></div>'), '<div><br></div>')
+  assert.equal(pruneEmptyTags('<b><sola_hud></sola_hud></b>', { opaqueTags: ['sola_hud'] }), '<b><sola_hud></sola_hud></b>')
 })

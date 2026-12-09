@@ -1,5 +1,5 @@
 import { DEFAULT_OPAQUE, DEFAULT_WORDS, splitList } from './lists.js'
-import { guardedRanges, maskForScoring, pruneEmptyTags, removeText, tokenRanges } from './markup.js'
+import { parseMarkup, pruneEmptyTags, removeText } from './markup.js'
 import { blankRanges, mergeRanges, pieces, sentences, subtractRanges } from './text.js'
 
 export { pieces, sentences }
@@ -168,7 +168,7 @@ function clean(text) {
   }
   const parts = []
   let at = 0
-  for (const [start, end] of tokenRanges(text)) {
+  for (const [start, end] of parseMarkup(text).tokenRanges) {
     parts.push(scrub(text.slice(at, start), at, start), text.slice(start, end))
     at = end
   }
@@ -177,15 +177,12 @@ function clean(text) {
 }
 
 function modelContext(text, settings) {
-  const masked = maskForScoring(text, { hideOpaque: true, opaqueTags: settings.opaqueTags })
+  const parsed = parseMarkup(text, { opaqueTags: settings.opaqueTags })
+  const masked = parsed.modelMasked
   const statuses = statusRanges(masked)
   const quotes = quoteRanges(masked)
   const narration = blankRanges(masked, [...statuses, ...quotes])
-  const guarded = mergeRanges([
-    ...guardedRanges(text, { opaqueTags: settings.opaqueTags }),
-    ...quotes,
-    ...statuses,
-  ])
+  const guarded = mergeRanges([...parsed.modelGuarded, ...quotes, ...statuses])
   return { masked, statuses, quotes, narration, guarded }
 }
 
@@ -209,7 +206,8 @@ function scorchContext(text, settings) {
   if (!pattern) return null
 
   const opaqueTags = settings.opaqueTags ?? []
-  const masked = blankRanges(maskForScoring(text, { opaqueTags }), statusRanges(text))
+  const parsed = parseMarkup(text, { opaqueTags })
+  const masked = blankRanges(parsed.scorchMasked, statusRanges(text))
   const labels = labelRanges(masked)
   const matches = [...masked.matchAll(pattern)].map(match => ({
     start: match.index,
@@ -223,7 +221,7 @@ function scorchContext(text, settings) {
     matches,
     found: pieces(masked).filter(piece => piece.word),
     fallback: settings.scorchFallback ?? 0.35,
-    guarded: guardedRanges(text, { opaqueTags, opaqueContents: false }),
+    guarded: parsed.scorchGuarded,
   }
 }
 

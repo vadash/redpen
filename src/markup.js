@@ -182,21 +182,17 @@ function unclosedRanges(tags, text) {
 
 // The model lane reads no opaque content, while the scorch lane must find words inside it.
 // Both lanes hide an unclosed tag's tail because it has no known end.
-export function maskForScoring(text, { hideOpaque = false, opaqueTags = [] } = {}) {
+export function parseMarkup(text, { opaqueTags = [] } = {}) {
   const { tags, markupRanges, rawRanges, opaqueRanges } = scanMarkup(text, { opaqueTags })
-  const ranges = [...markupRanges, ...rawRanges, ...unclosedRanges(tags, text)]
-  if (hideOpaque) ranges.push(...opaqueRanges)
-  return blankRanges(text, ranges)
-}
-
-export function guardedRanges(text, { opaqueTags = [], opaqueContents = true } = {}) {
-  const { tags, rawRanges, opaqueRanges } = scanMarkup(text, { opaqueTags })
-  return mergeRanges([...(opaqueContents ? opaqueRanges : []), ...rawRanges, ...unclosedRanges(tags, text)])
-}
-
-export function tokenRanges(text) {
-  const { markupRanges, rawRanges } = scanMarkup(text)
-  return mergeRanges([...markupRanges, ...rawRanges])
+  const unclosed = unclosedRanges(tags, text)
+  const frozen = ranges => Object.freeze(mergeRanges(ranges).map(range => Object.freeze(range)))
+  return Object.freeze({
+    modelMasked: blankRanges(text, [...markupRanges, ...rawRanges, ...unclosed, ...opaqueRanges]),
+    scorchMasked: blankRanges(text, [...markupRanges, ...rawRanges, ...unclosed]),
+    modelGuarded: frozen([...opaqueRanges, ...rawRanges, ...unclosed]),
+    scorchGuarded: frozen([...rawRanges, ...unclosed]),
+    tokenRanges: frozen([...markupRanges, ...rawRanges]),
+  })
 }
 
 export function removeText(text, ranges) {
@@ -223,18 +219,4 @@ export function pruneEmptyTags(text, { opaqueTags = [] } = {}) {
     if (!doomed.length) return text
     text = dropRanges(text, doomed)
   }
-}
-
-export function tagBalance(text) {
-  const { tags, markupRanges } = scanMarkup(text)
-  const selfClosing = new Set(tags.filter(tag => tag.selfClosing).map(tag => tag.start))
-  let open = 0
-  let close = 0
-  for (const [start, end] of markupRanges) {
-    const token = text.slice(start, end)
-    if (token.startsWith('<!--')) continue
-    if (token.startsWith('</')) close++
-    else if (!selfClosing.has(start)) open++
-  }
-  return { open, close, balanced: open === close }
 }

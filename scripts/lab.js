@@ -1,6 +1,5 @@
 import { readFile } from 'node:fs/promises'
 import { DEFAULTS, redpen } from '../src/cut.js'
-import { tagBalance } from '../src/markup.js'
 import { loadScorer } from '../src/model.js'
 
 const USAGE = 'Usage: node scripts/lab.js <chat.jsonl>'
@@ -42,6 +41,73 @@ for (const line of source.split(/\r?\n/)) {
 const snippet = text => {
   const flat = text.replace(/\s+/g, ' ').trim()
   return flat.length > SNIPPET ? `${flat.slice(0, SNIPPET - 1)}…` : flat
+}
+
+const VOID_TAGS = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr'])
+const RAW_TAGS = new Set(['style', 'script', 'svg'])
+const OPEN_TAG = /<([A-Za-z][A-Za-z0-9:_-]*)/y
+const CLOSE_TAG = /<\/([A-Za-z][A-Za-z0-9:_-]*)\s*>/y
+
+function tagEnd(text, from) {
+  let quote = ''
+  for (let at = from; at < text.length; at++) {
+    const char = text[at]
+    if (quote) {
+      if (char === quote) quote = ''
+    } else if (char === '"' || char === "'") {
+      quote = char
+    } else if (char === '>') {
+      return at + 1
+    } else if (char === '<') {
+      return -1
+    }
+  }
+  return -1
+}
+
+function tagBalance(text) {
+  let open = 0
+  let close = 0
+  let at = 0
+  while (at < text.length) {
+    const start = text.indexOf('<', at)
+    if (start < 0) break
+    if (text.startsWith('<!--', start)) {
+      const end = text.indexOf('-->', start + 4)
+      at = end < 0 ? text.length : end + 3
+      continue
+    }
+    CLOSE_TAG.lastIndex = start
+    if (CLOSE_TAG.exec(text)) {
+      close++
+      at = CLOSE_TAG.lastIndex
+      continue
+    }
+    OPEN_TAG.lastIndex = start
+    const match = OPEN_TAG.exec(text)
+    if (!match) {
+      at = start + 1
+      continue
+    }
+    const end = tagEnd(text, start + match[0].length)
+    if (end < 0) {
+      at = start + 1
+      continue
+    }
+    const name = match[1].toLowerCase()
+    const selfClosing = VOID_TAGS.has(name) || text.slice(start, end - 1).trimEnd().endsWith('/')
+    if (!selfClosing) open++
+    at = end
+    if (RAW_TAGS.has(name) && !selfClosing) {
+      const rawClose = new RegExp(`</${name}\\s*>`, 'gi')
+      rawClose.lastIndex = end
+      const found = rawClose.exec(text)
+      if (!found) break
+      close++
+      at = found.index + found[0].length
+    }
+  }
+  return { open, close, balanced: open === close }
 }
 
 const counts = new Map()
