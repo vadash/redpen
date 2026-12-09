@@ -323,7 +323,7 @@ function unclosedRanges(tags) {
  * @param {MarkupOptions} [options]
  * @returns {ParsedMarkup}
  */
-export function parseMarkup(text, { opaqueTags = [] } = {}) {
+function parseMarkup(text, { opaqueTags = [] } = {}) {
   const { tags, markupRanges, rawRanges, opaqueRanges } = scanMarkup(text, { opaqueTags })
   const unclosed = unclosedRanges(tags)
   const modelMasked = blankRanges(text, [
@@ -373,7 +373,7 @@ export function parseMarkup(text, { opaqueTags = [] } = {}) {
  * @param {ReadonlyArray<ReadonlyRange>} ranges
  * @returns {Removal}
  */
-export function removeRanges(text, ranges) {
+function removeRanges(text, ranges) {
   const markup = mergeRanges(scanMarkup(text).markupRanges)
   const dropped = subtractRanges(mergeRanges(ranges), markup)
   return { text: dropRanges(text, dropped), dropped }
@@ -384,7 +384,7 @@ export function removeRanges(text, ranges) {
  * @param {MarkupOptions} [options]
  * @returns {string}
  */
-export function pruneEmptyTags(text, { opaqueTags = [] } = {}) {
+function pruneEmptyTags(text, { opaqueTags = [] } = {}) {
   let current = text
   while (true) {
     const { tags, markupRanges } = scanMarkup(current, { opaqueTags })
@@ -417,14 +417,14 @@ const HAS_WORD = /[\p{L}\p{N}]/u
 const DIGIT_CHAR = /\d/u
 const STATUS_LINE = /^\s*\[[^\]]*\]\s*$/u
 const FIELD_LABEL = /^\s*[A-Za-z][A-Za-z0-9 _-]{0,40}:/u
-export const OPENING_QUOTES = new Set(['“', '«'])
-export const CLOSING_QUOTES = new Set(['”', '»'])
+const OPENING_QUOTES = new Set(['“', '«'])
+const CLOSING_QUOTES = new Set(['”', '»'])
 
 /**
  * @param {string} text
  * @returns {Range[]}
  */
-export function statusRanges(text) {
+function statusRanges(text) {
   /** @type {Range[]} */
   const found = []
   let lineStart = 0
@@ -514,7 +514,7 @@ function quoteStep(text, at, open, found) {
  * @param {string} text
  * @returns {Range[]}
  */
-export function quoteRanges(text) {
+function quoteRanges(text) {
   /** @type {Range[]} */
   const found = []
   let open = -1
@@ -584,4 +584,14 @@ function ticLane(masked, guarded) {
     quotes: frozenCopy(quoteRanges(ticMasked)),
     guarded: frozenRanges([...guarded, ...statuses]),
   })
+}
+
+export {
+  parseMarkup,
+  removeRanges,
+  pruneEmptyTags,
+  OPENING_QUOTES,
+  CLOSING_QUOTES,
+  statusRanges,
+  quoteRanges,
 }

@@ -528,7 +528,7 @@ const entryLemmaCache = new Map()
  * @param {string[]} words
  * @returns {Promise<Set<string>>}
  */
-export async function entryLemmas(words) {
+async function entryLemmas(words) {
   const key = words.join('\0')
   let cached = entryLemmaCache.get(key)
   if (!cached) {
@@ -614,7 +614,7 @@ function analyzeSlice(nlp, slice) {
  * @param {{ start: number, end: number }[]} [ranges]
  * @returns {Promise<{ tagsBySpan: Map<string, string[]>, lemmasBySpan: Map<string, string>, structural: MatchRange[] }>}
  */
-export async function analyzeSentences(text, ranges = sentences(text)) {
+async function analyzeSentences(text, ranges = sentences(text)) {
   /** @type {Map<string, string[]>} */
   const tagsBySpan = new Map()
   /** @type {Map<string, string>} */
@@ -645,3 +645,5 @@ export async function analyzeSentences(text, ranges = sentences(text)) {
   }
   return { tagsBySpan, lemmasBySpan, structural }
 }
+
+export { entryLemmas, analyzeSentences }

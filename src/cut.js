@@ -714,7 +714,7 @@ async function scorchContext(text, settings) {
  * @param {string} word
  * @returns {boolean}
  */
-export function isStopWord(word) {
+function isStopWord(word) {
   const lower = word.toLowerCase().replaceAll('’', "'")
   if (STOPWORDS.has(lower)) return true
   // Irregular negative contractions whose n't-stripped stem is not a word
@@ -734,7 +734,7 @@ let WORD_SEGMENTER
  * @param {string} text
  * @returns {Piece[]}
  */
-export function segmentWords(text) {
+function segmentWords(text) {
   WORD_SEGMENTER ??= new Intl.Segmenter('en', { granularity: 'word' })
   /** @type {Piece[]} */
   const found = []
@@ -1792,3 +1792,5 @@ export function fingerprintOf(settings) {
     }),
   )
 }
+
+export { isStopWord, segmentWords }
