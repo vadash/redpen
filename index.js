@@ -82,7 +82,14 @@ function loadedScorer() {
     const transformers = await import(TRANSFORMERS)
     if (!(await modelCached(transformers.env, globalThis.caches)))
       globalThis.toastr?.info('Loading the Redpen model (44 MB on first use).', 'Redpen')
-    return loadScorer(transformers)
+    setStatus('Loading model…')
+    return loadScorer(transformers, {
+      onProgress: (event) => {
+        if (event?.status !== 'progress' || typeof event.progress !== 'number') return
+        const percent = event.progress <= 1 ? event.progress * 100 : event.progress
+        setStatus(`Loading model… ${Math.round(percent)}%`)
+      },
+    })
   })().catch((error) => {
     scorer = undefined
     throw error
@@ -468,7 +475,12 @@ async function runBatch() {
     const beforeTexts = snapshot.map((message) => message.mes)
     const counts = await processAll(snapshot, score, settings(), {
       cancelled: () => batchCancelled,
-      onProgress: (done, total) => setStatus(`Cutting slop… ${done} of ${total}`),
+      onProgress: async (done, total) => {
+        setStatus(`Cutting slop… ${done} of ${total}`)
+        // One macrotask per message keeps scrolling smooth and the Cancel
+        // click handler running while the whole chat processes.
+        await new Promise((wake) => setTimeout(wake, 0))
+      },
     })
     if (!chatChanged) {
       const { updateMessageBlock } = context()

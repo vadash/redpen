@@ -14,7 +14,7 @@
  * @property {number} end
  * @property {boolean} word
  * @property {number} prob
- * @typedef {(text: string) => Promise<ScoredPiece[]> | ScoredPiece[]} Score
+ * @typedef {((text: string) => Promise<ScoredPiece[]> | ScoredPiece[]) & { batch?: (texts: string[]) => Promise<ScoredPiece[][]> }} Score
  * @typedef {Object} Sentence
  * @property {number} start
  * @property {number} end
@@ -586,13 +586,14 @@ function modelContext(text, settings) {
 }
 
 /**
+ * Narration slice a sentence decides on, with its kept-word credit. Null
+ * when the slice holds no word: shared by the decision and by the batch
+ * pre-score so both enumerate byte-identical bodies.
  * @param {Sentence} sentence
  * @param {ModelContext} context
- * @param {Settings} settings
- * @param {Score} score
- * @returns {Promise<ModelDecision | null>}
+ * @returns {{ inner: Core, body: string, keptCredit: number } | null}
  */
-async function modelDecide(sentence, context, settings, score) {
+function modelBody(sentence, context) {
   const inner = core(context.narration, sentence)
   const body = context.narration.slice(inner.start, inner.end)
   if (!HAS_WORD.test(body)) return null
@@ -601,7 +602,21 @@ async function modelDecide(sentence, context, settings, score) {
   const leadQuote = context.quotes.some(
     ([from, to]) => from < inner.start && to > sentence.start && to <= inner.start,
   )
-  const decision = await modelSentence(body, score, settings, leadQuote ? 1 : 0)
+  return { inner, body, keptCredit: leadQuote ? 1 : 0 }
+}
+
+/**
+ * @param {Sentence} sentence
+ * @param {ModelContext} context
+ * @param {Settings} settings
+ * @param {Score} score
+ * @returns {Promise<ModelDecision | null>}
+ */
+async function modelDecide(sentence, context, settings, score) {
+  const held = modelBody(sentence, context)
+  if (!held) return null
+  const { inner, body } = held
+  const decision = await modelSentence(body, score, settings, held.keptCredit)
   if (!decision) return null
   if (decision.kind === 'both') {
     const head = headRange(
@@ -1267,6 +1282,76 @@ const scorchLane = {
 }
 
 /**
+ * First-level `readsClean` follow-ups for pre-scored bodies: the tail core
+ * and head remainder each partially-hot sentence validates against. Mirrors
+ * `modelSentence` gating so only sentences that reach validation prefetch.
+ * @param {{ body: string, keptCredit: number }[]} bodies
+ * @param {Map<string, ScoredPiece[]>} cache
+ * @param {Settings} settings
+ * @returns {string[]}
+ */
+function followUpTexts(bodies, cache, settings) {
+  /** @type {string[]} */
+  const follow = []
+  for (const { body, keptCredit } of bodies) {
+    const scored = cache.get(body)
+    if (!scored) continue
+    const words = scored.filter((piece) => piece.word)
+    const hotWords = words.filter(hot)
+    if (hotWords.length === 0 || hotWords.length === words.length) continue
+    if (Math.max(...hotWords.map((piece) => piece.prob)) < settings.threshold) continue
+    const tail = tailOf(scored, keptCredit)
+    if (tail) follow.push(body.slice(0, tail.start) + body.slice(tail.end))
+    const head = headOf(scored)
+    if (head) follow.push(body.slice(0, head.start) + body.slice(head.end))
+  }
+  return follow
+}
+
+/**
+ * Pre-score every candidate narration sentence in one batch call, then every
+ * first-level `readsClean` follow-up in a second one. The returned wrapper
+ * serves both from its cache, so the per-sentence path below makes no scorer
+ * call of its own; anything the pre-score could not foresee (a head core
+ * behind a hot remainder) falls through to the lone scorer. Scorers without
+ * `batch` pass through untouched.
+ * @param {string} text
+ * @param {Score} score
+ * @param {Settings} settings
+ * @returns {Promise<Score>}
+ */
+async function batchedScore(text, score, settings) {
+  const batch = typeof score.batch === 'function' ? score.batch : null
+  if (!batch) return score
+  const context = modelContext(text, settings)
+  /** @type {{ body: string, keptCredit: number }[]} */
+  const bodies = []
+  for (const sentence of sentences(context.masked)) {
+    const held = modelBody(sentence, context)
+    if (held) bodies.push(held)
+  }
+  /** @type {Map<string, ScoredPiece[]>} */
+  const cache = new Map()
+  const fill = async (texts) => {
+    const fresh = [...new Set(texts.filter((candidate) => !cache.has(candidate)))]
+    if (fresh.length === 0) return
+    const out = await batch(fresh)
+    fresh.forEach((candidate, at) => {
+      cache.set(candidate, out[at])
+    })
+  }
+  await fill(bodies.map(({ body }) => body))
+  if (settings.cutTails) await fill(followUpTexts(bodies, cache, settings))
+  return async (candidate) => {
+    const hit = cache.get(candidate)
+    if (hit) return hit
+    const out = await score(candidate)
+    cache.set(candidate, out)
+    return out
+  }
+}
+
+/**
  * @param {string} text
  * @param {Score} score
  * @param {Settings} settings
@@ -1275,7 +1360,11 @@ const scorchLane = {
 async function modelCuts(text, score, settings) {
   if (!(settings.cutSentences || settings.cutTails)) return []
 
-  const found = await sentenceDecisions(text, settings, modelLane(score))
+  const found = await sentenceDecisions(
+    text,
+    settings,
+    modelLane(await batchedScore(text, score, settings)),
+  )
   if (!found) return []
   const { context, planned } = /** @type {{ context: ModelContext, planned: ModelDecision[] }} */ (
     found

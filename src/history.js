@@ -318,7 +318,7 @@ export async function processAll(messages, score, settings, hooks) {
     else if (status === 'failed') counts.failed++
     else if (status === 'recorded') counts.recorded++
     done++
-    hooks?.onProgress?.(done, total)
+    await hooks?.onProgress?.(done, total)
   }
   return counts
 }
