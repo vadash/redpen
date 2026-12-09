@@ -15,6 +15,29 @@ const WORD_PATTERNS = [
   String.raw`/\bcount:\s*(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\b[^.!?]*/iu`,
 ]
 
+/**
+ * End (exclusive) of the `/.../flags` entry starting at `at`: scan to the
+ * closing `/` outside a character class, then past flag letters.
+ * @param {string} text
+ * @param {number} at
+ * @returns {number}
+ */
+function regexEntryEnd(text, at) {
+  let end = at + 1
+  let inClass = false
+  while (end < text.length) {
+    const inner = text[end]
+    if (inner === '\\') end++
+    else if (inner === '[') inClass = true
+    else if (inner === ']') inClass = false
+    else if (inner === '/' && !inClass) break
+    end++
+  }
+  let flagsEnd = Math.min(end + 1, text.length)
+  while (flagsEnd < text.length && FLAG_CHAR.test(text[flagsEnd])) flagsEnd++
+  return flagsEnd
+}
+
 /** @type {string} */
 export const DEFAULT_WORDS = `${PLAIN_WORDS}\n${WORD_PATTERNS.join('\n')}`
 
@@ -58,18 +81,7 @@ export function splitList(value) {
       flush()
       at++
     } else if (char === '/' && !buffer.trim()) {
-      let end = at + 1
-      let inClass = false
-      while (end < text.length) {
-        const inner = text[end]
-        if (inner === '\\') end++
-        else if (inner === '[') inClass = true
-        else if (inner === ']') inClass = false
-        else if (inner === '/' && !inClass) break
-        end++
-      }
-      let flagsEnd = Math.min(end + 1, text.length)
-      while (flagsEnd < text.length && FLAG_CHAR.test(text[flagsEnd])) flagsEnd++
+      const flagsEnd = regexEntryEnd(text, at)
       flush(text.slice(at, flagsEnd))
       at = flagsEnd
     } else {

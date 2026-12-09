@@ -93,6 +93,9 @@ const ESCAPE = /[.*+?^${}()|[\]\\]/gu
 const IS_SPACE = /\s/u
 const LEADING_BLANK = /^[ \t\n]+/u
 const TRAILING_BLANK = /[ \t\n]+$/u
+const ENTRY_WRAPPER = /^\/(.*)\/([a-z]*)$/isu
+const LEADING_PUNCTUATION = /^[,;:]\s*/u
+const ORPHAN_LETTER = /^[ \t]+(\p{Ll})/u
 const TAIL_PUNCTUATION = new Set([',', ';', '—', '–'])
 const CLAUSE_OPENERS = new Set([
   'and',
@@ -381,8 +384,8 @@ function tidy(text) {
  * @returns {RegExp | null}
  */
 function regexOf(entry) {
-  const match = entry.match(/^\/(.*)\/([a-z]*)$/isu)
-  if (!match || !match[1]) return null
+  const match = entry.match(ENTRY_WRAPPER)
+  if (!match?.[1]) return null
   const flags = new Set(match[2].replace(/[gy]/gu, ''))
   flags.add('g')
   if (!flags.has('v')) flags.add('u')
@@ -436,7 +439,7 @@ function clean(text) {
       .replace(/[ \t]+([,.;:!?…])/gu, '$1')
       .replace(/([,;:])\s*([.!?])/gu, '$2')
       .replace(/[ \t]+\n/gu, '\n')
-    if (start === 0) out = out.replace(LEADING_BLANK, '').replace(/^[,;:]\s*/u, '')
+    if (start === 0) out = out.replace(LEADING_BLANK, '').replace(LEADING_PUNCTUATION, '')
     if (end === text.length) out = out.replace(TRAILING_BLANK, '')
     return out
   }
@@ -556,33 +559,7 @@ function scorchDecide(sentence, context) {
   if (!removed) return null
   const remaining = wordPieces.length - removed
   const whole = removed / wordPieces.length >= context.fallback || remaining < MIN_WORDS_KEPT
-  // An unbalanced emphasis delimiter at a sentence edge stays with the
-  // kept text, as in the model lane; a balanced sentence keeps the plain
-  // sentence range. Only the one adjacent space the model lane eats is
-  // followed here, because masked-out markup also reads as spaces.
-  const inner = core(context.masked, sentence)
-  const balanced = inner.lead === inner.trail
-  let wholeStart = balanced ? sentence.start : inner.start
-  let wholeEnd = balanced ? sentence.end : inner.end
-  if (!balanced && inner.lead && !inner.trail && context.masked[wholeEnd] === ' ') wholeEnd++
-  if (!balanced && inner.trail && !inner.lead && context.masked[wholeStart - 1] === ' ')
-    wholeStart--
-  if (whole) {
-    // A fallback cut inside a quote takes the quote, or the kept sentences
-    // of that quote are left with a dangling quote mark.
-    for (const [quoteStart, quoteEnd] of context.quotes) {
-      if (sentence.start < quoteEnd && quoteStart < sentence.end) {
-        wholeStart = Math.min(wholeStart, quoteStart)
-        wholeEnd = Math.max(wholeEnd, quoteEnd)
-      }
-    }
-  }
-  if (
-    whole &&
-    (wholeStart === 0 || context.masked[wholeStart - 1] === '\n') &&
-    context.masked[wholeEnd] === '\n'
-  )
-    wholeEnd++
+  const [wholeStart, wholeEnd] = wholeSpan(sentence, context, whole)
   // A label overlapped by the fallback range goes with it; keeping it
   // would leave an empty `Evidence:` header behind.
   /** @type {Range[]} */
@@ -593,6 +570,53 @@ function scorchDecide(sentence, context) {
     ? subtractRanges([[wholeStart, wholeEnd]], mergeRanges([...keptLabels, ...context.guarded]))
     : inSentence.map((match) => /** @type {Range} */ ([match.start, match.end]))
   return { whole, ranges }
+}
+
+/**
+ * @param {Sentence} sentence
+ * @param {Range[]} quotes
+ * @param {Range} span
+ * @returns {Range}
+ */
+function expandToQuote(sentence, quotes, span) {
+  let [wholeStart, wholeEnd] = span
+  for (const [quoteStart, quoteEnd] of quotes) {
+    if (sentence.start < quoteEnd && quoteStart < sentence.end) {
+      wholeStart = Math.min(wholeStart, quoteStart)
+      wholeEnd = Math.max(wholeEnd, quoteEnd)
+    }
+  }
+  return [wholeStart, wholeEnd]
+}
+
+/**
+ * Span a fallback (`whole`) cut removes: the plain sentence range when
+ * emphasis is balanced, else the core range (plus/minus the one adjacent
+ * space the model lane eats, since masked markup reads as spaces).
+ * A fallback cut inside a quote takes the quote, or the kept sentences
+ * of that quote are left with a dangling quote mark.
+ * @param {Sentence} sentence
+ * @param {ScorchContext} context
+ * @param {boolean} whole
+ * @returns {Range}
+ */
+function wholeSpan(sentence, context, whole) {
+  const inner = core(context.masked, sentence)
+  const balanced = inner.lead === inner.trail
+  let wholeStart = balanced ? sentence.start : inner.start
+  let wholeEnd = balanced ? sentence.end : inner.end
+  if (!balanced && inner.lead && !inner.trail && context.masked[wholeEnd] === ' ') wholeEnd++
+  if (!balanced && inner.trail && !inner.lead && context.masked[wholeStart - 1] === ' ')
+    wholeStart--
+  if (whole)
+    [wholeStart, wholeEnd] = expandToQuote(sentence, context.quotes, [wholeStart, wholeEnd])
+  if (
+    whole &&
+    (wholeStart === 0 || context.masked[wholeStart - 1] === '\n') &&
+    context.masked[wholeEnd] === '\n'
+  )
+    wholeEnd++
+  return [wholeStart, wholeEnd]
 }
 
 /**
@@ -664,6 +688,49 @@ async function modelCuts(text, score, settings) {
 }
 
 /**
+ * Index of the lowercase letter orphaned by removing a range that ends
+ * in a closing quote, or -1 when the range leaves no such attribution.
+ * @param {string} text
+ * @param {Range[]} ranges
+ * @param {number} start
+ * @param {number} end
+ * @returns {number}
+ */
+function attributionLetter(text, ranges, start, end) {
+  let last = end - 1
+  while (last > start && text[last] === ' ') last--
+  if (text[last] !== '"' && !CLOSING_QUOTES.has(text[last])) return -1
+  const match = text.slice(last + 1).match(ORPHAN_LETTER)
+  if (!match) return -1
+  const letterAt = last + match[0].length
+  return ranges.some(([from, to]) => letterAt >= from && letterAt < to) ? -1 : letterAt
+}
+
+/**
+ * A removed quote can orphan its lowercase attribution: capitalise that
+ * letter so the kept sentence still reads as a sentence.
+ * removeText keeps markup bytes inside a range, so only the ranges it
+ * actually dropped shift later indices in `out`.
+ * @param {string} text
+ * @param {Range[]} ranges
+ * @param {string} removed
+ * @returns {string}
+ */
+function capitaliseAttributions(text, ranges, removed) {
+  const dropped = subtractRanges(mergeRanges(ranges), parseMarkup(text).markupRanges)
+  let out = removed
+  for (const [start, end] of [...ranges].reverse()) {
+    const letterAt = attributionLetter(text, ranges, start, end)
+    if (letterAt < 0) continue
+    let shift = 0
+    for (const [from, to] of dropped) if (to <= letterAt) shift += to - from
+    const at = letterAt - shift
+    out = out.slice(0, at) + out[at].toUpperCase() + out.slice(at + 1)
+  }
+  return out
+}
+
+/**
  * @param {string} text
  * @param {Settings} settings
  * @returns {Promise<{ text: string, cuts: Cut[], ranges: Range[] }>}
@@ -695,25 +762,7 @@ async function scorchCuts(text, settings) {
     .map(([start, end]) => ({ kind: 'scorch', removed: text.slice(start, end).trim() }))
     .filter((cut) => cut.removed)
   if (cuts.length === 0) return { text, cuts: [], ranges: [] }
-  let removed = removeText(text, ranges)
-  // removeText keeps markup bytes inside a range, so only the ranges it
-  // actually dropped shift later indices in `removed`.
-  const dropped = subtractRanges(mergeRanges(ranges), parseMarkup(text).markupRanges)
-  // A removed quote can orphan its lowercase attribution: capitalise that
-  // letter so the kept sentence still reads as a sentence.
-  for (const [start, end] of [...ranges].reverse()) {
-    let last = end - 1
-    while (last > start && text[last] === ' ') last--
-    if (text[last] !== '"' && !CLOSING_QUOTES.has(text[last])) continue
-    const match = text.slice(last + 1).match(/^[ \t]+(\p{Ll})/u)
-    if (!match) continue
-    const letterAt = last + match[0].length
-    if (ranges.some(([from, to]) => letterAt >= from && letterAt < to)) continue
-    let shift = 0
-    for (const [from, to] of dropped) if (to <= letterAt) shift += to - from
-    const at = letterAt - shift
-    removed = removed.slice(0, at) + removed[at].toUpperCase() + removed.slice(at + 1)
-  }
+  const removed = capitaliseAttributions(text, ranges, removeText(text, ranges))
   return { text: clean(pruneEmptyTags(removed, { opaqueTags: settings.opaqueTags })), cuts, ranges }
 }
 
