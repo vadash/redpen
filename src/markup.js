@@ -58,7 +58,7 @@ function dropRanges(text, ranges) {
   return parts.join('')
 }
 
-export function scanMarkup(text, { opaqueTags = [] } = {}) {
+function scanMarkup(text, { opaqueTags = [] } = {}) {
   const opaqueNames = tagNames(opaqueTags)
   const tags = []
   const markupRanges = []
@@ -174,13 +174,6 @@ export function scanMarkup(text, { opaqueTags = [] } = {}) {
 
   const excluded = mergeRanges([...markupRanges, ...opaqueRanges, ...rawRanges])
   return { tags, textRanges: complementRanges(excluded, text.length), markupRanges, opaqueRanges, rawRanges }
-}
-
-export function maskMarkup(text, { hideOpaque = false, opaqueTags = [] } = {}) {
-  const { markupRanges, rawRanges, opaqueRanges } = scanMarkup(text, { opaqueTags })
-  const ranges = [...markupRanges, ...rawRanges]
-  if (hideOpaque) ranges.push(...opaqueRanges)
-  return blankRanges(text, ranges)
 }
 
 function unclosedRanges(tags, text) {
