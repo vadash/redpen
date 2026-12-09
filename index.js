@@ -191,7 +191,7 @@ function ticFooterEl(count) {
 function renderTics(rows) {
   if (!ticsEl) return
   const lists = ticLists()
-  const stored = lists.dismissed.length
+  const stored = lists.dismissed.length + lists.adopted.length
   ticsEl.textContent = ''
   if (rows.length === 0 && stored === 0) {
     ticsEl.hidden = true

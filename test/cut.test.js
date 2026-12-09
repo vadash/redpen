@@ -881,6 +881,34 @@ test('built-in patterns stop at newlines, ellipses and closing quotes', async ()
   )
 })
 
+test('clause-opener tropes take their whole sentence, not a fragment', async () => {
+  const defaults = { useDefaultWords: true, customWords: '' }
+  const kept = 'He nods there. She sits down.'
+  const tropes = [
+    "You can't just say 'maybe' and walk away like nothing happened there today!",
+    'There are rules about how you talk to people here.',
+    'There are laws about how you talk to people here in this town.',
+    "That's the law around here and everyone knows it well enough.",
+    'That goes in my ledger because she wrote every single detail down by hand.',
+    "It's arithmetic that even a child could work out without help today.",
+    'That’s illegal in every county around here and no one argues otherwise.',
+  ]
+  const results = await Promise.all(
+    tropes.map((trope) => scorch(`He nods there. ${trope} She sits down.`, defaults)),
+  )
+  results.forEach((result) => {
+    assert.equal(result.text, kept)
+  })
+})
+
+test('a comma parenthetical opener still trims to the main clause', async () => {
+  const result = await scorch(
+    'For the record, I disagree with everything you said in that long speech today.',
+    { useDefaultWords: true, customWords: '' },
+  )
+  assert.equal(result.text, 'I disagree with everything you said in that long speech today.')
+})
+
 test('a deletion at a quote start leaves no stray punctuation', async () => {
   assert.equal(
     (

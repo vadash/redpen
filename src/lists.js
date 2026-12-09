@@ -3,7 +3,7 @@
 const FLAG_CHAR = /[a-z]/iu
 /** @type {string} */
 const PLAIN_WORDS =
-  "law|legal|legally|ruling|rule|rules|tax|taxed|taxes|invoice|invoices|receipt|receipts|bill|bills|billing|billed|bank|banked|banking|deposit|deposits|account|accounts|accounting|audit|audits|ledger|ledgers|filing|filed|contract|contracts|binding|clause|clauses|statute|statutes|court|judge|judges|lawyer|lawyers|attorney|precedent|appeal|appeals|policy|jurisdiction|constitutional|license|lease|economy|economic|currency|financing|finance|financial|transaction|transactions|fee|fees|fined|penalty|permit|protocol|protocols|procedure|procedures|regulation|regulations|compliance|evidence|proof|witness|testimony|verdict|verdicts|claim|claims|dispute|debt|debts|owed|owes|payment|payments|balance|budget|retail|subscription|professional|unprofessional|misconduct|malpractice|reportable|forensic|inspection|inspector|appraisal|assessment|evaluation|quarterly|fiscal|revenue|asset|liability|equity|collateral|escrow|notarized|terms|conditions|arbitration|indemnity|waiver|disclaimer|statutory|municipal|federal|felony|misdemeanor|prosecution|defendant|plaintiff|tribunal|hearing|docket|subpoena|bail|parole|probation|for the record|logged|noted|noted down|that goes in my ledger|the ledger|that's the law|there are rules|there are laws|it's arithmetic|the math|i counted|three times|that's illegal|you can't just say|new rule|new ruling|infraction|violation|objection|sustained|overruled|motion denied|case closed|rest my case|verbatim|tally|keeping score|on the books|off the books|fine print|stipulation|bylaw|paper trail|audit trail|for the minutes|on the record|off the record|itemized"
+  'law|legal|legally|ruling|rule|rules|tax|taxed|taxes|invoice|invoices|receipt|receipts|bill|bills|billing|billed|bank|banked|banking|deposit|deposits|account|accounts|accounting|audit|audits|ledger|ledgers|filing|filed|contract|contracts|binding|clause|clauses|statute|statutes|court|judge|judges|lawyer|lawyers|attorney|precedent|appeal|appeals|policy|jurisdiction|constitutional|license|lease|economy|economic|currency|financing|finance|financial|transaction|transactions|fee|fees|fined|penalty|permit|protocol|protocols|procedure|procedures|regulation|regulations|compliance|evidence|proof|witness|testimony|verdict|verdicts|claim|claims|dispute|debt|debts|owed|owes|payment|payments|balance|budget|retail|subscription|professional|unprofessional|misconduct|malpractice|reportable|forensic|inspection|inspector|appraisal|assessment|evaluation|quarterly|fiscal|revenue|asset|liability|equity|collateral|escrow|notarized|terms|conditions|arbitration|indemnity|waiver|disclaimer|statutory|municipal|federal|felony|misdemeanor|prosecution|defendant|plaintiff|tribunal|hearing|docket|subpoena|bail|parole|probation|for the record|logged|noted|noted down|the ledger|the math|i counted|three times|new rule|new ruling|infraction|violation|objection|sustained|overruled|motion denied|case closed|rest my case|verbatim|tally|keeping score|on the books|off the books|fine print|stipulation|bylaw|paper trail|audit trail|for the minutes|on the record|off the record|itemized'
 
 /** @type {string[]} */
 const WORD_PATTERNS = [
@@ -13,6 +13,12 @@ const WORD_PATTERNS = [
   String.raw`/\bpoint\s+(?:one|two|three)\s*[:.—-]/iu`,
   String.raw`/\b[Ee]xhibit\s+[A-Z]\b(?![a-z])[^.!?\n…\u0022”»]*/u`,
   String.raw`/\bcount:\s*(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\byou\s+can['‘’]t\s+just\s+say\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\bthere\s+are\s+(?:rules|laws)\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\bthat['‘’]s\s+the\s+law\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\bthat\s+goes\s+in\s+my\s+ledger\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\bit['‘’]s\s+arithmetic\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\bthat['‘’]s\s+illegal\b[^.!?\n…\u0022”»]*/iu`,
 ]
 
 /**
