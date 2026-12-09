@@ -66,6 +66,7 @@
  * @property {Range[]} labels
  * @property {Range[]} quotes
  * @property {Match[]} matches
+ * @property {string[][]} pieceTags
  * @property {Piece[]} found
  * @property {number} fallback
  * @property {ReadonlyArray<readonly [number, number]>} guarded
@@ -78,7 +79,7 @@
 import { eng } from '../3rdparty/stopwords-eng-3.1.5.js'
 import { DEFAULT_OPAQUE, DEFAULT_WORDS, splitList } from './lists.js'
 import { parseMarkup, pruneEmptyTags, removeText } from './markup.js'
-import { entryLemmas, pieceLemmas } from './pos.js'
+import { entryLemmas, pieceLemmas, pieceTags, structuralMatches } from './pos.js'
 import { blankRanges, mergeRanges, pieces, sentences, subtractRanges } from './text.js'
 
 const MIN_WORDS_KEPT = 3
@@ -156,6 +157,13 @@ const TAIL_FILLER = new Set([
 const OPENING_QUOTES = new Set(['“', '«'])
 const CLOSING_QUOTES = new Set(['”', '»'])
 const MARKUP = new Set(['*', '_', '"', ...OPENING_QUOTES, ...CLOSING_QUOTES])
+// A kept function word left heading a deleted noun phrase (`lost her`,
+// `broke the`) is not a sentence. Tags decide, with the plain words as a
+// fallback for mis-tagged phrasal particles (`waited on …`). `her` rests on
+// its Possessive tag alone: as an object pronoun it is tagged Pronoun only.
+const DANGLING_TAGS = new Set(['Determiner', 'Possessive', 'Preposition'])
+const DANGLING_WORDS = new Set(['the', 'a', 'an', 'my', 'his', 'their', 'of', 'on'])
+const GAP_PUNCTUATION = /[^\s\p{L}\p{N}]/u
 
 /**
  * @param {string} text
@@ -582,6 +590,17 @@ async function scorchContext(text, settings) {
     .filter((match) => match.end > match.start && !insideLabel(labels, match.start, match.end))
   const found = pieces(masked).filter((piece) => piece.word)
   await addLemmaMatches(masked, words, labels, matches, found)
+  // Structural trope patterns are built-ins like WORD_PATTERNS, so they
+  // follow useDefaultWords; the piece tags guard every partial cut below.
+  if (settings.useDefaultWords !== false) {
+    const seen = new Set(matches.map((match) => `${match.start}:${match.end}`))
+    for (const match of await structuralMatches(masked)) {
+      const key = `${match.start}:${match.end}`
+      if (seen.has(key) || insideLabel(labels, match.start, match.end)) continue
+      seen.add(key)
+      matches.push(match)
+    }
+  }
   if (matches.length === 0) return null
 
   return {
@@ -589,6 +608,7 @@ async function scorchContext(text, settings) {
     labels,
     quotes: quoteRanges(masked),
     matches,
+    pieceTags: await pieceTags(masked, found),
     found,
     fallback: settings.scorchFallback ?? 0.35,
     guarded: mergeRanges([...parsed.scorchGuarded, ...statuses]),
@@ -635,6 +655,83 @@ function segmentWords(text) {
 }
 
 /**
+ * @param {Piece} piece
+ * @param {Match[]} matches
+ * @returns {boolean}
+ */
+function removedBy(piece, matches) {
+  return matches.some((match) => piece.start >= match.start && piece.end <= match.end)
+}
+
+/**
+ * Index in `found` of the last kept piece before a match, within the
+ * sentence, or -1 when the match opens the sentence.
+ * @param {Piece[]} found
+ * @param {Sentence} sentence
+ * @param {Match} match
+ * @param {Match[]} matches
+ * @returns {number}
+ */
+function keptBefore(found, sentence, match, matches) {
+  for (let at = found.length - 1; at >= 0; at--) {
+    const piece = /** @type {Piece} */ (found[at])
+    if (piece.end > match.start) continue
+    if (piece.start < sentence.start) break
+    if (!removedBy(piece, matches)) return at
+  }
+  return -1
+}
+
+/**
+ * First kept piece at or after a match's end, within the sentence.
+ * @param {Piece[]} found
+ * @param {Sentence} sentence
+ * @param {Match} match
+ * @param {Match[]} matches
+ * @param {number} from
+ * @returns {Piece | undefined}
+ */
+function keptAfter(found, sentence, match, matches, from) {
+  for (let at = from; at < found.length; at++) {
+    const candidate = /** @type {Piece} */ (found[at])
+    if (candidate.end > sentence.end) break
+    if (candidate.start < match.end || removedBy(candidate, matches)) continue
+    return candidate
+  }
+  return undefined
+}
+
+/**
+ * Whether a partial cut strands a determiner, possessive, or preposition:
+ * the kept word before the span is such a function word and what follows
+ * the span is punctuation or the end of the sentence (`She lost her.`).
+ * A kept word right after the span (`He read a clause today`) is fine and
+ * the cut stays partial.
+ * @param {Sentence} sentence
+ * @param {ScorchContext} context
+ * @param {Match[]} inSentence
+ * @returns {boolean}
+ */
+function leavesDangling(sentence, context, inSentence) {
+  const { found } = context
+  for (const match of inSentence) {
+    const before = keptBefore(found, sentence, match, inSentence)
+    if (before < 0) continue
+    const piece = /** @type {Piece} */ (found[before])
+    const tags = context.pieceTags[before] ?? []
+    if (
+      !tags.some((tag) => DANGLING_TAGS.has(tag)) &&
+      !DANGLING_WORDS.has(piece.text.toLowerCase())
+    )
+      continue
+    const after = keptAfter(found, sentence, match, inSentence, before + 1)
+    if (!after) return true
+    if (GAP_PUNCTUATION.test(context.masked.slice(match.end, after.start))) return true
+  }
+  return false
+}
+
+/**
  * @param {Sentence} sentence
  * @param {ScorchContext} context
  * @returns {ScorchDecision | null}
@@ -672,7 +769,8 @@ function scorchDecide(sentence, context) {
   const whole =
     (segments.length > 0 && removedSegments.length / segments.length >= context.fallback) ||
     remaining < MIN_WORDS_KEPT ||
-    contentRemaining < MIN_CONTENT_WORDS_KEPT
+    contentRemaining < MIN_CONTENT_WORDS_KEPT ||
+    leavesDangling(sentence, context, inSentence)
   const [wholeStart, wholeEnd] = wholeSpan(sentence, context, whole)
   // A label overlapped by the fallback range goes with it; keeping it
   // would leave an empty `Evidence:` header behind.

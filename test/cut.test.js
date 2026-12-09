@@ -725,6 +725,95 @@ test('built-in patterns spare ordinary English and still catch tally fragments',
   )
 })
 
+test('structural patterns cut goldfish-mouth and white-knuckles sentences', async () => {
+  const defaults = { useDefaultWords: true, customWords: '' }
+  const kept = 'He nods there. She sits down.'
+  assert.equal(
+    (
+      await scorch(
+        'He nods there. Her mouth opens, then closes, then opens again. She sits down.',
+        defaults,
+      )
+    ).text,
+    kept,
+  )
+  assert.equal(
+    (
+      await scorch(
+        'He nods there. His jaw opens and closes and opens again. She sits down.',
+        defaults,
+      )
+    ).text,
+    kept,
+  )
+  assert.equal(
+    (
+      await scorch(
+        'He nods there. His knuckles turned white around the cup. She sits down.',
+        defaults,
+      )
+    ).text,
+    kept,
+  )
+  assert.equal(
+    (
+      await scorch(
+        'He nods there. His knuckles that turn white gripped the cup. She sits down.',
+        defaults,
+      )
+    ).text,
+    kept,
+  )
+  const spared = [
+    'He nods there. She opens her mouth to speak. She sits down.',
+    'He nods there. His knuckles turned red around the cup. She sits down.',
+  ]
+  const sparedResults = await Promise.all(spared.map((text) => scorch(text, defaults)))
+  sparedResults.forEach((result, at) => {
+    assert.equal(result.text, spared[at])
+  })
+})
+
+test('structural indictment cuts every verb, spare praise and uncommaed prose', async () => {
+  const defaults = { useDefaultWords: true, customWords: '' }
+  const kept = 'He nods there. She sits down.'
+  const tropes = [
+    'You left the key, on the counter, at noon.',
+    'You stood there, in the doorway, at midnight.',
+    '"You left the key, on the counter, at noon."',
+  ]
+  const results = await Promise.all(
+    tropes.map((trope) => scorch(`He nods there. ${trope} She sits down.`, defaults)),
+  )
+  results.forEach((result) => {
+    assert.equal(result.text, kept)
+  })
+  const spared = [
+    'He nods there. You left the key on the counter at noon today. She sits down.',
+    'He nods there. You did well, in fact, at least until dawn. She sits down.',
+  ]
+  const sparedResults = await Promise.all(spared.map((text) => scorch(text, defaults)))
+  sparedResults.forEach((result, at) => {
+    assert.equal(result.text, spared[at])
+  })
+})
+
+test('a partial cut ending after a dangling function word takes the whole sentence', async () => {
+  const kept = 'He nods there. She sits down.'
+  const cases = [
+    ['He nods there. She quietly lost her balance. She sits down.', 'balance'],
+    ['He nods there. She quietly broke the vase. She sits down.', 'vase'],
+    ['He nods there. She quietly relied on balance. She sits down.', 'balance'],
+    ['He nods there. She quietly lost her balance, then smiled there. She sits down.', 'balance'],
+  ]
+  const results = await Promise.all(
+    cases.map(([text, words]) => scorch(text, { customWords: words })),
+  )
+  results.forEach((result) => {
+    assert.equal(result.text, kept)
+  })
+})
+
 test('built-in patterns stop at newlines, ellipses and closing quotes', async () => {
   const defaults = { useDefaultWords: true, customWords: '' }
   assert.equal(

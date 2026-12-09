@@ -19,6 +19,7 @@ let loading = null
 // Variable specifier on purpose — a literal pulls the vendored build into tsc's program.
 /** @type {string} */
 const COMPROMISE_PATH = '../3rdparty/compromise-14.21.0.mjs'
+/** @typedef {{ start: number, end: number }} MatchRange */
 
 /**
  * Sole importer of the vendored compromise build. The import runs on first
@@ -61,6 +62,218 @@ function termsOf(doc) {
     }
   }
   return terms
+}
+
+const OPEN_FORM = /^(?:re)?open(?:s|ed|ing)?$/u
+const CLOSE_FORM = /^clos(?:e|es|ed|ing)$/u
+const FIRST_LOCATIVE = new Set(['in', 'on', 'at'])
+const SECOND_LOCATIVE = new Set(['at', 'on', 'before', 'after'])
+const PRAISE_AFTER_DID = new Set(['well', 'right', 'great', 'good', 'fine', 'best'])
+const DISCARD_AFTER_IN = new Set(['fact', 'truth', 'reality', 'short'])
+const DISCARD_AFTER_AT = new Set(['least', 'once', 'all', 'first'])
+
+/**
+ * Terms of one Intl sentence slice, spans adjusted to the full text.
+ * Parsing per Intl sentence keeps quoted dialogue its own slice, where a
+ * whole-document parse merges it into the surrounding attribution.
+ * @param {any} nlp
+ * @param {string} text
+ * @param {{ start: number, end: number }} range
+ * @returns {Term[]}
+ */
+function sliceTerms(nlp, text, range) {
+  return termsOf(nlp(text.slice(range.start, range.end))).map((term) => ({
+    ...term,
+    start: term.start + range.start,
+    end: term.end + range.start,
+  }))
+}
+
+/**
+ * Term lists of a match view, mapped back to parsed terms by index.
+ * @param {any} view
+ * @param {Map<string, Term>} byKey
+ * @returns {Term[][]}
+ */
+function matchTermLists(view, byKey) {
+  /** @type {Term[][]} */
+  const lists = []
+  const count = view.length
+  for (let at = 0; at < count; at++) {
+    const terms = view
+      .eq(at)
+      .json()
+      .flatMap((/** @type {any} */ sentence) => sentence.terms)
+      .map((/** @type {any} */ term) => byKey.get(term.index.join(':')))
+      .filter((/** @type {Term | undefined} */ term) => term !== undefined)
+    if (terms.length > 0) lists.push(/** @type {Term[]} */ (terms))
+  }
+  return lists
+}
+
+/**
+ * Goldfish-mouth span for one `(mouth|lips|jaw) #Verb+` match: compromise
+ * match syntax cannot skip the `then`/`and` between verbs, so the run is
+ * validated on terms — the sentence must go open, close, open in order
+ * after the mouth term. A trailing `again` goes with the span.
+ * @param {Term[]} terms
+ * @param {Term[]} matched
+ * @returns {MatchRange | null}
+ */
+function goldfishRange(terms, matched) {
+  const [mouth] = matched
+  const at = terms.indexOf(/** @type {Term} */ (mouth))
+  if (at < 0) return null
+  let stage = 0
+  let lastAt = -1
+  for (let index = at + 1; index < terms.length; index++) {
+    const word = /** @type {Term} */ (terms[index]).text.toLowerCase()
+    if (stage === 0 && OPEN_FORM.test(word)) stage = 1
+    else if (stage === 1 && CLOSE_FORM.test(word)) stage = 2
+    else if (stage === 2 && OPEN_FORM.test(word)) {
+      lastAt = index
+      break
+    }
+  }
+  if (lastAt < 0) return null
+  const last = /** @type {Term} */ (terms[lastAt])
+  const next = terms[lastAt + 1]
+  return {
+    start: /** @type {Term} */ (mouth).start,
+    end: next?.text.toLowerCase() === 'again' ? next.end : last.end,
+  }
+}
+
+/**
+ * Whether the term at `at` is a locative for the indictment: an allowed
+ * preposition led by a comma, with a following term that is not a
+ * discourse phrase (`in fact`, `at least`).
+ * @param {string} text
+ * @param {Term[]} terms
+ * @param {number} at
+ * @param {ReadonlySet<string>} allowed
+ * @returns {boolean}
+ */
+function isLocative(text, terms, at, allowed) {
+  const term = /** @type {Term} */ (terms[at])
+  const word = term.text.toLowerCase()
+  if (!allowed.has(word) || !term.tags.includes('Preposition')) return false
+  const previous = /** @type {Term} */ (terms[at - 1])
+  if (!text.slice(previous.end, term.start).includes(',')) return false
+  const next = terms[at + 1]
+  if (!next) return false
+  const nextWord = next.text.toLowerCase()
+  if (word === 'in' && DISCARD_AFTER_IN.has(nextWord)) return false
+  if (word === 'at' && DISCARD_AFTER_AT.has(nextWord)) return false
+  return true
+}
+
+/**
+ * Indexes of the first two comma-led prepositional locatives after
+ * `verbAt`, or fewer when the sentence does not carry both. Discourse
+ * phrases (`in fact`, `at least`) never count.
+ * @param {string} text
+ * @param {Term[]} terms
+ * @param {number} verbAt
+ * @returns {number[]}
+ */
+function locativeIndexes(text, terms, verbAt) {
+  /** @type {number[]} */
+  const locatives = []
+  for (let at = verbAt + 1; at < terms.length && locatives.length < 2; at++) {
+    const allowed = locatives.length === 0 ? FIRST_LOCATIVE : SECOND_LOCATIVE
+    if (isLocative(text, terms, at, allowed)) locatives.push(at)
+  }
+  return locatives
+}
+
+/**
+ * Index of the last term of the indictment span: the last term before a
+ * sentence-ending period, so quoted dialogue keeps its trailing
+ * attribution. Falls back to the sentence's last term.
+ * @param {string} text
+ * @param {{ start: number, end: number }} range
+ * @param {Term[]} terms
+ * @param {number} fromAt
+ * @returns {number}
+ */
+function indictmentEndAt(text, range, terms, fromAt) {
+  for (let at = fromAt; at < terms.length; at++) {
+    const term = /** @type {Term} */ (terms[at])
+    const to = terms[at + 1]?.start ?? range.end
+    if (text.slice(term.end, to).includes('.')) return at
+  }
+  return terms.length - 1
+}
+
+/**
+ * Courtroom-indictment span for one `you #Verb+` match: the `you` term must
+ * open the sentence, two comma-led prepositional locatives must follow the
+ * verb phrase, and praise after `did` (`did well`) spares the sentence,
+ * mirroring the `you did …` regex in the built-in word list.
+ * @param {string} text
+ * @param {{ start: number, end: number }} range
+ * @param {Term[]} terms
+ * @param {Term[]} matched
+ * @returns {MatchRange | null}
+ */
+function indictmentRange(text, range, terms, matched) {
+  if (matched[0] !== terms[0]) return null
+  const verbAt = terms.indexOf(/** @type {Term} */ (matched[matched.length - 1]))
+  if (verbAt < 1) return null
+  const afterVerb = terms[verbAt + 1]?.text.toLowerCase()
+  if (
+    matched.length === 2 &&
+    matched[1]?.text.toLowerCase() === 'did' &&
+    afterVerb !== undefined &&
+    PRAISE_AFTER_DID.has(afterVerb)
+  )
+    return null
+  const locatives = locativeIndexes(text, terms, verbAt)
+  if (locatives.length < 2) return null
+  const endAt = indictmentEndAt(text, range, terms, /** @type {number} */ (locatives[1]))
+  return {
+    start: /** @type {Term} */ (matched[0]).start,
+    end: /** @type {Term} */ (terms[endAt]).end,
+  }
+}
+
+/**
+ * Structural spans of one parsed Intl sentence: white knuckles by match,
+ * goldfish mouths and indictments validated on terms.
+ * @param {string} text
+ * @param {{ start: number, end: number }} range
+ * @param {any} doc
+ * @returns {MatchRange[]}
+ */
+function structuralInSentence(text, range, doc) {
+  const terms = termsOf(doc).map((term) => ({
+    ...term,
+    start: term.start + range.start,
+    end: term.end + range.start,
+  }))
+  if (terms.length === 0) return []
+  const byKey = new Map(terms.map((term) => [term.key, term]))
+  /** @type {MatchRange[]} */
+  const found = []
+  for (const matched of matchTermLists(
+    doc.match('knuckles that? (turn|turned|turning|go|went|bleach|blanched) white'),
+    byKey,
+  )) {
+    found.push({
+      start: /** @type {Term} */ (matched[0]).start,
+      end: /** @type {Term} */ (matched[matched.length - 1]).end,
+    })
+  }
+  for (const matched of matchTermLists(doc.match('(mouth|lips|jaw) #Verb+'), byKey)) {
+    const span = goldfishRange(terms, matched)
+    if (span) found.push(span)
+  }
+  for (const matched of matchTermLists(doc.match('you #Verb+'), byKey)) {
+    const span = indictmentRange(text, range, terms, matched)
+    if (span) found.push(span)
+  }
+  return found
 }
 
 /**
@@ -287,4 +500,51 @@ export async function pieceLemmas(text, wordPieces) {
     }
   }
   return wordPieces.map((piece) => bySpan.get(`${piece.start}:${piece.end}`) ?? null)
+}
+
+/**
+ * Spans of the structural slop patterns a word list cannot express:
+ * goldfish mouths, white knuckles, and `you #Verb` indictments followed by
+ * two comma-led locatives. Each Intl sentence is parsed on its own. Blank
+ * text returns no matches without loading compromise.
+ * @param {string} text
+ * @returns {Promise<MatchRange[]>}
+ */
+export async function structuralMatches(text) {
+  if (!text.trim()) return []
+  const nlp = await nlpFactory()
+  return sentences(text).flatMap((range) =>
+    structuralInSentence(text, range, nlp(text.slice(range.start, range.end))),
+  )
+}
+
+/**
+ * POS tags per word piece, aligned with the input pieces. A piece gets the
+ * tags of the term whose span equals it exactly; pieces with no matching
+ * term get an empty array. Blank text (or no pieces) returns empty arrays
+ * without loading compromise. Only sentences holding a piece are parsed.
+ * @param {string} text
+ * @param {WordPiece[]} wordPieces
+ * @returns {Promise<string[][]>}
+ */
+export async function pieceTags(text, wordPieces) {
+  if (wordPieces.length === 0 || !text.trim()) return wordPieces.map(() => [])
+  const nlp = await nlpFactory()
+  const ranges = sentences(text)
+  /** @type {Set<number>} */
+  const needed = new Set()
+  for (const piece of wordPieces) {
+    const at = ranges.findIndex((range) => piece.start >= range.start && piece.start < range.end)
+    if (at >= 0) needed.add(at)
+  }
+  /** @type {Map<string, string[]>} */
+  const bySpan = new Map()
+  for (const at of needed) {
+    const range = ranges[at]
+    if (!range) continue
+    for (const term of sliceTerms(nlp, text, range)) {
+      bySpan.set(`${term.start}:${term.end}`, term.tags)
+    }
+  }
+  return wordPieces.map((piece) => bySpan.get(`${piece.start}:${piece.end}`) ?? [])
 }
