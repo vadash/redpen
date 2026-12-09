@@ -92,6 +92,7 @@ const STATUS_LINE = /^\s*\[[^\]]*\]\s*$/u
 const FIELD_LABEL = /^\s*[A-Za-z][A-Za-z0-9 _-]{0,40}:/u
 const ESCAPE = /[.*+?^${}()|[\]\\]/gu
 const IS_SPACE = /\s/u
+const SINGLE_WORD = /^[\p{L}\p{N}]+$/u
 const LEADING_BLANK = /^[ \t\n]+/u
 const TRAILING_BLANK = /[ \t\n]+$/u
 const ENTRY_WRAPPER = /^\/(.*)\/([a-z]*)$/isu
@@ -178,6 +179,21 @@ function labelRanges(text) {
     lineStart += line.length + 1
   }
   return found
+}
+
+/**
+ * Whether [start, end) lies inside a label range. The end must stay
+ * before the label end, so a match reaching the colon is not excluded.
+ * @param {Range[]} labels
+ * @param {number} start
+ * @param {number} end
+ * @returns {boolean}
+ */
+function insideLabel(labels, start, end) {
+  return labels.some(
+    ([labelStart, labelEnd]) =>
+      start >= labelStart && end < labelEnd && start < labelEnd && labelStart < end,
+  )
 }
 
 /**
@@ -511,7 +527,7 @@ async function modelDecide(sentence, context, settings, score) {
  * @returns {Promise<void>}
  */
 async function addLemmaMatches(masked, words, labels, matches, found) {
-  const eligible = words.filter((word) => regexOf(word) === null && !IS_SPACE.test(word))
+  const eligible = words.filter((word) => regexOf(word) === null && SINGLE_WORD.test(word))
   if (eligible.length === 0) return
   const lemmas = await entryLemmas(eligible)
   if (lemmas.size === 0) return
@@ -522,13 +538,7 @@ async function addLemmaMatches(masked, words, labels, matches, found) {
     if (!lemma || !lemmas.has(lemma)) return
     const key = `${piece.start}:${piece.end}`
     if (seen.has(key)) return
-    if (
-      labels.some(
-        ([start, end]) =>
-          piece.start >= start && piece.end < end && piece.start < end && start < piece.end,
-      )
-    )
-      return
+    if (insideLabel(labels, piece.start, piece.end)) return
     seen.add(key)
     matches.push({ start: piece.start, end: piece.end })
   })
@@ -562,14 +572,7 @@ async function scorchContext(text, settings) {
       start: match.index,
       end: match.index + match[0].length,
     }))
-    .filter(
-      (match) =>
-        match.end > match.start &&
-        !labels.some(
-          ([start, end]) =>
-            match.start >= start && match.end < end && match.start < end && start < match.end,
-        ),
-    )
+    .filter((match) => match.end > match.start && !insideLabel(labels, match.start, match.end))
   const found = pieces(masked).filter((piece) => piece.word)
   await addLemmaMatches(masked, words, labels, matches, found)
   if (matches.length === 0) return null

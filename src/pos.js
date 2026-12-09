@@ -81,6 +81,61 @@ function transformedByIndex(doc, apply) {
 }
 
 /**
+ * Infinitive by main verb term index. A document-wide toInfinitive
+ * collapses an auxiliary phrase onto the auxiliary term, so run the
+ * transform per verb phrase and map the result onto the main term:
+ * the last Verb term that is neither Auxiliary nor Particle. The
+ * transformed phrase sometimes retags the infinitive with a noun
+ * reading, so fall back to the last term that is neither Auxiliary,
+ * Particle, Adverb, nor Negative.
+ * @param {any} doc
+ * @returns {Map<string, string>}
+ */
+function infinitivesOf(doc) {
+  /** @type {Map<string, string>} */
+  const byIndex = new Map()
+  const count = doc.clone().verbs().length
+  for (let at = 0; at < count; at++) {
+    const phrase = doc.clone().verbs().eq(at)
+    const original = phrase.json().flatMap((sentence) => sentence.terms)
+    const main = [...original]
+      .reverse()
+      .find(
+        (term) =>
+          term.tags.includes('Verb') &&
+          !term.tags.includes('Auxiliary') &&
+          !term.tags.includes('Particle'),
+      )
+    if (!main) continue
+    const key = main.index.join(':')
+    const transformed = phrase
+      .toInfinitive()
+      .json()
+      .flatMap((sentence) => sentence.terms)
+    const infinitive =
+      [...transformed]
+        .reverse()
+        .find(
+          (term) =>
+            term.tags.includes('Verb') &&
+            !term.tags.includes('Auxiliary') &&
+            !term.tags.includes('Particle'),
+        ) ??
+      [...transformed]
+        .reverse()
+        .find(
+          (term) =>
+            !term.tags.includes('Auxiliary') &&
+            !term.tags.includes('Particle') &&
+            !term.tags.includes('Adverb') &&
+            !term.tags.includes('Negative'),
+        )
+    if (infinitive) byIndex.set(key, infinitive.text)
+  }
+  return byIndex
+}
+
+/**
  * Lemma of one term: the verb infinitive for verbs, the singular for
  * nouns. Returns null for other parts of speech and for terms whose
  * transform produced no entry.
@@ -113,10 +168,11 @@ function parseLemmas(nlp, text) {
   const doc = nlp(text)
   const terms = termsOf(doc)
   const infinitives = terms.some((term) => term.tags.includes('Verb'))
-    ? transformedByIndex(doc, (subject) => subject.verbs().toInfinitive())
+    ? infinitivesOf(doc)
     : new Map()
+  // agree:false stops an inserted article from reusing the plural term index.
   const singulars = terms.some((term) => term.tags.includes('Noun') && term.tags.includes('Plural'))
-    ? transformedByIndex(doc, (subject) => subject.nouns().toSingular())
+    ? transformedByIndex(doc, (subject) => subject.nouns().toSingular({ agree: false }))
     : new Map()
   return { terms, infinitives, singulars }
 }

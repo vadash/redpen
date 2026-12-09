@@ -457,6 +457,32 @@ test('scorch deletes a listed plural by exact match as well as lemma', async () 
   )
 })
 
+test('scorch deletes the main verb and keeps its auxiliary for a listed infinitive', async () => {
+  assert.equal(
+    (await scorch('He has smelled the ozone today.', { customWords: 'smell' })).text,
+    'He has the ozone today.',
+  )
+})
+
+test('scorch deletes a bare plural listed in the singular', async () => {
+  assert.equal(
+    (await scorch('He read clauses today now.', { customWords: 'clause' })).text,
+    'He read today now.',
+  )
+})
+
+test('scorch deletes a singular listed in the plural after an article', async () => {
+  assert.equal(
+    (await scorch('He read a clause today now.', { customWords: 'clauses' })).text,
+    'He read a today now.',
+  )
+})
+
+test('a punctuation-joined entry never lemma-matches its first part', async () => {
+  const text = 'He smelled of ozone.'
+  assert.equal((await scorch(text, { customWords: 'smell-test' })).text, text)
+})
+
 test('a phrase entry never lemma-matches its first word', async () => {
   const text = 'He smelled test of ozone.'
   assert.equal((await scorch(text, { customWords: 'smell test' })).text, text)
