@@ -381,15 +381,6 @@ export function removeRanges(text, ranges) {
 
 /**
  * @param {string} text
- * @param {ReadonlyArray<ReadonlyRange>} ranges
- * @returns {string}
- */
-export function removeText(text, ranges) {
-  return removeRanges(text, ranges).text
-}
-
-/**
- * @param {string} text
  * @param {MarkupOptions} [options]
  * @returns {string}
  */

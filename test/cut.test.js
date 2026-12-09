@@ -4,7 +4,7 @@ import { DEFAULTS, redpen } from '../src/cut.js'
 import { pieces, sentences } from '../src/text.js'
 import { analyzeSentences, entryLemmas } from '../src/pos.js'
 import { DEFAULT_WORDS, splitList } from '../src/lists.js'
-import { parseMarkup, pruneEmptyTags, removeText } from '../src/markup.js'
+import { parseMarkup, pruneEmptyTags, removeRanges } from '../src/markup.js'
 import { scorer } from './scorer.js'
 
 const SINGLE_WORD = /^[\p{L}\p{N}]+$/u
@@ -1394,13 +1394,13 @@ test('parse treats an unclosed comment as markup to the end', () => {
   assert.equal(parsed.modelMasked, 'a      ')
 })
 
-test('removeText deletes prose and keeps tag bytes when a range crosses them', () => {
-  assert.equal(removeText('<b>x</b>y', [[0, 9]]), '<b></b>')
+test('removeRanges deletes prose and keeps tag bytes when a range crosses them', () => {
+  assert.equal(removeRanges('<b>x</b>y', [[0, 9]]).text, '<b></b>')
   assert.equal(
-    removeText('abc', [
+    removeRanges('abc', [
       [0, 2],
       [1, 3],
-    ]),
+    ]).text,
     '',
   )
 })
