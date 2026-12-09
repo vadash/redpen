@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { DEFAULTS, redpen } from '../src/cut.js'
-import { originalOf } from '../src/history.js'
+import { recordOf } from '../src/history.js'
 import { loadScorer } from '../src/model.js'
 import process from 'node:process'
 
@@ -29,7 +29,7 @@ for (const line of source.split(/\r?\n/u)) {
   if (!line.trim()) continue
   try {
     const message = JSON.parse(line)
-    const text = message ? originalOf(message) : undefined
+    const text = message ? (recordOf(message)?.original ?? message.mes) : undefined
     if (!message || message.is_user || message.is_system || typeof text !== 'string' || !text) {
       skipped++
       continue

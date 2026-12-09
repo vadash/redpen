@@ -4,12 +4,9 @@ import { DEFAULTS } from '../src/cut.js'
 import {
   clearRecord,
   eligible,
-  isDiverged,
-  menuCount,
   processAll,
   processMessage,
   recordOf,
-  originalOf,
   restorableCounts,
   restoreMessage,
   revertAll,
@@ -77,7 +74,7 @@ test('processMessage cuts the active swipe and records the original in both plac
   assert.deepEqual(message.swipe_info[0].extra.redpen, record)
   assert.equal(message.extra.keep, 'top')
   assert.equal(message.swipe_info[0].extra.keep, 'slot')
-  assert.equal(menuCount(message), 2)
+  assert.equal(recordOf(message)?.cuts.length ?? 0, 2)
 })
 
 test('restoreMessage brings back the original exactly and clears both records', async () => {
@@ -97,7 +94,7 @@ test('restoreMessage brings back the original exactly and clears both records', 
   assert.equal(message.swipe_info[0].extra.redpen, undefined)
   assert.equal(message.extra.keep, 'top')
   assert.equal(message.swipe_info[0].extra.keep, 'slot')
-  assert.equal(menuCount(message), 0)
+  assert.equal(recordOf(message)?.cuts.length ?? 0, 0)
 })
 
 test('a zero-cut reply is recorded as clean and clears unconditionally on restore', async () => {
@@ -113,9 +110,9 @@ test('a zero-cut reply is recorded as clean and clears unconditionally on restor
   assert.deepEqual(record?.spans, [])
   assert.equal(typeof record?.fingerprint, 'string')
   assert.deepEqual(message.swipe_info[0].extra.redpen, record)
-  assert.equal(menuCount(message), 0)
+  assert.equal(recordOf(message)?.cuts.length ?? 0, 0)
   message.mes = 'Edited after processing.'
-  assert.equal(isDiverged(message), false)
+  assert.equal(record?.cuts.length, 0)
   assert.equal(restoreMessage(message), 'clean-cleared')
   assert.equal(message.mes, 'Edited after processing.')
   assert.equal(recordOf(message), null)
@@ -152,14 +149,14 @@ test('a recorded message is skipped without calling the scorer', async () => {
   assert.equal(message.mes, workedResult)
 })
 
-test('originalOf returns the recorded original from either slot, else mes', () => {
+test('recordOf returns the recorded original from either slot, else null', () => {
   const record = {
     original: worked,
     result: workedResult,
     cuts: [{ kind: 'sentence', removed: 'Her breath hitches.' }],
     spans: [],
   }
-  assert.equal(originalOf({ mes: workedResult, extra: { redpen: record } }), worked)
+  assert.equal(recordOf({ mes: workedResult, extra: { redpen: record } })?.original, worked)
   const swiped = {
     mes: workedResult,
     swipes: [workedResult],
@@ -167,8 +164,8 @@ test('originalOf returns the recorded original from either slot, else mes', () =
     swipe_info: [{ extra: { redpen: record } }],
     extra: { redpen: record },
   }
-  assert.equal(originalOf(swiped), worked)
-  assert.equal(originalOf({ mes: worked }), worked)
+  assert.equal(recordOf(swiped)?.original, worked)
+  assert.equal(recordOf({ mes: worked }), null)
 })
 test('a clean record re-scans when the threshold lowers, but not under the same settings', async () => {
   const message = { mes: worked, swipes: [worked], swipe_id: 0, swipe_info: [{ extra: {} }] }
@@ -357,7 +354,7 @@ test('a fresh swipe does not inherit the previous swipe record', async () => {
     swipe_info: [{ extra: { redpen: previous } }, { extra: {} }],
   }
   assert.equal(recordOf(message), null)
-  assert.equal(menuCount(message), 0)
+  assert.equal(recordOf(message)?.cuts.length ?? 0, 0)
   assert.equal(await processMessage(message, scorer(['Her breath hitches']), settings, 1), 'cut')
   assert.equal(message.mes, 'He opens the book on the window seat now.')
   assert.equal(message.swipes[0], workedResult)
@@ -411,8 +408,8 @@ test('a hand-edited owner swipe keeps its record despite a later clone', async (
     swipe_info: [{ extra: { redpen: previous } }, { extra: { redpen: { ...previous } } }],
   }
   assert.notEqual(recordOf(message), null)
-  assert.equal(isDiverged(message), true)
-  assert.equal(menuCount(message), 2)
+  assert.notEqual(recordOf(message)?.result, message.mes)
+  assert.equal(recordOf(message)?.cuts.length ?? 0, 2)
   const calls = []
   assert.equal(await processMessage(message, trackingScorer(calls), settings, 1), 'recorded')
   assert.deepEqual(calls, [])
@@ -458,7 +455,7 @@ test('a continued hand-edited reply stays recorded and untouched', async () => {
   message.mes = 'The user rewrote this reply. Her breath hitches.'
   assert.equal(await processMessage(message, score, settings, 1, 'continue'), 'recorded')
   assert.equal(message.mes, 'The user rewrote this reply. Her breath hitches.')
-  assert.equal(isDiverged(message), true)
+  assert.equal(restoreMessage(message), 'diverged')
 })
 
 test('writeRecord creates missing containers without clobbering existing keys', () => {
@@ -484,12 +481,12 @@ test('writeRecord creates missing containers without clobbering existing keys', 
 test('diverged messages block restore and keep their record', async () => {
   const message = { mes: worked, swipes: [worked], swipe_id: 0, swipe_info: [{ extra: {} }] }
   await processMessage(message, scorer(['Her breath hitches', 'jaw tight']), settings, 1)
-  assert.equal(isDiverged(message), false)
+  assert.equal(recordOf(message)?.result, message.mes)
   message.mes = 'The user rewrote this reply.'
-  assert.equal(isDiverged(message), true)
+  assert.notEqual(recordOf(message)?.result, message.mes)
   assert.equal(restoreMessage(message), 'diverged')
   assert.equal(message.mes, 'The user rewrote this reply.')
-  assert.equal(menuCount(message), 2)
+  assert.equal(recordOf(message)?.cuts.length ?? 0, 2)
   assert.notEqual(recordOf(message), null)
 })
 

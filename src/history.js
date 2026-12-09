@@ -42,8 +42,7 @@
  * @property {number} clean
  */
 
-import { DEFAULTS, redpen } from './cut.js'
-import { splitList } from './lists.js'
+import { fingerprintOf, redpen } from './cut.js'
 
 /**
  * @param {ChatMessage} message
@@ -85,27 +84,6 @@ function sameRecord(a, b) {
   const left = /** @type {HistoryRecord} */ (a)
   const right = /** @type {HistoryRecord} */ (b)
   return left.original === right.original && left.result === right.result
-}
-
-/**
- * Fingerprint of every setting that can change a cut decision, over the same
- * defaults merge `redpen()` applies. List settings normalize through
- * `splitList`, so string and array spellings of one list fingerprint alike.
- * @param {Parameters<typeof redpen>[2]} settings
- * @returns {string}
- */
-function fingerprintOf(settings) {
-  const config = { ...DEFAULTS, ...settings }
-  return JSON.stringify([
-    config.threshold,
-    config.maxCutFraction,
-    config.cutSentences,
-    config.cutTails,
-    config.scorchFallback,
-    config.useDefaultWords,
-    splitList(config.customWords),
-    splitList(config.opaqueTags),
-  ])
 }
 
 /**
@@ -166,17 +144,6 @@ export function recordOf(message) {
 }
 
 /**
- * Pre-Redpen text of a message: the recorded original when a record exists,
- * otherwise the current text. Exported-chat readers score the original, not
- * the already-cut `mes`.
- * @param {ChatMessage} message
- * @returns {string}
- */
-export function originalOf(message) {
-  return recordOf(message)?.original ?? message.mes
-}
-
-/**
  * @param {ChatMessage} message
  * @param {HistoryRecord} record
  * @returns {void}
@@ -217,24 +184,6 @@ export function eligible(message, index) {
   if (message.is_user || message.is_system) return false
   if (index === 0) return false
   return typeof message.mes === 'string' && message.mes.trim() !== ''
-}
-
-/**
- * @param {ChatMessage} message
- * @returns {boolean}
- */
-export function isDiverged(message) {
-  const record = recordOf(message)
-  return record !== null && diverged(record, message)
-}
-
-/**
- * @param {ChatMessage} message
- * @returns {number}
- */
-export function menuCount(message) {
-  const record = recordOf(message)
-  return record ? cutCount(record) : 0
 }
 
 /**
@@ -345,15 +294,18 @@ export function restoreMessage(message, forceDiverged = false) {
 
 /**
  * @param {ChatMessage[]} messages
+ * @param {(index: number) => void} [onRestored] called with the index of each restored message
  * @returns {RevertCounts}
  */
-export function revertAll(messages) {
+export function revertAll(messages, onRestored) {
   /** @type {RevertCounts} */
   const counts = { restored: 0, skippedChanged: 0, clearedClean: 0 }
-  for (const message of messages) {
+  for (const [index, message] of messages.entries()) {
     const status = restoreMessage(message)
-    if (status === 'restored') counts.restored++
-    else if (status === 'diverged') counts.skippedChanged++
+    if (status === 'restored') {
+      counts.restored++
+      onRestored?.(index)
+    } else if (status === 'diverged') counts.skippedChanged++
     else if (status === 'clean-cleared') counts.clearedClean++
   }
   return counts

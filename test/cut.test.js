@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { DEFAULTS, redpen } from '../src/cut.js'
+import { DEFAULTS, fingerprintOf, redpen } from '../src/cut.js'
 import { pieces, sentences } from '../src/text.js'
 import { analyzeSentences, entryLemmas } from '../src/pos.js'
 import { DEFAULT_WORDS, splitList } from '../src/lists.js'
@@ -32,6 +32,19 @@ test('defaults carry the settled settings', () => {
   assert.equal(DEFAULTS.customWords, '')
   assert.ok(splitList(DEFAULT_WORDS).includes('legal'))
   assert.ok(splitList(DEFAULTS.opaqueTags).includes('sola_hud'))
+})
+
+test('settings fingerprint covers every default and normalizes list spellings', () => {
+  const expected = '[0.95,0.3,true,true,0.35,true,["legal"],["style","script"]]'
+  assert.equal(
+    fingerprintOf({ ...DEFAULTS, customWords: 'legal', opaqueTags: 'style|script' }),
+    expected,
+  )
+  assert.equal(
+    fingerprintOf({ ...DEFAULTS, customWords: ['legal'], opaqueTags: ['style', 'script'] }),
+    expected,
+  )
+  assert.notEqual(fingerprintOf({ ...DEFAULTS, threshold: 0.9 }), expected)
 })
 
 test('splitList accepts pipes, newlines, or arrays, then trims and dedupes', () => {

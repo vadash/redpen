@@ -1,7 +1,5 @@
 import { DEFAULTS } from './src/cut.js'
 import {
-  isDiverged,
-  menuCount,
   processAll,
   processMessage,
   recordOf,
@@ -349,7 +347,8 @@ function sweepOne(mesid) {
   const host = block.querySelector('.extraMesButtons')
   if (!host) return
   const message = context().chat[Number(mesid)]
-  const count = message ? menuCount(message) : 0
+  const record = message ? recordOf(message) : null
+  const count = record?.cuts?.length ?? 0
   const existing = host.querySelector('.redpen_cuts')
   if (!count) {
     existing?.remove()
@@ -431,8 +430,8 @@ async function openCuts(id) {
   if (result !== POPUP_RESULT.CUSTOM1) return
   const current = context().chat[id]
   if (!current) return
-  const divergedNow = isDiverged(current)
-  if (divergedNow) {
+  let restored = restoreMessage(current)
+  if (restored === 'diverged') {
     const confirm = await callGenericPopup(
       'This message changed since Redpen cut it. Restoring discards those changes.',
       POPUP_TYPE.CONFIRM,
@@ -440,8 +439,9 @@ async function openCuts(id) {
       { okButton: 'Restore original', cancelButton: 'Cancel' },
     )
     if (confirm !== POPUP_RESULT.AFFIRMATIVE) return
+    restored = restoreMessage(current, true)
   }
-  if (restoreMessage(current, divergedNow) !== 'restored') return
+  if (restored !== 'restored') return
   const { updateMessageBlock } = context()
   if (document.querySelector(`#chat [mesid="${id}"]`)) updateMessageBlock(id, current)
   await trySave()
@@ -526,10 +526,7 @@ async function runRevertAll() {
   if (result !== POPUP_RESULT.AFFIRMATIVE) return
   const { chat, updateMessageBlock } = context()
   const restoredIds = []
-  chat.forEach((message, index) => {
-    if (menuCount(message) > 0 && !isDiverged(message)) restoredIds.push(index)
-  })
-  const counts = revertAll(chat)
+  const counts = revertAll(chat, (index) => restoredIds.push(index))
   for (const id of restoredIds) {
     if (document.querySelector(`#chat [mesid="${id}"]`)) updateMessageBlock(id, chat[id])
   }

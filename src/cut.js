@@ -1774,3 +1774,21 @@ export const DEFAULTS = Object.freeze({
   customWords: '',
   opaqueTags: DEFAULT_OPAQUE,
 })
+
+/**
+ * Fingerprint over every DEFAULTS field, so a new setting joins clean-record
+ * rescans without a second list to update. String and array settings are
+ * lists; they normalize through `splitList`, so spellings of one list
+ * fingerprint alike.
+ * @param {Partial<Settings>} [settings]
+ * @returns {string}
+ */
+export function fingerprintOf(settings) {
+  const config = { ...DEFAULTS, ...settings }
+  return JSON.stringify(
+    Object.keys(DEFAULTS).map((name) => {
+      const value = config[/** @type {keyof Settings} */ (name)]
+      return typeof value === 'string' || Array.isArray(value) ? splitList(value) : value
+    }),
+  )
+}
