@@ -11,3 +11,7 @@ _Avoid_: word filter, second bot, second pass
 **Dialogue**:
 Text between quotation marks; narration is the text outside them. The slop model scores narration only; scorch may cut both.
 _Avoid_: speech, quotes
+
+**Cut**:
+One span deleted from a reply. A reply can carry many cuts; restoring it brings back the pre-cut text whole.
+_Avoid_: deletion, trim
