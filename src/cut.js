@@ -48,7 +48,6 @@
  * @property {boolean} whole
  * @property {Range[]} ranges
  * @typedef {Object} Remnant
- * @property {number} totalPieces
  * @property {number} removedPieces
  * @property {number} keptPieces
  * @property {number} keptContent
@@ -870,7 +869,6 @@ function remnant(range, context, removed) {
   const segments = segmentsIn(context, range.start, range.end)
   const removedSegments = segments.filter((segment) => removedBy(segment, removed))
   return {
-    totalPieces: inside.length,
     removedPieces,
     keptPieces: inside.length - removedPieces,
     keptContent: segments.filter(
