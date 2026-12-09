@@ -376,6 +376,26 @@ function sweep(id) {
   }
 }
 
+/**
+ * Shared tail for the chat-changing flows: re-render changed blocks, report,
+ * save, then refresh the cut buttons, restore count, and tic list. Callers
+ * keep only their differences: `save: false` when a chat change aborted the
+ * batch (nothing saved, status already carries that suffix).
+ * @param {Object} tail
+ * @param {() => void} [tail.render]
+ * @param {string} [tail.status]
+ * @param {boolean} [tail.save]
+ * @param {string | number} [tail.sweepId]
+ */
+async function finalize({ render, status, save = true, sweepId }) {
+  render?.()
+  if (status !== undefined) setStatus(status)
+  if (save) await trySave()
+  sweep(sweepId)
+  refreshCounts()
+  void refreshTics()
+}
+
 async function onMessage(id, type) {
   const epoch = chatEpoch
   const options = settings()
@@ -397,11 +417,12 @@ async function onMessage(id, type) {
       return
     }
     if (status !== 'cut' && status !== 'clean') return
-    if (document.querySelector(`#chat [mesid="${id}"]`)) updateMessageBlock(id, message)
-    await trySave()
-    sweep(id)
-    refreshCounts()
-    void refreshTics()
+    await finalize({
+      render: () => {
+        if (document.querySelector(`#chat [mesid="${id}"]`)) updateMessageBlock(id, message)
+      },
+      sweepId: id,
+    })
   } catch (error) {
     if (epoch !== chatEpoch) return
     if (context().chat[id] !== message) return
@@ -442,15 +463,15 @@ async function openCuts(id) {
     restored = restoreMessage(current, true)
   }
   if (restored !== 'restored') return
-  const { updateMessageBlock } = context()
-  if (document.querySelector(`#chat [mesid="${id}"]`)) updateMessageBlock(id, current)
-  await trySave()
-  sweep(id)
-  refreshCounts()
-  void refreshTics()
+  await finalize({
+    render: () => {
+      const { updateMessageBlock } = context()
+      if (document.querySelector(`#chat [mesid="${id}"]`)) updateMessageBlock(id, current)
+    },
+    sweepId: id,
+  })
 }
 
-// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: one host flow (load, batch, save, refresh) sharing batch state; the steps do not separate cleanly
 async function runBatch() {
   if (batchRunning) return
   batchRunning = true
@@ -485,25 +506,24 @@ async function runBatch() {
         await new Promise((wake) => setTimeout(wake, 0))
       },
     })
-    if (!chatChanged) {
-      const { updateMessageBlock } = context()
-      for (let index = 0; index < snapshot.length; index++) {
-        const message = snapshot[index]
-        if (message.mes === beforeTexts[index]) continue
-        if (document.querySelector(`#chat [mesid="${index}"]`)) updateMessageBlock(index, message)
-      }
-    }
     const attempted = counts.cut + counts.clean + counts.failed + counts.recorded
     let text =
       `Cut ${counts.cut} · Clean ${counts.clean} · Failed ${counts.failed}` +
       ` · Already processed ${counts.recorded}`
     if (counts.stopped) text += ` · Stopped at ${attempted} of ${counts.total}`
-    setStatus(text)
-    if (chatChanged) setStatus(`${text} · Nothing saved (chat changed)`)
-    else await trySave()
-    sweep()
-    refreshCounts()
-    void refreshTics()
+    await finalize({
+      render: () => {
+        if (chatChanged) return
+        const { updateMessageBlock } = context()
+        for (let index = 0; index < snapshot.length; index++) {
+          const message = snapshot[index]
+          if (message.mes === beforeTexts[index]) continue
+          if (document.querySelector(`#chat [mesid="${index}"]`)) updateMessageBlock(index, message)
+        }
+      },
+      status: chatChanged ? `${text} · Nothing saved (chat changed)` : text,
+      save: !chatChanged,
+    })
   } finally {
     batchRunning = false
     if (processButton) processButton.textContent = label ?? 'Cut slop in this whole chat'
@@ -524,20 +544,21 @@ async function runRevertAll() {
     cancelButton: 'Cancel',
   })
   if (result !== POPUP_RESULT.AFFIRMATIVE) return
-  const { chat, updateMessageBlock } = context()
+  const { chat } = context()
   const restoredIds = []
   const counts = revertAll(chat, (index) => restoredIds.push(index))
-  for (const id of restoredIds) {
-    if (document.querySelector(`#chat [mesid="${id}"]`)) updateMessageBlock(id, chat[id])
-  }
   const status =
     `Restored ${counts.restored} · Skipped changed ${counts.skippedChanged}` +
     ` · Cleared clean ${counts.clearedClean}`
-  setStatus(status)
-  await trySave()
-  sweep()
-  refreshCounts()
-  void refreshTics()
+  await finalize({
+    render: () => {
+      const { updateMessageBlock } = context()
+      for (const id of restoredIds) {
+        if (document.querySelector(`#chat [mesid="${id}"]`)) updateMessageBlock(id, chat[id])
+      }
+    },
+    status,
+  })
 }
 
 function readInput(input, percent) {
@@ -605,42 +626,48 @@ async function mountSettings() {
   void refreshTics()
 }
 
-const { eventSource, eventTypes } = context()
-eventSource.on(eventTypes.MESSAGE_RECEIVED, onMessage)
-eventSource.on(eventTypes.CHARACTER_MESSAGE_RENDERED, (id) => sweep(id))
-eventSource.on(eventTypes.USER_MESSAGE_RENDERED, (id) => sweep(id))
-eventSource.on(eventTypes.MORE_MESSAGES_LOADED, () => sweep())
-eventSource.on(eventTypes.MESSAGE_SWIPED, (id) => {
-  sweep(id)
-  refreshCounts()
-  void refreshTics()
-})
-eventSource.on(eventTypes.MESSAGE_UPDATED, (id) => {
-  sweep(id)
-  refreshCounts()
-  void refreshTics()
-})
-eventSource.on(eventTypes.MESSAGE_EDITED, (id) => {
-  sweep(id)
-  refreshCounts()
-  void refreshTics()
-})
-eventSource.on(eventTypes.CHAT_CHANGED, () => {
-  chatEpoch++
-  if (batchRunning) chatChanged = true
+async function init() {
+  const { eventSource, eventTypes } = context()
+  eventSource.on(eventTypes.MESSAGE_RECEIVED, onMessage)
+  eventSource.on(eventTypes.CHARACTER_MESSAGE_RENDERED, (id) => sweep(id))
+  eventSource.on(eventTypes.USER_MESSAGE_RENDERED, (id) => sweep(id))
+  eventSource.on(eventTypes.MORE_MESSAGES_LOADED, () => sweep())
+  eventSource.on(eventTypes.MESSAGE_SWIPED, (id) => {
+    sweep(id)
+    refreshCounts()
+    void refreshTics()
+  })
+  eventSource.on(eventTypes.MESSAGE_UPDATED, (id) => {
+    sweep(id)
+    refreshCounts()
+    void refreshTics()
+  })
+  eventSource.on(eventTypes.MESSAGE_EDITED, (id) => {
+    sweep(id)
+    refreshCounts()
+    void refreshTics()
+  })
+  eventSource.on(eventTypes.CHAT_CHANGED, () => {
+    chatEpoch++
+    if (batchRunning) chatChanged = true
+    sweep()
+    refreshCounts()
+    clearTicCache()
+    void refreshTics()
+  })
+  document.addEventListener('click', (event) => {
+    const { target } = event
+    if (!(target instanceof Element)) return
+    const item = target.closest('.redpen_cuts')
+    if (!item) return
+    const mesid = item.closest('.mes')?.getAttribute('mesid')
+    if (mesid === null || mesid === undefined) return
+    void openCuts(Number(mesid))
+  })
+  await mountSettings()
   sweep()
-  refreshCounts()
-  clearTicCache()
-  void refreshTics()
-})
-document.addEventListener('click', (event) => {
-  const { target } = event
-  if (!(target instanceof Element)) return
-  const item = target.closest('.redpen_cuts')
-  if (!item) return
-  const mesid = item.closest('.mes')?.getAttribute('mesid')
-  if (mesid === null || mesid === undefined) return
-  void openCuts(Number(mesid))
-})
-await mountSettings()
-sweep()
+}
+
+// The host loads this module for its side effects. A bare import has no host
+// globals, so the wiring only runs where the host is present.
+if (globalThis.SillyTavern && typeof document !== 'undefined') await init()
