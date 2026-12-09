@@ -479,6 +479,13 @@ test('scorch deletes a phrasal main verb and leaves its complement gerund alone'
   assert.equal((await scorch(text, { customWords: 'smoke' })).text, text)
 })
 
+test('scorch deletes a verb after an infinitive marker for a listed inflected form', async () => {
+  assert.equal(
+    (await scorch('He had to smell the ozone today now.', { customWords: 'smelled' })).text,
+    'He had to the ozone today now.',
+  )
+})
+
 test('scorch deletes a bare plural listed in the singular', async () => {
   assert.equal(
     (await scorch('He read clauses today now.', { customWords: 'clause' })).text,

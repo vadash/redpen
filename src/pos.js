@@ -85,12 +85,15 @@ function transformedByIndex(doc, apply) {
  * of a verb phrase. A later Verb term is a complement, not the head,
  * so the head claims the phrase infinitive and the complement gets
  * no lemma.
+ * The infinitive marker `to` is excluded too: after the transform it
+ * can carry a Verb tag and would otherwise claim the infinitive.
  * @param {any[]} terms
  * @returns {any}
  */
 function mainVerbOf(terms) {
   return terms.find(
     (term) =>
+      term.text.toLowerCase() !== 'to' &&
       term.tags.includes('Verb') &&
       !term.tags.includes('Auxiliary') &&
       !term.tags.includes('Particle'),
