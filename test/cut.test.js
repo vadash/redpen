@@ -587,6 +587,11 @@ test('built-in patterns stop at newlines, ellipses and closing quotes', async ()
     (await scorch('He nods there. Exhibit A... She backed away slowly.', defaults)).text,
     'He nods there. She backed away slowly.',
   )
+  // Intl.Segmenter does not split at U+2026 even before a capital; outcome documented, no merge rule (R1).
+  assert.equal(
+    (await scorch('He nods there. Exhibit A… She backed away slowly.', defaults)).text,
+    'He nods there.… She backed away slowly.',
+  )
   assert.equal(
     (await scorch('He nods there. Strike one\n\nShe sits down.', defaults)).text,
     'He nods there.\n\nShe sits down.',

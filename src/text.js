@@ -15,7 +15,8 @@
 
 const WORD_CHAR = /[\p{L}\p{N}]/u
 
-const SENTENCE_SEGMENTER = new Intl.Segmenter('en', { granularity: 'sentence' })
+/** @type {Intl.Segmenter | undefined} */
+let SENTENCE_SEGMENTER
 
 /**
  * @param {ReadonlyRange} range
@@ -103,6 +104,7 @@ export function pieces(text) {
 export function sentences(text) {
   /** @type {Sentence[]} */
   const found = []
+  SENTENCE_SEGMENTER ??= new Intl.Segmenter('en', { granularity: 'sentence' })
   for (const part of SENTENCE_SEGMENTER.segment(text)) {
     const lead = part.segment.length - part.segment.trimStart().length
     if (!part.segment.trim()) continue
