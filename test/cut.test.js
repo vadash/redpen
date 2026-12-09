@@ -431,8 +431,8 @@ test('a listed word is deleted and the spacing closes up', async () => {
 
 test('scorch deletes a verb whose infinitive is listed', async () => {
   assert.equal(
-    (await scorch('He smelled of ozone.', { customWords: 'smell' })).text,
-    'He of ozone.',
+    (await scorch('He smelled of ozone today now.', { customWords: 'smell' })).text,
+    'He of ozone today now.',
   )
 })
 
@@ -511,11 +511,11 @@ test('a phrase entry never lemma-matches its first word', async () => {
 })
 
 test('a regex entry stays exact and gains no lemma match', async () => {
-  const text = 'He smelled of ozone.'
+  const text = 'He smelled of ozone today now.'
   assert.equal((await scorch(text, { customWords: '/smell/' })).text, text)
   assert.equal(
-    (await scorch('He smelled of ozone.', { customWords: '/smelled/' })).text,
-    'He of ozone.',
+    (await scorch('He smelled of ozone today now.', { customWords: '/smelled/' })).text,
+    'He of ozone today now.',
   )
 })
 
@@ -589,6 +589,25 @@ test('fallback removes the sentence once the removed fraction reaches the slider
 
 test('word deletion never leaves a sentence under three words', async () => {
   assert.equal((await scorch('He nods. She is legal.', { customWords: 'legal' })).text, 'He nods.')
+})
+
+test('a contraction remnant with no content words removes the whole sentence', async () => {
+  assert.equal(
+    (await scorch("He nods. That's a violation.", { customWords: 'violation' })).text,
+    'He nods.',
+  )
+  assert.equal((await scorch("He nods. It's an honor.", { customWords: 'honor' })).text, 'He nods.')
+  assert.equal(
+    (await scorch("He nods. There's a problem.", { customWords: 'problem' })).text,
+    'He nods.',
+  )
+})
+
+test('a remnant with one content word removes the whole sentence', async () => {
+  assert.equal(
+    (await scorch('He nods. She lost her balance.', { customWords: 'balance' })).text,
+    'He nods.',
+  )
 })
 
 test('a line-leading field label is never scorched', async () => {
@@ -799,11 +818,11 @@ test('an unpaired quote does not expand a scorch fallback to the end of the repl
 })
 
 test('the built-in list and custom words apply independently', async () => {
-  const text = 'Like a legal gray area here.'
-  assert.equal((await scorch(text, { customWords: 'gray' })).text, 'Like a legal area here.')
+  const text = 'Like a legal gray area here today.'
+  assert.equal((await scorch(text, { customWords: 'gray' })).text, 'Like a legal area here today.')
   assert.equal(
     (await scorch(text, { useDefaultWords: true, customWords: 'gray' })).text,
-    'Like a area here.',
+    'Like a area here today.',
   )
 })
 
@@ -862,8 +881,8 @@ test('scorch deletes inside quotation marks', async () => {
 
 test('an emptied quote pair and its spare spaces are cleaned away', async () => {
   assert.equal(
-    (await scorch('He said "legal" loudly.', { customWords: 'legal' })).text,
-    'He said loudly.',
+    (await scorch('He said "legal" loudly today.', { customWords: 'legal' })).text,
+    'He said loudly today.',
   )
 })
 

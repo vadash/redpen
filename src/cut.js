@@ -75,12 +75,19 @@
  * @property {(sentence: Sentence, context: LaneContext, settings: Settings) => Promise<Decision | null> | Decision | null} decide
  */
 
+import { eng } from '../3rdparty/stopwords-eng-3.1.5.js'
 import { DEFAULT_OPAQUE, DEFAULT_WORDS, splitList } from './lists.js'
 import { parseMarkup, pruneEmptyTags, removeText } from './markup.js'
 import { entryLemmas, pieceLemmas } from './pos.js'
 import { blankRanges, mergeRanges, pieces, sentences, subtractRanges } from './text.js'
 
 const MIN_WORDS_KEPT = 3
+const MIN_CONTENT_WORDS_KEPT = 2
+// Content density counts only non-stopwords, so a remnant of pure function
+// words (`That's a.`) is not a sentence. The vendored list carries
+// he/him/his/her but no she/herself/its; complete those paradigms.
+const STOPWORDS = new Set(eng)
+for (const pronoun of ['she', 'hers', 'herself', 'its']) STOPWORDS.add(pronoun)
 const SPAN_FLOOR = 0.5
 const STILL_SLOP = 0.7
 // On a short reply the proportional budget is smaller than one typical
@@ -589,6 +596,45 @@ async function scorchContext(text, settings) {
 }
 
 /**
+ * Whether a word segment is a function word: in the stopword set as-is, or
+ * via its contraction base (`that's` → `that`, `didn't` → `did`).
+ * @param {string} word
+ * @returns {boolean}
+ */
+function isStopWord(word) {
+  const lower = word.toLowerCase().replaceAll('’', "'")
+  if (STOPWORDS.has(lower)) return true
+  if (lower.endsWith("n't")) return STOPWORDS.has(lower.slice(0, -3))
+  const [base] = lower.split("'")
+  return base !== lower && STOPWORDS.has(base)
+}
+
+/** @type {Intl.Segmenter | undefined} */
+let WORD_SEGMENTER
+
+/**
+ * Word-like `Intl.Segmenter` tokens of `text`, offsets relative to it.
+ * Contractions stay one token (`That's`, `didn’t`), unlike `pieces()`.
+ * @param {string} text
+ * @returns {Piece[]}
+ */
+function segmentWords(text) {
+  WORD_SEGMENTER ??= new Intl.Segmenter('en', { granularity: 'word' })
+  /** @type {Piece[]} */
+  const found = []
+  for (const part of WORD_SEGMENTER.segment(text)) {
+    if (!part.isWordLike) continue
+    found.push({
+      text: part.segment,
+      start: part.index,
+      end: part.index + part.segment.length,
+      word: true,
+    })
+  }
+  return found
+}
+
+/**
  * @param {Sentence} sentence
  * @param {ScorchContext} context
  * @returns {ScorchDecision | null}
@@ -608,7 +654,25 @@ function scorchDecide(sentence, context) {
   ).length
   if (!removed) return null
   const remaining = wordPieces.length - removed
-  const whole = removed / wordPieces.length >= context.fallback || remaining < MIN_WORDS_KEPT
+  // Density counts merged word segments, not pieces: contractions are one
+  // word, and a remnant with fewer than two content words is not a sentence.
+  const segments = segmentWords(context.masked.slice(sentence.start, sentence.end)).map(
+    (segment) => ({
+      ...segment,
+      start: segment.start + sentence.start,
+      end: segment.end + sentence.start,
+    }),
+  )
+  const removedSegments = segments.filter((segment) =>
+    inSentence.some((match) => segment.start >= match.start && segment.end <= match.end),
+  )
+  const contentRemaining = segments.filter(
+    (segment) => !removedSegments.includes(segment) && !isStopWord(segment.text),
+  ).length
+  const whole =
+    (segments.length > 0 && removedSegments.length / segments.length >= context.fallback) ||
+    remaining < MIN_WORDS_KEPT ||
+    contentRemaining < MIN_CONTENT_WORDS_KEPT
   const [wholeStart, wholeEnd] = wholeSpan(sentence, context, whole)
   // A label overlapped by the fallback range goes with it; keeping it
   // would leave an empty `Evidence:` header behind.

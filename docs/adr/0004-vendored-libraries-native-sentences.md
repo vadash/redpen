@@ -2,7 +2,7 @@
 
 Redpen ships plain JavaScript with no build step (0002). Its sentence splitting and Dialogue ranges were hand-rolled, and POS-aware scorch matching needs a real tagger. Text libraries are therefore vendored as single files and sentences come from the browser, while Dialogue and tokenization stay hand-rolled where they carry load-bearing semantics.
 
-**Vendor libraries in `3rdparty/`, loaded locally, never fetched at runtime.** compromise (the `three` tier — the only one with verb/noun selections) serves POS-normalized scorch now and later features by name; the English stopwords list ships as data, dormant until a consumer is specified. Builds are pinned by filename with upstream licenses retained; updating is a manual file swap. Loading is lazy, only when the scorch list is non-empty, behind one wrapper module — the sole importer of the vendored build. The transformers library and model weights are the deliberate exception: they stay remote and browser-cached, because neither fits the single-file rule.
+**Vendor libraries in `3rdparty/`, loaded locally, never fetched at runtime.** compromise (the `three` tier — the only one with verb/noun selections) serves POS-normalized scorch now and later features by name; the English stopwords list ships as data and feeds scorch content-density counting. Builds are pinned by filename with upstream licenses retained; updating is a manual file swap. The compromise loading is lazy, only when the scorch list is non-empty, behind one wrapper module — the sole importer of the vendored build. The transformers library and model weights are the deliberate exception: they stay remote and browser-cached, because neither fits the single-file rule.
 
 **`sentences()` is `Intl.Segmenter`, unguarded.** Fixed English locale, current trimmed-range contract. No abbreviation merge and no fallback engine: `Mr.` splits off as its own fragment, accepted. Old browsers without `Intl.Segmenter` fail per message through the existing error toast. The support floor and English-only boundary are stated in the README.
 
@@ -20,4 +20,4 @@ Redpen ships plain JavaScript with no build step (0002). Its sentence splitting 
 
 - The repo carries roughly 350 KB of vendored JS; version bumps are manual swaps.
 - Browsers without `Intl.Segmenter` are unsupported; the failure shows as a per-message error toast, not a silent no-op.
-- The stopwords file is unused weight until a feature names its consumer.
+- The stopwords file is a live scorch dependency; density counting is English-only like sentence segmentation.
