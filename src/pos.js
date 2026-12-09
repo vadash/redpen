@@ -85,23 +85,21 @@ const DISCARD_AFTER_AT = new Set(['least', 'once', 'all', 'first'])
 // `at him`) is ordinary prose placement, not the indictment cadence.
 const DISCARD_SECOND = new Set(['the', 'this', 'that', 'him', 'her', 'them'])
 const POSSESSIVE_WORDS = new Set(['her', 'his', 'their', 'my', 'your', 'its', 'our'])
-
+const GOLDFISH_MAX_DISTANCE = 10
+const GOLDFISH_SUBJECTS = new Set(['he', 'she', 'they', 'i', 'we'])
+// Prefilter before the structural matchers: most sentences hold none of the
+// trope nouns or `you`, so skipping the match views there saves two match
+// passes per sentence without changing results.
+const STRUCTURAL_HINT = /\b(?:knuckles|mouth|lips|jaw|you)\b/iu
+const SENTENCE_CACHE_LIMIT = 256
 /**
- * Terms of one Intl sentence slice, spans adjusted to the full text.
- * Parsing per Intl sentence keeps quoted dialogue its own slice, where a
- * whole-document parse merges it into the surrounding attribution.
- * @param {any} nlp
- * @param {string} text
- * @param {{ start: number, end: number }} range
- * @returns {Term[]}
+ * @typedef {Object} CachedSentence
+ * @property {Map<string, string[]>} tagsBySpan relative `start:end` to tags
+ * @property {Map<string, string>} lemmasBySpan relative `start:end` to lemma
+ * @property {MatchRange[]} structural relative spans
  */
-function sliceTerms(nlp, text, range) {
-  return termsOf(nlp(text.slice(range.start, range.end))).map((term) => ({
-    ...term,
-    start: term.start + range.start,
-    end: term.end + range.start,
-  }))
-}
+/** @type {Map<string, CachedSentence>} */
+const sentenceCache = new Map()
 
 /**
  * Term lists of a match view, mapped back to parsed terms by index.
@@ -126,10 +124,27 @@ function matchTermLists(view, byKey) {
 }
 
 /**
+ * Next goldfish open/close stage for one lowercased term: open advances
+ * from 0 to 1 and from 2 to 3, close advances from 1 to 2, anything else
+ * holds the stage. Stage 3 completes the open, close, open run.
+ * @param {number} stage
+ * @param {string} word
+ * @returns {number}
+ */
+function nextGoldfishStage(stage, word) {
+  if (stage === 0) return OPEN_FORM.test(word) ? 1 : 0
+  if (stage === 1) return CLOSE_FORM.test(word) ? 2 : 1
+  return OPEN_FORM.test(word) ? 3 : 2
+}
+
+/**
  * Goldfish-mouth span for one `(mouth|lips|jaw) #Verb+` match: compromise
  * match syntax cannot skip the `then`/`and` between verbs, so the run is
  * validated on terms — the sentence must go open, close, open in order
- * after the mouth term. A trailing `again` goes with the span.
+ * after the mouth term. A trailing `again` goes with the span. The final
+ * open must land within a few terms of the mouth, and a new subject
+ * pronoun in between aborts the run, so a mouth that opens and a distant
+ * drawer that opens do not join into one span.
  * @param {Term[]} terms
  * @param {Term[]} matched
  * @returns {MatchRange | null}
@@ -140,11 +155,11 @@ function goldfishRange(terms, matched) {
   if (at < 0) return null
   let stage = 0
   let lastAt = -1
-  for (let index = at + 1; index < terms.length; index++) {
+  for (let index = at + 1; index < terms.length && index - at <= GOLDFISH_MAX_DISTANCE; index++) {
     const word = /** @type {Term} */ (terms[index]).text.toLowerCase()
-    if (stage === 0 && OPEN_FORM.test(word)) stage = 1
-    else if (stage === 1 && CLOSE_FORM.test(word)) stage = 2
-    else if (stage === 2 && OPEN_FORM.test(word)) {
+    if (GOLDFISH_SUBJECTS.has(word)) return null
+    stage = nextGoldfishStage(stage, word)
+    if (stage === 3) {
       lastAt = index
       break
     }
@@ -530,6 +545,135 @@ export async function entryLemmas(words) {
 }
 
 /**
+ * Lemma by relative term span for one parsed sentence slice.
+ * @param {any} doc
+ * @param {Term[]} terms
+ * @returns {Map<string, string>}
+ */
+function lemmasBySpanOf(doc, terms) {
+  /** @type {Map<string, string>} */
+  const bySpan = new Map()
+  if (terms.length === 0) return bySpan
+  const infinitives = terms.some((term) => term.tags.includes('Verb'))
+    ? infinitivesOf(doc)
+    : new Map()
+  const singulars = terms.some((term) => term.tags.includes('Noun') && term.tags.includes('Plural'))
+    ? transformedByIndex(doc, (subject) => subject.nouns().toSingular({ agree: false }))
+    : new Map()
+  for (const term of terms) {
+    const lemma = lemmaOf(term, infinitives, singulars)
+    if (lemma) bySpan.set(`${term.start}:${term.end}`, lemma)
+  }
+  return bySpan
+}
+
+/**
+ * One compromise parse of a single sentence slice, fanned out to tags,
+ * lemmas, and structural spans. Results are keyed by the slice string in
+ * a bounded LRU so repeated sentences across pieces, lanes, and replies
+ * parse once. Relative spans keep the entry offset-independent; callers
+ * add the sentence start back for absolute spans.
+ * @param {any} nlp
+ * @param {string} slice
+ * @returns {CachedSentence}
+ */
+function analyzeSlice(nlp, slice) {
+  const hit = sentenceCache.get(slice)
+  if (hit) {
+    sentenceCache.delete(slice)
+    sentenceCache.set(slice, hit)
+    return hit
+  }
+  /** @type {CachedSentence} */
+  let found = { tagsBySpan: new Map(), lemmasBySpan: new Map(), structural: [] }
+  if (slice.trim()) {
+    const doc = nlp(slice)
+    const terms = termsOf(doc)
+    for (const term of terms) {
+      found.tagsBySpan.set(`${term.start}:${term.end}`, term.tags)
+    }
+    found.lemmasBySpan = lemmasBySpanOf(doc, terms)
+    if (STRUCTURAL_HINT.test(slice)) {
+      found.structural = structuralInSentence(slice, { start: 0, end: slice.length }, doc)
+    }
+    sentenceCache.set(slice, found)
+    if (sentenceCache.size > SENTENCE_CACHE_LIMIT) {
+      const oldest = sentenceCache.keys().next().value
+      if (oldest !== undefined) sentenceCache.delete(oldest)
+    }
+    const stored = sentenceCache.get(slice)
+    if (stored) found = stored
+  }
+  return found
+}
+
+/**
+ * Tags, lemmas, and structural spans for the given sentence ranges from
+ * one compromise parse per sentence. Defaults to every Intl sentence in
+ * the text. Blank text (or no ranges) returns empty maps without loading
+ * compromise. Only the given ranges are parsed, so callers pass just the
+ * sentences holding a piece when they need only piece annotations.
+ * @param {string} text
+ * @param {{ start: number, end: number }[]} [ranges]
+ * @returns {Promise<{ tagsBySpan: Map<string, string[]>, lemmasBySpan: Map<string, string>, structural: MatchRange[] }>}
+ */
+export async function analyzeSentences(text, ranges = sentences(text)) {
+  /** @type {Map<string, string[]>} */
+  const tagsBySpan = new Map()
+  /** @type {Map<string, string>} */
+  const lemmasBySpan = new Map()
+  /** @type {MatchRange[]} */
+  const structural = []
+  if (ranges.length === 0 || !text.trim()) return { tagsBySpan, lemmasBySpan, structural }
+  const nlp = await nlpFactory()
+  for (const range of ranges) {
+    const slice = text.slice(range.start, range.end)
+    if (!slice.trim()) continue
+    const cached = analyzeSlice(nlp, slice)
+    for (const [key, tags] of cached.tagsBySpan) {
+      const sep = key.indexOf(':')
+      const start = Number(key.slice(0, sep)) + range.start
+      const end = Number(key.slice(sep + 1)) + range.start
+      tagsBySpan.set(`${start}:${end}`, tags)
+    }
+    for (const [key, lemma] of cached.lemmasBySpan) {
+      const sep = key.indexOf(':')
+      const start = Number(key.slice(0, sep)) + range.start
+      const end = Number(key.slice(sep + 1)) + range.start
+      lemmasBySpan.set(`${start}:${end}`, lemma)
+    }
+    for (const span of cached.structural) {
+      structural.push({ start: span.start + range.start, end: span.end + range.start })
+    }
+  }
+  return { tagsBySpan, lemmasBySpan, structural }
+}
+
+/** Drops every cached sentence analysis. */
+export function clearSentenceCache() {
+  sentenceCache.clear()
+}
+
+/**
+ * Sentences holding a word piece, for callers that annotate pieces only.
+ * @param {string} text
+ * @param {WordPiece[]} wordPieces
+ * @returns {{ start: number, end: number }[]}
+ */
+function neededRanges(text, wordPieces) {
+  const ranges = sentences(text)
+  /** @type {Set<number>} */
+  const needed = new Set()
+  for (const piece of wordPieces) {
+    const at = ranges.findIndex((range) => piece.start >= range.start && piece.start < range.end)
+    if (at >= 0) needed.add(at)
+  }
+  return [...needed]
+    .map((at) => /** @type {{ start: number, end: number }} */ (ranges[at]))
+    .filter(Boolean)
+}
+
+/**
  * Typed lemma per word piece, aligned with the input pieces. A piece
  * gets a lemma only when a term span equals the piece span exactly, so
  * the caller's tokenization stays authoritative and POS only annotates
@@ -544,42 +688,23 @@ export async function entryLemmas(words) {
  */
 export async function pieceLemmas(text, wordPieces) {
   if (wordPieces.length === 0 || !text.trim()) return wordPieces.map(() => null)
-  const nlp = await nlpFactory()
-  const ranges = sentences(text)
-  /** @type {Set<number>} */
-  const needed = new Set()
-  for (const piece of wordPieces) {
-    const at = ranges.findIndex((range) => piece.start >= range.start && piece.start < range.end)
-    if (at >= 0) needed.add(at)
-  }
-  /** @type {Map<string, string>} */
-  const bySpan = new Map()
-  for (const at of needed) {
-    const range = ranges[at]
-    if (!range) continue
-    const { terms, infinitives, singulars } = parseLemmas(nlp, text.slice(range.start, range.end))
-    for (const term of terms) {
-      const lemma = lemmaOf(term, infinitives, singulars)
-      if (lemma) bySpan.set(`${term.start + range.start}:${term.end + range.start}`, lemma)
-    }
-  }
-  return wordPieces.map((piece) => bySpan.get(`${piece.start}:${piece.end}`) ?? null)
+  const { lemmasBySpan } = await analyzeSentences(text, neededRanges(text, wordPieces))
+  return wordPieces.map((piece) => lemmasBySpan.get(`${piece.start}:${piece.end}`) ?? null)
 }
 
 /**
  * Spans of the structural slop patterns a word list cannot express:
  * goldfish mouths, white knuckles, and `you #Verb` indictments followed by
  * two comma-led locatives. Each Intl sentence is parsed on its own. Blank
- * text returns no matches without loading compromise.
+ * text returns no matches without loading compromise. Sentences without
+ * any trope noun or `you` skip the matchers entirely.
  * @param {string} text
  * @returns {Promise<MatchRange[]>}
  */
 export async function structuralMatches(text) {
   if (!text.trim()) return []
-  const nlp = await nlpFactory()
-  return sentences(text).flatMap((range) =>
-    structuralInSentence(text, range, nlp(text.slice(range.start, range.end))),
-  )
+  const { structural } = await analyzeSentences(text)
+  return structural
 }
 
 /**
@@ -593,22 +718,6 @@ export async function structuralMatches(text) {
  */
 export async function pieceTags(text, wordPieces) {
   if (wordPieces.length === 0 || !text.trim()) return wordPieces.map(() => [])
-  const nlp = await nlpFactory()
-  const ranges = sentences(text)
-  /** @type {Set<number>} */
-  const needed = new Set()
-  for (const piece of wordPieces) {
-    const at = ranges.findIndex((range) => piece.start >= range.start && piece.start < range.end)
-    if (at >= 0) needed.add(at)
-  }
-  /** @type {Map<string, string[]>} */
-  const bySpan = new Map()
-  for (const at of needed) {
-    const range = ranges[at]
-    if (!range) continue
-    for (const term of sliceTerms(nlp, text, range)) {
-      bySpan.set(`${term.start}:${term.end}`, term.tags)
-    }
-  }
-  return wordPieces.map((piece) => bySpan.get(`${piece.start}:${piece.end}`) ?? [])
+  const { tagsBySpan } = await analyzeSentences(text, neededRanges(text, wordPieces))
+  return wordPieces.map((piece) => tagsBySpan.get(`${piece.start}:${piece.end}`) ?? [])
 }

@@ -48,7 +48,7 @@ import { isStopWord, quoteRanges, segmentWords, statusRanges } from './cut.js'
 import { eligible } from './history.js'
 import { splitList } from './lists.js'
 import { parseMarkup } from './markup.js'
-import { pieceLemmas, pieceTags } from './pos.js'
+import { analyzeSentences } from './pos.js'
 import { blankRanges, mergeRanges, pieces, sentences } from './text.js'
 
 const WINDOW = 10
@@ -127,6 +127,34 @@ function splitAtQuotes(analyzed, quotes) {
 }
 
 /**
+ * Fills skeleton tokens from word pieces, skipping stopwords and proper
+ * nouns. A piece keeps its lowercased form unless the shared sentence
+ * analysis carries a lemma for its exact span.
+ * @param {AnalyzedSentence[]} analyzed
+ * @param {{ start: number, end: number }[]} ranges
+ * @param {{ text: string, start: number, end: number }[]} found
+ * @param {Map<string, string[]>} tagsBySpan
+ * @param {Map<string, string>} lemmasBySpan
+ */
+function fillSkeletonTokens(analyzed, ranges, found, tagsBySpan, lemmasBySpan) {
+  found.forEach((piece) => {
+    if (isStopWord(piece.text)) return
+    const key = `${piece.start}:${piece.end}`
+    if (tagsBySpan.get(key)?.includes('ProperNoun') || CAPITALISED_POSSESSIVE.test(piece.text))
+      return
+    const rangeAt = ranges.findIndex(
+      (range) => piece.start >= range.start && piece.start < range.end,
+    )
+    const sentence = analyzed[rangeAt]
+    if (!sentence) return
+    sentence.tokens.push({
+      token: lemmasBySpan.get(key) ?? piece.text.toLowerCase(),
+      start: piece.start,
+      end: piece.end,
+    })
+  })
+}
+/**
  * Retained skeleton tokens per sentence of one message. Masking blanks
  * ranges without shrinking the text, so every offset still indexes the
  * original message.
@@ -134,34 +162,27 @@ function splitAtQuotes(analyzed, quotes) {
  * @param {string[]} opaqueTags
  * @returns {Promise<AnalyzedMessage>}
  */
+
 async function analyze(mes, opaqueTags) {
   const { modelMasked, modelGuarded } = parseMarkup(mes, { opaqueTags })
   const statuses = statusRanges(modelMasked)
   const masked = blankRanges(modelMasked, statuses)
   const found = segmentWords(masked)
-  const tags = await pieceTags(masked, found)
-  const lemmas = await pieceLemmas(masked, found)
   const ranges = sentences(masked)
+  // One compromise parse per sentence feeds both tags and lemmas.
+  const { tagsBySpan, lemmasBySpan } = await analyzeSentences(
+    masked,
+    ranges.filter((range) =>
+      found.some((piece) => piece.start >= range.start && piece.start < range.end),
+    ),
+  )
   /** @type {AnalyzedSentence[]} */
   const analyzed = ranges.map((range) => ({
     start: range.start,
     end: range.end,
     tokens: [],
   }))
-  found.forEach((piece, at) => {
-    if (isStopWord(piece.text)) return
-    if (tags[at]?.includes('ProperNoun') || CAPITALISED_POSSESSIVE.test(piece.text)) return
-    const rangeAt = ranges.findIndex(
-      (range) => piece.start >= range.start && piece.start < range.end,
-    )
-    const sentence = analyzed[rangeAt]
-    if (!sentence) return
-    sentence.tokens.push({
-      token: lemmas[at] ?? piece.text.toLowerCase(),
-      start: piece.start,
-      end: piece.end,
-    })
-  })
+  fillSkeletonTokens(analyzed, ranges, found, tagsBySpan, lemmasBySpan)
   // Tokens either side of a blanked opaque/status range are not
   // contiguous prose: split the sentence there so no gram bridges it.
   // Plain markup (`<em>`) is not guarded, so emphasis still joins.

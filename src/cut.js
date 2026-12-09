@@ -79,7 +79,7 @@
 import { eng } from '../3rdparty/stopwords-eng-3.1.5.js'
 import { DEFAULT_OPAQUE, DEFAULT_WORDS, splitList } from './lists.js'
 import { parseMarkup, pruneEmptyTags, removeText } from './markup.js'
-import { entryLemmas, pieceLemmas, pieceTags, structuralMatches } from './pos.js'
+import { analyzeSentences, entryLemmas } from './pos.js'
 import { blankRanges, mergeRanges, pieces, sentences, subtractRanges } from './text.js'
 
 const MIN_WORDS_KEPT = 3
@@ -587,34 +587,58 @@ async function modelDecide(sentence, context, settings, score) {
 }
 
 /**
- * Adds lemma matches to `matches` in place. Only plain single-word
- * entries normalize by lemma; phrases and regex entries keep their
- * exact match. Lemma matches pass the same label exclusion as the
- * exact matches and merge without duplicating them. No eligible entry
- * or no entry lemma means the POS wrapper is never invoked.
+ * Entry lemmas for the plain single-word entries that normalize by lemma;
+ * phrases and regex entries keep their exact match. Empty when nothing is
+ * eligible, so the caller can skip the reply parse entirely.
  * @param {string} masked
  * @param {string[]} words
+ * @param {Piece[]} found
+ * @returns {Promise<Set<string>>}
+ */
+function lemmaEntrySet(masked, words, found) {
+  const eligible = words.filter((word) => regexOf(word) === null && SINGLE_WORD.test(word))
+  if (eligible.length === 0 || found.length === 0 || !masked.trim())
+    return Promise.resolve(new Set())
+  return entryLemmas(eligible)
+}
+
+/**
+ * Adds lemma matches to `matches` in place from one shared sentence
+ * analysis. Only plain single-word entries normalize by lemma; lemma
+ * matches pass the same label exclusion as the exact matches.
  * @param {Range[]} labels
  * @param {Match[]} matches
  * @param {Piece[]} found
- * @returns {Promise<void>}
+ * @param {Set<string>} entry
+ * @param {Map<string, string>} lemmasBySpan
  */
-async function addLemmaMatches(masked, words, labels, matches, found) {
-  const eligible = words.filter((word) => regexOf(word) === null && SINGLE_WORD.test(word))
-  if (eligible.length === 0 || found.length === 0 || !masked.trim()) return
-  const lemmas = await entryLemmas(eligible)
-  if (lemmas.size === 0) return
-  const replyLemmas = await pieceLemmas(masked, found)
+function applyLemmaMatches(labels, matches, found, entry, lemmasBySpan) {
   const seen = new Set(matches.map((match) => `${match.start}:${match.end}`))
-  found.forEach((piece, at) => {
-    const lemma = replyLemmas[at]
-    if (!lemma || !lemmas.has(lemma)) return
+  for (const piece of found) {
+    if (!entry.has(lemmasBySpan.get(`${piece.start}:${piece.end}`) ?? '')) continue
     const key = `${piece.start}:${piece.end}`
-    if (seen.has(key)) return
-    if (insideLabel(labels, piece.start, piece.end)) return
+    if (seen.has(key)) continue
+    if (insideLabel(labels, piece.start, piece.end)) continue
     seen.add(key)
     matches.push({ start: piece.start, end: piece.end })
-  })
+  }
+}
+
+/**
+ * Adds structural trope spans to `matches` in place from one shared
+ * sentence analysis, with the same label exclusion as the exact matches.
+ * @param {Range[]} labels
+ * @param {Match[]} matches
+ * @param {Match[]} structural
+ */
+function applyStructuralMatches(labels, matches, structural) {
+  const seen = new Set(matches.map((match) => `${match.start}:${match.end}`))
+  for (const match of structural) {
+    const key = `${match.start}:${match.end}`
+    if (seen.has(key) || insideLabel(labels, match.start, match.end)) continue
+    seen.add(key)
+    matches.push(match)
+  }
 }
 
 /**
@@ -647,18 +671,16 @@ async function scorchContext(text, settings) {
     }))
     .filter((match) => match.end > match.start && !insideLabel(labels, match.start, match.end))
   const found = pieces(masked).filter((piece) => piece.word)
-  await addLemmaMatches(masked, words, labels, matches, found)
+  const entry = await lemmaEntrySet(masked, words, found)
   // Structural trope patterns are built-ins like WORD_PATTERNS, so they
   // follow useDefaultWords; the piece tags guard every partial cut below.
-  if (settings.useDefaultWords !== false) {
-    const seen = new Set(matches.map((match) => `${match.start}:${match.end}`))
-    for (const match of await structuralMatches(masked)) {
-      const key = `${match.start}:${match.end}`
-      if (seen.has(key) || insideLabel(labels, match.start, match.end)) continue
-      seen.add(key)
-      matches.push(match)
-    }
-  }
+  // Lemmas, structural spans, and tags share one compromise parse per
+  // sentence through the sentence cache.
+  const needStructural = settings.useDefaultWords !== false
+  if (entry.size === 0 && !needStructural && matches.length === 0) return null
+  const analysis = await analyzeSentences(masked)
+  if (entry.size > 0) applyLemmaMatches(labels, matches, found, entry, analysis.lemmasBySpan)
+  if (needStructural) applyStructuralMatches(labels, matches, analysis.structural)
   if (matches.length === 0) return null
 
   return {
@@ -666,7 +688,7 @@ async function scorchContext(text, settings) {
     labels,
     quotes: quoteRanges(masked),
     matches,
-    pieceTags: await pieceTags(masked, found),
+    pieceTags: found.map((piece) => analysis.tagsBySpan.get(`${piece.start}:${piece.end}`) ?? []),
     found,
     fallback: settings.scorchFallback ?? 0.35,
     guarded: mergeRanges([...parsed.scorchGuarded, ...statuses]),
