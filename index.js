@@ -9,6 +9,7 @@ import {
   restorableCounts,
   revertAll,
 } from './src/history.js'
+import { DEFAULT_WORDS, splitList } from './src/lists.js'
 import { loadScorer, modelCached } from './src/model.js'
 
 const KEY = 'redpen'
@@ -23,6 +24,23 @@ function settings() {
   if (current === null || current === undefined) {
     current = {}
     store[KEY] = current
+  }
+  // One-time split of the old single `words` wall: entries beyond the
+  // built-in list are the user's additions; a pared-down wall stays custom.
+  if (current.words !== undefined) {
+    const old = splitList(current.words)
+    const defaults = splitList(DEFAULT_WORDS)
+    const known = new Set(defaults.map((word) => word.toLowerCase()))
+    const extra = old.filter((word) => !known.has(word.toLowerCase()))
+    if (old.length >= defaults.length / 2) {
+      current.useDefaultWords ??= true
+      current.customWords ??= extra.join('\n')
+    } else {
+      current.useDefaultWords ??= false
+      current.customWords ??= old.join('\n')
+    }
+    // biome-ignore lint/performance/noDelete: migration must remove the legacy key so it is not saved again
+    delete current.words
   }
   for (const key of LEGACY) delete current[key]
   return Object.assign(current, { ...INITIAL, ...current })

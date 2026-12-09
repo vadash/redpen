@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { DEFAULTS, redpen } from '../src/cut.js'
 import { pieces, sentences } from '../src/text.js'
-import { splitList } from '../src/lists.js'
+import { DEFAULT_WORDS, splitList } from '../src/lists.js'
 import { parseMarkup, pruneEmptyTags, removeText } from '../src/markup.js'
 import { scorer } from './scorer.js'
 
@@ -12,7 +12,8 @@ const run = async (text, hot, settings = {}, prob) =>
   (
     await redpen(text, scorer(hot, prob), {
       ...DEFAULTS,
-      words: '',
+      useDefaultWords: false,
+      customWords: '',
       maxCutFraction: 1,
       ...settings,
     })
@@ -24,7 +25,9 @@ test('defaults carry the settled settings', () => {
   assert.equal(DEFAULTS.cutSentences, true)
   assert.equal(DEFAULTS.cutTails, true)
   assert.equal(DEFAULTS.scorchFallback, 0.35)
-  assert.ok(splitList(DEFAULTS.words).includes('legal'))
+  assert.equal(DEFAULTS.useDefaultWords, true)
+  assert.equal(DEFAULTS.customWords, '')
+  assert.ok(splitList(DEFAULT_WORDS).includes('legal'))
   assert.ok(splitList(DEFAULTS.opaqueTags).includes('sola_hud'))
 })
 
@@ -35,6 +38,12 @@ test('splitList accepts pipes, newlines, or arrays, then trims and dedupes', () 
   assert.deepEqual(splitList(undefined), [])
 })
 
+test('splitList keeps regex entries whole across pipes and slashes', () => {
+  assert.deepEqual(
+    splitList(`${String.raw`/a|b\/c/i | and/or`}\n${String.raw`/^\s*three\./imu`}`),
+    [String.raw`/a|b\/c/i`, 'and/or', String.raw`/^\s*three\./imu`],
+  )
+})
 test('pieces split words and punctuation the way BERT does, with offsets', () => {
   assert.deepEqual(
     pieces("He didn't.").map((p) => p.text),
@@ -190,7 +199,8 @@ test('the result never goes empty', async () => {
   const text = 'Her breath hitches. He goes still.'
   const result = await redpen(text, scorer(['Her breath hitches', 'He goes still']), {
     ...DEFAULTS,
-    words: '',
+    useDefaultWords: false,
+    customWords: '',
     maxCutFraction: 1,
   })
   assert.equal(result.text, text)
@@ -200,7 +210,8 @@ test('the result never goes empty', async () => {
 test('the result reports what was cut', async () => {
   const { cuts } = await redpen('He sets the cup down, jaw tight.', scorer(['jaw tight']), {
     ...DEFAULTS,
-    words: '',
+    useDefaultWords: false,
+    customWords: '',
     maxCutFraction: 1,
   })
   assert.deepEqual(
@@ -212,7 +223,8 @@ test('spans slice the original for model sentence and tail cuts', async () => {
   const text = 'She crosses the room. Her breath hitches. He sets the cup down, jaw tight.'
   const result = await redpen(text, scorer(['Her breath hitches', 'jaw tight']), {
     ...DEFAULTS,
-    words: '',
+    useDefaultWords: false,
+    customWords: '',
     maxCutFraction: 1,
   })
   assert.equal(result.text, 'She crosses the room. He sets the cup down.')
@@ -229,7 +241,11 @@ test('spans slice the original for model sentence and tail cuts', async () => {
 
 test('spans slice the original for a scorch-only word cut', async () => {
   const text = 'like a legal gray area'
-  const result = await redpen(text, scorer([]), { ...DEFAULTS, words: 'legal' })
+  const result = await redpen(text, scorer([]), {
+    ...DEFAULTS,
+    useDefaultWords: false,
+    customWords: 'legal',
+  })
   assert.equal(result.text, 'like a gray area')
   assert.deepEqual(result.spans, [[text.indexOf('legal'), text.indexOf('legal') + 'legal'.length]])
   assert.deepEqual(
@@ -242,7 +258,8 @@ test('spans map scorch ranges in post-model coordinates back to the original', a
   const text = 'She crosses the room. Her breath hitches. He sets the legal cup down, jaw tight.'
   const result = await redpen(text, scorer(['Her breath hitches', 'jaw tight']), {
     ...DEFAULTS,
-    words: 'legal',
+    useDefaultWords: false,
+    customWords: 'legal',
     maxCutFraction: 1,
   })
   assert.equal(result.text, 'She crosses the room. He sets the cup down.')
@@ -255,7 +272,11 @@ test('spans map scorch ranges in post-model coordinates back to the original', a
 
 test('a clean reply reports no spans and no failure', async () => {
   const text = 'He sets the cup down on the table.'
-  const result = await redpen(text, scorer([]), { ...DEFAULTS, words: '' })
+  const result = await redpen(text, scorer([]), {
+    ...DEFAULTS,
+    useDefaultWords: false,
+    customWords: '',
+  })
   assert.deepEqual(result, { text, cuts: [], spans: [], failed: false })
 })
 
@@ -276,7 +297,7 @@ test('a scorer failure leaves the message untouched and logs', async () => {
       () => {
         throw new Error('model down')
       },
-      { ...DEFAULTS, words: '' },
+      { ...DEFAULTS, useDefaultWords: false, customWords: '' },
     )
     assert.deepEqual(result, { text, cuts: [], spans: [], failed: true })
   } finally {
@@ -294,7 +315,7 @@ test('a scorer failure does not run scorch and failed is reported', async () => 
       () => {
         throw new Error('model down')
       },
-      { ...DEFAULTS, words: 'legal' },
+      { ...DEFAULTS, useDefaultWords: false, customWords: 'legal' },
     )
     assert.deepEqual(result, { text, cuts: [], spans: [], failed: true })
   } finally {
@@ -306,7 +327,8 @@ test('a scorer failure does not run scorch and failed is reported', async () => 
 const scorch = (text, settings = {}) =>
   redpen(text, scorer([]), {
     ...DEFAULTS,
-    words: [],
+    useDefaultWords: false,
+    customWords: [],
     opaqueTags: [],
     scorchFallback: 0.35,
     ...settings,
@@ -331,7 +353,7 @@ test('scorch cannot empty the message either', async () => {
 })
 
 test('a listed word is deleted and the spacing closes up', async () => {
-  const { text, cuts } = await scorch('like a legal gray area', { words: 'legal' })
+  const { text, cuts } = await scorch('like a legal gray area', { customWords: 'legal' })
   assert.equal(text, 'like a gray area')
   assert.deepEqual(
     cuts.map((c) => [c.kind, c.removed]),
@@ -344,7 +366,7 @@ test('curly apostrophes match straight list entries and the other way', async ()
   assert.equal(
     (
       await scorch('It’s arithmetic. He nods and stays there a while.', {
-        words: "it's arithmetic",
+        customWords: "it's arithmetic",
       })
     ).text,
     kept,
@@ -352,19 +374,19 @@ test('curly apostrophes match straight list entries and the other way', async ()
   assert.equal(
     (
       await scorch("It's arithmetic. He nods and stays there a while.", {
-        words: 'it’s arithmetic',
+        customWords: 'it’s arithmetic',
       })
     ).text,
     kept,
   )
   assert.equal(
-    (await scorch('His legal, claim stands firm today now.', { words: 'legal,' })).text,
+    (await scorch('His legal, claim stands firm today now.', { customWords: 'legal,' })).text,
     'His claim stands firm today now.',
   )
 })
 
 test('whole-sentence cuts keep unbalanced emphasis delimiters', async () => {
-  const settings = { words: 'breath|hitches', cutSentences: false, cutTails: false }
+  const settings = { customWords: 'breath|hitches', cutSentences: false, cutTails: false }
   assert.equal(
     (await scorch('*Her breath hitches. He walked in and sat down.*', settings)).text,
     '*He walked in and sat down.*',
@@ -381,7 +403,7 @@ test('whole-sentence cuts keep unbalanced emphasis delimiters', async () => {
 
 test('when every sentence is all slop, the last sentence survives and the rest are scorched', async () => {
   const { text, cuts } = await scorch('That goes in my ledger. I logged it.', {
-    words: 'ledger|logged',
+    customWords: 'ledger|logged',
     scorchFallback: 0,
   })
   assert.equal(text, 'I logged it.')
@@ -393,13 +415,13 @@ test('when every sentence is all slop, the last sentence survives and the rest a
 
 test('fallback removes the sentence once the removed fraction reaches the slider', async () => {
   assert.equal(
-    (await scorch('He nods. Her legal claim stands firm.', { words: 'legal claim' })).text,
+    (await scorch('He nods. Her legal claim stands firm.', { customWords: 'legal claim' })).text,
     'He nods.',
   )
   assert.equal(
     (
       await scorch('He nods. Her legal claim stands firm.', {
-        words: 'legal claim',
+        customWords: 'legal claim',
         scorchFallback: 0.5,
       })
     ).text,
@@ -408,33 +430,133 @@ test('fallback removes the sentence once the removed fraction reaches the slider
 })
 
 test('word deletion never leaves a sentence under three words', async () => {
-  assert.equal((await scorch('He nods. She is legal.', { words: 'legal' })).text, 'He nods.')
+  assert.equal((await scorch('He nods. She is legal.', { customWords: 'legal' })).text, 'He nods.')
 })
 
 test('a line-leading field label is never scorched', async () => {
   assert.equal(
-    (await scorch('Evidence: legal claim stands.', { words: 'evidence|legal' })).text,
+    (await scorch('Evidence: legal claim stands.', { customWords: 'evidence|legal' })).text,
     'Evidence: claim stands.',
   )
 })
 
-test('a fallback keeps the field label and removes the value', async () => {
+test('a fallback that empties a labelled line removes the label too', async () => {
   assert.equal(
-    (await scorch('Evidence: filed as proof.', { words: 'evidence|filed|proof' })).text,
-    'Evidence:',
+    (
+      await scorch('He nods first.\nEvidence: filed as proof.\nShe waits there.', {
+        customWords: 'evidence|filed|proof',
+      })
+    ).text,
+    'He nods first.\nShe waits there.',
   )
+})
+
+test('regex entries cut structural templates plain words miss', async () => {
+  const patterns =
+    String.raw`/\byou\s+did\b[^.!?]{1,40},\s+in\b[^.!?]{1,40},\s+at\b[^.!?]*/iu` +
+    '\n' +
+    String.raw`/\bstrike one\b\.?/iu`
+  assert.equal(
+    (
+      await scorch(
+        'He nods there. You did the dishes, in the sink, at midnight sharp. Strike one. She sits down.',
+        {
+          customWords: patterns,
+        },
+      )
+    ).text,
+    'He nods there. She sits down.',
+  )
+})
+
+test('a deletion at a quote start leaves no stray punctuation', async () => {
+  assert.equal(
+    (
+      await scorch(
+        'She waits. "For the record, I never agreed to stay here all night." He nods slowly there.',
+        {
+          customWords: 'for the record',
+        },
+      )
+    ).text,
+    'She waits. "I never agreed to stay here all night." He nods slowly there.',
+  )
+  assert.equal(
+    (
+      await scorch('She waits. "...well that legal claim stands firm." He nods slowly.', {
+        customWords: 'legal',
+      })
+    ).text,
+    'She waits. "...well that claim stands firm." He nods slowly.',
+  )
+})
+
+test('a fallback inside a multi-sentence quote takes the whole quote', async () => {
+  assert.equal(
+    (
+      await scorch(
+        'He nods first. "That\'s a new rule. I just made it up tonight." She smiles at him there.',
+        { customWords: 'new rule' },
+      )
+    ).text,
+    'He nods first. She smiles at him there.',
+  )
+})
+
+test('a cut quote capitalises its orphaned lowercase attribution', async () => {
+  assert.equal(
+    (
+      await scorch(
+        'He nods first. "That\'s illegal!" she snapped at him loudly. She waits there.',
+        {
+          customWords: "that's illegal",
+        },
+      )
+    ).text,
+    'He nods first. She snapped at him loudly. She waits there.',
+  )
+})
+
+test('the built-in list and custom words apply independently', async () => {
+  const text = 'Like a legal gray area here.'
+  assert.equal((await scorch(text, { customWords: 'gray' })).text, 'Like a legal area here.')
+  assert.equal(
+    (await scorch(text, { useDefaultWords: true, customWords: 'gray' })).text,
+    'Like a area here.',
+  )
+})
+
+test('a tail with cold filler words and a with-opener is cut', async () => {
+  const probs = {
+    knuckles: 0.98,
+    turn: 0.98,
+    white: 0.98,
+    demand: 0.98,
+    that: 0.4,
+    on: 0.4,
+    with: 0.4,
+  }
+  const byWord = (value) =>
+    pieces(value).map((piece) => ({ ...piece, prob: probs[piece.text.toLowerCase()] ?? 0.01 }))
+  const { text } = await redpen('He stood there with knuckles that turn white on demand.', byWord, {
+    ...DEFAULTS,
+    useDefaultWords: false,
+    customWords: '',
+    threshold: 0.9,
+  })
+  assert.equal(text, 'He stood there.')
 })
 
 test('scorch deletes inside quotation marks', async () => {
   assert.equal(
-    (await scorch('"That legal claim stands," she says to him.', { words: 'legal' })).text,
+    (await scorch('"That legal claim stands," she says to him.', { customWords: 'legal' })).text,
     '"That claim stands," she says to him.',
   )
 })
 
 test('an emptied quote pair and its spare spaces are cleaned away', async () => {
   assert.equal(
-    (await scorch('He said "legal" loudly.', { words: 'legal' })).text,
+    (await scorch('He said "legal" loudly.', { customWords: 'legal' })).text,
     'He said loudly.',
   )
 })
@@ -442,36 +564,36 @@ test('an emptied quote pair and its spare spaces are cleaned away', async () => 
 test('opaque tag values are scorched while the tags themselves survive', async () => {
   const text = '<sola_hud>Legal.</sola_hud> He nods.'
   assert.equal(
-    (await scorch(text, { words: 'legal', opaqueTags: 'sola_hud' })).text,
+    (await scorch(text, { customWords: 'legal', opaqueTags: 'sola_hud' })).text,
     '<sola_hud></sola_hud> He nods.',
   )
 })
 
 test('style, script, and comment contents are untouched', async () => {
   assert.equal(
-    (await scorch('<style>.legal{}</style> He nods.', { words: 'legal' })).text,
+    (await scorch('<style>.legal{}</style> He nods.', { customWords: 'legal' })).text,
     '<style>.legal{}</style> He nods.',
   )
   assert.equal(
-    (await scorch('<script>legal()</script> He nods.', { words: 'legal' })).text,
+    (await scorch('<script>legal()</script> He nods.', { customWords: 'legal' })).text,
     '<script>legal()</script> He nods.',
   )
   assert.equal(
-    (await scorch('<!-- legal --> He nods.', { words: 'legal' })).text,
+    (await scorch('<!-- legal --> He nods.', { customWords: 'legal' })).text,
     '<!-- legal --> He nods.',
   )
 })
 
 test('tag attributes are untouched', async () => {
   assert.equal(
-    (await scorch('<span title="legal">He nods.</span>', { words: 'legal' })).text,
+    (await scorch('<span title="legal">He nods.</span>', { customWords: 'legal' })).text,
     '<span title="legal">He nods.</span>',
   )
 })
 
 test('cleanup never rewrites an empty attribute', async () => {
   assert.equal(
-    (await scorch('<span title="">Legal. He nods.</span>', { words: 'legal' })).text,
+    (await scorch('<span title="">Legal. He nods.</span>', { customWords: 'legal' })).text,
     '<span title=""> He nods.</span>',
   )
 })
@@ -479,19 +601,19 @@ test('cleanup never rewrites an empty attribute', async () => {
 test('cleanup never rewrites attribute whitespace or punctuation', async () => {
   const text = '<sola_hud title="a  ,  b">Legal.</sola_hud> x'
   assert.equal(
-    (await scorch(text, { words: 'legal', opaqueTags: 'sola_hud' })).text,
+    (await scorch(text, { customWords: 'legal', opaqueTags: 'sola_hud' })).text,
     '<sola_hud title="a  ,  b"></sola_hud> x',
   )
 })
 
 test('an empty word list is a no-op', async () => {
-  assert.deepEqual(await scorch('Legal stuff.', { words: '' }), {
+  assert.deepEqual(await scorch('Legal stuff.', { customWords: '' }), {
     text: 'Legal stuff.',
     cuts: [],
     spans: [],
     failed: false,
   })
-  assert.deepEqual(await scorch('Legal stuff.', { words: [] }), {
+  assert.deepEqual(await scorch('Legal stuff.', { customWords: [] }), {
     text: 'Legal stuff.',
     cuts: [],
     spans: [],
@@ -501,7 +623,7 @@ test('an empty word list is a no-op', async () => {
 
 test('a status line is protected', async () => {
   assert.equal(
-    (await scorch('[legal status]\nHe nods.', { words: 'legal' })).text,
+    (await scorch('[legal status]\nHe nods.', { customWords: 'legal' })).text,
     '[legal status]\nHe nods.',
   )
 })

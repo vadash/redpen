@@ -27,7 +27,7 @@ function trackingScorer(calls) {
   }
 }
 
-const settings = { ...DEFAULTS, words: '', maxCutFraction: 1 }
+const settings = { ...DEFAULTS, useDefaultWords: false, customWords: '', maxCutFraction: 1 }
 const worked = 'She crosses the room. Her breath hitches. He sets the cup down, jaw tight.'
 const workedResult = 'She crosses the room. He sets the cup down.'
 
@@ -125,7 +125,7 @@ test('a scorer failure applies nothing and records nothing', async () => {
       () => {
         throw new Error('model down')
       },
-      { ...DEFAULTS, words: 'legal' },
+      { ...DEFAULTS, useDefaultWords: false, customWords: 'legal' },
       1,
     ),
   )

@@ -36,7 +36,8 @@
  * @property {boolean} cutSentences
  * @property {boolean} cutTails
  * @property {number} scorchFallback
- * @property {string | string[]} words
+ * @property {boolean} useDefaultWords
+ * @property {string | string[]} customWords
  * @property {string | string[]} opaqueTags
  * @typedef {{ kind: 'sentence', score: number } | { kind: 'tail', score: number, start: number, end: number }} SentenceDecision
  * @typedef {Object} ModelDecision
@@ -63,6 +64,7 @@
  * @typedef {Object} ScorchContext
  * @property {string} masked
  * @property {Range[]} labels
+ * @property {Range[]} quotes
  * @property {Match[]} matches
  * @property {Piece[]} found
  * @property {number} fallback
@@ -115,6 +117,28 @@ const CLAUSE_OPENERS = new Set([
   'unless',
   'whereas',
   'once',
+  'with',
+])
+// Filler words may score cold inside an otherwise hot tail; content words may not.
+const TAIL_FILLER = new Set([
+  'a',
+  'an',
+  'the',
+  'that',
+  'of',
+  'on',
+  'in',
+  'at',
+  'to',
+  'with',
+  'and',
+  'or',
+  'as',
+  'it',
+  'its',
+  'his',
+  'her',
+  'their',
 ])
 const OPENING_QUOTES = new Set(['“', '«'])
 const CLOSING_QUOTES = new Set(['”', '»'])
@@ -240,12 +264,23 @@ const hot = (piece) => piece.prob >= SPAN_FLOOR
 function tailOf(scored) {
   const words = scored.filter((piece) => piece.word)
   const w = words.findIndex(hot)
-  if (w < MIN_WORDS_KEPT || !words.slice(w).every(hot)) return null
+  if (w < MIN_WORDS_KEPT) return null
+  const tail = words.slice(w)
+  const last = /** @type {ScoredPiece} */ (tail.at(-1))
+  const hotCount = tail.filter(hot).length
+  if (
+    !hot(last) ||
+    hotCount * 2 < tail.length ||
+    !tail.every((piece) => hot(piece) || TAIL_FILLER.has(piece.text.toLowerCase()))
+  )
+    return null
   const first = words[w]
   const before = scored[scored.indexOf(first) - 1]
-  const { end } = /** @type {ScoredPiece} */ (words.at(-1))
+  const { end } = last
   if (before && TAIL_PUNCTUATION.has(before.text)) return { start: before.start, end }
   if (CLAUSE_OPENERS.has(first.text.toLowerCase())) return { start: first.start, end }
+  const opener = words[w - 1]
+  if (CLAUSE_OPENERS.has(opener.text.toLowerCase())) return { start: opener.start, end }
   return null
 }
 
@@ -335,18 +370,48 @@ function tidy(text) {
 }
 
 /**
- * @param {string[]} words
+ * An entry wrapped in `/.../flags` is a regex as written; anything else is
+ * a literal phrase. An entry that does not compile stays a literal phrase.
+ * @param {string} entry
  * @returns {RegExp | null}
  */
-function matcher(words) {
+function regexOf(entry) {
+  const match = entry.match(/^\/(.*)\/([a-z]*)$/isu)
+  if (!match || !match[1]) return null
+  const flags = new Set(match[2].replace(/[gy]/gu, ''))
+  flags.add('g')
+  if (!flags.has('v')) flags.add('u')
+  try {
+    return new RegExp(match[1], [...flags].join(''))
+  } catch {
+    return null
+  }
+}
+
+/**
+ * @param {string[]} words
+ * @returns {RegExp[]}
+ */
+function matchers(words) {
   const unique = [...new Set(words)].sort((a, b) => b.length - a.length)
-  if (unique.length === 0) return null
-  // Model output uses typographic apostrophes where the word lists use
-  // straight ones, and \b only sees ASCII word characters; Unicode
-  // lookarounds keep custom entries starting or ending with punctuation
-  // matchable too.
-  const parts = unique.map((word) => word.replace(ESCAPE, '\\$&').replace(/['‘’]/gu, "['‘’]"))
-  return new RegExp(`(?<![\\p{L}\\p{N}_])(?:${parts.join('|')})(?![\\p{L}\\p{N}_])`, 'giu')
+  /** @type {RegExp[]} */
+  const found = []
+  /** @type {string[]} */
+  const plain = []
+  for (const word of unique) {
+    const pattern = regexOf(word)
+    if (pattern) found.push(pattern)
+    else plain.push(word)
+  }
+  if (plain.length > 0) {
+    // Model output uses typographic apostrophes where the word lists use
+    // straight ones, and \b only sees ASCII word characters; Unicode
+    // lookarounds keep custom entries starting or ending with punctuation
+    // matchable too.
+    const parts = plain.map((word) => word.replace(ESCAPE, '\\$&').replace(/['‘’]/gu, "['‘’]"))
+    found.push(new RegExp(`(?<![\\p{L}\\p{N}_])(?:${parts.join('|')})(?![\\p{L}\\p{N}_])`, 'giu'))
+  }
+  return found
 }
 
 /**
@@ -360,10 +425,13 @@ function clean(text) {
       .replace(/"[ \t]*"/gu, '')
       .replace(/“[ \t]*”/gu, '')
       .replace(/«[ \t]*»/gu, '')
+      // A deletion at a quote's start can leave `", ` behind.
+      .replace(/(^|\s)(["“«])\s*(?:[,;:]+|\.(?!\.))\s*/gu, '$1$2')
       .replace(/[ \t]{2,}/gu, ' ')
       .replace(/[ \t]+([,.;:!?…])/gu, '$1')
+      .replace(/([,;:])\s*([.!?])/gu, '$2')
       .replace(/[ \t]+\n/gu, '\n')
-    if (start === 0) out = out.replace(LEADING_BLANK, '')
+    if (start === 0) out = out.replace(LEADING_BLANK, '').replace(/^[,;:]\s*/u, '')
     if (end === text.length) out = out.replace(TRAILING_BLANK, '')
     return out
   }
@@ -424,26 +492,36 @@ async function modelDecide(sentence, context, settings, score) {
  * @returns {ScorchContext | null}
  */
 function scorchContext(text, settings) {
-  const words = splitList(settings.words)
+  const custom = splitList(settings.customWords)
+  const words =
+    settings.useDefaultWords === false
+      ? custom
+      : [...new Set([...splitList(DEFAULT_WORDS), ...custom])]
   if (words.length === 0) return null
-  const pattern = matcher(words)
-  if (!pattern) return null
+  const patterns = matchers(words)
+  if (patterns.length === 0) return null
 
   const opaqueTags = settings.opaqueTags ?? []
   const parsed = parseMarkup(text, { opaqueTags })
   const masked = blankRanges(parsed.scorchMasked, statusRanges(text))
   const labels = labelRanges(masked)
-  const matches = [...masked.matchAll(pattern)]
+  const matches = patterns
+    .flatMap((pattern) => [...masked.matchAll(pattern)])
     .map((match) => ({
       start: match.index,
       end: match.index + match[0].length,
     }))
-    .filter((match) => !labels.some(([start, end]) => match.start < end && start < match.end))
+    .filter(
+      (match) =>
+        match.end > match.start &&
+        !labels.some(([start, end]) => match.start < end && start < match.end),
+    )
   if (matches.length === 0) return null
 
   return {
     masked,
     labels,
+    quotes: quoteRanges(masked),
     matches,
     found: pieces(masked).filter((piece) => piece.word),
     fallback: settings.scorchFallback ?? 0.35,
@@ -483,8 +561,30 @@ function scorchDecide(sentence, context) {
   if (!balanced && inner.lead && !inner.trail && context.masked[wholeEnd] === ' ') wholeEnd++
   if (!balanced && inner.trail && !inner.lead && context.masked[wholeStart - 1] === ' ')
     wholeStart--
+  if (whole) {
+    // A fallback cut inside a quote takes the quote, or the kept sentences
+    // of that quote are left with a dangling quote mark.
+    for (const [quoteStart, quoteEnd] of context.quotes) {
+      if (sentence.start < quoteEnd && quoteStart < sentence.end) {
+        wholeStart = Math.min(wholeStart, quoteStart)
+        wholeEnd = Math.max(wholeEnd, quoteEnd)
+      }
+    }
+  }
+  if (
+    whole &&
+    (wholeStart === 0 || context.masked[wholeStart - 1] === '\n') &&
+    context.masked[wholeEnd] === '\n'
+  )
+    wholeEnd++
+  // A label overlapped by the fallback range goes with it; keeping it
+  // would leave an empty `Evidence:` header behind.
+  /** @type {Range[]} */
+  const keptLabels = labels.filter(
+    ([labelStart, labelEnd]) => !whole || labelEnd <= wholeStart || labelStart >= wholeEnd,
+  )
   const ranges = whole
-    ? subtractRanges([[wholeStart, wholeEnd]], mergeRanges([...labels, ...context.guarded]))
+    ? subtractRanges([[wholeStart, wholeEnd]], mergeRanges([...keptLabels, ...context.guarded]))
     : inSentence.map((match) => /** @type {Range} */ ([match.start, match.end]))
   return { whole, ranges }
 }
@@ -589,7 +689,22 @@ async function scorchCuts(text, settings) {
     .map(([start, end]) => ({ kind: 'scorch', removed: text.slice(start, end).trim() }))
     .filter((cut) => cut.removed)
   if (cuts.length === 0) return { text, cuts: [], ranges: [] }
-  const removed = removeText(text, ranges)
+  let removed = removeText(text, ranges)
+  // A removed quote can orphan its lowercase attribution: capitalise that
+  // letter so the kept sentence still reads as a sentence.
+  for (const [start, end] of [...ranges].reverse()) {
+    let last = end - 1
+    while (last > start && text[last] === ' ') last--
+    if (text[last] !== '"' && !CLOSING_QUOTES.has(text[last])) continue
+    const match = text.slice(last + 1).match(/^[ \t]+(\p{Ll})/u)
+    if (!match) continue
+    const letterAt = last + match[0].length
+    if (ranges.some(([from, to]) => letterAt >= from && letterAt < to)) continue
+    let shift = 0
+    for (const [from, to] of ranges) if (to <= letterAt) shift += to - from
+    const at = letterAt - shift
+    removed = removed.slice(0, at) + removed[at].toUpperCase() + removed.slice(at + 1)
+  }
   return { text: clean(pruneEmptyTags(removed, { opaqueTags: settings.opaqueTags })), cuts, ranges }
 }
 
@@ -700,6 +815,7 @@ export const DEFAULTS = Object.freeze({
   cutSentences: true,
   cutTails: true,
   scorchFallback: 0.35,
-  words: DEFAULT_WORDS,
+  useDefaultWords: true,
+  customWords: '',
   opaqueTags: DEFAULT_OPAQUE,
 })

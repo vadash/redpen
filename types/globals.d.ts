@@ -38,6 +38,9 @@ interface RedpenExtensionSettings {
   cutSentences?: boolean
   cutTails?: boolean
   scorchFallback?: number
+  useDefaultWords?: boolean
+  customWords?: string
+  /** Legacy single-wall list; migrated once by the settings loader. */
   words?: string
   opaqueTags?: string
   [key: string]: unknown

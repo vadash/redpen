@@ -28,9 +28,11 @@
         <input id="redpen_scorch" type="range" min="5" max="90" step="5" data-redpen="scorchFallback" data-unit="percent">
         <small>When removing the listed words would take this share of a sentence, the whole sentence or quote goes instead.</small>
 
-        <label for="redpen_words">Words and phrases scorch removes</label>
-        <textarea id="redpen_words" rows="6" data-redpen="words" placeholder="law | legal | invoice"></textarea>
-        <small>One per line, or separated by |. Matching is case-insensitive and whole-word.</small>
+        <label class="checkbox_label"><input type="checkbox" data-redpen="useDefaultWords"><span>Use built-in legal/slop list</span></label>
+
+        <label for="redpen_words">Custom words &amp; patterns</label>
+        <textarea id="redpen_words" rows="6" data-redpen="customWords" placeholder="one per line"></textarea>
+        <small>One per line, or separated by |. Matching is case-insensitive and whole-word. Wrap an entry in /…/flags (e.g. /strike one/iu) to match it as a regex instead.</small>
 
         <label for="redpen_opaque">Opaque tags</label>
         <textarea id="redpen_opaque" rows="4" data-redpen="opaqueTags" placeholder="sola_hud | scene_header"></textarea>

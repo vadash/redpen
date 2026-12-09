@@ -1,31 +1,81 @@
 // @ts-strict
 
-const LIST_SPLIT = /[\n|]/u
+const FLAG_CHAR = /[a-z]/iu
+/** @type {string} */
+const PLAIN_WORDS =
+  "law|legal|legally|ruling|rule|rules|tax|taxed|taxes|invoice|invoices|receipt|receipts|bill|bills|billing|billed|bank|banked|banking|deposit|deposits|account|accounts|accounting|audit|audits|ledger|ledgers|filing|filed|contract|contracts|binding|clause|clauses|statute|statutes|court|judge|judges|lawyer|lawyers|attorney|precedent|appeal|appeals|policy|jurisdiction|constitutional|license|lease|economy|economic|currency|financing|finance|financial|transaction|transactions|fee|fees|fined|penalty|permit|protocol|protocols|procedure|procedures|regulation|regulations|compliance|evidence|proof|witness|testimony|verdict|verdicts|claim|claims|dispute|debt|debts|owed|owes|payment|payments|balance|budget|retail|subscription|professional|unprofessional|misconduct|malpractice|reportable|forensic|inspection|inspector|appraisal|assessment|evaluation|quarterly|fiscal|revenue|asset|liability|equity|collateral|escrow|notarized|terms|conditions|arbitration|indemnity|waiver|disclaimer|statutory|municipal|federal|felony|misdemeanor|prosecution|defendant|plaintiff|tribunal|hearing|docket|subpoena|bail|parole|probation|for the record|logged|noted|noted down|that goes in my ledger|the ledger|that's the law|there are rules|there are laws|it's arithmetic|the math|i counted|three times|that's illegal|you can't just say|new rule|new ruling|infraction|violation|exhibit|objection|sustained|overruled|motion denied|case closed|rest my case|verbatim|tally|keeping score|on the books|off the books|fine print|stipulation|bylaw|paper trail|audit trail|for the minutes|on the record|off the record|itemized"
+
+/** @type {string[]} */
+const WORD_PATTERNS = [
+  String.raw`/\byou\s+did\b[^.!?]{1,40},\s+in\b[^.!?]{1,40},\s+at\b[^.!?]*/iu`,
+  String.raw`/\bthat['‘’]s\s+(?:one|two|three|four|five|\d+)\s+times?\s+now\b[^.!?]*/iu`,
+  String.raw`/\b(?:strike|point)\s+(?:one|two|three)\b[^.!?]*/iu`,
+  String.raw`/\bexhibit\s+[a-z]\b[^.!?]*/iu`,
+  String.raw`/\bcount:?\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\b[^.!?]*/iu`,
+]
 
 /** @type {string} */
-export const DEFAULT_WORDS =
-  "law|legal|legally|ruling|rule|rules|tax|taxed|taxes|invoice|invoices|receipt|receipts|bill|bills|billing|billed|bank|banked|banking|deposit|deposits|account|accounts|accounting|audit|audits|ledger|ledgers|filing|filed|contract|contracts|binding|clause|clauses|statute|statutes|court|judge|judges|lawyer|lawyers|attorney|precedent|appeal|appeals|policy|jurisdiction|constitutional|license|lease|economy|economic|currency|financing|finance|financial|transaction|transactions|fee|fees|fined|penalty|permit|protocol|protocols|procedure|procedures|regulation|regulations|compliance|evidence|proof|witness|testimony|verdict|verdicts|claim|claims|dispute|debt|debts|owed|owes|payment|payments|balance|budget|retail|subscription|professional|unprofessional|misconduct|malpractice|reportable|forensic|inspection|inspector|appraisal|assessment|evaluation|quarterly|fiscal|revenue|asset|liability|equity|collateral|escrow|notarized|terms|conditions|arbitration|indemnity|waiver|disclaimer|statutory|municipal|federal|felony|misdemeanor|prosecution|defendant|plaintiff|tribunal|hearing|docket|subpoena|bail|parole|probation|for the record|logged|noted|noted down|that goes in my ledger|the ledger|that's the law|there are rules|there are laws|it's arithmetic|the math|i counted|three times|that's illegal|you can't just say|new rule|new ruling"
+export const DEFAULT_WORDS = `${PLAIN_WORDS}\n${WORD_PATTERNS.join('\n')}`
 
 /** @type {string} */
 export const DEFAULT_OPAQUE =
   'style|script|svg|details|summary|div|section|article|header|footer|nav|aside|main|table|thead|tbody|tfoot|tr|td|th|ul|ol|li|dl|dt|dd|form|input|select|option|textarea|button|label|scene_header|sola_hud|sola_board|sola_easel|sola_text|chatterbox|bond|fengine|thought_engine|heart|char_matrix|monitor'
 
 /**
+ * Splits on newlines and `|`, except inside a `/.../flags` entry: regex
+ * bodies may contain both. A `/` opens a regex only at the start of an
+ * entry, so plain entries such as `and/or` stay intact.
  * @param {string | string[] | null | undefined} value
  * @returns {string[]}
  */
 export function splitList(value) {
   if (value === undefined || value === null) return []
-  const items = Array.isArray(value) ? value : String(value).split(LIST_SPLIT)
   /** @type {Set<string>} */
   const seen = new Set()
   /** @type {string[]} */
   const found = []
-  for (const item of items) {
-    const text = String(item).trim()
-    if (!text || seen.has(text)) continue
-    seen.add(text)
-    found.push(text)
+  /** @param {string} entry */
+  const push = (entry) => {
+    if (!entry || seen.has(entry)) return
+    seen.add(entry)
+    found.push(entry)
   }
+  if (Array.isArray(value)) {
+    for (const item of value) push(String(item).trim())
+    return found
+  }
+  const text = String(value)
+  let buffer = ''
+  /** @param {string} [entry] */
+  const flush = (entry) => {
+    push((entry ?? buffer).trim())
+    buffer = ''
+  }
+  for (let at = 0; at < text.length; ) {
+    const char = text[at]
+    if (char === '\n' || char === '|') {
+      flush()
+      at++
+    } else if (char === '/' && !buffer.trim()) {
+      let end = at + 1
+      let inClass = false
+      while (end < text.length) {
+        const inner = text[end]
+        if (inner === '\\') end++
+        else if (inner === '[') inClass = true
+        else if (inner === ']') inClass = false
+        else if (inner === '/' && !inClass) break
+        end++
+      }
+      let flagsEnd = Math.min(end + 1, text.length)
+      while (flagsEnd < text.length && FLAG_CHAR.test(text[flagsEnd])) flagsEnd++
+      flush(text.slice(at, flagsEnd))
+      at = flagsEnd
+    } else {
+      buffer += char
+      at++
+    }
+  }
+  flush()
   return found
 }
