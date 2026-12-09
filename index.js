@@ -191,7 +191,7 @@ function ticFooterEl(count) {
 function renderTics(rows) {
   if (!ticsEl) return
   const lists = ticLists()
-  const stored = lists.dismissed.length + lists.adopted.length
+  const stored = lists.dismissed.length
   ticsEl.textContent = ''
   if (rows.length === 0 && stored === 0) {
     ticsEl.hidden = true
@@ -219,10 +219,12 @@ function renderTicFailure() {
 }
 
 async function refreshTics() {
+  const epoch = chatEpoch
+  let enabled = false
   try {
     if (!ticsEl) return
-    const epoch = chatEpoch
     const options = settings()
+    enabled = Boolean(options.enabled)
     if (!options.enabled) {
       ticsEl.textContent = ''
       ticsEl.hidden = true
@@ -241,14 +243,16 @@ async function refreshTics() {
     } catch (error) {
       // biome-ignore lint/suspicious/noConsole: a failed lookup must stay visible because the drawer section is where the user sees it
       console.error('Redpen could not look for repeated phrases:', error)
-      if (epoch === chatEpoch) renderTicFailure()
+      if (epoch === chatEpoch && settings().enabled) renderTicFailure()
       return
     }
-    if (epoch !== chatEpoch) return
+    if (epoch !== chatEpoch || !settings().enabled) return
     renderTics(rows)
   } catch (error) {
     // biome-ignore lint/suspicious/noConsole: a failed refresh must stay visible because the host gives no other error channel here
     console.error('Redpen could not look for repeated phrases:', error)
+    errorToast('Redpen could not look for repeated phrases.')
+    if (epoch === chatEpoch && enabled) renderTicFailure()
   }
 }
 
@@ -271,6 +275,8 @@ async function addTicToList(row) {
   } catch (error) {
     // biome-ignore lint/suspicious/noConsole: a failed add must stay visible because the host gives no other error channel here
     console.error('Redpen could not add the repeated phrase to its list:', error)
+    errorToast('Redpen could not add the repeated phrase.')
+    void refreshTics()
   }
 }
 
@@ -284,6 +290,8 @@ async function dismissTic(row) {
   } catch (error) {
     // biome-ignore lint/suspicious/noConsole: a failed dismiss must stay visible because the host gives no other error channel here
     console.error('Redpen could not dismiss the repeated phrase:', error)
+    errorToast('Redpen could not dismiss the repeated phrase.')
+    void refreshTics()
   }
 }
 
@@ -297,6 +305,8 @@ async function clearTics() {
   } catch (error) {
     // biome-ignore lint/suspicious/noConsole: a failed clear must stay visible because the host gives no other error channel here
     console.error('Redpen could not clear the dismissed phrases:', error)
+    errorToast('Redpen could not clear the dismissed phrases.')
+    void refreshTics()
   }
 }
 
@@ -422,6 +432,7 @@ async function openCuts(id) {
   await trySave()
   sweep(id)
   refreshCounts()
+  void refreshTics()
 }
 
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: one host flow (load, batch, save, refresh) sharing batch state; the steps do not separate cleanly
@@ -518,6 +529,7 @@ function readInput(input, percent) {
   return percent ? Number(input.value) / 100 : Number(input.value)
 }
 
+// biome-ignore lint/complexity/noExcessiveLinesPerFunction: one mount flow (panel, bindings, buttons) sharing panel refs; the steps do not separate cleanly
 async function mountSettings() {
   const host =
     document.querySelector('#extensions_settings2') ??
@@ -570,6 +582,8 @@ async function mountSettings() {
     else void runBatch()
   })
   restoreButton?.addEventListener('click', () => void runRevertAll())
+  const drawerToggle = panel.querySelector('.inline-drawer-toggle')
+  drawerToggle?.addEventListener('click', () => void refreshTics())
   refreshCounts()
   void refreshTics()
 }
@@ -587,6 +601,7 @@ eventSource.on(eventTypes.MESSAGE_SWIPED, (id) => {
 eventSource.on(eventTypes.MESSAGE_UPDATED, (id) => {
   sweep(id)
   refreshCounts()
+  void refreshTics()
 })
 eventSource.on(eventTypes.MESSAGE_EDITED, (id) => {
   sweep(id)
