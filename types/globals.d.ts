@@ -9,6 +9,7 @@ interface RedpenHistoryRecord {
   result: string
   cuts: RedpenCut[]
   spans: [number, number][]
+  fingerprint?: string
 }
 
 interface RedpenSwipeInfo {

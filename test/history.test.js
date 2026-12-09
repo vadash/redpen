@@ -9,6 +9,7 @@ import {
   processAll,
   processMessage,
   recordOf,
+  originalOf,
   restorableCounts,
   restoreMessage,
   revertAll,
@@ -106,7 +107,11 @@ test('a zero-cut reply is recorded as clean and clears unconditionally on restor
   assert.equal(status, 'clean')
   assert.equal(message.mes, text)
   const record = recordOf(message)
-  assert.deepEqual(record, { original: text, result: text, cuts: [], spans: [] })
+  assert.equal(record?.original, text)
+  assert.equal(record?.result, text)
+  assert.deepEqual(record?.cuts, [])
+  assert.deepEqual(record?.spans, [])
+  assert.equal(typeof record?.fingerprint, 'string')
   assert.deepEqual(message.swipe_info[0].extra.redpen, record)
   assert.equal(menuCount(message), 0)
   message.mes = 'Edited after processing.'
@@ -145,6 +150,67 @@ test('a recorded message is skipped without calling the scorer', async () => {
   assert.equal(status, 'recorded')
   assert.deepEqual(calls, [])
   assert.equal(message.mes, workedResult)
+})
+
+test('originalOf returns the recorded original from either slot, else mes', () => {
+  const record = {
+    original: worked,
+    result: workedResult,
+    cuts: [{ kind: 'sentence', removed: 'Her breath hitches.' }],
+    spans: [],
+  }
+  assert.equal(originalOf({ mes: workedResult, extra: { redpen: record } }), worked)
+  const swiped = {
+    mes: workedResult,
+    swipes: [workedResult],
+    swipe_id: 0,
+    swipe_info: [{ extra: { redpen: record } }],
+    extra: { redpen: record },
+  }
+  assert.equal(originalOf(swiped), worked)
+  assert.equal(originalOf({ mes: worked }), worked)
+})
+test('a clean record re-scans when the threshold lowers, but not under the same settings', async () => {
+  const message = { mes: worked, swipes: [worked], swipe_id: 0, swipe_info: [{ extra: {} }] }
+  const score = scorer(['Her breath hitches', 'jaw tight'], 0.95)
+  const strict = { ...settings, threshold: 0.99 }
+  assert.equal(await processMessage(message, score, strict, 1), 'clean')
+  assert.notEqual(recordOf(message), null)
+  const calls = []
+  const counting = (text) => {
+    calls.push(text)
+    return score(text)
+  }
+  assert.equal(await processMessage(message, counting, strict, 1), 'recorded')
+  assert.deepEqual(calls, [])
+  assert.equal(await processMessage(message, score, { ...settings, threshold: 0.9 }, 1), 'cut')
+  assert.equal(message.mes, workedResult)
+  assert.equal(recordOf(message)?.original, worked)
+})
+
+test('a clean record re-scans when customWords gains a phrase', async () => {
+  const text = 'like a legal gray area'
+  const message = { mes: text, swipes: [text], swipe_id: 0, swipe_info: [{ extra: {} }] }
+  const base = { ...DEFAULTS, useDefaultWords: false, customWords: '' }
+  assert.equal(await processMessage(message, scorer([]), base, 1), 'clean')
+  assert.equal(
+    await processMessage(message, scorer([]), { ...base, customWords: 'legal' }, 1),
+    'cut',
+  )
+  assert.equal(message.mes, 'like a gray area')
+})
+
+test('a hand-edited clean message stays recorded when settings change', async () => {
+  const text = 'He sets the cup down on the table.'
+  const message = { mes: text, swipes: [text], swipe_id: 0, swipe_info: [{ extra: {} }] }
+  assert.equal(await processMessage(message, scorer([]), settings, 1), 'clean')
+  message.mes = 'Edited by hand after scanning.'
+  assert.equal(
+    await processMessage(message, scorer([]), { ...settings, threshold: 0.5 }, 1),
+    'recorded',
+  )
+  assert.equal(message.mes, 'Edited by hand after scanning.')
+  assert.notEqual(recordOf(message), null)
 })
 
 test('a swipe or edit during scoring discards the result', async () => {

@@ -11,6 +11,7 @@
  * @property {string} result
  * @property {Cut[]} cuts
  * @property {Range[]} spans
+ * @property {string} [fingerprint] settings fingerprint the record was written under; absent on records written before fingerprints existed
  * @typedef {Object} SwipeInfo
  * @property {Record<string, unknown>} [extra]
  * @typedef {Object} ChatMessage
@@ -41,7 +42,8 @@
  * @property {number} clean
  */
 
-import { redpen } from './cut.js'
+import { DEFAULTS, redpen } from './cut.js'
+import { splitList } from './lists.js'
 
 /**
  * @param {ChatMessage} message
@@ -86,6 +88,46 @@ function sameRecord(a, b) {
 }
 
 /**
+ * Fingerprint of every setting that can change a cut decision, over the same
+ * defaults merge `redpen()` applies. List settings normalize through
+ * `splitList`, so string and array spellings of one list fingerprint alike.
+ * @param {Parameters<typeof redpen>[2]} settings
+ * @returns {string}
+ */
+function fingerprintOf(settings) {
+  const config = { ...DEFAULTS, ...settings }
+  return JSON.stringify([
+    config.threshold,
+    config.maxCutFraction,
+    config.cutSentences,
+    config.cutTails,
+    config.scorchFallback,
+    config.useDefaultWords,
+    splitList(config.customWords),
+    splitList(config.opaqueTags),
+  ])
+}
+
+/**
+ * Whether a clean record re-scans under the current settings: written under
+ * a different fingerprint (or before fingerprints existed) and not
+ * hand-edited since (`mes` still equals its result), unless the receipt
+ * continues the reply. Cut records never re-scan implicitly.
+ * @param {HistoryRecord} record
+ * @param {string} fingerprint
+ * @param {ChatMessage} message
+ * @param {boolean} continues
+ * @returns {boolean}
+ */
+function cleanRescan(record, fingerprint, message, continues) {
+  return (
+    cutCount(record) === 0 &&
+    record.fingerprint !== fingerprint &&
+    (continues || message.mes === record.result)
+  )
+}
+
+/**
  * The active swipe slot holds the record for swipeable messages and the top
  * level mirrors it, because a swipe switch replaces the top level from the
  * slot. A top level record still counts when no slot carries one (a record
@@ -121,6 +163,17 @@ export function recordOf(message) {
   const top = message.extra?.redpen
   if (top !== undefined && top !== null) return /** @type {HistoryRecord} */ (top)
   return null
+}
+
+/**
+ * Pre-Redpen text of a message: the recorded original when a record exists,
+ * otherwise the current text. Exported-chat readers score the original, not
+ * the already-cut `mes`.
+ * @param {ChatMessage} message
+ * @returns {string}
+ */
+export function originalOf(message) {
+  return recordOf(message)?.original ?? message.mes
 }
 
 /**
@@ -193,9 +246,13 @@ export function menuCount(message) {
  * the appended text and processed again, so a sentence or quote spanning
  * the join is scored whole and restore returns the joined original. A
  * hand-edited message does not start with the recorded result and stays
- * recorded, keeping its diverged restore behaviour. A swipe or edit that
- * lands while scoring runs also stays recorded: the result is discarded
- * rather than written over the new text or into the new swipe's slot.
+ * recorded, keeping its diverged restore behaviour. A clean record (no cuts)
+ * written under different settings re-scans from its original on the next
+ * pass, so a later threshold or wordlist change can still cut it; a
+ * hand-edited clean message stays recorded. Cut records never re-scan
+ * implicitly: restore, then re-process. A swipe or edit that lands while
+ * scoring runs also stays recorded: the result is discarded rather than
+ * written over the new text or into the new swipe's slot.
  * @param {ChatMessage} message
  * @param {Parameters<typeof redpen>[1]} score
  * @param {Parameters<typeof redpen>[2]} settings
@@ -206,14 +263,17 @@ export function menuCount(message) {
 export async function processMessage(message, score, settings, index, type) {
   if (!eligible(message, index)) return 'ineligible'
   let original = message.mes
+  const fingerprint = fingerprintOf(settings)
   const record = recordOf(message)
   if (record) {
     const continues =
       (type === 'continue' || type === 'append') &&
       message.mes.startsWith(record.result) &&
       message.mes.length > record.result.length
-    if (!continues) return 'recorded'
-    original = record.original + message.mes.slice(record.result.length)
+    if (!continues && !cleanRescan(record, fingerprint, message, continues)) return 'recorded'
+    original = continues
+      ? record.original + message.mes.slice(record.result.length)
+      : record.original
   }
   const mesAtStart = message.mes
   const swipeAtStart = swipeIndex(message)
@@ -227,6 +287,7 @@ export async function processMessage(message, score, settings, index, type) {
     result: result.text,
     cuts: result.cuts,
     spans: result.spans,
+    fingerprint,
   })
   return result.cuts.length > 0 ? 'cut' : 'clean'
 }
