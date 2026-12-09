@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { DEFAULTS, redpen } from '../src/cut.js'
 import { pieces, sentences } from '../src/text.js'
+import { entryLemmas, pieceLemmas } from '../src/pos.js'
 import { DEFAULT_WORDS, splitList } from '../src/lists.js'
 import { parseMarkup, pruneEmptyTags, removeText } from '../src/markup.js'
 import { scorer } from './scorer.js'
@@ -517,6 +518,44 @@ test('a regex entry stays exact and gains no lemma match', async () => {
     (await scorch('He smelled of ozone today now.', { customWords: '/smelled/' })).text,
     'He of ozone today now.',
   )
+})
+
+test('listed logged, noted, and fined never lemma-match log, note, or fine', async () => {
+  const settings = { customWords: 'logged|noted|fined' }
+  const texts = [
+    'A fallen log lies there today now.',
+    'That is a love note today now.',
+    'He is doing fine today now.',
+  ]
+  const results = await Promise.all(texts.map((text) => scorch(text, settings)))
+  results.forEach((result, at) => {
+    assert.equal(result.text, texts[at])
+  })
+})
+
+test('a trap form still deletes by exact match, and its base form lemmatizes the verb', async () => {
+  assert.equal(
+    (await scorch('I logged the ozone today now.', { customWords: 'logged' })).text,
+    'I the ozone today now.',
+  )
+  assert.equal(
+    (await scorch('He logged the ozone today now.', { customWords: 'log' })).text,
+    'He the ozone today now.',
+  )
+})
+
+test('a verb entry never lemma-matches the same word as a plural noun', async () => {
+  const text = 'The smells are strong today now.'
+  assert.equal((await scorch(text, { customWords: 'smell' })).text, text)
+})
+
+test('entry lemmas are typed, skip trap forms, and are cached by entry list', async () => {
+  const words = ['smell', 'clauses', 'logged', 'noted', 'fined']
+  const first = await entryLemmas(words)
+  assert.deepEqual([...first].sort(), ['N:clause', 'V:smell'])
+  first.delete('V:smell')
+  assert.deepEqual([...(await entryLemmas(words))].sort(), ['N:clause', 'V:smell'])
+  assert.deepEqual(await pieceLemmas('   ', [{ start: 0, end: 1 }]), [null])
 })
 
 test('curly apostrophes match straight list entries and the other way', async () => {

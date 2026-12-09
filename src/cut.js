@@ -535,7 +535,7 @@ async function modelDecide(sentence, context, settings, score) {
  */
 async function addLemmaMatches(masked, words, labels, matches, found) {
   const eligible = words.filter((word) => regexOf(word) === null && SINGLE_WORD.test(word))
-  if (eligible.length === 0) return
+  if (eligible.length === 0 || found.length === 0 || !masked.trim()) return
   const lemmas = await entryLemmas(eligible)
   if (lemmas.size === 0) return
   const replyLemmas = await pieceLemmas(masked, found)
