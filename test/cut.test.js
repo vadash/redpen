@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { DEFAULTS, redpen } from '../src/cut.js'
 import { pieces, sentences } from '../src/text.js'
-import { entryLemmas, pieceLemmas } from '../src/pos.js'
+import { analyzeSentences, entryLemmas } from '../src/pos.js'
 import { DEFAULT_WORDS, splitList } from '../src/lists.js'
 import { parseMarkup, pruneEmptyTags, removeText } from '../src/markup.js'
 import { scorer } from './scorer.js'
@@ -640,7 +640,11 @@ test('entry lemmas are typed, skip trap forms, and are cached by entry list', as
   assert.deepEqual([...first].sort(), ['N:clause', 'V:smell'])
   first.delete('V:smell')
   assert.deepEqual([...(await entryLemmas(words))].sort(), ['N:clause', 'V:smell'])
-  assert.deepEqual(await pieceLemmas('   ', [{ start: 0, end: 1 }]), [null])
+  assert.deepEqual(await analyzeSentences('   '), {
+    tagsBySpan: new Map(),
+    lemmasBySpan: new Map(),
+    structural: [],
+  })
 })
 
 test('built-in gerund nouns do not lemmatize to ordinary verbs', async () => {

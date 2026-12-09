@@ -3,9 +3,6 @@
 import { sentences } from './text.js'
 
 /**
- * @typedef {Object} WordPiece
- * @property {number} start
- * @property {number} end
  * @typedef {Object} Term
  * @property {string} text
  * @property {number} start
@@ -647,77 +644,4 @@ export async function analyzeSentences(text, ranges = sentences(text)) {
     }
   }
   return { tagsBySpan, lemmasBySpan, structural }
-}
-
-/** Drops every cached sentence analysis. */
-export function clearSentenceCache() {
-  sentenceCache.clear()
-}
-
-/**
- * Sentences holding a word piece, for callers that annotate pieces only.
- * @param {string} text
- * @param {WordPiece[]} wordPieces
- * @returns {{ start: number, end: number }[]}
- */
-function neededRanges(text, wordPieces) {
-  const ranges = sentences(text)
-  /** @type {Set<number>} */
-  const needed = new Set()
-  for (const piece of wordPieces) {
-    const at = ranges.findIndex((range) => piece.start >= range.start && piece.start < range.end)
-    if (at >= 0) needed.add(at)
-  }
-  return [...needed]
-    .map((at) => /** @type {{ start: number, end: number }} */ (ranges[at]))
-    .filter(Boolean)
-}
-
-/**
- * Typed lemma per word piece, aligned with the input pieces. A piece
- * gets a lemma only when a term span equals the piece span exactly, so
- * the caller's tokenization stays authoritative and POS only annotates
- * it. Pieces with no matching verb or noun term get null. Blank text
- * (or no pieces) returns nulls without loading or parsing anything.
- * Only sentences holding a piece are parsed, one at a time, so every
- * clone and transform inside the parse stays within a single sentence
- * instead of scaling with the whole reply per verb phrase.
- * @param {string} text
- * @param {WordPiece[]} wordPieces
- * @returns {Promise<(string | null)[]>}
- */
-export async function pieceLemmas(text, wordPieces) {
-  if (wordPieces.length === 0 || !text.trim()) return wordPieces.map(() => null)
-  const { lemmasBySpan } = await analyzeSentences(text, neededRanges(text, wordPieces))
-  return wordPieces.map((piece) => lemmasBySpan.get(`${piece.start}:${piece.end}`) ?? null)
-}
-
-/**
- * Spans of the structural slop patterns a word list cannot express:
- * goldfish mouths, white knuckles, and `you #Verb` indictments followed by
- * two comma-led locatives. Each Intl sentence is parsed on its own. Blank
- * text returns no matches without loading compromise. Sentences without
- * any trope noun or `you` skip the matchers entirely.
- * @param {string} text
- * @returns {Promise<MatchRange[]>}
- */
-export async function structuralMatches(text) {
-  if (!text.trim()) return []
-  const { structural } = await analyzeSentences(text)
-  return structural
-}
-
-/**
- * POS tags per word piece, aligned with the input pieces. A piece gets the
- * tags of the term whose span equals it exactly; pieces with no matching
- * term get an empty array. Blank text (or no pieces) returns empty arrays
- * without loading compromise. Only sentences holding a piece are parsed.
- * @param {string} text
- * @param {WordPiece[]} wordPieces
- * @returns {Promise<string[][]>}
- */
-export async function pieceTags(text, wordPieces) {
-  if (wordPieces.length === 0 || !text.trim()) return wordPieces.map(() => [])
-  const { tagsBySpan } = await analyzeSentences(text, neededRanges(text, wordPieces))
-  return wordPieces.map((piece) => tagsBySpan.get(`${piece.start}:${piece.end}`) ?? [])
 }
