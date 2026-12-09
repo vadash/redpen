@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { DEFAULTS, pieces } from '../src/cut.js'
+import { DEFAULTS } from '../src/cut.js'
 import {
   clearRecord,
   eligible,
@@ -14,18 +14,7 @@ import {
   revertAll,
   writeRecord,
 } from '../src/history.js'
-
-const scorer =
-  (hot, prob = 0.999) =>
-  (text) => {
-    const spans = hot
-      .filter((h) => text.includes(h))
-      .map((h) => [text.indexOf(h), text.indexOf(h) + h.length])
-    return pieces(text).map((p) => ({
-      ...p,
-      prob: spans.some(([a, z]) => p.start >= a && p.end <= z) ? prob : 0.01,
-    }))
-  }
+import { scorer } from './scorer.js'
 
 // A scorer that records every text it sees, throws on texts containing "Boom", and
 // otherwise flags the worked-example phrases like the cut-test scorer.

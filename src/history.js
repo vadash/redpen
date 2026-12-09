@@ -64,6 +64,15 @@ function cutCount(record) {
 }
 
 /**
+ * @param {HistoryRecord} record
+ * @param {ChatMessage} message
+ * @returns {boolean}
+ */
+function diverged(record, message) {
+  return cutCount(record) > 0 && message.mes !== record.result
+}
+
+/**
  * The active swipe slot holds the record for swipeable messages and the top
  * level mirrors it, because a swipe switch replaces the top level from the
  * slot. A top level record still counts when a slot has none.
@@ -128,7 +137,7 @@ export function eligible(message, index) {
  */
 export function isDiverged(message) {
   const record = recordOf(message)
-  return record !== null && cutCount(record) > 0 && message.mes !== record.result
+  return record !== null && diverged(record, message)
 }
 
 /**
@@ -209,7 +218,7 @@ export function restoreMessage(message) {
     clearRecord(message)
     return 'clean-cleared'
   }
-  if (message.mes !== record.result) return 'diverged'
+  if (diverged(record, message)) return 'diverged'
   message.mes = record.original
   const swipe = swipeIndex(message)
   if (swipe >= 0 && message.swipes) message.swipes[swipe] = record.original
@@ -245,10 +254,10 @@ export function restorableCounts(messages) {
     if (!record) continue
     if (!cutCount(record)) {
       counts.clean++
-    } else if (message.mes === record.result) {
-      counts.restorable++
-    } else {
+    } else if (diverged(record, message)) {
       counts.diverged++
+    } else {
+      counts.restorable++
     }
   }
   return counts

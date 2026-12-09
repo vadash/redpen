@@ -23,7 +23,6 @@
  * @property {number} end
  * @typedef {Object} KeptSegment
  * @property {number} origStart
- * @property {number} origEnd
  * @property {number} interStart
  * @property {number} interEnd
  * @typedef {Object} Core
@@ -573,7 +572,6 @@ function mapSpans(text, modelRanges, intermediateRanges) {
     if (start > origAt)
       segments.push({
         origStart: origAt,
-        origEnd: start,
         interStart: interAt,
         interEnd: interAt + (start - origAt),
       })
@@ -583,7 +581,6 @@ function mapSpans(text, modelRanges, intermediateRanges) {
   if (origAt < text.length)
     segments.push({
       origStart: origAt,
-      origEnd: text.length,
       interStart: interAt,
       interEnd: interAt + (text.length - origAt),
     })
