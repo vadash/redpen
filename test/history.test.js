@@ -1,0 +1,393 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { DEFAULTS, pieces } from '../src/cut.js'
+import {
+  clearRecord,
+  eligible,
+  isDiverged,
+  menuCount,
+  processAll,
+  processMessage,
+  recordOf,
+  restorableCounts,
+  restoreMessage,
+  revertAll,
+  writeRecord,
+} from '../src/history.js'
+
+const scorer =
+  (hot, prob = 0.999) =>
+  (text) => {
+    const spans = hot
+      .filter((h) => text.includes(h))
+      .map((h) => [text.indexOf(h), text.indexOf(h) + h.length])
+    return pieces(text).map((p) => ({
+      ...p,
+      prob: spans.some(([a, z]) => p.start >= a && p.end <= z) ? prob : 0.01,
+    }))
+  }
+
+// A scorer that records every text it sees, throws on texts containing "Boom", and
+// otherwise flags the worked-example phrases like the cut-test scorer.
+function trackingScorer(calls) {
+  const base = scorer(['Her breath hitches', 'jaw tight'])
+  return (text) => {
+    calls.push(text)
+    if (text.includes('Boom')) throw new Error('model down')
+    return base(text)
+  }
+}
+
+const settings = { ...DEFAULTS, words: '', maxCutFraction: 1 }
+const worked = 'She crosses the room. Her breath hitches. He sets the cup down, jaw tight.'
+const workedResult = 'She crosses the room. He sets the cup down.'
+
+function silent(fn) {
+  const original = console.error
+  console.error = () => undefined
+  return Promise.resolve()
+    .then(fn)
+    .finally(() => {
+      console.error = original
+    })
+}
+
+test('processMessage cuts the active swipe and records the original in both places', async () => {
+  const message = {
+    mes: worked,
+    swipes: [worked],
+    swipe_id: 0,
+    extra: { keep: 'top' },
+    swipe_info: [{ extra: { keep: 'slot' } }],
+  }
+  const status = await processMessage(
+    message,
+    scorer(['Her breath hitches', 'jaw tight']),
+    settings,
+    1,
+  )
+  assert.equal(status, 'cut')
+  assert.equal(message.mes, workedResult)
+  assert.equal(message.swipes[0], workedResult)
+  const record = recordOf(message)
+  assert.equal(record.original, worked)
+  assert.equal(record.result, workedResult)
+  assert.deepEqual(
+    record.cuts.map((c) => [c.kind, c.removed]),
+    [
+      ['sentence', 'Her breath hitches.'],
+      ['tail', ', jaw tight'],
+    ],
+  )
+  assert.deepEqual(
+    record.spans.map(([start, end]) => worked.slice(start, end)),
+    ['Her breath hitches. ', ', jaw tight'],
+  )
+  assert.deepEqual(message.extra.redpen, record)
+  assert.deepEqual(message.swipe_info[0].extra.redpen, record)
+  assert.equal(message.extra.keep, 'top')
+  assert.equal(message.swipe_info[0].extra.keep, 'slot')
+  assert.equal(menuCount(message), 2)
+})
+
+test('restoreMessage brings back the original exactly and clears both records', async () => {
+  const message = {
+    mes: worked,
+    swipes: [worked],
+    swipe_id: 0,
+    extra: { keep: 'top' },
+    swipe_info: [{ extra: { keep: 'slot' } }],
+  }
+  await processMessage(message, scorer(['Her breath hitches', 'jaw tight']), settings, 1)
+  assert.equal(restoreMessage(message), 'restored')
+  assert.equal(message.mes, worked)
+  assert.equal(message.swipes[0], worked)
+  assert.equal(recordOf(message), null)
+  assert.equal(message.extra.redpen, undefined)
+  assert.equal(message.swipe_info[0].extra.redpen, undefined)
+  assert.equal(message.extra.keep, 'top')
+  assert.equal(message.swipe_info[0].extra.keep, 'slot')
+  assert.equal(menuCount(message), 0)
+})
+
+test('a zero-cut reply is recorded as clean and clears unconditionally on restore', async () => {
+  const text = 'He sets the cup down on the table.'
+  const message = { mes: text, swipes: [text], swipe_id: 0, swipe_info: [{ extra: {} }] }
+  const status = await processMessage(message, scorer([]), settings, 1)
+  assert.equal(status, 'clean')
+  assert.equal(message.mes, text)
+  const record = recordOf(message)
+  assert.deepEqual(record, { original: text, result: text, cuts: [], spans: [] })
+  assert.deepEqual(message.swipe_info[0].extra.redpen, record)
+  assert.equal(menuCount(message), 0)
+  message.mes = 'Edited after processing.'
+  assert.equal(isDiverged(message), false)
+  assert.equal(restoreMessage(message), 'clean-cleared')
+  assert.equal(message.mes, 'Edited after processing.')
+  assert.equal(recordOf(message), null)
+})
+
+test('a scorer failure applies nothing and records nothing', async () => {
+  const text = 'like a legal gray area'
+  const message = { mes: text, swipes: [text], swipe_id: 0, swipe_info: [{ extra: {} }] }
+  const status = await silent(() =>
+    processMessage(
+      message,
+      () => {
+        throw new Error('model down')
+      },
+      { ...DEFAULTS, words: 'legal' },
+      1,
+    ),
+  )
+  assert.equal(status, 'failed')
+  assert.equal(message.mes, text)
+  assert.equal(message.swipes[0], text)
+  assert.equal(recordOf(message), null)
+  assert.equal(message.extra?.redpen, undefined)
+  assert.equal(message.swipe_info[0].extra.redpen, undefined)
+})
+
+test('a recorded message is skipped without calling the scorer', async () => {
+  const message = { mes: worked, swipes: [worked], swipe_id: 0, swipe_info: [{ extra: {} }] }
+  await processMessage(message, scorer(['Her breath hitches', 'jaw tight']), settings, 1)
+  const calls = []
+  const status = await processMessage(message, trackingScorer(calls), settings, 1)
+  assert.equal(status, 'recorded')
+  assert.deepEqual(calls, [])
+  assert.equal(message.mes, workedResult)
+})
+
+test('ineligible messages are skipped without calling the scorer', async () => {
+  const cases = [
+    { message: { mes: worked, is_user: true }, index: 1 },
+    { message: { mes: worked, is_system: true }, index: 1 },
+    { message: { mes: worked }, index: 0 },
+    { message: { mes: '' }, index: 1 },
+    { message: { mes: '   ' }, index: 1 },
+  ]
+  for (const { message, index } of cases) {
+    const calls = []
+    const status = await processMessage(message, trackingScorer(calls), settings, index)
+    assert.equal(status, 'ineligible')
+    assert.deepEqual(calls, [])
+    assert.equal(recordOf(message), null)
+  }
+  assert.equal(eligible({ mes: worked }, 1), true)
+  assert.equal(eligible({ mes: worked }, 0), false)
+  assert.equal(eligible({ mes: worked, is_user: true }, 1), false)
+})
+test('eligibility takes precedence over a recorded greeting', async () => {
+  const text = 'Recorded greeting at the top stays.'
+  const greeting = { mes: text }
+  writeRecord(greeting, {
+    original: text,
+    result: text,
+    cuts: [{ kind: 'sentence', score: 0.9, removed: 'Recorded greeting' }],
+    spans: [[0, 8]],
+  })
+  const calls = []
+  assert.equal(await processMessage(greeting, trackingScorer(calls), settings, 0), 'ineligible')
+  assert.deepEqual(calls, [])
+  assert.equal(greeting.mes, text)
+  assert.notEqual(recordOf(greeting), null)
+
+  const cuttable = { mes: worked, swipes: [worked], swipe_id: 0, swipe_info: [{ extra: {} }] }
+  const counts = await processAll(
+    [greeting, cuttable],
+    scorer(['Her breath hitches', 'jaw tight']),
+    settings,
+  )
+  assert.deepEqual(counts, {
+    cut: 1,
+    clean: 0,
+    failed: 0,
+    recorded: 0,
+    stopped: false,
+    total: 1,
+  })
+  assert.equal(greeting.mes, text)
+  assert.notEqual(recordOf(greeting), null)
+  assert.equal(cuttable.mes, workedResult)
+})
+
+test('only the active swipe is applied and recorded', async () => {
+  const message = {
+    mes: worked,
+    swipes: ['An earlier swipe stays as it was.', worked],
+    swipe_id: 1,
+    extra: {},
+    swipe_info: [{ extra: { a: 1 } }, { extra: { b: 2 } }],
+  }
+  await processMessage(message, scorer(['Her breath hitches', 'jaw tight']), settings, 1)
+  assert.equal(message.swipes[0], 'An earlier swipe stays as it was.')
+  assert.equal(message.swipes[1], workedResult)
+  assert.equal(message.swipe_info[0].extra.redpen, undefined)
+  assert.equal(message.swipe_info[0].extra.a, 1)
+  assert.deepEqual(message.swipe_info[1].extra.redpen, recordOf(message))
+  assert.equal(message.swipe_info[1].extra.b, 2)
+  assert.equal(restoreMessage(message), 'restored')
+  assert.equal(message.swipes[1], worked)
+  assert.equal(message.swipe_info[1].extra.redpen, undefined)
+  assert.equal(message.extra.redpen, undefined)
+})
+
+test('writeRecord creates missing containers without clobbering existing keys', () => {
+  const record = { original: 'a', result: 'a', cuts: [], spans: [] }
+  const bare = { mes: 'a' }
+  writeRecord(bare, record)
+  assert.deepEqual(bare.extra.redpen, record)
+  assert.deepEqual(recordOf(bare), record)
+  clearRecord(bare)
+  assert.equal(recordOf(bare), null)
+  assert.deepEqual(bare.extra, {})
+
+  const swiped = { mes: 'a', swipes: ['a'], swipe_id: 0, extra: { keep: 1 } }
+  writeRecord(swiped, record)
+  assert.deepEqual(swiped.swipe_info[0].extra.redpen, record)
+  assert.equal(swiped.extra.keep, 1)
+  assert.deepEqual(recordOf(swiped), record)
+
+  const topOnly = { mes: 'a', swipes: ['a'], swipe_id: 0, extra: { redpen: record } }
+  assert.deepEqual(recordOf(topOnly), record)
+})
+
+test('diverged messages block restore and keep their record', async () => {
+  const message = { mes: worked, swipes: [worked], swipe_id: 0, swipe_info: [{ extra: {} }] }
+  await processMessage(message, scorer(['Her breath hitches', 'jaw tight']), settings, 1)
+  assert.equal(isDiverged(message), false)
+  message.mes = 'The user rewrote this reply.'
+  assert.equal(isDiverged(message), true)
+  assert.equal(restoreMessage(message), 'diverged')
+  assert.equal(message.mes, 'The user rewrote this reply.')
+  assert.equal(menuCount(message), 2)
+  assert.notEqual(recordOf(message), null)
+})
+
+test('restoreMessage on an unrecorded message is none', () => {
+  const message = { mes: 'Nothing was ever cut here.' }
+  assert.equal(restoreMessage(message), 'none')
+  assert.equal(message.mes, 'Nothing was ever cut here.')
+})
+
+test('revertAll and restorableCounts bucket restored, diverged, and clean records', async () => {
+  const restorable = { mes: worked, swipes: [worked], swipe_id: 0, swipe_info: [{ extra: {} }] }
+  await processMessage(restorable, scorer(['Her breath hitches', 'jaw tight']), settings, 1)
+  const diverged = { mes: worked, swipes: [worked], swipe_id: 0, swipe_info: [{ extra: {} }] }
+  await processMessage(diverged, scorer(['Her breath hitches', 'jaw tight']), settings, 1)
+  diverged.mes = 'Changed since the cut.'
+  const cleanText = 'He sets the cup down on the table.'
+  const clean = { mes: cleanText, swipes: [cleanText], swipe_id: 0, swipe_info: [{ extra: {} }] }
+  await processMessage(clean, scorer([]), settings, 1)
+  const plain = { mes: 'Never processed at all.' }
+  const messages = [restorable, diverged, clean, plain]
+
+  assert.deepEqual(restorableCounts(messages), { restorable: 1, diverged: 1, clean: 1 })
+  assert.equal(restorable.mes, workedResult)
+  assert.equal(diverged.mes, 'Changed since the cut.')
+  assert.notEqual(recordOf(restorable), null)
+  assert.notEqual(recordOf(clean), null)
+
+  assert.deepEqual(revertAll(messages), { restored: 1, skippedChanged: 1, clearedClean: 1 })
+  assert.equal(restorable.mes, worked)
+  assert.equal(recordOf(restorable), null)
+  assert.equal(diverged.mes, 'Changed since the cut.')
+  assert.notEqual(recordOf(diverged), null)
+  assert.equal(clean.mes, cleanText)
+  assert.equal(recordOf(clean), null)
+  assert.equal(plain.mes, 'Never processed at all.')
+})
+
+test('processAll buckets cut, clean, failed, and recorded over eligible messages', async () => {
+  const greeting = { mes: 'Greeting unique phrase opens the chat.' }
+  const recordedText = 'Recorded unique phrase remains. Another sentence stays.'
+  const recorded = {
+    mes: recordedText,
+    swipes: [recordedText],
+    swipe_id: 0,
+    swipe_info: [{ extra: {} }],
+  }
+  writeRecord(recorded, {
+    original: recordedText,
+    result: recordedText,
+    cuts: [{ kind: 'sentence', score: 0.9, removed: 'Recorded unique phrase remains.' }],
+    spans: [[0, 10]],
+  })
+  const cleanText = 'He sets the cup down on the table.'
+  const clean = { mes: cleanText }
+  const failedText = 'Boom unique phrase lands here.'
+  const failed = { mes: failedText }
+  const cuttable = { mes: worked, swipes: [worked], swipe_id: 0, swipe_info: [{ extra: {} }] }
+  const messages = [greeting, recorded, clean, failed, cuttable]
+  const calls = []
+  const progress = []
+  const counts = await silent(() =>
+    processAll(messages, trackingScorer(calls), settings, {
+      onProgress: (done, total) => progress.push([done, total]),
+    }),
+  )
+  assert.deepEqual(counts, {
+    cut: 1,
+    clean: 1,
+    failed: 1,
+    recorded: 1,
+    stopped: false,
+    total: 4,
+  })
+  assert.deepEqual(progress, [
+    [1, 4],
+    [2, 4],
+    [3, 4],
+    [4, 4],
+  ])
+  assert.equal(
+    calls.every((text) => !text.includes('Recorded unique phrase')),
+    true,
+  )
+  assert.equal(
+    calls.every((text) => !text.includes('Greeting unique phrase')),
+    true,
+  )
+  assert.equal(greeting.mes, 'Greeting unique phrase opens the chat.')
+  assert.equal(recordOf(greeting), null)
+  assert.equal(failed.mes, failedText)
+  assert.equal(recordOf(failed), null)
+  assert.equal(clean.mes, cleanText)
+  assert.notEqual(recordOf(clean), null)
+  assert.equal(cuttable.mes, workedResult)
+})
+
+test('processAll stops between messages when cancelled', async () => {
+  const greeting = { mes: 'Greeting unique phrase opens the chat.' }
+  const first = { mes: worked, swipes: [worked], swipe_id: 0, swipe_info: [{ extra: {} }] }
+  const second = { mes: worked, swipes: [worked], swipe_id: 0, swipe_info: [{ extra: {} }] }
+  const third = { mes: worked, swipes: [worked], swipe_id: 0, swipe_info: [{ extra: {} }] }
+  const progress = []
+  let done = 0
+  const counts = await processAll(
+    [greeting, first, second, third],
+    scorer(['Her breath hitches', 'jaw tight']),
+    settings,
+    {
+      cancelled: () => done >= 1,
+      onProgress: (d, total) => {
+        done = d
+        progress.push([d, total])
+      },
+    },
+  )
+  assert.deepEqual(counts, {
+    cut: 1,
+    clean: 0,
+    failed: 0,
+    recorded: 0,
+    stopped: true,
+    total: 3,
+  })
+  assert.deepEqual(progress, [[1, 3]])
+  assert.equal(first.mes, workedResult)
+  assert.equal(second.mes, worked)
+  assert.equal(recordOf(second), null)
+  assert.equal(third.mes, worked)
+  assert.equal(recordOf(third), null)
+})

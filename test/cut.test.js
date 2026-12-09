@@ -195,6 +195,56 @@ test('the result reports what was cut', async () => {
     [['tail', ', jaw tight']],
   )
 })
+test('spans slice the original for model sentence and tail cuts', async () => {
+  const text = 'She crosses the room. Her breath hitches. He sets the cup down, jaw tight.'
+  const result = await redpen(text, scorer(['Her breath hitches', 'jaw tight']), {
+    ...DEFAULTS,
+    words: '',
+    maxCutFraction: 1,
+  })
+  assert.equal(result.text, 'She crosses the room. He sets the cup down.')
+  assert.equal(result.failed, false)
+  assert.deepEqual(
+    result.spans.map(([start, end]) => text.slice(start, end)),
+    ['Her breath hitches. ', ', jaw tight'],
+  )
+  assert.deepEqual(result.spans, [
+    [text.indexOf('Her breath hitches.'), text.indexOf('He sets')],
+    [text.indexOf(', jaw tight'), text.indexOf(', jaw tight') + ', jaw tight'.length],
+  ])
+})
+
+test('spans slice the original for a scorch-only word cut', async () => {
+  const text = 'like a legal gray area'
+  const result = await redpen(text, scorer([]), { ...DEFAULTS, words: 'legal' })
+  assert.equal(result.text, 'like a gray area')
+  assert.deepEqual(result.spans, [[text.indexOf('legal'), text.indexOf('legal') + 'legal'.length]])
+  assert.deepEqual(
+    result.spans.map(([start, end]) => text.slice(start, end)),
+    ['legal'],
+  )
+})
+
+test('spans map scorch ranges in post-model coordinates back to the original', async () => {
+  const text = 'She crosses the room. Her breath hitches. He sets the legal cup down, jaw tight.'
+  const result = await redpen(text, scorer(['Her breath hitches', 'jaw tight']), {
+    ...DEFAULTS,
+    words: 'legal',
+    maxCutFraction: 1,
+  })
+  assert.equal(result.text, 'She crosses the room. He sets the cup down.')
+  assert.equal(result.failed, false)
+  assert.deepEqual(
+    result.spans.map(([start, end]) => text.slice(start, end)),
+    ['Her breath hitches. ', 'legal', ', jaw tight'],
+  )
+})
+
+test('a clean reply reports no spans and no failure', async () => {
+  const text = 'He sets the cup down on the table.'
+  const result = await redpen(text, scorer([]), { ...DEFAULTS, words: '' })
+  assert.deepEqual(result, { text, cuts: [], spans: [], failed: false })
+})
 
 test('a cut leaves surrounding tags intact', async () => {
   const text = '<scene_header>Night</scene_header> <hotpink>Her breath hitches.</hotpink> She sits.'
@@ -215,11 +265,28 @@ test('a scorer failure leaves the message untouched and logs', async () => {
       },
       { ...DEFAULTS, words: '' },
     )
-    assert.deepEqual(result, { text, cuts: [] })
+    assert.deepEqual(result, { text, cuts: [], spans: [], failed: true })
   } finally {
     console.error = original
   }
   assert.equal(logged.length, 1)
+})
+test('a scorer failure does not run scorch and failed is reported', async () => {
+  const text = 'like a legal gray area'
+  const original = console.error
+  console.error = () => undefined
+  try {
+    const result = await redpen(
+      text,
+      () => {
+        throw new Error('model down')
+      },
+      { ...DEFAULTS, words: 'legal' },
+    )
+    assert.deepEqual(result, { text, cuts: [], spans: [], failed: true })
+  } finally {
+    console.error = original
+  }
 })
 
 // Scorch-lane tests use a cold model scorer so only the word list can cut.
@@ -247,7 +314,7 @@ test('scorch cannot empty the message either', async () => {
   const text = 'That goes in my ledger.'
   const cold = async (value) => pieces(value).map((p) => ({ ...p, prob: 0.01 }))
   const result = await redpen(text, cold, DEFAULTS)
-  assert.deepEqual(result, { text, cuts: [] })
+  assert.deepEqual(result, { text, cuts: [], spans: [], failed: false })
 })
 
 test('a listed word is deleted and the spacing closes up', async () => {
@@ -365,8 +432,18 @@ test('cleanup never rewrites attribute whitespace or punctuation', async () => {
 })
 
 test('an empty word list is a no-op', async () => {
-  assert.deepEqual(await scorch('Legal stuff.', { words: '' }), { text: 'Legal stuff.', cuts: [] })
-  assert.deepEqual(await scorch('Legal stuff.', { words: [] }), { text: 'Legal stuff.', cuts: [] })
+  assert.deepEqual(await scorch('Legal stuff.', { words: '' }), {
+    text: 'Legal stuff.',
+    cuts: [],
+    spans: [],
+    failed: false,
+  })
+  assert.deepEqual(await scorch('Legal stuff.', { words: [] }), {
+    text: 'Legal stuff.',
+    cuts: [],
+    spans: [],
+    failed: false,
+  })
 })
 
 test('a status line is protected', async () => {

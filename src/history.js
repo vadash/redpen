@@ -1,0 +1,255 @@
+// @ts-strict
+
+/**
+ * @typedef {[number, number]} Range
+ * @typedef {Object} Cut
+ * @property {string} kind
+ * @property {number} [score]
+ * @property {string} removed
+ * @typedef {Object} HistoryRecord
+ * @property {string} original
+ * @property {string} result
+ * @property {Cut[]} cuts
+ * @property {Range[]} spans
+ * @typedef {Object} SwipeInfo
+ * @property {Record<string, unknown>} [extra]
+ * @typedef {Object} ChatMessage
+ * @property {string} mes
+ * @property {boolean} [is_user]
+ * @property {boolean} [is_system]
+ * @property {string[]} [swipes]
+ * @property {number} [swipe_id]
+ * @property {SwipeInfo[]} [swipe_info]
+ * @property {Record<string, unknown>} [extra]
+ * @typedef {Object} ProcessHooks
+ * @property {() => boolean} [cancelled]
+ * @property {(done: number, total: number) => void} [onProgress]
+ * @typedef {Object} ProcessCounts
+ * @property {number} cut
+ * @property {number} clean
+ * @property {number} failed
+ * @property {number} recorded
+ * @property {boolean} stopped
+ * @property {number} total
+ * @typedef {Object} RevertCounts
+ * @property {number} restored
+ * @property {number} skippedChanged
+ * @property {number} clearedClean
+ * @typedef {Object} RestorableCounts
+ * @property {number} restorable
+ * @property {number} diverged
+ * @property {number} clean
+ */
+
+import { redpen } from './cut.js'
+
+/**
+ * @param {ChatMessage} message
+ * @returns {number} active swipe index, or -1 when the message carries no swipes
+ */
+function swipeIndex(message) {
+  if (!(Array.isArray(message.swipes) && message.swipes.length)) return -1
+  const id = message.swipe_id
+  return typeof id === 'number' && Number.isInteger(id) && id >= 0 && id < message.swipes.length
+    ? id
+    : 0
+}
+
+/**
+ * @param {HistoryRecord} record
+ * @returns {number}
+ */
+function cutCount(record) {
+  return Array.isArray(record.cuts) ? record.cuts.length : 0
+}
+
+/**
+ * The active swipe slot holds the record for swipeable messages and the top
+ * level mirrors it, because a swipe switch replaces the top level from the
+ * slot. A top level record still counts when a slot has none.
+ * @param {ChatMessage} message
+ * @returns {HistoryRecord | null}
+ */
+export function recordOf(message) {
+  const index = swipeIndex(message)
+  if (index >= 0) {
+    const slot = message.swipe_info?.[index]?.extra?.redpen
+    if (slot !== undefined && slot !== null) return /** @type {HistoryRecord} */ (slot)
+  }
+  const top = message.extra?.redpen
+  if (top !== undefined && top !== null) return /** @type {HistoryRecord} */ (top)
+  return null
+}
+
+/**
+ * @param {ChatMessage} message
+ * @param {HistoryRecord} record
+ * @returns {void}
+ */
+export function writeRecord(message, record) {
+  if (!message.extra || typeof message.extra !== 'object') message.extra = {}
+  message.extra.redpen = record
+  const index = swipeIndex(message)
+  if (index < 0) return
+  if (!Array.isArray(message.swipe_info)) message.swipe_info = []
+  while (message.swipe_info.length <= index) message.swipe_info.push({})
+  const slot = /** @type {SwipeInfo} */ (message.swipe_info[index])
+  if (!slot.extra || typeof slot.extra !== 'object') slot.extra = {}
+  slot.extra.redpen = record
+}
+
+/**
+ * @param {ChatMessage} message
+ * @returns {void}
+ */
+export function clearRecord(message) {
+  if (message.extra) delete message.extra.redpen
+  const index = swipeIndex(message)
+  const extra = index >= 0 ? message.swipe_info?.[index]?.extra : undefined
+  if (extra) delete extra.redpen
+}
+
+/**
+ * The greeting carries no marker field of its own in the chat data, so position
+ * is the only signal: the first message is the greeting.
+ * @param {ChatMessage} message
+ * @param {number} [index]
+ * @returns {boolean}
+ */
+export function eligible(message, index) {
+  if (message.is_user || message.is_system) return false
+  if (index === 0) return false
+  return typeof message.mes === 'string' && message.mes.trim() !== ''
+}
+
+/**
+ * @param {ChatMessage} message
+ * @returns {boolean}
+ */
+export function isDiverged(message) {
+  const record = recordOf(message)
+  return record !== null && cutCount(record) > 0 && message.mes !== record.result
+}
+
+/**
+ * @param {ChatMessage} message
+ * @returns {number}
+ */
+export function menuCount(message) {
+  const record = recordOf(message)
+  return record ? cutCount(record) : 0
+}
+
+/**
+ * Eligibility is decided before the recorded check, so an ineligible message
+ * is never counted as recorded. A scorer failure is reported without
+ * applying or recording anything.
+ * @param {ChatMessage} message
+ * @param {Parameters<typeof redpen>[1]} score
+ * @param {Parameters<typeof redpen>[2]} settings
+ * @param {number} [index]
+ * @returns {Promise<'ineligible' | 'recorded' | 'failed' | 'cut' | 'clean'>}
+ */
+export async function processMessage(message, score, settings, index) {
+  if (!eligible(message, index)) return 'ineligible'
+  if (recordOf(message)) return 'recorded'
+  const original = message.mes
+  const result = await redpen(original, score, settings)
+  if (result.failed) return 'failed'
+  message.mes = result.text
+  const swipe = swipeIndex(message)
+  if (swipe >= 0 && message.swipes) message.swipes[swipe] = result.text
+  writeRecord(message, {
+    original,
+    result: result.text,
+    cuts: result.cuts,
+    spans: result.spans,
+  })
+  return result.cuts.length ? 'cut' : 'clean'
+}
+
+/**
+ * @param {ChatMessage[]} messages
+ * @param {Parameters<typeof redpen>[1]} score
+ * @param {Parameters<typeof redpen>[2]} settings
+ * @param {ProcessHooks} [hooks]
+ * @returns {Promise<ProcessCounts>}
+ */
+export async function processAll(messages, score, settings, hooks) {
+  const total = messages.filter((message, index) => eligible(message, index)).length
+  /** @type {ProcessCounts} */
+  const counts = { cut: 0, clean: 0, failed: 0, recorded: 0, stopped: false, total }
+  let done = 0
+  for (let index = 0; index < messages.length; index++) {
+    const message = /** @type {ChatMessage} */ (messages[index])
+    if (!eligible(message, index)) continue
+    if (hooks?.cancelled?.()) {
+      counts.stopped = true
+      break
+    }
+    const status = await processMessage(message, score, settings, index)
+    if (status === 'cut') counts.cut++
+    else if (status === 'clean') counts.clean++
+    else if (status === 'failed') counts.failed++
+    else if (status === 'recorded') counts.recorded++
+    done++
+    hooks?.onProgress?.(done, total)
+  }
+  return counts
+}
+
+/**
+ * @param {ChatMessage} message
+ * @returns {'restored' | 'clean-cleared' | 'diverged' | 'none'}
+ */
+export function restoreMessage(message) {
+  const record = recordOf(message)
+  if (!record) return 'none'
+  if (!cutCount(record)) {
+    clearRecord(message)
+    return 'clean-cleared'
+  }
+  if (message.mes !== record.result) return 'diverged'
+  message.mes = record.original
+  const swipe = swipeIndex(message)
+  if (swipe >= 0 && message.swipes) message.swipes[swipe] = record.original
+  clearRecord(message)
+  return 'restored'
+}
+
+/**
+ * @param {ChatMessage[]} messages
+ * @returns {RevertCounts}
+ */
+export function revertAll(messages) {
+  /** @type {RevertCounts} */
+  const counts = { restored: 0, skippedChanged: 0, clearedClean: 0 }
+  for (const message of messages) {
+    const status = restoreMessage(message)
+    if (status === 'restored') counts.restored++
+    else if (status === 'diverged') counts.skippedChanged++
+    else if (status === 'clean-cleared') counts.clearedClean++
+  }
+  return counts
+}
+
+/**
+ * @param {ChatMessage[]} messages
+ * @returns {RestorableCounts}
+ */
+export function restorableCounts(messages) {
+  /** @type {RestorableCounts} */
+  const counts = { restorable: 0, diverged: 0, clean: 0 }
+  for (const message of messages) {
+    const record = recordOf(message)
+    if (!record) continue
+    if (!cutCount(record)) {
+      counts.clean++
+    } else if (message.mes === record.result) {
+      counts.restorable++
+    } else {
+      counts.diverged++
+    }
+  }
+  return counts
+}

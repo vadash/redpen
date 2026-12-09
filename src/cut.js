@@ -21,6 +21,11 @@
  * @typedef {Object} Span
  * @property {number} start
  * @property {number} end
+ * @typedef {Object} KeptSegment
+ * @property {number} origStart
+ * @property {number} origEnd
+ * @property {number} interStart
+ * @property {number} interEnd
  * @typedef {Object} Core
  * @property {number} start
  * @property {number} end
@@ -512,11 +517,11 @@ async function modelCuts(text, score, settings) {
 /**
  * @param {string} text
  * @param {Settings} settings
- * @returns {Promise<{ text: string, cuts: Cut[] }>}
+ * @returns {Promise<{ text: string, cuts: Cut[], ranges: Range[] }>}
  */
 async function scorchCuts(text, settings) {
   const found = await sentenceDecisions(text, settings, /** @type {Lane} */ (scorchLane))
-  if (!found) return { text, cuts: [] }
+  if (!found) return { text, cuts: [], ranges: [] }
   const { context, planned } =
     /** @type {{ context: ScorchContext, planned: ScorchDecision[] }} */ (found)
 
@@ -534,22 +539,84 @@ async function scorchCuts(text, settings) {
   }
 
   const removals = planned.flatMap((entry) => entry.ranges)
-  if (!removals.length) return { text, cuts: [] }
+  if (!removals.length) return { text, cuts: [], ranges: [] }
 
   const ranges = mergeRanges(removals)
   const cuts = ranges
     .map(([start, end]) => ({ kind: 'scorch', removed: text.slice(start, end).trim() }))
     .filter((cut) => cut.removed)
-  if (!cuts.length) return { text, cuts: [] }
+  if (!cuts.length) return { text, cuts: [], ranges: [] }
   const removed = removeText(text, ranges)
-  return { text: clean(pruneEmptyTags(removed, { opaqueTags: settings.opaqueTags })), cuts }
+  return { text: clean(pruneEmptyTags(removed, { opaqueTags: settings.opaqueTags })), cuts, ranges }
+}
+
+/**
+ * Scorch ranges index the post-model text, so map each one back through the
+ * characters the model lane kept. removeText holds markup bytes in place even
+ * inside a model range, so kept segments follow the ranges it actually dropped.
+ * @param {string} text
+ * @param {Range[]} modelRanges
+ * @param {Range[]} intermediateRanges
+ * @returns {Range[]}
+ */
+function mapSpans(text, modelRanges, intermediateRanges) {
+  if (!intermediateRanges.length) return []
+  if (!modelRanges.length) return mergeRanges(intermediateRanges)
+  const dropped = mergeRanges(
+    subtractRanges(mergeRanges(modelRanges), parseMarkup(text).tokenRanges),
+  )
+  /** @type {KeptSegment[]} */
+  const segments = []
+  let origAt = 0
+  let interAt = 0
+  for (const [start, end] of dropped) {
+    if (start > origAt)
+      segments.push({
+        origStart: origAt,
+        origEnd: start,
+        interStart: interAt,
+        interEnd: interAt + (start - origAt),
+      })
+    interAt += start - origAt
+    origAt = end
+  }
+  if (origAt < text.length)
+    segments.push({
+      origStart: origAt,
+      origEnd: text.length,
+      interStart: interAt,
+      interEnd: interAt + (text.length - origAt),
+    })
+  /**
+   * @param {number} at
+   * @returns {number}
+   */
+  const startOf = (at) => {
+    for (const segment of segments) {
+      if (at < segment.interEnd) return segment.origStart + (at - segment.interStart)
+    }
+    return text.length
+  }
+  /**
+   * @param {number} at
+   * @returns {number}
+   */
+  const endOf = (at) => {
+    for (const segment of segments) {
+      if (at <= segment.interEnd) return segment.origStart + (at - segment.interStart)
+    }
+    return text.length
+  }
+  return mergeRanges(
+    intermediateRanges.map(([start, end]) => /** @type {Range} */ ([startOf(start), endOf(end)])),
+  )
 }
 
 /**
  * @param {string} text
  * @param {Score} score
  * @param {Partial<Settings>} [settings]
- * @returns {Promise<{ text: string, cuts: Cut[] }>}
+ * @returns {Promise<{ text: string, cuts: Cut[], spans: Range[], failed: boolean }>}
  */
 export async function redpen(text, score, settings = DEFAULTS) {
   const config = { ...DEFAULTS, ...settings }
@@ -560,15 +627,11 @@ export async function redpen(text, score, settings = DEFAULTS) {
   } catch (error) {
     // biome-ignore lint/suspicious/noConsole: a scorer failure must stay visible to the host user because the host gives no other error channel here
     console.error('redpen: scorer failed', error)
-    return { text, cuts: [] }
+    return { text, cuts: [], spans: [], failed: true }
   }
 
-  const intermediate = model.length
-    ? removeText(
-        text,
-        model.map((cut) => cut.ranges[0]),
-      )
-    : text
+  const modelRanges = model.map((cut) => cut.ranges[0])
+  const intermediate = modelRanges.length ? removeText(text, modelRanges) : text
   const scorched = await scorchCuts(intermediate, config)
   const cuts = [
     ...model.map((cut) => ({
@@ -578,11 +641,13 @@ export async function redpen(text, score, settings = DEFAULTS) {
     })),
     ...scorched.cuts,
   ]
-  if (!cuts.length) return { text, cuts: [] }
+  if (!cuts.length) return { text, cuts: [], spans: [], failed: false }
 
   const result = tidy(pruneEmptyTags(scorched.text, { opaqueTags: config.opaqueTags }))
-  if (!result) return { text, cuts: [] }
-  if (!HAS_WORD.test(result) && HAS_WORD.test(text)) return { text, cuts: [] }
-  if (result === text) return { text, cuts: [] }
-  return { text: result, cuts }
+  if (!result) return { text, cuts: [], spans: [], failed: false }
+  if (!HAS_WORD.test(result) && HAS_WORD.test(text))
+    return { text, cuts: [], spans: [], failed: false }
+  if (result === text) return { text, cuts: [], spans: [], failed: false }
+  const spans = mergeRanges([...modelRanges, ...mapSpans(text, modelRanges, scorched.ranges)])
+  return { text: result, cuts, spans, failed: false }
 }
