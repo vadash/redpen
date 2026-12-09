@@ -280,7 +280,12 @@ function tailOf(scored) {
   if (before && TAIL_PUNCTUATION.has(before.text)) return { start: before.start, end }
   if (CLAUSE_OPENERS.has(first.text.toLowerCase())) return { start: first.start, end }
   const opener = words[w - 1]
-  if (CLAUSE_OPENERS.has(opener.text.toLowerCase())) return { start: opener.start, end }
+  if (CLAUSE_OPENERS.has(opener.text.toLowerCase())) {
+    const beforeOpener = scored[scored.indexOf(opener) - 1]
+    const start =
+      beforeOpener && TAIL_PUNCTUATION.has(beforeOpener.text) ? beforeOpener.start : opener.start
+    return { start, end }
+  }
   return null
 }
 
@@ -503,7 +508,8 @@ function scorchContext(text, settings) {
 
   const opaqueTags = settings.opaqueTags ?? []
   const parsed = parseMarkup(text, { opaqueTags })
-  const masked = blankRanges(parsed.scorchMasked, statusRanges(text))
+  const statuses = statusRanges(text)
+  const masked = blankRanges(parsed.scorchMasked, statuses)
   const labels = labelRanges(masked)
   const matches = patterns
     .flatMap((pattern) => [...masked.matchAll(pattern)])
@@ -525,7 +531,7 @@ function scorchContext(text, settings) {
     matches,
     found: pieces(masked).filter((piece) => piece.word),
     fallback: settings.scorchFallback ?? 0.35,
-    guarded: parsed.scorchGuarded,
+    guarded: mergeRanges([...parsed.scorchGuarded, ...statuses]),
   }
 }
 
@@ -690,6 +696,9 @@ async function scorchCuts(text, settings) {
     .filter((cut) => cut.removed)
   if (cuts.length === 0) return { text, cuts: [], ranges: [] }
   let removed = removeText(text, ranges)
+  // removeText keeps markup bytes inside a range, so only the ranges it
+  // actually dropped shift later indices in `removed`.
+  const dropped = subtractRanges(mergeRanges(ranges), parseMarkup(text).markupRanges)
   // A removed quote can orphan its lowercase attribution: capitalise that
   // letter so the kept sentence still reads as a sentence.
   for (const [start, end] of [...ranges].reverse()) {
@@ -701,7 +710,7 @@ async function scorchCuts(text, settings) {
     const letterAt = last + match[0].length
     if (ranges.some(([from, to]) => letterAt >= from && letterAt < to)) continue
     let shift = 0
-    for (const [from, to] of ranges) if (to <= letterAt) shift += to - from
+    for (const [from, to] of dropped) if (to <= letterAt) shift += to - from
     const at = letterAt - shift
     removed = removed.slice(0, at) + removed[at].toUpperCase() + removed.slice(at + 1)
   }
@@ -721,7 +730,7 @@ function mapSpans(text, modelRanges, intermediateRanges) {
   if (intermediateRanges.length === 0) return []
   if (modelRanges.length === 0) return mergeRanges(intermediateRanges)
   const dropped = mergeRanges(
-    subtractRanges(mergeRanges(modelRanges), parseMarkup(text).tokenRanges),
+    subtractRanges(mergeRanges(modelRanges), parseMarkup(text).markupRanges),
   )
   /** @type {KeptSegment[]} */
   const segments = []

@@ -469,6 +469,46 @@ test('regex entries cut structural templates plain words miss', async () => {
   )
 })
 
+test('built-in patterns spare ordinary English and still catch tally fragments', async () => {
+  const defaults = { useDefaultWords: true, customWords: '' }
+  const spared = [
+    'At that point one of the guards stepped forward. He nods there quietly.',
+    'We count three horses in the field. He nods there quietly.',
+    'She paused to exhibit a little patience there. He nods there quietly.',
+    'You did well, in fact, at least until dawn. He nods there quietly.',
+  ]
+  assert.equal((await scorch(spared[0], defaults)).text, spared[0])
+  assert.equal((await scorch(spared[1], defaults)).text, spared[1])
+  assert.equal((await scorch(spared[2], defaults)).text, spared[2])
+  assert.equal((await scorch(spared[3], defaults)).text, spared[3])
+  assert.equal(
+    (await scorch('He nods there. Strike one for the ledger tonight. She sits down.', defaults))
+      .text,
+    'He nods there. She sits down.',
+  )
+  assert.equal(
+    (await scorch('He nods there. Point one. She sits down.', defaults)).text,
+    'He nods there. She sits down.',
+  )
+  assert.equal(
+    (await scorch('He nods there. Count: three for the ledger. She sits down.', defaults)).text,
+    'He nods there. She sits down.',
+  )
+  assert.equal(
+    (await scorch('He nods there. Exhibit A: the ledger page. She sits down.', defaults)).text,
+    'He nods there. She sits down.',
+  )
+  assert.equal(
+    (
+      await scorch(
+        'He nods there. You did the dishes, in the sink, at midnight sharp. She sits down.',
+        defaults,
+      )
+    ).text,
+    'He nods there. She sits down.',
+  )
+})
+
 test('a deletion at a quote start leaves no stray punctuation', async () => {
   assert.equal(
     (
@@ -517,6 +557,18 @@ test('a cut quote capitalises its orphaned lowercase attribution', async () => {
   )
 })
 
+test('capitalisation ignores markup kept inside an earlier cut', async () => {
+  assert.equal(
+    (
+      await scorch(
+        'He nods first. Her <em>legal breath hitches.</em> "That\'s illegal!" she snapped at him loudly. She waits there.',
+        { customWords: "legal|breath|hitches|that's illegal" },
+      )
+    ).text,
+    'He nods first. She snapped at him loudly. She waits there.',
+  )
+})
+
 test('the built-in list and custom words apply independently', async () => {
   const text = 'Like a legal gray area here.'
   assert.equal((await scorch(text, { customWords: 'gray' })).text, 'Like a legal area here.')
@@ -544,6 +596,31 @@ test('a tail with cold filler words and a with-opener is cut', async () => {
     customWords: '',
     threshold: 0.9,
   })
+  assert.equal(text, 'He stood there.')
+})
+
+test('a tail after a clause opener leaves no comma behind', async () => {
+  const probs = {
+    knuckles: 0.98,
+    turn: 0.98,
+    white: 0.98,
+    demand: 0.98,
+    with: 0.4,
+    that: 0.4,
+    on: 0.4,
+  }
+  const byWord = (value) =>
+    pieces(value).map((piece) => ({ ...piece, prob: probs[piece.text.toLowerCase()] ?? 0.01 }))
+  const { text } = await redpen(
+    'He stood there, with knuckles that turn white on demand.',
+    byWord,
+    {
+      ...DEFAULTS,
+      useDefaultWords: false,
+      customWords: '',
+      threshold: 0.9,
+    },
+  )
   assert.equal(text, 'He stood there.')
 })
 
@@ -626,6 +703,14 @@ test('a status line is protected', async () => {
     (await scorch('[legal status]\nHe nods.', { customWords: 'legal' })).text,
     '[legal status]\nHe nods.',
   )
+})
+
+test('a status line inside a scorched quote is protected', async () => {
+  const { text } = await scorch(
+    '"That\'s a new rule.\n[🕰️ Morning]\nI just made it up tonight." She smiles at him there.',
+    { customWords: 'new rule' },
+  )
+  assert.equal(text, '[🕰️ Morning] She smiles at him there.')
 })
 
 test('parse blanks opaque contents for the model but not for scorch', () => {

@@ -27,6 +27,7 @@
  * @property {string} scorchMasked
  * @property {ReadonlyArray<readonly [number, number]>} modelGuarded
  * @property {ReadonlyArray<readonly [number, number]>} scorchGuarded
+ * @property {ReadonlyArray<readonly [number, number]>} markupRanges
  * @property {ReadonlyArray<readonly [number, number]>} tokenRanges
  * @typedef {Object} MarkupOptions
  * @property {string | string[]} [opaqueTags]
@@ -304,6 +305,7 @@ export function parseMarkup(text, { opaqueTags = [] } = {}) {
     scorchMasked: blankRanges(text, [...markupRanges, ...rawRanges, ...unclosed]),
     modelGuarded: frozen([...opaqueRanges, ...rawRanges, ...unclosed]),
     scorchGuarded: frozen([...rawRanges, ...unclosed]),
+    markupRanges: frozen(markupRanges),
     tokenRanges: frozen([...markupRanges, ...rawRanges]),
   })
 }

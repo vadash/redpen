@@ -3,15 +3,16 @@
 const FLAG_CHAR = /[a-z]/iu
 /** @type {string} */
 const PLAIN_WORDS =
-  "law|legal|legally|ruling|rule|rules|tax|taxed|taxes|invoice|invoices|receipt|receipts|bill|bills|billing|billed|bank|banked|banking|deposit|deposits|account|accounts|accounting|audit|audits|ledger|ledgers|filing|filed|contract|contracts|binding|clause|clauses|statute|statutes|court|judge|judges|lawyer|lawyers|attorney|precedent|appeal|appeals|policy|jurisdiction|constitutional|license|lease|economy|economic|currency|financing|finance|financial|transaction|transactions|fee|fees|fined|penalty|permit|protocol|protocols|procedure|procedures|regulation|regulations|compliance|evidence|proof|witness|testimony|verdict|verdicts|claim|claims|dispute|debt|debts|owed|owes|payment|payments|balance|budget|retail|subscription|professional|unprofessional|misconduct|malpractice|reportable|forensic|inspection|inspector|appraisal|assessment|evaluation|quarterly|fiscal|revenue|asset|liability|equity|collateral|escrow|notarized|terms|conditions|arbitration|indemnity|waiver|disclaimer|statutory|municipal|federal|felony|misdemeanor|prosecution|defendant|plaintiff|tribunal|hearing|docket|subpoena|bail|parole|probation|for the record|logged|noted|noted down|that goes in my ledger|the ledger|that's the law|there are rules|there are laws|it's arithmetic|the math|i counted|three times|that's illegal|you can't just say|new rule|new ruling|infraction|violation|exhibit|objection|sustained|overruled|motion denied|case closed|rest my case|verbatim|tally|keeping score|on the books|off the books|fine print|stipulation|bylaw|paper trail|audit trail|for the minutes|on the record|off the record|itemized"
+  "law|legal|legally|ruling|rule|rules|tax|taxed|taxes|invoice|invoices|receipt|receipts|bill|bills|billing|billed|bank|banked|banking|deposit|deposits|account|accounts|accounting|audit|audits|ledger|ledgers|filing|filed|contract|contracts|binding|clause|clauses|statute|statutes|court|judge|judges|lawyer|lawyers|attorney|precedent|appeal|appeals|policy|jurisdiction|constitutional|license|lease|economy|economic|currency|financing|finance|financial|transaction|transactions|fee|fees|fined|penalty|permit|protocol|protocols|procedure|procedures|regulation|regulations|compliance|evidence|proof|witness|testimony|verdict|verdicts|claim|claims|dispute|debt|debts|owed|owes|payment|payments|balance|budget|retail|subscription|professional|unprofessional|misconduct|malpractice|reportable|forensic|inspection|inspector|appraisal|assessment|evaluation|quarterly|fiscal|revenue|asset|liability|equity|collateral|escrow|notarized|terms|conditions|arbitration|indemnity|waiver|disclaimer|statutory|municipal|federal|felony|misdemeanor|prosecution|defendant|plaintiff|tribunal|hearing|docket|subpoena|bail|parole|probation|for the record|logged|noted|noted down|that goes in my ledger|the ledger|that's the law|there are rules|there are laws|it's arithmetic|the math|i counted|three times|that's illegal|you can't just say|new rule|new ruling|infraction|violation|objection|sustained|overruled|motion denied|case closed|rest my case|verbatim|tally|keeping score|on the books|off the books|fine print|stipulation|bylaw|paper trail|audit trail|for the minutes|on the record|off the record|itemized"
 
 /** @type {string[]} */
 const WORD_PATTERNS = [
-  String.raw`/\byou\s+did\b[^.!?]{1,40},\s+in\b[^.!?]{1,40},\s+at\b[^.!?]*/iu`,
+  String.raw`/\byou\s+did\b(?!\s+(?:well|right|great|good|fine|best)\b)[^.!?]{1,40},\s+in\b(?!\s+(?:fact|truth|reality|short)\b)[^.!?]{1,40},\s+at\b(?!\s+(?:least|once|all|first)\b)[^.!?]*/iu`,
   String.raw`/\bthat['‘’]s\s+(?:one|two|three|four|five|\d+)\s+times?\s+now\b[^.!?]*/iu`,
-  String.raw`/\b(?:strike|point)\s+(?:one|two|three)\b[^.!?]*/iu`,
-  String.raw`/\bexhibit\s+[a-z]\b[^.!?]*/iu`,
-  String.raw`/\bcount:?\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\b[^.!?]*/iu`,
+  String.raw`/\bstrike\s+(?:one|two|three)\b[^.!?]*/iu`,
+  String.raw`/\bpoint\s+(?:one|two|three)\s*[:.—-]/iu`,
+  String.raw`/\b[Ee]xhibit\s+[A-Z]\b(?![a-z])[^.!?]*/u`,
+  String.raw`/\bcount:\s*(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\b[^.!?]*/iu`,
 ]
 
 /** @type {string} */
