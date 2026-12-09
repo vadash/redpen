@@ -7,7 +7,8 @@
     "test": "node --test test/*.test.js",
     "lab": "node scripts/lab.js",
     "fix": "biome check --write .",
-    "check": "biome ci . && tsc --noEmit"
+    "check": "biome ci . && tsc --noEmit",
+    "prepare": "node scripts/setup-hooks.js"
   },
   "main": "server/plugin.js",
   "dependencies": {

@@ -94,8 +94,12 @@ Greetings and your own messages are never changed, and Redpen never restores an 
 
 ```sh
 npm install
+npm run check
+npm run fix
 npm test
 ```
+
+`npm install` runs `prepare`, which installs the pre-commit hook when git and a repository are available. The hook auto-fixes staged files and restages the fixes, aborts on partially staged files, then blocks the commit if the full check finds errors. Use `git commit --no-verify` only in an emergency: it bypasses the hook, but CI still runs the same check.
 
 `REDPEN_MODELS=/path/to/models npm test` runs the scorer tests offline against a local copy of the model.
 
