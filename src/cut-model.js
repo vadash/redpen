@@ -2,80 +2,27 @@
 
 // The model lane: scored-piece spans (tail, head, whole sentence), the
 // per-sentence decision, and the batched pre-score behind `modelCuts`.
-/**
- * @typedef {[number, number]} Range
- * @typedef {Object} ScoredPiece
- * @property {string} text
- * @property {number} start
- * @property {number} end
- * @property {boolean} word
- * @property {number} prob
- * @typedef {((text: string) => Promise<ScoredPiece[]> | ScoredPiece[]) & { batch?: (texts: string[]) => Promise<ScoredPiece[][]> }} Score
- * @typedef {Object} Sentence
- * @property {number} start
- * @property {number} end
- * @typedef {Object} Span
- * @property {number} start
- * @property {number} end
- * @typedef {Object} Core
- * @property {number} start
- * @property {number} end
- * @property {number} lead
- * @property {number} trail
- * @typedef {{ kind: 'sentence', score: number } | { kind: 'tail' | 'head', score: number, start: number, end: number } | { kind: 'both', score: number, head: { start: number, end: number }, tail: { start: number, end: number } }} SentenceDecision
- * @typedef {Object} ModelDecision
- * @property {'sentence' | 'tail' | 'head' | 'both'} kind
- * @property {number} score
- * @property {Range[]} ranges
- * @typedef {Object} Settings
- * @property {number} threshold
- * @property {number} maxCutFraction
- * @property {boolean} cutSentences
- * @property {boolean} cutTails
- * @property {number} scorchFallback
- * @property {boolean} useDefaultWords
- * @property {string | string[]} customWords
- * @property {string | string[]} opaqueTags
- * @property {boolean} [scorchOpaque]
- * @typedef {Object} ModelContext
- * @property {string} masked
- * @property {ReadonlyArray<readonly [number, number]>} statuses
- * @property {ReadonlyArray<readonly [number, number]>} quotes
- * @property {string} narration
- * @property {ReadonlyArray<readonly [number, number]>} guarded
- * @property {ReadonlyArray<readonly [number, number]>} tokenRanges
- * @typedef {Object} ScorchPiece
- * @property {string} text
- * @property {number} start
- * @property {number} end
- * @property {boolean} word
- * @property {string[]} tags
- * @property {string} lemma
- * @typedef {Object} ScorchDecision
- * @property {boolean} whole
- * @property {Range[]} ranges
- * @typedef {Object} Match
- * @property {number} start
- * @property {number} end
- * @typedef {Object} ScorchContext
- * @property {string} masked
- * @property {ReadonlyArray<readonly [number, number]>} labels
- * @property {ReadonlyArray<readonly [number, number]>} quotes
- * @property {Match[]} matches
- * @property {ScorchPiece[]} found
- * @property {number} fallback
- * @property {ReadonlyArray<readonly [number, number]>} guarded
- * @typedef {ModelDecision | ScorchDecision} Decision
- * @typedef {ModelContext | ScorchContext} LaneContext
- * @typedef {Object} Lane
- * @property {(text: string, settings: Settings) => LaneContext | null | Promise<LaneContext | null>} context
- * @property {(sentence: Sentence, context: LaneContext, settings: Settings) => Promise<Decision | Decision[] | null> | Decision | Decision[] | null} decide
- */
+/** @typedef {import('./types.js').Range} Range */
+/** @typedef {import('./types.js').Score} Score */
+/** @typedef {import('./types.js').ScoredPiece} ScoredPiece */
+/** @typedef {import('./types.js').Sentence} Sentence */
+/** @typedef {import('./types.js').Span} Span */
+/** @typedef {import('./types.js').Core} Core */
+/** @typedef {import('./types.js').Settings} Settings */
+/** @typedef {import('./types.js').ModelContext} ModelContext */
+/** @typedef {import('./types.js').ScorchPiece} ScorchPiece */
+/** @typedef {import('./types.js').ScorchDecision} ScorchDecision */
+/** @typedef {import('./types.js').Match} Match */
+/** @typedef {import('./types.js').ScorchContext} ScorchContext */
+/** @typedef {import('./types.js').Decision} Decision */
+/** @typedef {import('./types.js').LaneContext} LaneContext */
+/** @typedef {import('./types.js').Lane} Lane */
+/** @typedef {import('./types.js').ModelDecision} ModelDecision */
+/** @typedef {{ kind: 'sentence', score: number } | { kind: 'tail' | 'head', score: number, start: number, end: number } | { kind: 'both', score: number, head: { start: number, end: number }, tail: { start: number, end: number } }} SentenceDecision */
 
 import { parseMarkup } from './markup.js'
-import { mergeRanges, sentences } from './text.js'
+import { HAS_WORD, mergeRanges, sentences } from './text.js'
 import {
-  HAS_WORD,
   MIN_WORDS_KEPT,
   core,
   headRange,
@@ -218,12 +165,15 @@ const TAIL_FILLER = new Set([
 /** @type {(piece: ScoredPiece) => boolean} */
 const hot = (piece) => piece.prob >= SPAN_FLOOR
 
+/** @type {(scored: ScoredPiece[]) => ScoredPiece[]} */
+const wordPieces = (scored) => scored.filter((piece) => piece.word)
+
 /**
  * @param {ScoredPiece[]} scored
  * @returns {{ start: number, end: number } | null}
  */
 function tailOf(scored, keptCredit = 0) {
-  const words = scored.filter((piece) => piece.word)
+  const words = wordPieces(scored)
   const w = words.findIndex(hot)
   if (w + keptCredit < MIN_WORDS_KEPT) return null
   const tail = words.slice(w)
@@ -239,14 +189,16 @@ function tailOf(scored, keptCredit = 0) {
   const before = scored[scored.indexOf(first) - 1]
   const { end } = last
   if (before && TAIL_PUNCTUATION.has(before.text)) return { start: before.start, end }
-  if (CLAUSE_OPENERS.has(first.text.toLowerCase()) && !COORDINATORS.has(first.text.toLowerCase()))
+  const firstWord = first.text.toLowerCase()
+  if (CLAUSE_OPENERS.has(firstWord) && !COORDINATORS.has(firstWord))
     return { start: first.start, end }
   const opener = words[w - 1]
-  if (opener && CLAUSE_OPENERS.has(opener.text.toLowerCase())) {
+  const openerWord = opener?.text.toLowerCase()
+  if (opener && openerWord && CLAUSE_OPENERS.has(openerWord)) {
     const beforeOpener = scored[scored.indexOf(opener) - 1]
     if (beforeOpener && TAIL_PUNCTUATION.has(beforeOpener.text))
       return { start: beforeOpener.start, end }
-    if (!COORDINATORS.has(opener.text.toLowerCase())) return { start: opener.start, end }
+    if (!COORDINATORS.has(openerWord)) return { start: opener.start, end }
   }
   return null
 }
@@ -307,7 +259,7 @@ function headEnd(scored, words, atWord) {
  * @returns {{ start: number, end: number } | null}
  */
 function headOf(scored) {
-  const words = scored.filter((piece) => piece.word)
+  const words = wordPieces(scored)
   const [first] = words
   if (!first || !hot(first)) return null
   const atWord = new Map(scored.map((piece, index) => [piece, index]))
@@ -325,8 +277,7 @@ function headOf(scored) {
 
 /**
  * Whether scored pieces read clean: no word piece reaches the slop floor.
- * Shared by the decision path and the batch pre-score, so a cached score
- * answers without another scorer call.
+ * A cached score answers without another scorer call.
  * @param {ScoredPiece[]} scored
  * @returns {boolean}
  */
@@ -344,10 +295,7 @@ async function readsClean(text, score) {
 }
 
 /**
- * Both-cut tail behind a hot head remainder: the tail the rescored remainder
- * carries, remapped to body coordinates, plus the core text validating it.
- * Pure derivation shared by the decision path and the batch pre-score, so
- * the second-level follow-up prefetches exactly what the decision validates.
+ * Both-cut tail behind a hot head remainder: the tail the rescored remainder carries, remapped to body coordinates, plus the core text validating it.
  * @param {string} body
  * @param {{ start: number, end: number }} head
  * @param {ScoredPiece[]} rescored
@@ -382,19 +330,16 @@ function headCore(body, head, rescored, keptCredit) {
  */
 async function modelHead(body, head, score, keptCredit, top) {
   const remainder = body.slice(0, head.start) + body.slice(head.end)
-  if (await readsClean(remainder, score)) return { kind: 'head', score: top, ...head }
-  const cut = headCore(body, head, await score(remainder), keptCredit)
+  const rescored = await score(remainder)
+  if (isClean(rescored)) return { kind: 'head', score: top, ...head }
+  const cut = headCore(body, head, rescored, keptCredit)
   if (!cut) return null
   if (!(await readsClean(cut.coreText, score))) return null
   return { kind: 'both', score: top, head, tail: cut.tail }
 }
 
 /**
- * Gating shared by the decision path and the batch pre-score: the hot
- * stats of a scored body plus its partial-cut spans and the remainder
- * texts each validates against. Spans stay null unless the body is
- * partially hot at or over threshold with tail cuts on, so neither
- * caller re-checks the gating.
+ * Hot stats of a scored body plus its partial-cut spans and the remainder texts each validates against. Spans stay null unless the body is partially hot at or over threshold with tail cuts on.
  * @param {string} body
  * @param {ScoredPiece[]} scored
  * @param {Settings} settings
@@ -402,7 +347,7 @@ async function modelHead(body, head, score, keptCredit, top) {
  * @returns {{ top: number, wordCount: number, hotCount: number, tail: Span | null, head: Span | null, tailText: string | null, headText: string | null }}
  */
 function partialCuts(body, scored, settings, keptCredit) {
-  const words = scored.filter((piece) => piece.word)
+  const words = wordPieces(scored)
   const hotWords = words.filter(hot)
   const top = hotWords.length > 0 ? Math.max(...hotWords.map((piece) => piece.prob)) : 0
   const partiallyHot =
@@ -554,65 +499,7 @@ async function modelDecide(sentence, context, settings, score) {
 }
 
 /**
- * First-level `readsClean` follow-ups for pre-scored bodies: the tail core
- * and head remainder each partially-hot sentence validates against.
- * Gating comes from `partialCuts`, the same helper the decision path
- * uses, so only sentences that reach validation prefetch. Second-level head
- * cores prefetch separately through `headCoreTexts`, once these score.
- * @param {{ body: string, keptCredit: number }[]} bodies
- * @param {Map<string, ScoredPiece[]>} cache
- * @param {Settings} settings
- * @returns {string[]}
- */
-function followUpTexts(bodies, cache, settings) {
-  /** @type {string[]} */
-  const follow = []
-  for (const { body, keptCredit } of bodies) {
-    const scored = cache.get(body)
-    if (!scored) continue
-    const partial = partialCuts(body, scored, settings, keptCredit)
-    if (partial.tailText) follow.push(partial.tailText)
-    if (partial.headText) follow.push(partial.headText)
-  }
-  return follow
-}
-
-/**
- * Second-level `readsClean` follow-ups: the head-plus-tail core each
- * head-cut sentence validates after its remainder reads hot. Derived through
- * `partialCuts`, `isClean`, and `headCore`, the same helpers the decision
- * path calls in the same order, so the pre-score executes the decision's
- * steps instead of predicting them.
- * @param {{ body: string, keptCredit: number }[]} bodies
- * @param {Map<string, ScoredPiece[]>} cache
- * @param {Settings} settings
- * @returns {string[]}
- */
-function headCoreTexts(bodies, cache, settings) {
-  /** @type {string[]} */
-  const follow = []
-  for (const { body, keptCredit } of bodies) {
-    const scored = cache.get(body)
-    if (!scored) continue
-    const partial = partialCuts(body, scored, settings, keptCredit)
-    if (!partial.head || !partial.headText) continue
-    const rescored = cache.get(partial.headText)
-    if (!rescored || isClean(rescored)) continue
-    const cut = headCore(body, partial.head, rescored, keptCredit)
-    if (cut) follow.push(cut.coreText)
-  }
-  return follow
-}
-
-/**
- * Pre-score every candidate narration sentence in one batch call, then every
- * first-level `readsClean` follow-up in a second one and every second-level
- * head core in a third. Each round derives its texts through the same helpers
- * the decision path calls (`modelBody`, `partialCuts`, `isClean`, `headCore`),
- * so batching executes the decision's steps rather than predicting them. The
- * returned wrapper serves everything from its cache; anything still missing
- * falls through to the lone scorer. Scorers without `batch` pass through
- * untouched.
+ * Pre-score every candidate narration body in one batch call. Bodies enumerate through `modelBody`, the same helper the decision path calls, so the pre-score cannot drift from what the decision scores. Follow-up texts (tail cores, head remainders) go through the lone scorer and the cache. Scorers without `batch` pass through untouched.
  * @param {string} text
  * @param {Score} score
  * @param {Settings} settings
@@ -624,17 +511,13 @@ async function batchedScore(text, score, settings) {
   const bodies = modelBodies(modelContext(text, settings))
   /** @type {Map<string, ScoredPiece[]>} */
   const cache = new Map()
-  const fill = async (texts) => {
-    const fresh = [...new Set(texts.filter((candidate) => !cache.has(candidate)))]
-    if (fresh.length === 0) return
+  const fresh = [...new Set(bodies.map(({ body }) => body))]
+  if (fresh.length > 0) {
     const out = await batch(fresh)
-    fresh.forEach((candidate, at) => {
-      cache.set(candidate, out[at])
+    fresh.forEach((body, at) => {
+      cache.set(body, out[at])
     })
   }
-  await fill(bodies.map(({ body }) => body))
-  await fill(followUpTexts(bodies, cache, settings))
-  await fill(headCoreTexts(bodies, cache, settings))
   return async (candidate) => {
     const hit = cache.get(candidate)
     if (hit) return hit
@@ -670,15 +553,15 @@ async function modelCuts(text, score, settings) {
     found
   )
 
-  const size = (context.narration.match(/[\p{L}\p{N}]/gu) ?? []).length
+  const countWords = (/** @type {string} */ value) => (value.match(/[\p{L}\p{N}]/gu) ?? []).length
+  const size = countWords(context.narration)
   const budget = Math.max(size * settings.maxCutFraction, BUDGET_FLOOR)
   /** @type {ModelDecision[]} */
   const accepted = []
   let spent = 0
   for (const cut of planned.sort((a, b) => b.score - a.score || a.ranges[0][0] - b.ranges[0][0])) {
     const cost = cut.ranges.reduce(
-      (total, [start, end]) =>
-        total + (context.narration.slice(start, end).match(/[\p{L}\p{N}]/gu) ?? []).length,
+      (total, [start, end]) => total + countWords(context.narration.slice(start, end)),
       0,
     )
     if (spent + cost > budget) continue
@@ -687,5 +570,4 @@ async function modelCuts(text, score, settings) {
   }
   return accepted
 }
-
-export { modelContext, modelCuts, modelDecide }
+export { modelCuts }

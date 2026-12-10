@@ -1,10 +1,7 @@
 // @ts-strict
 
+/** @typedef {import('./types.js').ChatMessage} ChatMessage */
 /**
- * @typedef {Object} ChatMessage
- * @property {string} mes
- * @property {boolean} [is_user]
- * @property {boolean} [is_system]
  * @typedef {Object} TicOptions
  * @property {string | string[]} [opaqueTags]
  * @property {Iterable<string>} [dismissed]
@@ -117,7 +114,7 @@ function splitAtQuotes(analyzed, quotes) {
     const [only] = segments
     if (
       segments.length === 0 ||
-      (segments.length === 1 && only?.start === sentence.start && only?.end === sentence.end)
+      (segments.length === 1 && only.start === sentence.start && only.end === sentence.end)
     ) {
       split.push(sentence)
       continue
@@ -235,9 +232,7 @@ function cachedAnalysis(mes, opaqueTags) {
 }
 
 /**
- * Contiguous 3- and 4-token grams of a skeleton, plus the whole
- * sentence when it holds exactly two tokens (three and four are
- * already covered by the loop grams).
+ * Contiguous 2-, 3-, and 4-token grams of a skeleton. A gram spanning the whole sentence marks `whole`, which spares short sentences from the bigram reply floor in `findTics`.
  * @param {AnalyzedSentence} sentence
  * @returns {Gram[]}
  */
@@ -257,22 +252,17 @@ function gramsOf(sentence) {
     const key = part.map((token) => token.token).join(' ')
     found.push({ key, length, start: first.start, end: last.end, whole: length === tokens.length })
   }
-  for (let at = 0; at + 2 <= tokens.length; at++) add(at, 2)
-  for (let at = 0; at + 3 <= tokens.length; at++) add(at, 3)
-  for (let at = 0; at + 4 <= tokens.length; at++) add(at, 4)
+  for (let length = 2; length <= 4; length++)
+    for (let at = 0; at + length <= tokens.length; at++) add(at, length)
   return found
 }
 
 /**
- * Records a surface form once, ignoring case: forms differing only by
- * capitalisation (sentence-initial `Knuckles …`) are one variant.
- * @param {Occurrence} occurrence
- * @param {string} phrase
+ * @param {string} value
+ * @returns {string}
  */
-function rememberSurface(occurrence, phrase) {
-  if (![...occurrence.surfaceForms].some((form) => form.toLowerCase() === phrase.toLowerCase())) {
-    occurrence.surfaceForms.add(phrase)
-  }
+function squash(value) {
+  return value.replace(WHITESPACE_RUN, ' ').trim()
 }
 
 /**
@@ -292,6 +282,7 @@ async function collectOccurrences(messages, indexes, opaqueTags) {
   )
   /** @type {Map<string, Occurrence>} */
   const found = new Map()
+  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: one collection pass over analyses, sentences, and grams sharing occurrence state
   indexes.forEach((at, position) => {
     const message = messages[at]
     const analysis = analyses[position]
@@ -315,13 +306,14 @@ async function collectOccurrences(messages, indexes, opaqueTags) {
         }
         occurrence.replies.add(at)
         occurrence.whole ||= gram.whole
-        const phrase = analysis.masked.slice(gram.start, gram.end).replace(/\s+/gu, ' ').trim()
+        const phrase = squash(analysis.masked.slice(gram.start, gram.end))
         occurrence.phrase = phrase
-        rememberSurface(occurrence, phrase)
-        occurrence.example = analysis.masked
-          .slice(sentence.start, sentence.end)
-          .replace(/\s+/gu, ' ')
-          .trim()
+        // Surface forms differing only by capitalisation are one variant.
+        if (
+          ![...occurrence.surfaceForms].some((form) => form.toLowerCase() === phrase.toLowerCase())
+        )
+          occurrence.surfaceForms.add(phrase)
+        occurrence.example = squash(analysis.masked.slice(sentence.start, sentence.end))
         occurrence.lastReply = at
       }
     }
@@ -342,7 +334,7 @@ function joinerFor(forms, lists, at) {
   const gaps = lists.map((list, index) => {
     const before = list[at - 1]
     const current = list[at]
-    return before && current ? (forms[index]?.slice(before.end, current.start) ?? '') : ''
+    return before && current ? forms[index].slice(before.end, current.start) : ''
   })
   if (gaps.every((gap) => gap === '')) return ''
   return gaps.every((gap) => WHITESPACE_ONLY.test(gap)) ? '\\s+' : '\\s*'
@@ -394,7 +386,7 @@ function alignedBody(forms, lists) {
     const variants = variantsAt(lists, at)
     body +=
       variants.length === 1
-        ? quoteClass(variants[0] ?? '')
+        ? quoteClass(variants[0])
         : `(?:${variants.map((variant) => quoteClass(variant)).join('|')})`
   }
   return body

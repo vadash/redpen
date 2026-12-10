@@ -1,6 +1,7 @@
 import { pieces } from './text.js'
 
 const MAX_TOKENS = 128
+const MODEL = 'dempfi/redpen-slop-11m'
 const LEADING_SLASHES = /^\/+/u
 const TRAILING_SLASHES = /\/+$/u
 
@@ -30,11 +31,11 @@ function encodeRow(tokenizer, cls, sep, text) {
 }
 
 /**
- * @param {import('./cut.js').Piece[]} found
+ * @param {import('./types.js').Piece[]} found
  * @param {number[]} owner
  * @param {ArrayLike<number>} logits flat `[rows, tokens, 2]` data
  * @param {number} base offset of this row's first token pair in `logits`
- * @returns {import('./cut.js').ScoredPiece[]}
+ * @returns {import('./types.js').ScoredPiece[]}
  */
 function scoredRow(found, owner, logits, base) {
   const probs = found.map(() => 0)
@@ -56,7 +57,7 @@ function scoredRow(found, owner, logits, base) {
  * @param {number} cls
  * @param {number} sep
  * @param {string[]} texts
- * @returns {Promise<import('./cut.js').ScoredPiece[][]>}
+ * @returns {Promise<import('./types.js').ScoredPiece[][]>}
  */
 async function batchRows(network, tensor, tokenizer, cls, sep, texts) {
   if (texts.length === 0) return []
@@ -93,39 +94,23 @@ async function batchRows(network, tensor, tokenizer, cls, sep, texts) {
 
 /**
  * @param {typeof import('@huggingface/transformers')} transformers
- * @param {{ model?: string, onProgress?: import('@huggingface/transformers').ProgressCallback }} [options]
+ * @param {{ onProgress?: import('@huggingface/transformers').ProgressCallback }} [options]
  */
-export async function loadScorer(transformers, { model = MODEL, onProgress } = {}) {
+export async function loadScorer(transformers, { onProgress } = {}) {
   const { AutoTokenizer, AutoModelForTokenClassification, Tensor } = transformers
-  const tokenizer = await AutoTokenizer.from_pretrained(model)
-  const network = await AutoModelForTokenClassification.from_pretrained(model, {
+  const tokenizer = await AutoTokenizer.from_pretrained(MODEL)
+  const network = await AutoModelForTokenClassification.from_pretrained(MODEL, {
     dtype: 'fp32',
     progress_callback: onProgress,
   })
   const [cls, sep] = tokenizer.encode('')
   const tensor = (values, shape) => new Tensor('int64', BigInt64Array.from(values, BigInt), shape)
 
-  /** @type {import('./cut.js').Score} */
-  const score = async (text) => {
-    const { found, ids, owner } = encodeRow(tokenizer, cls, sep, text)
-    const { logits } = await network({
-      input_ids: tensor(ids, [1, ids.length]),
-      attention_mask: tensor(
-        ids.map(() => 1),
-        [1, ids.length],
-      ),
-      token_type_ids: tensor(
-        ids.map(() => 0),
-        [1, ids.length],
-      ),
-    })
-    return scoredRow(found, owner, logits.data, 0)
-  }
+  /** @type {import('./types.js').Score} */
+  const score = async (text) => (await batchRows(network, tensor, tokenizer, cls, sep, [text]))[0]
   score.batch = (texts) => batchRows(network, tensor, tokenizer, cls, sep, texts)
   return score
 }
-
-export const MODEL = 'dempfi/redpen-slop-11m'
 
 /**
  * Whether the model file is already in the browser cache, so loading it
@@ -138,7 +123,7 @@ export async function modelCached(env, caches) {
   if (!env.useBrowserCache || !caches) return false
   const cache = await caches.open(env.cacheKey).catch(() => null)
   if (!cache) return false
-  const host = env.remoteHost.endsWith('/') ? env.remoteHost.slice(0, -1) : env.remoteHost
+  const host = env.remoteHost.replace(TRAILING_SLASHES, '')
   const path = env.remotePathTemplate
     .replaceAll('{model}', MODEL)
     .replaceAll('{revision}', 'main')

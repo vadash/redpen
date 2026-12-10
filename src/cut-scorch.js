@@ -2,74 +2,19 @@
 
 // The scorch lane: listed-word matching (exact, lemma, structural) and
 // the per-sentence guard verdicts that decide partial versus whole cuts.
-/**
- * @typedef {[number, number]} Range
- * @typedef {readonly [number, number]} ReadonlyRange
- * @typedef {Object} Piece
- * @property {string} text
- * @property {number} start
- * @property {number} end
- * @property {boolean} word
- * @typedef {Object} ScorchPiece
- * @property {string} text
- * @property {number} start
- * @property {number} end
- * @property {boolean} word
- * @property {string[]} tags
- * @property {string} lemma
- * @typedef {Object} Sentence
- * @property {number} start
- * @property {number} end
- * @typedef {Object} Settings
- * @property {number} threshold
- * @property {number} maxCutFraction
- * @property {boolean} cutSentences
- * @property {boolean} cutTails
- * @property {number} scorchFallback
- * @property {boolean} useDefaultWords
- * @property {string | string[]} customWords
- * @property {string | string[]} opaqueTags
- * @property {boolean} [scorchOpaque]
- * @property {boolean} [packQuotes]
- * @property {boolean} [packBody]
- * @property {boolean} [packErotica]
- * @property {boolean} [packAggressive]
- * @typedef {Object} ScorchDecision
- * @property {boolean} whole
- * @property {Range[]} ranges
- * @property {Match[]} matches Contributing matches in registration order.
- * @property {string[]} guards Guard names the decision verdicts raised.
- * @typedef {'word' | 'lemma' | 'regex' | 'structural'} MatchSource
- * @typedef {Object} Remnant
- * @property {number} removedPieces
- * @property {number} keptPieces
- * @property {number} keptContent
- * @property {boolean} fractionHit
- * @typedef {Object} PartialVerdict
- * @property {Remnant} counts Kept pieces, kept content, and removed share.
- * @property {boolean} commaTrim Whether the cut trims a comma-led clause that stays partial.
- * @property {boolean} below Whether the remnant drops below the kept-word or content-word floors.
- * @property {boolean} dangling Whether the cut strands a dangling function word.
- * @property {boolean} verbStranded Whether the cut deletes a verb between its subject and object.
- * @property {boolean} falls Quote verdict: the removed fraction, floor, or dangling check fails on the quote alone.
- * @property {boolean} remainderFails Remainder verdict: the sentence remnant after fallen quotes is no sentence at all.
- * @property {boolean} whole Sentence verdict: the removed share passes the fallback fraction (a comma-clause trim exempted), or the remnant fails a floor, dangles, or strands a verb.
- * @typedef {Object} Match
- * @property {number} start
- * @property {number} end
- * @property {MatchSource} [source] How the match was found; unset on range-only stand-ins built inside verdicts.
- * @property {string} [lemma] Typed piece lemma, present only on lemma matches.
- * @typedef {Object} ScorchContext
- * @property {string} masked
- * @property {ReadonlyArray<readonly [number, number]>} labels
- * @property {ReadonlyArray<readonly [number, number]>} opaqueRanges
- * @property {ReadonlyArray<readonly [number, number]>} quotes
- * @property {Match[]} matches
- * @property {ScorchPiece[]} found
- * @property {number} fallback
- * @property {ReadonlyArray<readonly [number, number]>} guarded
- * @property {ReadonlyArray<readonly [number, number]>} tokenRanges
- */
+/** @typedef {import('./types.js').Range} Range */
+/** @typedef {import('./types.js').ReadonlyRange} ReadonlyRange */
+/** @typedef {import('./types.js').Piece} Piece */
+/** @typedef {import('./types.js').ScorchPiece} ScorchPiece */
+/** @typedef {import('./types.js').Sentence} Sentence */
+/** @typedef {import('./types.js').Settings} Settings */
+/** @typedef {import('./types.js').ScorchDecision} ScorchDecision */
+/** @typedef {import('./types.js').MatchSource} MatchSource */
+/** @typedef {import('./types.js').Remnant} Remnant */
+/** @typedef {import('./types.js').PartialVerdict} PartialVerdict */
+/** @typedef {import('./types.js').Match} Match */
+/** @typedef {import('./types.js').ScorchContext} ScorchContext */
+/** @typedef {import('./types.js').Matcher} Matcher */
 
 import { eng } from '../3rdparty/stopwords-eng-3.1.5.js'
 import {
@@ -106,6 +51,15 @@ const CLOSING_QUOTE_COMMA = /[,;:]\s*["”’»]\s*$/u
 
 // Guard names in why-report order; the one encoding every consumer filters.
 const GUARD_ORDER = Object.freeze(['fraction', 'below', 'dangling', 'verb-stranded', 'comma-trim'])
+
+/**
+ * Guard names in `picked`, in why-report order.
+ * @param {ReadonlySet<string>} picked
+ * @returns {string[]}
+ */
+function guardsOf(picked) {
+  return GUARD_ORDER.filter((guard) => picked.has(guard))
+}
 
 /**
  * Whether [start, end) lies inside a label range. The end must stay
@@ -151,12 +105,6 @@ function regexOf(entry) {
     return null
   }
 }
-
-/**
- * @typedef {Object} Matcher
- * @property {RegExp} pattern
- * @property {MatchSource} source
- */
 
 /**
  * Regex entries keep their own pattern first; every plain entry shares
@@ -205,42 +153,26 @@ function lemmaEntrySet(masked, words, found) {
     return Promise.resolve(new Set())
   return entryLemmas(eligible)
 }
-
 /**
- * Adds lemma matches to `matches` in place from one shared sentence
- * analysis. Only plain single-word entries normalize by lemma; lemma
- * matches pass the same label exclusion as the exact matches.
+ * Adds `candidates` to `matches` in place, skipping spans already present and spans inside a label. A candidate `lemma` rides along on lemma matches; structural spans carry none.
  * @param {ReadonlyArray<ReadonlyRange>} labels
  * @param {Match[]} matches
- * @param {ScorchPiece[]} found
- * @param {Set<string>} entry
+ * @param {ReadonlyArray<{ start: number, end: number, lemma?: string }>} candidates
+ * @param {MatchSource} source
+ * @returns {void}
  */
-function applyLemmaMatches(labels, matches, found, entry) {
+function addMatches(labels, matches, candidates, source) {
   const seen = new Set(matches.map((match) => `${match.start}:${match.end}`))
-  for (const piece of found) {
-    if (!entry.has(piece.lemma)) continue
-    const key = `${piece.start}:${piece.end}`
-    if (seen.has(key)) continue
-    if (insideLabel(labels, piece.start, piece.end)) continue
+  for (const candidate of candidates) {
+    const key = `${candidate.start}:${candidate.end}`
+    if (seen.has(key) || insideLabel(labels, candidate.start, candidate.end)) continue
     seen.add(key)
-    matches.push({ start: piece.start, end: piece.end, source: 'lemma', lemma: piece.lemma })
-  }
-}
-
-/**
- * Adds structural trope spans to `matches` in place from one shared
- * sentence analysis, with the same label exclusion as the exact matches.
- * @param {ReadonlyArray<ReadonlyRange>} labels
- * @param {Match[]} matches
- * @param {Match[]} structural
- */
-function applyStructuralMatches(labels, matches, structural) {
-  const seen = new Set(matches.map((match) => `${match.start}:${match.end}`))
-  for (const match of structural) {
-    const key = `${match.start}:${match.end}`
-    if (seen.has(key) || insideLabel(labels, match.start, match.end)) continue
-    seen.add(key)
-    matches.push({ start: match.start, end: match.end, source: 'structural' })
+    matches.push({
+      start: candidate.start,
+      end: candidate.end,
+      source,
+      ...(candidate.lemma ? { lemma: candidate.lemma } : {}),
+    })
   }
 }
 
@@ -249,17 +181,16 @@ function applyStructuralMatches(labels, matches, structural) {
  * @param {Settings} settings
  * @returns {Promise<ScorchContext | null>}
  */
+// biome-ignore lint/complexity/noExcessiveLinesPerFunction: one context build over shared match/lemma/structural state
 async function scorchContext(text, settings) {
   const custom = splitList(settings.customWords)
   const words = [...new Set([...builtinWords(settings), ...custom])]
   if (words.length === 0) return null
   const patterns = matchers(words)
-  if (patterns.length === 0) return null
 
-  const opaqueTags = settings.opaqueTags ?? []
   const lane = parseMarkup(text, {
-    opaqueTags,
-    scorchOpaque: settings.scorchOpaque !== false,
+    opaqueTags: settings.opaqueTags,
+    scorchOpaque: settings.scorchOpaque,
   }).scorch
   const { masked, labels } = lane
   // A label alone (up to its colon) is protected; a match that reaches the
@@ -279,7 +210,7 @@ async function scorchContext(text, settings) {
   // follow useDefaultWords; the piece tags guard every partial cut below.
   // Lemmas, structural spans, and tags share one compromise parse per
   // sentence through the sentence cache.
-  const needStructural = settings.useDefaultWords !== false && settings.packBody !== false
+  const needStructural = settings.useDefaultWords && settings.packBody !== false
   if (entry.size === 0 && !needStructural && matches.length === 0) return null
   const analysis = await analyzeSentences(masked)
   // Tags and lemmas bind to their piece here, so no consumer reconstructs
@@ -289,8 +220,14 @@ async function scorchContext(text, settings) {
     tags: analysis.tagsBySpan.get(`${piece.start}:${piece.end}`) ?? [],
     lemma: analysis.lemmasBySpan.get(`${piece.start}:${piece.end}`) ?? '',
   }))
-  if (entry.size > 0) applyLemmaMatches(labels, matches, tagged, entry)
-  if (needStructural) applyStructuralMatches(labels, matches, analysis.structural)
+  if (entry.size > 0)
+    addMatches(
+      labels,
+      matches,
+      tagged.filter((piece) => entry.has(piece.lemma)),
+      'lemma',
+    )
+  if (needStructural) addMatches(labels, matches, analysis.structural, 'structural')
   if (matches.length === 0) return null
 
   return {
@@ -300,7 +237,7 @@ async function scorchContext(text, settings) {
     quotes: lane.quotes,
     matches,
     found: tagged,
-    fallback: settings.scorchFallback ?? 0.35,
+    fallback: settings.scorchFallback,
     guarded: lane.guarded,
     tokenRanges: lane.tokenRanges,
   }
@@ -620,15 +557,13 @@ function remnant(range, context, removed) {
   const inside = piecesIn(context, range.start, range.end)
   const removedPieces = inside.filter((piece) => removedBy(piece, removed)).length
   const segments = segmentsIn(context, range.start, range.end)
-  const removedSegments = segments.filter((segment) => removedBy(segment, removed))
+  const removedSet = new Set(segments.filter((segment) => removedBy(segment, removed)))
   return {
     removedPieces,
     keptPieces: inside.length - removedPieces,
-    keptContent: segments.filter(
-      (segment) => !removedSegments.includes(segment) && !isStopWord(segment.text),
-    ).length,
-    fractionHit:
-      segments.length > 0 && removedSegments.length / segments.length >= context.fallback,
+    keptContent: segments.filter((segment) => !removedSet.has(segment) && !isStopWord(segment.text))
+      .length,
+    fractionHit: segments.length > 0 && removedSet.size / segments.length >= context.fallback,
   }
 }
 
@@ -639,6 +574,25 @@ function remnant(range, context, removed) {
  */
 function belowFloors(counts) {
   return counts.keptPieces < MIN_WORDS_KEPT || counts.keptContent < MIN_CONTENT_WORDS_KEPT
+}
+
+/**
+ * Ranges `expandToQuote` gives a quote whose own matches make its partial verdict fall, or null when no match inside falls.
+ * @param {ScorchContext} context
+ * @param {number} quoteStart
+ * @param {number} quoteEnd
+ * @param {Match[]} matches
+ * @returns {Range[] | null}
+ */
+function fallenQuoteRange(context, quoteStart, quoteEnd, matches) {
+  const quoteMatches = matches.filter((match) => match.start >= quoteStart && match.end <= quoteEnd)
+  if (quoteMatches.length === 0) return null
+  if (!partialVerdict({ start: quoteStart, end: quoteEnd }, context, quoteMatches).falls)
+    return null
+  return expandToQuote(context.masked, { start: quoteStart, end: quoteEnd }, context.quotes, [
+    quoteStart,
+    quoteEnd,
+  ])
 }
 
 /**
@@ -662,17 +616,8 @@ function fallingQuotes(sentence, context, inSentence) {
     if (!quoteEndsPunctuation(context.masked, quoteStart, quoteEnd)) continue
     const attribution = lowercaseAfter(context.masked, quoteEnd, { spaced: true })
     if (attribution < 0 || attribution >= sentence.end) continue
-    const quoteMatches = inSentence.filter(
-      (match) => match.start >= quoteStart && match.end <= quoteEnd,
-    )
-    if (quoteMatches.length === 0) continue
-    if (partialVerdict({ start: quoteStart, end: quoteEnd }, context, quoteMatches).falls)
-      fallen.push(
-        ...expandToQuote(context.masked, { start: quoteStart, end: quoteEnd }, context.quotes, [
-          quoteStart,
-          quoteEnd,
-        ]),
-      )
+    const expanded = fallenQuoteRange(context, quoteStart, quoteEnd, inSentence)
+    if (expanded) fallen.push(...expanded)
   }
   return fallen
 }
@@ -699,15 +644,9 @@ function moreFallenQuotes(sentence, context, fallen, outside) {
     if (quoteStart < sentence.start || quoteEnd > sentence.end) continue
     if (trailingOnly && quoteEnd < sentence.end) continue
     if (fallen.some(([start, end]) => quoteStart >= start && quoteEnd <= end)) continue
-    const quoteMatches = rest.filter((match) => match.start >= quoteStart && match.end <= quoteEnd)
-    if (quoteMatches.length === 0) continue
-    if (!partialVerdict({ start: quoteStart, end: quoteEnd }, context, quoteMatches).falls) continue
-    fallen.push(
-      ...expandToQuote(context.masked, { start: quoteStart, end: quoteEnd }, context.quotes, [
-        quoteStart,
-        quoteEnd,
-      ]),
-    )
+    const expanded = fallenQuoteRange(context, quoteStart, quoteEnd, rest)
+    if (!expanded) continue
+    fallen.push(...expanded)
     rest = rest.filter((match) => !(match.start >= quoteStart && match.end <= quoteEnd))
   }
   return rest
@@ -731,7 +670,7 @@ function fallenQuoteGuards(context, inSentence, range) {
   if (verdict.counts.fractionHit) picked.add('fraction')
   if (verdict.below) picked.add('below')
   if (verdict.dangling) picked.add('dangling')
-  return GUARD_ORDER.filter((guard) => picked.has(guard))
+  return guardsOf(picked)
 }
 
 /**
@@ -770,7 +709,7 @@ function fallenQuoteDecision(sentence, context, inSentence) {
     const picked = new Set(quoteGuards.flat())
     if (remainder.below) picked.add('below')
     if (remainder.dangling) picked.add('dangling')
-    const guards = GUARD_ORDER.filter((guard) => picked.has(guard))
+    const guards = guardsOf(picked)
     const wholeRanges = wholeSpan(sentence, context, true)
     const wholeStart = wholeRanges[0]?.[0] ?? sentence.start
     const wholeEnd = wholeRanges.at(-1)?.[1] ?? sentence.end
@@ -843,36 +782,24 @@ function trimsCommaClause(sentence, context, inSentence) {
   return false
 }
 /**
- * Pushes the sentence's removed `#Verb` pieces of one match.
- * @param {Sentence} sentence
- * @param {ScorchContext} context
- * @param {Match} match
- * @param {ScorchPiece[]} verbs
- * @returns {void}
- */
-function verbsInMatch(sentence, context, match, verbs) {
-  for (const piece of context.found) {
-    if (piece.start < match.start || piece.end > match.end) continue
-    if (piece.start < sentence.start || piece.end > sentence.end) continue
-    if (!piece.tags.includes('Verb')) continue
-    verbs.push(piece)
-  }
-}
-
-/**
- * Removed `#Verb` pieces in the sentence whose match is not a comma-led
- * clause trim.
+ * Removed `#Verb` pieces in the sentence whose match is not a comma-led clause trim.
  * @param {Sentence} sentence
  * @param {ScorchContext} context
  * @param {Match[]} inSentence
  * @returns {ScorchPiece[]}
  */
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: one nested scan over matches and pieces; splitting it scatters the sentence bounds
 function removedVerbs(sentence, context, inSentence) {
   /** @type {ScorchPiece[]} */
   const verbs = []
   for (const match of inSentence) {
     if (isCommaLed(context, match)) continue
-    verbsInMatch(sentence, context, match, verbs)
+    for (const piece of context.found) {
+      if (piece.start < match.start || piece.end > match.end) continue
+      if (piece.start < sentence.start || piece.end > sentence.end) continue
+      if (!piece.tags.includes('Verb')) continue
+      verbs.push(piece)
+    }
   }
   return verbs
 }
@@ -1186,4 +1113,4 @@ const scorchLane = {
   decide: scorchDecide,
 }
 
-export { GUARD_ORDER, isStopWord, scorchContext, scorchDecide, scorchLane, segmentWords }
+export { GUARD_ORDER, guardsOf, isStopWord, scorchLane, segmentWords }

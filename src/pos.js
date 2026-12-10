@@ -333,18 +333,27 @@ function commaJoin(text, terms, at, possessive) {
   let commaLed = false
   const before = terms[at - 2]
   if (!before) return { start, commaLed }
-  const between = text.slice(before.end, possessive.start)
-  const comma = between.lastIndexOf(',')
-  if (comma >= 0 && !NON_SPACE.test(between.slice(comma + 1))) {
-    start = before.end + comma
+  /**
+   * Offset of a trailing comma in `text[from..to]`, or -1 when the gap after the comma holds a non-space.
+   * @param {number} from
+   * @param {number} to
+   * @returns {number}
+   */
+  const commaAt = (from, to) => {
+    const gap = text.slice(from, to)
+    const comma = gap.lastIndexOf(',')
+    return comma >= 0 && !NON_SPACE.test(gap.slice(comma + 1)) ? from + comma : -1
+  }
+  const comma = commaAt(before.end, possessive.start)
+  if (comma >= 0) {
+    start = comma
     commaLed = true
   } else if (before.text.toLowerCase() === 'and') {
     const grand = terms[at - 3]
     if (grand) {
-      const gap = text.slice(grand.end, before.start)
-      const atComma = gap.lastIndexOf(',')
-      if (atComma >= 0 && !NON_SPACE.test(gap.slice(atComma + 1))) {
-        start = grand.end + atComma
+      const atComma = commaAt(grand.end, before.start)
+      if (atComma >= 0) {
+        start = atComma
         commaLed = true
       }
     }
@@ -403,28 +412,28 @@ function structuralInSentence(text, range, doc) {
   const byKey = new Map(terms.map((term) => [term.key, term]))
   /** @type {MatchRange[]} */
   const found = []
-  for (const matched of matchTermLists(
-    doc.match('knuckles that? (turn|turned|turning|go|went|bleach|blanched) white'),
-    byKey,
-  )) {
-    found.push(
-      extendOverPossessive(text, terms, {
-        start: /** @type {Term} */ (matched[0]).start,
-        end: /** @type {Term} */ (matched[matched.length - 1]).end,
-      }),
-    )
+  /**
+   * @param {string} pattern
+   * @param {(matched: Term[]) => MatchRange | null} mapper
+   * @returns {void}
+   */
+  const collect = (pattern, mapper) => {
+    for (const matched of matchTermLists(doc.match(pattern), byKey)) {
+      const span = mapper(matched)
+      if (span) found.push(span)
+    }
   }
-  for (const matched of matchTermLists(
-    doc.match('(mouth|lips|jaw) (that|#Adverb)* #Verb+'),
-    byKey,
-  )) {
+  collect('knuckles that? (turn|turned|turning|go|went|bleach|blanched) white', (matched) =>
+    extendOverPossessive(text, terms, {
+      start: /** @type {Term} */ (matched[0]).start,
+      end: /** @type {Term} */ (matched[matched.length - 1]).end,
+    }),
+  )
+  collect('(mouth|lips|jaw) (that|#Adverb)* #Verb+', (matched) => {
     const span = goldfishRange(terms, matched)
-    if (span) found.push(extendOverPossessive(text, terms, span))
-  }
-  for (const matched of matchTermLists(doc.match('you #Verb+'), byKey)) {
-    const span = indictmentRange(text, range, terms, matched)
-    if (span) found.push(span)
-  }
+    return span ? extendOverPossessive(text, terms, span) : null
+  })
+  collect('you #Verb+', (matched) => indictmentRange(text, range, terms, matched))
   return found
 }
 
@@ -537,6 +546,22 @@ function lemmaOf(term, infinitives, singulars) {
 }
 
 /**
+ * Infinitive and singular transforms for a parsed document, each run only when a term needs it. `agree:false` stops an inserted article from reusing the plural term index.
+ * @param {any} doc
+ * @param {Term[]} terms
+ * @returns {{ infinitives: Map<string, string>, singulars: Map<string, string> }}
+ */
+function transformsOf(doc, terms) {
+  const infinitives = terms.some((term) => term.tags.includes('Verb'))
+    ? infinitivesOf(doc)
+    : new Map()
+  const singulars = terms.some((term) => term.tags.includes('Noun') && term.tags.includes('Plural'))
+    ? transformedByIndex(doc, (subject) => subject.nouns().toSingular({ agree: false }))
+    : new Map()
+  return { infinitives, singulars }
+}
+
+/**
  * @param {any} nlp
  * @param {string} text
  * @returns {{ terms: Term[], infinitives: Map<string, string>, singulars: Map<string, string> }}
@@ -544,28 +569,12 @@ function lemmaOf(term, infinitives, singulars) {
 function parseLemmas(nlp, text) {
   const doc = nlp(text)
   const terms = termsOf(doc)
-  const infinitives = terms.some((term) => term.tags.includes('Verb'))
-    ? infinitivesOf(doc)
-    : new Map()
-  // agree:false stops an inserted article from reusing the plural term index.
-  const singulars = terms.some((term) => term.tags.includes('Noun') && term.tags.includes('Plural'))
-    ? transformedByIndex(doc, (subject) => subject.nouns().toSingular({ agree: false }))
-    : new Map()
+  const { infinitives, singulars } = transformsOf(doc, terms)
   return { terms, infinitives, singulars }
 }
 
 /**
- * Entry forms whose base is a common word of another meaning (`log` the
- * wood, `note` the message, `fine` the penalty): lemmatizing them would
- * reach the base in another part of speech. They keep their exact match
- * only; listing the base form lemmatizes the base itself. The legal
- * `-ing`/`-ed` nouns in the built-in list (`hearing`, `ruling`,
- * `filing`) parse bare as gerunds, so they trap the same way: exact
- * legal-noun matches stay, but `V:hear`/`V:file` never reach ordinary
- * verbs (`heard a noise`, `filed a nail`). `balance`, `claim`, and
- * `permit` trap the same way: their inflections (`balanced on the
- * railing`, `claiming credit`, `weather permitting`) are ordinary
- * physical verbs, so only the exact listed forms match.
+ * Entry forms whose base is a common word of another meaning, or whose inflections are ordinary verbs in another reading: lemmatizing them would reach the base in the other part of speech, so they keep their exact match only. Listing the base form lemmatizes the base itself.
  * @type {ReadonlySet<string>}
  */
 const TRAP_ENTRIES = new Set([
@@ -651,12 +660,7 @@ function lemmasBySpanOf(doc, terms) {
   /** @type {Map<string, string>} */
   const bySpan = new Map()
   if (terms.length === 0) return bySpan
-  const infinitives = terms.some((term) => term.tags.includes('Verb'))
-    ? infinitivesOf(doc)
-    : new Map()
-  const singulars = terms.some((term) => term.tags.includes('Noun') && term.tags.includes('Plural'))
-    ? transformedByIndex(doc, (subject) => subject.nouns().toSingular({ agree: false }))
-    : new Map()
+  const { infinitives, singulars } = transformsOf(doc, terms)
   for (const term of terms) {
     const lemma = lemmaOf(term, infinitives, singulars)
     if (lemma) bySpan.set(`${term.start}:${term.end}`, lemma)
@@ -682,7 +686,7 @@ function analyzeSlice(nlp, slice) {
     return hit
   }
   /** @type {CachedSentence} */
-  let found = { tagsBySpan: new Map(), lemmasBySpan: new Map(), structural: [] }
+  const found = { tagsBySpan: new Map(), lemmasBySpan: new Map(), structural: [] }
   if (slice.trim()) {
     const doc = nlp(slice)
     const terms = termsOf(doc)
@@ -698,8 +702,6 @@ function analyzeSlice(nlp, slice) {
       const oldest = sentenceCache.keys().next().value
       if (oldest !== undefined) sentenceCache.delete(oldest)
     }
-    const stored = sentenceCache.get(slice)
-    if (stored) found = stored
   }
   return found
 }
@@ -727,18 +729,22 @@ async function analyzeSentences(text, ranges = sentences(text)) {
     const slice = text.slice(range.start, range.end)
     if (!slice.trim()) continue
     const cached = analyzeSlice(nlp, slice)
-    for (const [key, tags] of cached.tagsBySpan) {
-      const sep = key.indexOf(':')
-      const start = Number(key.slice(0, sep)) + range.start
-      const end = Number(key.slice(sep + 1)) + range.start
-      tagsBySpan.set(`${start}:${end}`, tags)
+    /**
+     * @template T
+     * @param {Map<string, T>} from
+     * @param {Map<string, T>} to
+     * @returns {void}
+     */
+    const rebase = (from, to) => {
+      for (const [key, value] of from) {
+        const sep = key.indexOf(':')
+        const start = Number(key.slice(0, sep)) + range.start
+        const end = Number(key.slice(sep + 1)) + range.start
+        to.set(`${start}:${end}`, value)
+      }
     }
-    for (const [key, lemma] of cached.lemmasBySpan) {
-      const sep = key.indexOf(':')
-      const start = Number(key.slice(0, sep)) + range.start
-      const end = Number(key.slice(sep + 1)) + range.start
-      lemmasBySpan.set(`${start}:${end}`, lemma)
-    }
+    rebase(cached.tagsBySpan, tagsBySpan)
+    rebase(cached.lemmasBySpan, lemmasBySpan)
     for (const span of cached.structural) {
       structural.push({ start: span.start + range.start, end: span.end + range.start })
     }

@@ -1,108 +1,66 @@
 // @ts-strict
 
-/**
- * @typedef {[number, number]} Range
- * @typedef {readonly [number, number]} ReadonlyRange
- * @typedef {Object} Piece
- * @property {string} text
- * @property {number} start
- * @property {number} end
- * @property {boolean} word
- * @typedef {Object} ScoredPiece
- * @property {string} text
- * @property {number} start
- * @property {number} end
- * @property {boolean} word
- * @property {number} prob
- * @typedef {Object} ScorchPiece
- * @property {string} text
- * @property {number} start
- * @property {number} end
- * @property {boolean} word
- * @property {string[]} tags
- * @property {string} lemma
- * @typedef {((text: string) => Promise<ScoredPiece[]> | ScoredPiece[]) & { batch?: (texts: string[]) => Promise<ScoredPiece[][]> }} Score
- * @typedef {Object} Sentence
- * @property {number} start
- * @property {number} end
- * @typedef {Object} Settings
- * @property {number} threshold
- * @property {number} maxCutFraction
- * @property {boolean} cutSentences
- * @property {boolean} cutTails
- * @property {number} scorchFallback
- * @property {boolean} useDefaultWords
- * @property {string | string[]} customWords
- * @property {string | string[]} opaqueTags
- * @property {boolean} [scorchOpaque]
- * @property {boolean} [packQuotes]
- * @property {boolean} [packBody]
- * @property {boolean} [packErotica]
- * @property {boolean} [packAggressive]
- * @typedef {Object} ModelDecision
- * @property {'sentence' | 'tail' | 'head' | 'both'} kind
- * @property {number} score
- * @property {Range[]} ranges
- * @typedef {Object} ScorchDecision
- * @property {boolean} whole
- * @property {Range[]} ranges
- * @property {Match[]} matches
- * @property {string[]} guards
- * @typedef {ModelDecision | ScorchDecision} Decision
- * @typedef {Object} WhyHit
- * @property {string} text
- * @property {string} source
- * @property {string} [lemma]
- * @typedef {Object} ScorchWhy
- * @property {WhyHit[]} hits
- * @property {'partial' | 'whole'} verdict
- * @property {string[]} guards
- * @typedef {Object} Cut
- * @property {string} kind
- * @property {number} [score]
- * @property {string} removed
- * @property {Range} span
- * @property {ScorchWhy} [why]
- * @typedef {Object} Match
- * @property {number} start
- * @property {number} end
- * @property {string} [source]
- * @property {string} [lemma]
- * @typedef {Object} ModelContext
- * @property {string} masked
- * @property {ReadonlyArray<readonly [number, number]>} statuses
- * @property {ReadonlyArray<readonly [number, number]>} quotes
- * @property {string} narration
- * @property {ReadonlyArray<readonly [number, number]>} guarded
- * @property {ReadonlyArray<readonly [number, number]>} tokenRanges
- * @typedef {Object} ScorchContext
- * @property {string} masked
- * @property {ReadonlyArray<readonly [number, number]>} labels
- * @property {ReadonlyArray<readonly [number, number]>} quotes
- * @property {Match[]} matches
- * @property {ScorchPiece[]} found
- * @property {number} fallback
- * @property {ReadonlyArray<readonly [number, number]>} guarded
- * @property {ReadonlyArray<readonly [number, number]>} tokenRanges
- * @typedef {ModelContext | ScorchContext} LaneContext
- * @typedef {Object} Lane
- * @property {(text: string, settings: Settings) => LaneContext | null | Promise<LaneContext | null>} context
- * @property {(sentence: Sentence, context: LaneContext, settings: Settings) => Promise<Decision | Decision[] | null> | Decision | Decision[] | null} decide
- */
+/** @typedef {import('./types.js').Range} Range */
+/** @typedef {import('./types.js').Score} Score */
+/** @typedef {import('./types.js').ScoredPiece} ScoredPiece */
+/** @typedef {import('./types.js').ScorchPiece} ScorchPiece */
+/** @typedef {import('./types.js').Sentence} Sentence */
+/** @typedef {import('./types.js').Settings} Settings */
+/** @typedef {import('./types.js').ModelDecision} ModelDecision */
+/** @typedef {import('./types.js').ScorchDecision} ScorchDecision */
+/** @typedef {import('./types.js').Decision} Decision */
+/** @typedef {import('./types.js').WhyHit} WhyHit */
+/** @typedef {import('./types.js').ScorchWhy} ScorchWhy */
+/** @typedef {import('./types.js').Cut} Cut */
+/** @typedef {import('./types.js').Match} Match */
+/** @typedef {import('./types.js').ModelContext} ModelContext */
+/** @typedef {import('./types.js').ScorchContext} ScorchContext */
+/** @typedef {import('./types.js').LaneContext} LaneContext */
+/** @typedef {import('./types.js').Lane} Lane */
 
 import { capitaliseAttributions, capitaliseHeads, cleanup, mapSpans } from './cut-finish.js'
 import { modelCuts } from './cut-model.js'
-import { GUARD_ORDER, scorchLane } from './cut-scorch.js'
-import { HAS_WORD, sentenceDecisions } from './cut-text.js'
+import { guardsOf, scorchLane } from './cut-scorch.js'
+import { sentenceDecisions } from './cut-text.js'
 import { DEFAULT_OPAQUE, splitList } from './lists.js'
 import { removeRanges } from './markup.js'
-import { mergeRanges } from './text.js'
+import { HAS_WORD, mergeRanges } from './text.js'
+/**
+ * One report entry for `span`: `removed` is the trimmed original slice, so slice(span) reconciles with `removed` up to surrounding whitespace.
+ * @param {string} text
+ * @param {string} kind
+ * @param {Range} span
+ * @param {number} [score]
+ * @returns {Cut}
+ */
+function cutOf(text, kind, span, score) {
+  return {
+    kind,
+    ...(score !== undefined ? { score } : {}),
+    removed: text.slice(span[0], span[1]).trim(),
+    span: /** @type {Range} */ ([span[0], span[1]]),
+  }
+}
 
 /**
- * Why payload for one merged scorch range: the contributing decisions
- * are those whose ranges overlap it, their matches inside it dedupe by
- * span (first registration wins) and read in span order, and the guards
- * union in report order.
+ * @param {Range} span
+ * @param {Range} outer
+ * @returns {boolean}
+ */
+function insideSpan(span, outer) {
+  return span[0] >= outer[0] && span[1] <= outer[1]
+}
+
+/**
+ * @param {Partial<Settings>} [settings]
+ * @returns {Settings}
+ */
+function configOf(settings) {
+  return { ...DEFAULTS, ...settings }
+}
+
+/**
+ * Why payload for one merged scorch range: matches inside it dedupe by span (first registration wins), read in span order, and guards union in report order.
  * @param {ScorchDecision[]} planned
  * @param {string} text
  * @param {number} start
@@ -136,14 +94,12 @@ function whyFor(planned, text, start, end, surface = (from, to) => text.slice(fr
       ...(match.lemma ? { lemma: match.lemma } : {}),
     })),
     verdict: contributors.some((entry) => entry.whole) ? 'whole' : 'partial',
-    guards: GUARD_ORDER.filter((guard) => picked.has(guard)),
+    guards: guardsOf(picked),
   }
 }
 
 /**
- * Scorch ranges and cuts for `text`. Planning stays apart from the
- * removal step so both lanes apply in one owned sequence and scorch
- * spans map back through the model removal in that same place.
+ * Scorch ranges and cuts for `text`, kept apart from removal so both lanes apply in one owned sequence.
  * @param {string} text
  * @param {Settings} settings
  * @param {((start: number, end: number) => string)} [surface] Slices lane-text ranges in original coordinates; defaults to the lane text itself.
@@ -156,27 +112,20 @@ async function scorchPlan(text, settings, surface) {
     /** @type {{ context: ScorchContext, planned: ScorchDecision[] }} */ (found)
 
   // Keep the last sentence when removal would take every word, so redpen never reverts the whole reply.
-  const collected = mergeRanges(planned.flatMap((entry) => entry.ranges))
+  let ranges = mergeRanges(planned.flatMap((entry) => entry.ranges))
   const covered = context.found.every((piece) =>
-    collected.some(([start, end]) => piece.start >= start && piece.end <= end),
+    ranges.some(([start, end]) => piece.start >= start && piece.end <= end),
   )
   if (covered) {
-    const last =
-      /** @type {{ findLast: (predicate: (entry: ScorchDecision) => boolean | number) => ScorchDecision | undefined }} */ (
-        /** @type {unknown} */ (planned)
-      ).findLast((entry) => entry.whole && entry.ranges.length > 0)
+    const last = [...planned].reverse().find((entry) => entry.whole && entry.ranges.length > 0)
     if (last) last.ranges = []
+    ranges = mergeRanges(planned.flatMap((entry) => entry.ranges))
   }
+  if (ranges.length === 0) return { cuts: [], ranges: [] }
 
-  const removals = planned.flatMap((entry) => entry.ranges)
-  if (removals.length === 0) return { cuts: [], ranges: [] }
-
-  const ranges = mergeRanges(removals)
   const cuts = ranges
     .map(([start, end]) => ({
-      kind: 'scorch',
-      removed: text.slice(start, end).trim(),
-      span: /** @type {Range} */ ([start, end]),
+      ...cutOf(text, 'scorch', [start, end]),
       why: whyFor(planned, text, start, end, surface),
     }))
     .filter((cut) => cut.removed)
@@ -185,11 +134,7 @@ async function scorchPlan(text, settings, surface) {
 }
 
 /**
- * Report entries in original coordinates: model entries (a `both` cut
- * reports head and tail separately) minus any a scorch `whole` span
- * encloses, then scorch entries mapped back through the model removal
- * with `removed` recomputed from the original so casing the head pass
- * changed cannot break slice(span) === removed.
+ * Report entries in original coordinates: model entries (a `both` cut reports head and tail separately) minus any a scorch `whole` span encloses, then scorch entries mapped back through the model removal with `removed` recomputed from the original so casing the head pass changed cannot break slice(span) === removed.
  * @param {string} text
  * @param {ModelDecision[]} model
  * @param {Cut[]} scorchCuts
@@ -199,20 +144,10 @@ async function scorchPlan(text, settings, surface) {
 function reportCuts(text, model, scorchCuts, dropped) {
   const modelReport = model.flatMap((cut) =>
     cut.kind === 'both'
-      ? cut.ranges.map(([start, end], at) => ({
-          kind: at === 0 ? 'head' : 'tail',
-          score: cut.score,
-          removed: text.slice(start, end).trim(),
-          span: /** @type {Range} */ ([start, end]),
-        }))
-      : [
-          {
-            kind: cut.kind,
-            score: cut.score,
-            removed: text.slice(cut.ranges[0][0], cut.ranges[0][1]).trim(),
-            span: /** @type {Range} */ ([cut.ranges[0][0], cut.ranges[0][1]]),
-          },
-        ],
+      ? cut.ranges.map(([start, end], at) =>
+          cutOf(text, at === 0 ? 'head' : 'tail', [start, end], cut.score),
+        )
+      : [cutOf(text, cut.kind, cut.ranges[0], cut.score)],
   )
   const scorchReport = scorchCuts.map((cut) => {
     const span = /** @type {Range} */ (mapSpans(text, dropped, [cut.span])[0])
@@ -222,23 +157,12 @@ function reportCuts(text, model, scorchCuts, dropped) {
     .filter((cut) => cut.why?.verdict === 'whole')
     .map((cut) => cut.span)
   return [
-    ...modelReport.filter(
-      (cut) => !wholeSpans.some(([start, end]) => cut.span[0] >= start && cut.span[1] <= end),
-    ),
+    ...modelReport.filter((cut) => !wholeSpans.some((outer) => insideSpan(cut.span, outer))),
     ...scorchReport,
   ]
 }
 /**
- * The whole post-cut sequence in one place: remove the model ranges,
- * capitalise what a head cut orphaned, plan the scorch ranges on the
- * remaining text, remove those, capitalise what a fallen quote
- * orphaned, run the one cleanup order on the remnant, and map the
- * scorch spans back through the model removal. Callers receive final
- * text, cuts, and spans in original coordinates and keep no
- * coordinate bookkeeping of their own. A remnant that empties the
- * reply, loses every word, or changes nothing reverts to `text`.
- * Scorch `whole` spans mapped back can enclose a model head/tail span
- * they subsume; those model entries drop from the report.
+ * Post-cut sequence: remove model ranges, capitalise what a head cut orphaned, plan scorch on the remainder, remove those, capitalise what a fallen quote orphaned, run cleanup, and map scorch spans back through the model removal. A remnant that empties the reply, loses every word, or changes nothing reverts to `text`. Scorch `whole` spans that enclose a model span drop that model entry from the report.
  * @param {string} text
  * @param {ModelDecision[]} model
  * @param {Settings} settings
@@ -283,7 +207,7 @@ async function applyCuts(text, model, settings) {
  * @returns {Promise<{ text: string, cuts: Cut[], spans: Range[], failed: boolean }>}
  */
 export async function redpen(text, score, settings = DEFAULTS) {
-  const config = { ...DEFAULTS, ...settings }
+  const config = configOf(settings)
   /** @type {ModelDecision[]} */
   let model
   try {
@@ -322,7 +246,7 @@ export const DEFAULTS = Object.freeze({
  * @returns {string}
  */
 export function fingerprintOf(settings) {
-  const config = { ...DEFAULTS, ...settings }
+  const config = configOf(settings)
   return JSON.stringify(
     Object.keys(DEFAULTS).map((name) => {
       const value = config[/** @type {keyof Settings} */ (name)]

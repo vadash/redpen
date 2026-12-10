@@ -1,9 +1,9 @@
 // @ts-strict
 // biome-ignore-all lint/complexity/noExcessiveCognitiveComplexity lint/complexity/noExcessiveLinesPerFunction: scanMarkup is one scanner over coupled tag and stack state; splitting it scatters that state across helpers
 
+/** @typedef {import('./types.js').Range} Range */
+/** @typedef {import('./types.js').ReadonlyRange} ReadonlyRange */
 /**
- * @typedef {[number, number]} Range
- * @typedef {readonly [number, number]} ReadonlyRange
  * @typedef {Object} Tag
  * @property {string} name
  * @property {string} rawName
@@ -58,7 +58,8 @@
  * @property {boolean} [scorchOpaque] When false the scorch lane hides opaque contents like the model lane; default true keeps the ADR 0001 scorch-inside-opaque behaviour.
  */
 
-import { blankRanges, mergeRanges, subtractRanges } from './text.js'
+import { HAS_WORD, blankRanges, mergeRanges, subtractRanges } from './text.js'
+import { splitList } from './lists.js'
 
 const RAW_TAGS = new Set(['style', 'script', 'svg'])
 const VOID_TAGS = new Set([
@@ -80,15 +81,13 @@ const VOID_TAGS = new Set([
 const HAS_CONTENT = /\S/u
 const OPEN_TAG = /<([A-Za-z][A-Za-z0-9:_-]*)/uy
 const CLOSE_TAG = /<\/([A-Za-z][A-Za-z0-9:_-]*)\s*>/uy
-const TAG_SPLIT = /[\s,|]+/u
 
 /**
  * @param {string | string[] | null | undefined} value
  * @returns {Set<string>}
  */
 function tagNames(value) {
-  const names = typeof value === 'string' ? value.split(TAG_SPLIT) : [...(value ?? [])]
-  return new Set(names.filter(Boolean).map((name) => String(name).toLowerCase()))
+  return new Set(splitList(value).map((name) => name.toLowerCase()))
 }
 
 /**
@@ -124,23 +123,6 @@ function rawClose(name, text, from) {
   close.lastIndex = from
   const match = close.exec(text)
   return match ? { closeStart: match.index, closeEnd: match.index + match[0].length } : null
-}
-
-/**
- * @param {ReadonlyArray<ReadonlyRange>} ranges
- * @param {number} length
- * @returns {Range[]}
- */
-function complementRanges(ranges, length) {
-  /** @type {Range[]} */
-  const found = []
-  let at = 0
-  for (const [start, end] of ranges) {
-    if (start > at) found.push([at, start])
-    at = Math.max(at, end)
-  }
-  if (at < length) found.push([at, length])
-  return found
 }
 
 /**
@@ -198,9 +180,13 @@ function scanMarkup(text, { opaqueTags = [] } = {}) {
       const end = start + close[0].length
       const name = close[1].toLowerCase()
       markupRanges.push([start, end])
-      const index = /** @type {{ findLastIndex: (predicate: (tag: Tag) => boolean) => number }} */ (
-        /** @type {unknown} */ (stack)
-      ).findLastIndex((openTag) => openTag.name === name)
+      let index = -1
+      for (let at2 = stack.length - 1; at2 >= 0; at2--) {
+        if (stack[at2]?.name === name) {
+          index = at2
+          break
+        }
+      }
       if (index < 0) {
         at = end
         continue
@@ -275,14 +261,12 @@ function scanMarkup(text, { opaqueTags = [] } = {}) {
         tag.end = pair.closeEnd
         markupRanges.push([pair.closeStart, pair.closeEnd])
         rawRanges.push([openEnd, pair.closeStart])
-        opaqueRanges.push([openEnd, pair.closeStart])
         at = pair.closeEnd
       } else {
         tag.unclosed = true
         tag.opaque = true
         tag.end = text.length
         rawRanges.push([openEnd, text.length])
-        opaqueRanges.push([openEnd, text.length])
         at = text.length
       }
       continue
@@ -301,21 +285,11 @@ function scanMarkup(text, { opaqueTags = [] } = {}) {
   const excluded = mergeRanges([...markupRanges, ...opaqueRanges, ...rawRanges])
   return {
     tags,
-    textRanges: complementRanges(excluded, text.length),
+    textRanges: subtractRanges([[0, text.length]], excluded),
     markupRanges,
     opaqueRanges,
     rawRanges,
   }
-}
-
-/**
- * @param {Tag[]} tags
- * @returns {Range[]}
- */
-function unclosedRanges(tags) {
-  return tags
-    .filter((tag) => tag.unclosed)
-    .map((tag) => /** @type {Range} */ ([tag.openEnd, Math.max(tag.end, tag.openEnd)]))
 }
 
 // The model lane reads no opaque content, while the scorch lane finds words inside it unless scorchOpaque is false.
@@ -328,7 +302,9 @@ function unclosedRanges(tags) {
  */
 function parseMarkup(text, { opaqueTags = [], scorchOpaque = true } = {}) {
   const { tags, markupRanges, rawRanges, opaqueRanges } = scanMarkup(text, { opaqueTags })
-  const unclosed = unclosedRanges(tags)
+  const unclosed = tags
+    .filter((tag) => tag.unclosed)
+    .map((tag) => /** @type {Range} */ ([tag.openEnd, Math.max(tag.end, tag.openEnd)]))
   const modelMasked = blankRanges(text, [
     ...markupRanges,
     ...rawRanges,
@@ -402,8 +378,7 @@ function pruneEmptyTags(text, { opaqueTags = [] } = {}) {
     /** @type {Range[]} */
     const doomed = []
     for (const tag of tags) {
-      if (tag.selfClosing || tag.unclosed || tag.opaque || tag.raw || tag.closeStart === null)
-        continue
+      if (tag.selfClosing || tag.unclosed || tag.opaque || tag.closeStart === null) continue
       const open = tag.openEnd
       const close = tag.closeStart
       const blocked = tags.some(
@@ -411,7 +386,7 @@ function pruneEmptyTags(text, { opaqueTags = [] } = {}) {
           other !== tag &&
           other.start >= open &&
           other.end <= close &&
-          (other.opaque || other.raw || other.selfClosing),
+          (other.opaque || other.selfClosing),
       )
       if (blocked) continue
       const markup = markupRanges
@@ -424,7 +399,6 @@ function pruneEmptyTags(text, { opaqueTags = [] } = {}) {
     current = dropRanges(current, doomed)
   }
 }
-const HAS_WORD = /[\p{L}\p{N}]/u
 const DIGIT_CHAR = /\d/u
 const STATUS_LINE = /^\s*\[[^\]]*\]\s*$/u
 const FIELD_LABEL = /^\s*(?:[-*•]\s*)?(?:\[[^\]]*\]\s*)?[A-Za-z][A-Za-z0-9 _-]{0,40}:/u
@@ -434,16 +408,27 @@ const CLOSING_QUOTES = new Set(['”', '»'])
 
 /**
  * @param {string} text
+ * @param {(line: string, lineStart: number) => void} fn
+ * @returns {void}
+ */
+function eachLine(text, fn) {
+  let lineStart = 0
+  for (const line of text.split('\n')) {
+    fn(line, lineStart)
+    lineStart += line.length + 1
+  }
+}
+
+/**
+ * @param {string} text
  * @returns {Range[]}
  */
 function statusRanges(text) {
   /** @type {Range[]} */
   const found = []
-  let lineStart = 0
-  for (const line of text.split('\n')) {
+  eachLine(text, (line, lineStart) => {
     if (STATUS_LINE.test(line)) found.push([lineStart, lineStart + line.length])
-    lineStart += line.length + 1
-  }
+  })
   return found
 }
 
@@ -454,14 +439,12 @@ function statusRanges(text) {
 function labelRanges(text) {
   /** @type {Range[]} */
   const found = []
-  let lineStart = 0
-  for (const line of text.split('\n')) {
+  eachLine(text, (line, lineStart) => {
     const match = line.match(FIELD_LABEL)
     if (match) found.push([lineStart, lineStart + match[0].length])
     for (const pipe of line.matchAll(PIPE_LABEL))
       found.push([lineStart + pipe.index, lineStart + pipe.index + pipe[0].length])
-    lineStart += line.length + 1
-  }
+  })
   return found
 }
 
@@ -545,14 +528,6 @@ function frozenRanges(ranges) {
 }
 
 /**
- * @param {ReadonlyArray<ReadonlyRange>} ranges
- * @returns {ReadonlyArray<readonly [number, number]>}
- */
-function frozenCopy(ranges) {
-  return Object.freeze(ranges.map((range) => Object.freeze(range)))
-}
-
-/**
  * @param {string} masked
  * @param {ReadonlyArray<ReadonlyRange>} guarded
  * @returns {ModelLane}
@@ -563,8 +538,8 @@ function modelLane(masked, guarded, tokenRanges) {
   return Object.freeze({
     masked,
     narration: blankRanges(masked, [...statuses, ...quotes]),
-    statuses: frozenCopy(statuses),
-    quotes: frozenCopy(quotes),
+    statuses: frozenRanges(statuses),
+    quotes: frozenRanges(quotes),
     guarded: frozenRanges([...guarded, ...quotes, ...statuses]),
     tokenRanges,
   })
@@ -580,10 +555,10 @@ function scorchLane(scorchMasked, guarded, tokenRanges, opaqueRanges) {
   const masked = blankRanges(scorchMasked, statuses)
   return Object.freeze({
     masked,
-    labels: frozenCopy(labelRanges(masked)),
-    quotes: frozenCopy(quoteRanges(masked)),
+    labels: frozenRanges(labelRanges(masked)),
+    quotes: frozenRanges(quoteRanges(masked)),
     guarded: frozenRanges([...guarded, ...statuses]),
-    opaqueRanges: frozenCopy(opaqueRanges),
+    opaqueRanges: frozenRanges(opaqueRanges),
     tokenRanges,
   })
 }
@@ -598,7 +573,7 @@ function ticLane(masked, guarded) {
   const ticMasked = blankRanges(masked, statuses)
   return Object.freeze({
     masked: ticMasked,
-    quotes: frozenCopy(quoteRanges(ticMasked)),
+    quotes: frozenRanges(quoteRanges(ticMasked)),
     guarded: frozenRanges([...guarded, ...statuses]),
   })
 }

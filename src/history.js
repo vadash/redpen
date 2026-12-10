@@ -1,37 +1,20 @@
 // @ts-strict
 
+/** @typedef {import('./types.js').Range} Range */
+/** @typedef {import('./types.js').WhyHit} WhyHit */
+/** @typedef {import('./types.js').ScorchWhy} ScorchWhy */
+/** @typedef {import('./types.js').Cut} Cut */
+/** @typedef {import('./types.js').SwipeInfo} SwipeInfo */
+/** @typedef {import('./types.js').ChatMessage} ChatMessage */
 /**
- * @typedef {[number, number]} Range
- * @typedef {Object} WhyHit
- * @property {string} text
- * @property {string} source
- * @property {string} [lemma]
- * @typedef {Object} ScorchWhy
- * @property {WhyHit[]} hits
- * @property {'partial' | 'whole'} verdict
- * @property {string[]} guards
- * @typedef {Object} Cut
- * @property {string} kind
- * @property {number} [score]
- * @property {string} removed
- * @property {Range} span
- * @property {ScorchWhy} [why]
  * @typedef {Object} HistoryRecord
  * @property {string} original
  * @property {string} result
  * @property {Cut[]} cuts
  * @property {Range[]} spans
  * @property {string} [fingerprint] settings fingerprint the record was written under; absent on records written before fingerprints existed
- * @typedef {Object} SwipeInfo
- * @property {Record<string, unknown>} [extra]
- * @typedef {Object} ChatMessage
- * @property {string} mes
- * @property {boolean} [is_user]
- * @property {boolean} [is_system]
- * @property {string[]} [swipes]
- * @property {number} [swipe_id]
- * @property {SwipeInfo[]} [swipe_info]
- * @property {Record<string, unknown>} [extra]
+ */
+/**
  * @typedef {Object} ProcessHooks
  * @property {() => boolean} [cancelled]
  * @property {(done: number, total: number) => void} [onProgress]
@@ -97,21 +80,15 @@ function sameRecord(a, b) {
 }
 
 /**
- * Whether a clean record re-scans under the current settings: written under
- * a different fingerprint (or before fingerprints existed) and not
- * hand-edited since (`mes` still equals its result), unless the receipt
- * continues the reply. Cut records never re-scan implicitly.
+ * Whether a clean record re-scans under the current settings: written under a different fingerprint (or before fingerprints existed) and not hand-edited since (`mes` still equals its result). Cut records never re-scan implicitly.
  * @param {HistoryRecord} record
  * @param {string} fingerprint
  * @param {ChatMessage} message
- * @param {boolean} continues
  * @returns {boolean}
  */
-function cleanRescan(record, fingerprint, message, continues) {
+function cleanRescan(record, fingerprint, message) {
   return (
-    cutCount(record) === 0 &&
-    record.fingerprint !== fingerprint &&
-    (continues || message.mes === record.result)
+    cutCount(record) === 0 && record.fingerprint !== fingerprint && message.mes === record.result
   )
 }
 
@@ -229,7 +206,7 @@ export async function processMessage(message, score, settings, index, type) {
       (type === 'continue' || type === 'append') &&
       message.mes.startsWith(record.result) &&
       message.mes.length > record.result.length
-    if (!continues && !cleanRescan(record, fingerprint, message, continues)) return 'recorded'
+    if (!continues && !cleanRescan(record, fingerprint, message)) return 'recorded'
     original = continues
       ? record.original + message.mes.slice(record.result.length)
       : record.original
@@ -259,13 +236,19 @@ export async function processMessage(message, score, settings, index, type) {
  * @returns {Promise<ProcessCounts>}
  */
 export async function processAll(messages, score, settings, hooks) {
-  const total = messages.filter((message, index) => eligible(message, index)).length
+  const indexes = messages.flatMap((message, index) => (eligible(message, index) ? [index] : []))
   /** @type {ProcessCounts} */
-  const counts = { cut: 0, clean: 0, failed: 0, recorded: 0, stopped: false, total }
+  const counts = {
+    cut: 0,
+    clean: 0,
+    failed: 0,
+    recorded: 0,
+    stopped: false,
+    total: indexes.length,
+  }
   let done = 0
-  for (let index = 0; index < messages.length; index++) {
+  for (const index of indexes) {
     const message = /** @type {ChatMessage} */ (messages[index])
-    if (!eligible(message, index)) continue
     if (hooks?.cancelled?.()) {
       counts.stopped = true
       break
@@ -277,7 +260,7 @@ export async function processAll(messages, score, settings, hooks) {
     else if (status === 'failed') counts.failed++
     else if (status === 'recorded') counts.recorded++
     done++
-    await hooks?.onProgress?.(done, total)
+    await hooks?.onProgress?.(done, counts.total)
   }
   return counts
 }

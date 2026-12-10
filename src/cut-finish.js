@@ -2,8 +2,8 @@
 
 // The finishing pass: capitalise what a cut orphaned, map scorch spans
 // back to original coordinates, and run the one cleanup order.
+/** @typedef {import('./types.js').Range} Range */
 /**
- * @typedef {[number, number]} Range
  * @typedef {Object} KeptSegment
  * @property {number} origStart
  * @property {number} interStart
@@ -15,27 +15,7 @@ import { pruneEmptyTags } from './markup.js'
 import { mergeRanges } from './text.js'
 
 /**
- * Index of the lowercase letter orphaned by removing a range that ends
- * in a closing quote, or -1 when the range leaves no such attribution.
- * Emphasis markers and HTML tags may sit between the quote and the
- * attribution (`*"..."* she`, `<em>"..."</em> she`); skip them, but a
- * space or tab somewhere in the gap is still required.
- * @param {string} text
- * @param {Range[]} ranges
- * @param {number} start
- * @param {number} end
- * @returns {number}
- */
-function attributionLetter(text, ranges, start, end) {
-  const quote = trailingQuote(text, start, end)
-  if (quote < 0) return -1
-  return lowercaseAfter(text, quote + 1, { spaced: true, ranges })
-}
-
-/**
- * `out` with the letter at original index `letterAt` uppercased.
- * Removal keeps markup bytes inside a range, so only the dropped
- * ranges before the letter shift its index in `out`.
+ * `out` with the letter at original index `letterAt` uppercased. Removal keeps markup bytes inside a range, so only the dropped ranges before the letter shift its index in `out`.
  * @param {string} out
  * @param {Range[]} dropped
  * @param {number} letterAt
@@ -49,43 +29,37 @@ function uppercaseShifted(out, dropped, letterAt) {
 }
 
 /**
- * A removed quote can orphan its lowercase attribution: capitalise that
- * letter so the kept sentence still reads as a sentence.
- * Removal keeps markup bytes inside a range, so only its dropped
- * ranges shift later indices in `out`.
+ * Uppercase the orphaned lowercase letter each removed range leaves behind, as found by `letterOf`.
+ * @param {Range[]} ranges
+ * @param {{ text: string, dropped: Range[] }} removal
+ * @param {(start: number, end: number) => number} letterOf
+ * @returns {string}
+ */
+function capitalise(ranges, removal, letterOf) {
+  let out = removal.text
+  for (const [start, end] of [...ranges].reverse()) {
+    const letterAt = letterOf(start, end)
+    if (letterAt >= 0) out = uppercaseShifted(out, removal.dropped, letterAt)
+  }
+  return out
+}
+
+/**
+ * A removed quote can orphan its lowercase attribution (`"..." she`): capitalise that letter so the kept sentence still reads as a sentence. Emphasis markers and HTML tags may sit between the quote and the attribution, but a space or tab in the gap is still required.
  * @param {string} text
  * @param {Range[]} ranges
  * @param {{ text: string, dropped: Range[] }} removal
  * @returns {string}
  */
 function capitaliseAttributions(text, ranges, removal) {
-  let out = removal.text
-  for (const [start, end] of [...ranges].reverse()) {
-    const letterAt = attributionLetter(text, ranges, start, end)
-    if (letterAt < 0) continue
-    out = uppercaseShifted(out, removal.dropped, letterAt)
-  }
-  return out
+  return capitalise(ranges, removal, (start, end) => {
+    const quote = trailingQuote(text, start, end)
+    return quote < 0 ? -1 : lowercaseAfter(text, quote + 1, { spaced: true, ranges })
+  })
 }
 
 /**
- * Index of the lowercase letter that starts the kept text after a head
- * cut, skipping spaces, emphasis markers and tags, or -1 when the kept
- * text starts with anything else.
- * @param {string} text
- * @param {Range[]} ranges
- * @param {number} end
- * @returns {number}
- */
-function headStartLetter(text, ranges, end) {
-  return lowercaseAfter(text, end, { newline: true, ranges })
-}
-
-/**
- * A head cut removes the capitalised opener of its clause, so capitalise
- * the lowercase letter that now starts the kept sentence. As in
- * capitaliseAttributions, only the dropped ranges shift later indices
- * in `out`.
+ * A head cut removes the capitalised opener of its clause, so capitalise the lowercase letter that now starts the kept sentence.
  * @param {string} text
  * @param {Range[]} heads
  * @param {Range[]} ranges
@@ -94,13 +68,9 @@ function headStartLetter(text, ranges, end) {
  */
 function capitaliseHeads(text, heads, ranges, removal) {
   if (heads.length === 0) return removal.text
-  let out = removal.text
-  for (const [, end] of [...heads].reverse()) {
-    const letterAt = headStartLetter(text, ranges, end)
-    if (letterAt < 0) continue
-    out = uppercaseShifted(out, removal.dropped, letterAt)
-  }
-  return out
+  return capitalise(heads, removal, (_start, end) =>
+    lowercaseAfter(text, end, { newline: true, ranges }),
+  )
 }
 
 /**
@@ -137,26 +107,20 @@ function mapSpans(text, dropped, intermediateRanges) {
     })
   /**
    * @param {number} at
+   * @param {boolean} inclusive
    * @returns {number}
    */
-  const startOf = (at) => {
+  const mapAt = (at, inclusive) => {
     for (const segment of segments) {
-      if (at < segment.interEnd) return segment.origStart + (at - segment.interStart)
-    }
-    return text.length
-  }
-  /**
-   * @param {number} at
-   * @returns {number}
-   */
-  const endOf = (at) => {
-    for (const segment of segments) {
-      if (at <= segment.interEnd) return segment.origStart + (at - segment.interStart)
+      if (inclusive ? at <= segment.interEnd : at < segment.interEnd)
+        return segment.origStart + (at - segment.interStart)
     }
     return text.length
   }
   return mergeRanges(
-    intermediateRanges.map(([start, end]) => /** @type {Range} */ ([startOf(start), endOf(end)])),
+    intermediateRanges.map(
+      ([start, end]) => /** @type {Range} */ ([mapAt(start, false), mapAt(end, true)]),
+    ),
   )
 }
 

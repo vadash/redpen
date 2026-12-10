@@ -1,19 +1,9 @@
 // @ts-strict
 
-/**
- * @typedef {[number, number]} Range
- * @typedef {readonly [number, number]} ReadonlyRange
- * @typedef {Object} Piece
- * @property {string} text
- * @property {number} start
- * @property {number} end
- * @property {boolean} word
- * @typedef {Object} Sentence
- * @property {number} start
- * @property {number} end
- */
-
-const WORD_CHAR = /[\p{L}\p{N}]/u
+/** @typedef {import('./types.js').Range} Range */
+/** @typedef {import('./types.js').ReadonlyRange} ReadonlyRange */
+/** @typedef {import('./types.js').Piece} Piece */
+/** @typedef {import('./types.js').Sentence} Sentence */
 
 /** @type {Intl.Segmenter | undefined} */
 let SENTENCE_SEGMENTER
@@ -78,9 +68,10 @@ export function blankRanges(text, ranges) {
  * @returns {Range[]}
  */
 export function subtractRanges(ranges, cuts) {
+  const sorted = mergeRanges(cuts)
   /** @type {Range[]} */
   const found = []
-  for (const range of ranges) subtractOne(range, cuts, found)
+  for (const range of ranges) subtractOne(range, sorted, found)
   return found
 }
 
@@ -93,7 +84,7 @@ export function pieces(text) {
     text: match[0],
     start: match.index,
     end: match.index + match[0].length,
-    word: WORD_CHAR.test(match[0]),
+    word: HAS_WORD.test(match[0]),
   }))
 }
 
@@ -115,3 +106,5 @@ export function sentences(text) {
   }
   return found
 }
+
+export const HAS_WORD = /[\p{L}\p{N}]/u

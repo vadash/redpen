@@ -3,24 +3,18 @@
 import {
   AGGRESSIVE_PLAIN_WORDS,
   BODY_PATTERNS,
-  DEFAULT_PATTERNS,
-  DEFAULT_PLAIN_WORDS,
   EROTICA_PLAIN_WORDS,
+  LEGAL_PLAIN_WORDS,
   QUOTE_PATTERNS,
+  WORD_PATTERNS,
 } from './lists.js'
 import { STRUCTURAL_DESCRIPTIONS } from './pos.js'
 import { sentences } from './text.js'
 
+/** @typedef {import('./types.js').Range} Range */
+/** @typedef {import('./types.js').WhyHit} WhyHit */
+/** @typedef {import('./types.js').ScorchWhy} ScorchWhy */
 /**
- * @typedef {[number, number]} Range
- * @typedef {Object} WhyHit
- * @property {string} text
- * @property {string} source
- * @property {string} [lemma]
- * @typedef {Object} ScorchWhy
- * @property {WhyHit[]} hits
- * @property {'partial' | 'whole'} verdict
- * @property {string[]} guards
  * @typedef {Object} ExportSourceCut
  * @property {string} kind
  * @property {number} [score]
@@ -67,9 +61,6 @@ import { sentences } from './text.js'
  * @property {DebugEntry[]} entries
  */
 
-// Keep in sync with manifest.json.
-const DEBUG_EXPORT_VERSION = '3.6.0'
-
 /**
  * Raw neighbour text around `span`: the sentences overlapping the span form
  * the target, with up to two sentences on either side. Two each side is
@@ -85,18 +76,15 @@ function contextOf(original, found, span) {
   let first = -1
   let last = -1
   for (let index = 0; index < found.length; index++) {
-    const sentence = /** @type {{ start: number, end: number }} */ (found[index])
+    const sentence = found[index]
+    if (!sentence) continue
     if (sentence.start < span[1] && span[0] < sentence.end) {
       if (first < 0) first = index
       last = index
     }
   }
   if (first < 0) return { before: '', target: '', after: '' }
-  const slice = (/** @type {number} */ from, /** @type {number} */ to) =>
-    original.slice(
-      /** @type {{ start: number, end: number }} */ (found[from]).start,
-      /** @type {{ start: number, end: number }} */ (found[to]).end,
-    )
+  const slice = (from, to) => original.slice(found[from]?.start ?? 0, found[to]?.end ?? 0)
   return {
     before: first > 0 ? slice(Math.max(0, first - 2), first - 1) : '',
     target: slice(first, last),
@@ -136,7 +124,7 @@ export function buildDebugExport(input) {
     entries.push({ messageIndex: item.messageIndex, swipeIndex: item.swipeIndex, cuts })
   }
   return {
-    version: DEBUG_EXPORT_VERSION,
+    version: '3.6.0', // Keep in sync with manifest.json.
     exportedAt: input.exportedAt,
     settings: input.settings,
     summary: { messages: input.messages, cutMessages: entries.length, cuts: cutCount },
@@ -152,10 +140,10 @@ export function builtinListText() {
   return [
     'Built-in words and patterns (read-only):',
     '=== Words & phrases ===',
-    ...DEFAULT_PLAIN_WORDS,
+    ...LEGAL_PLAIN_WORDS,
     'Note: single plain words match by lemma, except trap forms which match exactly. Field labels are ignored.',
     '=== Regex patterns ===',
-    ...DEFAULT_PATTERNS,
+    ...WORD_PATTERNS,
     '=== Quote formulas pack ===',
     ...QUOTE_PATTERNS,
     '=== Body tics pack ===',
@@ -168,5 +156,3 @@ export function builtinListText() {
     ...STRUCTURAL_DESCRIPTIONS,
   ].join('\n')
 }
-
-export { DEBUG_EXPORT_VERSION }

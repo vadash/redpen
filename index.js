@@ -104,6 +104,29 @@ function errorToast(text) {
   globalThis.toastr?.error(text, 'Redpen')
 }
 
+/**
+ * One failure channel for the host: log the error where the host user can see it, then toast it when the flow has user-facing text for it.
+ * @param {unknown} error
+ * @param {string} message
+ * @param {string} [toastText]
+ * @returns {void}
+ */
+function reportError(error, message, toastText) {
+  // biome-ignore lint/suspicious/noConsole: a failed run must stay visible because the host gives no other error channel here
+  console.error(message, error)
+  if (toastText) errorToast(toastText)
+}
+
+/**
+ * Re-render one message block when the host still shows it.
+ * @param {number} id
+ * @param {Awaited<ReturnType<typeof context>>['chat'][number]} message
+ * @returns {void}
+ */
+function renderMessage(id, message) {
+  if (document.querySelector(`#chat [mesid="${id}"]`)) context().updateMessageBlock(id, message)
+}
+
 function setStatus(text) {
   if (statusEl) statusEl.textContent = text
 }
@@ -118,9 +141,11 @@ async function trySave() {
     await context().saveChat()
     return true
   } catch (error) {
-    // biome-ignore lint/suspicious/noConsole: a failed save must stay visible because the host gives no other error channel here
-    console.error('Redpen kept its changes in memory but could not save the chat:', error)
-    errorToast('Redpen could not save the chat. The cuts stay in memory for now.')
+    reportError(
+      error,
+      'Redpen kept its changes in memory but could not save the chat:',
+      'Redpen could not save the chat. The cuts stay in memory for now.',
+    )
     appendStatus('Save failed')
     return false
   }
@@ -251,74 +276,84 @@ async function refreshTics() {
         listed: [...builtinWords(options), ...splitList(options.customWords)],
       })
     } catch (error) {
-      // biome-ignore lint/suspicious/noConsole: a failed lookup must stay visible because the drawer section is where the user sees it
-      console.error('Redpen could not look for repeated phrases:', error)
-      if (epoch === chatEpoch && settings().enabled) renderTicFailure()
+      reportError(error, 'Redpen could not look for repeated phrases:')
+      if (epoch === chatEpoch && options.enabled) renderTicFailure()
       return
     }
-    if (epoch !== chatEpoch || !settings().enabled) return
+    if (epoch !== chatEpoch || !options.enabled) return
     renderTics(rows)
   } catch (error) {
-    // biome-ignore lint/suspicious/noConsole: a failed refresh must stay visible because the host gives no other error channel here
-    console.error('Redpen could not look for repeated phrases:', error)
-    errorToast('Redpen could not look for repeated phrases.')
+    reportError(
+      error,
+      'Redpen could not look for repeated phrases:',
+      'Redpen could not look for repeated phrases.',
+    )
     if (epoch === chatEpoch && enabled) renderTicFailure()
+  }
+}
+
+/**
+ * One save-and-refresh cycle for a tic list mutation, with one failure report.
+ * @param {string} message
+ * @param {string} toastText
+ * @param {() => void | Promise<void>} action
+ * @returns {Promise<void>}
+ */
+async function ticAction(message, toastText, action) {
+  try {
+    await action()
+    await trySave()
+    await refreshTics()
+  } catch (error) {
+    reportError(error, message, toastText)
+    void refreshTics()
   }
 }
 
 /** @param {Awaited<ReturnType<typeof findTics>>[number]} row */
 async function addTicToList(row) {
-  try {
-    const options = settings()
-    const listed = splitList(options.customWords)
-    const entry = adoptionEntry(row.surfaceForms)
-    const already = listed.some((item) => item.toLowerCase() === entry.toLowerCase())
-    if (!already) {
-      const next = [...listed, entry].join('\n')
-      options.customWords = next
-      if (wordsEl) wordsEl.value = next
-      context().saveSettingsDebounced()
-    }
-    const stored = ensureTicLists()
-    if (!stored.adopted.includes(row.key)) stored.adopted.push(row.key)
-    await trySave()
-    await refreshTics()
-  } catch (error) {
-    // biome-ignore lint/suspicious/noConsole: a failed add must stay visible because the host gives no other error channel here
-    console.error('Redpen could not add the repeated phrase to its list:', error)
-    errorToast('Redpen could not add the repeated phrase.')
-    void refreshTics()
-  }
+  await ticAction(
+    'Redpen could not add the repeated phrase to its list:',
+    'Redpen could not add the repeated phrase.',
+    () => {
+      const options = settings()
+      const listed = splitList(options.customWords)
+      const entry = adoptionEntry(row.surfaceForms)
+      const already = listed.some((item) => item.toLowerCase() === entry.toLowerCase())
+      if (!already) {
+        const next = [...listed, entry].join('\n')
+        options.customWords = next
+        if (wordsEl) wordsEl.value = next
+        context().saveSettingsDebounced()
+      }
+      const stored = ensureTicLists()
+      if (!stored.adopted.includes(row.key)) stored.adopted.push(row.key)
+    },
+  )
 }
 
 /** @param {Awaited<ReturnType<typeof findTics>>[number]} row */
 async function dismissTic(row) {
-  try {
-    const stored = ensureTicLists()
-    if (!stored.dismissed.includes(row.key)) stored.dismissed.push(row.key)
-    await trySave()
-    await refreshTics()
-  } catch (error) {
-    // biome-ignore lint/suspicious/noConsole: a failed dismiss must stay visible because the host gives no other error channel here
-    console.error('Redpen could not dismiss the repeated phrase:', error)
-    errorToast('Redpen could not dismiss the repeated phrase.')
-    void refreshTics()
-  }
+  await ticAction(
+    'Redpen could not dismiss the repeated phrase:',
+    'Redpen could not dismiss the repeated phrase.',
+    () => {
+      const stored = ensureTicLists()
+      if (!stored.dismissed.includes(row.key)) stored.dismissed.push(row.key)
+    },
+  )
 }
 
 async function clearTics() {
-  try {
-    const stored = ensureTicLists()
-    stored.dismissed.length = 0
-    stored.adopted.length = 0
-    await trySave()
-    await refreshTics()
-  } catch (error) {
-    // biome-ignore lint/suspicious/noConsole: a failed clear must stay visible because the host gives no other error channel here
-    console.error('Redpen could not clear the dismissed phrases:', error)
-    errorToast('Redpen could not clear the dismissed phrases.')
-    void refreshTics()
-  }
+  await ticAction(
+    'Redpen could not clear the dismissed phrases:',
+    'Redpen could not clear the dismissed phrases.',
+    () => {
+      const stored = ensureTicLists()
+      stored.dismissed.length = 0
+      stored.adopted.length = 0
+    },
+  )
 }
 
 function escapeHtml(text) {
@@ -402,7 +437,7 @@ async function onMessage(id, type) {
   const epoch = chatEpoch
   const options = settings()
   if (!options.enabled || type === 'first_message') return
-  const { chat, updateMessageBlock } = context()
+  const { chat } = context()
   const message = chat[id]
   if (!message || message.is_user || message.is_system || !message.mes) return
 
@@ -420,17 +455,17 @@ async function onMessage(id, type) {
     }
     if (status !== 'cut' && status !== 'clean') return
     await finalize({
-      render: () => {
-        if (document.querySelector(`#chat [mesid="${id}"]`)) updateMessageBlock(id, message)
-      },
+      render: () => renderMessage(id, message),
       sweepId: id,
     })
   } catch (error) {
     if (epoch !== chatEpoch) return
     if (context().chat[id] !== message) return
-    // biome-ignore lint/suspicious/noConsole: a failed run must stay visible to the host user because the host gives no other error channel here
-    console.error('Redpen left the message untouched:', error)
-    errorToast('Redpen could not cut this reply. It was left unchanged.')
+    reportError(
+      error,
+      'Redpen left the message untouched:',
+      'Redpen could not cut this reply. It was left unchanged.',
+    )
   }
 }
 
@@ -464,12 +499,8 @@ async function openCuts(id) {
     if (confirm !== POPUP_RESULT.AFFIRMATIVE) return
     restored = restoreMessage(current, true)
   }
-  if (restored !== 'restored') return
   await finalize({
-    render: () => {
-      const { updateMessageBlock } = context()
-      if (document.querySelector(`#chat [mesid="${id}"]`)) updateMessageBlock(id, current)
-    },
+    render: () => renderMessage(id, current),
     sweepId: id,
   })
 }
@@ -498,9 +529,11 @@ async function runBatch() {
     try {
       score = await loadedScorer()
     } catch (error) {
-      // biome-ignore lint/suspicious/noConsole: a failed model load must stay visible because the host gives no other error channel here
-      console.error('Redpen could not load the model:', error)
-      errorToast('Redpen could not load the model. The chat was not changed.')
+      reportError(
+        error,
+        'Redpen could not load the model:',
+        'Redpen could not load the model. The chat was not changed.',
+      )
       setStatus('Model failed to load. Nothing was cut.')
       return
     }
@@ -528,11 +561,10 @@ async function runBatch() {
     await finalize({
       render: () => {
         if (chatChanged) return
-        const { updateMessageBlock } = context()
         for (let index = 0; index < snapshot.length; index++) {
           const message = snapshot[index]
           if (message.mes === beforeTexts[index]) continue
-          if (document.querySelector(`#chat [mesid="${index}"]`)) updateMessageBlock(index, message)
+          renderMessage(index, message)
         }
       },
       status: chatChanged ? `${text} · Nothing saved (chat changed)` : text,
@@ -581,9 +613,11 @@ function exportDebug() {
       `Exported debug report: ${result.summary.cuts} cuts from ${result.summary.cutMessages} messages.`,
     )
   } catch (error) {
-    // biome-ignore lint/suspicious/noConsole: a failed export must stay visible because the host gives no other error channel here
-    console.error('Redpen could not export the debug report:', error)
-    errorToast('Redpen could not export the debug report.')
+    reportError(
+      error,
+      'Redpen could not export the debug report:',
+      'Redpen could not export the debug report.',
+    )
   }
 }
 
@@ -609,10 +643,7 @@ async function runRevertAll() {
     ` · Cleared clean ${counts.clearedClean}`
   await finalize({
     render: () => {
-      const { updateMessageBlock } = context()
-      for (const id of restoredIds) {
-        if (document.querySelector(`#chat [mesid="${id}"]`)) updateMessageBlock(id, chat[id])
-      }
+      for (const id of restoredIds) renderMessage(id, chat[id])
     },
     status,
   })
@@ -636,6 +667,16 @@ async function mountSettings() {
 
   const options = settings()
   const save = () => context().saveSettingsDebounced()
+  const ticSettings = new Set([
+    'enabled',
+    'customWords',
+    'opaqueTags',
+    'useDefaultWords',
+    'packQuotes',
+    'packBody',
+    'packErotica',
+    'packAggressive',
+  ])
   for (const input of /** @type {NodeListOf<HTMLInputElement>} */ (
     panel.querySelectorAll('[data-redpen]')
   )) {
@@ -660,17 +701,7 @@ async function mountSettings() {
       options[name] = readInput(input, percent)
       show()
       save()
-      if (
-        name === 'enabled' ||
-        name === 'customWords' ||
-        name === 'opaqueTags' ||
-        name === 'useDefaultWords' ||
-        name === 'packQuotes' ||
-        name === 'packBody' ||
-        name === 'packErotica' ||
-        name === 'packAggressive'
-      )
-        void refreshTics()
+      if (ticSettings.has(name)) void refreshTics()
     })
   }
   processButton = /** @type {HTMLButtonElement | null} */ (
@@ -706,24 +737,19 @@ async function mountSettings() {
 async function init() {
   const { eventSource, eventTypes } = context()
   eventSource.on(eventTypes.MESSAGE_RECEIVED, onMessage)
-  eventSource.on(eventTypes.CHARACTER_MESSAGE_RENDERED, (id) => sweep(id))
-  eventSource.on(eventTypes.USER_MESSAGE_RENDERED, (id) => sweep(id))
+  for (const type of [eventTypes.CHARACTER_MESSAGE_RENDERED, eventTypes.USER_MESSAGE_RENDERED])
+    eventSource.on(type, (id) => sweep(id))
   eventSource.on(eventTypes.MORE_MESSAGES_LOADED, () => sweep())
-  eventSource.on(eventTypes.MESSAGE_SWIPED, (id) => {
-    sweep(id)
-    refreshCounts()
-    void refreshTics()
-  })
-  eventSource.on(eventTypes.MESSAGE_UPDATED, (id) => {
-    sweep(id)
-    refreshCounts()
-    void refreshTics()
-  })
-  eventSource.on(eventTypes.MESSAGE_EDITED, (id) => {
-    sweep(id)
-    refreshCounts()
-    void refreshTics()
-  })
+  for (const type of [
+    eventTypes.MESSAGE_SWIPED,
+    eventTypes.MESSAGE_UPDATED,
+    eventTypes.MESSAGE_EDITED,
+  ])
+    eventSource.on(type, (id) => {
+      sweep(id)
+      refreshCounts()
+      void refreshTics()
+    })
   eventSource.on(eventTypes.CHAT_CHANGED, () => {
     chatEpoch++
     if (batchRunning) chatChanged = true

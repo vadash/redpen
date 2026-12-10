@@ -2,77 +2,26 @@
 
 // Shared range and scanning primitives for the cut lanes: core spans,
 // blank tidying, markup masking for cleanup, and quote/tag gap scanning.
-/**
- * @typedef {[number, number]} Range
- * @typedef {Object} Sentence
- * @property {number} start
- * @property {number} end
- * @typedef {Object} Span
- * @property {number} start
- * @property {number} end
- * @typedef {Object} Core
- * @property {number} start
- * @property {number} end
- * @property {number} lead
- * @property {number} trail
- * @typedef {Object} Settings
- * @property {number} threshold
- * @property {number} maxCutFraction
- * @property {boolean} cutSentences
- * @property {boolean} cutTails
- * @property {number} scorchFallback
- * @property {boolean} useDefaultWords
- * @property {string | string[]} customWords
- * @property {string | string[]} opaqueTags
- * @property {boolean} [scorchOpaque]
- * @property {boolean} [packQuotes]
- * @property {boolean} [packBody]
- * @property {boolean} [packErotica]
- * @property {boolean} [packAggressive]
- * @typedef {Object} ModelDecision
- * @property {'sentence' | 'tail' | 'head' | 'both'} kind
- * @property {number} score
- * @property {Range[]} ranges
- * @typedef {Object} ScorchDecision
- * @property {boolean} whole
- * @property {Range[]} ranges
- * @typedef {ModelDecision | ScorchDecision} Decision
- * @typedef {Object} ModelContext
- * @property {string} masked
- * @property {ReadonlyArray<readonly [number, number]>} statuses
- * @property {ReadonlyArray<readonly [number, number]>} quotes
- * @property {string} narration
- * @property {ReadonlyArray<readonly [number, number]>} guarded
- * @typedef {Object} ScorchPiece
- * @property {string} text
- * @property {number} start
- * @property {number} end
- * @property {boolean} word
- * @property {string[]} tags
- * @property {string} lemma
- * @typedef {Object} Match
- * @property {number} start
- * @property {number} end
- * @typedef {Object} ScorchContext
- * @property {string} masked
- * @property {ReadonlyArray<readonly [number, number]>} labels
- * @property {ReadonlyArray<readonly [number, number]>} quotes
- * @property {Match[]} matches
- * @property {ScorchPiece[]} found
- * @property {number} fallback
- * @property {ReadonlyArray<readonly [number, number]>} guarded
- * @typedef {ModelContext | ScorchContext} LaneContext
- * @typedef {Object} Lane
- * @property {(text: string, settings: Settings) => LaneContext | null | Promise<LaneContext | null>} context
- * @property {(sentence: Sentence, context: LaneContext, settings: Settings) => Promise<Decision | Decision[] | null> | Decision | Decision[] | null} decide
- */
+/** @typedef {import('./types.js').Range} Range */
+/** @typedef {import('./types.js').Sentence} Sentence */
+/** @typedef {import('./types.js').Span} Span */
+/** @typedef {import('./types.js').Core} Core */
+/** @typedef {import('./types.js').Settings} Settings */
+/** @typedef {import('./types.js').ModelDecision} ModelDecision */
+/** @typedef {import('./types.js').ScorchDecision} ScorchDecision */
+/** @typedef {import('./types.js').Decision} Decision */
+/** @typedef {import('./types.js').ModelContext} ModelContext */
+/** @typedef {import('./types.js').ScorchPiece} ScorchPiece */
+/** @typedef {import('./types.js').Match} Match */
+/** @typedef {import('./types.js').ScorchContext} ScorchContext */
+/** @typedef {import('./types.js').LaneContext} LaneContext */
+/** @typedef {import('./types.js').Lane} Lane */
 
 import { CLOSING_QUOTES, OPENING_QUOTES, parseMarkup } from './markup.js'
 import { sentences } from './text.js'
 
 const MIN_WORDS_KEPT = 3
 const MIN_CONTENT_WORDS_KEPT = 2
-const HAS_WORD = /[\p{L}\p{N}]/u
 const IS_SPACE = /\s/u
 const LEADING_BLANK = /^[ \t\n]+/u
 const TRAILING_BLANK = /[ \t\n]+$/u
@@ -110,6 +59,30 @@ function blockedAt(stops, at) {
     if (at < end) return true
   }
   return false
+}
+
+/**
+ * @param {string} text
+ * @param {number} at
+ * @param {ReadonlyArray<readonly [number, number]>} stops
+ * @returns {number}
+ */
+function extendRight(text, at, stops) {
+  let to = at
+  while (text[to] === ' ' && !blockedAt(stops, to)) to++
+  return to
+}
+
+/**
+ * @param {string} text
+ * @param {number} at
+ * @param {ReadonlyArray<readonly [number, number]>} stops
+ * @returns {number}
+ */
+function extendLeft(text, at, stops) {
+  let from = at
+  while (from > 0 && text[from - 1] === ' ' && !blockedAt(stops, from - 1)) from--
+  return from
 }
 
 /**
@@ -151,11 +124,10 @@ function sentenceRange(text, sentence, inner, stops = []) {
   let { start, end } = coreSpan(text, sentence, inner, stops)
   const balanced = inner.lead === inner.trail
   if (!balanced && inner.lead && !inner.trail) {
-    while (text[end] === ' ' && !blockedAt(stops, end)) end++
+    end = extendRight(text, end, stops)
     return { start, end }
   }
-  let space = end
-  while (text[space] === ' ' && !blockedAt(stops, space)) space++
+  const space = extendRight(text, end, stops)
   if (
     space > end &&
     text[space] !== undefined &&
@@ -163,7 +135,7 @@ function sentenceRange(text, sentence, inner, stops = []) {
     !(inner.trail && !balanced)
   )
     return { start, end: space }
-  while (start > 0 && text[start - 1] === ' ' && !blockedAt(stops, start - 1)) start--
+  start = extendLeft(text, start, stops)
   return { start, end }
 }
 
@@ -175,9 +147,7 @@ function sentenceRange(text, sentence, inner, stops = []) {
  * @returns {Span}
  */
 function tailRange(text, start, end, stops = []) {
-  let from = start
-  while (from > 0 && text[from - 1] === ' ' && !blockedAt(stops, from - 1)) from--
-  return { start: from, end }
+  return { start: extendLeft(text, start, stops), end }
 }
 
 /**
@@ -188,9 +158,7 @@ function tailRange(text, start, end, stops = []) {
  * @returns {Span}
  */
 function headRange(text, start, end, stops = []) {
-  let to = end
-  while (text[to] === ' ' && !blockedAt(stops, to)) to++
-  return { start, end: to }
+  return { start, end: extendRight(text, end, stops) }
 }
 
 /**
@@ -213,18 +181,19 @@ function tidy(text) {
  */
 function clean(text, opaqueTags = []) {
   const skip = parseMarkup(text, { opaqueTags }).skipRanges
+  /** @type {(value: string) => string} */
+  const stripEmptyQuotes = (value) =>
+    value
+      .replace(/"[ \t]*"/gu, '')
+      .replace(/“[ \t]*”/gu, '')
+      .replace(/«[ \t]*»/gu, '')
   /** @type {(fragment: string, start: number, end: number) => string} */
   const scrub = (fragment, start, end) => {
-    let out = fragment
-      .replace(/"[ \t]*"/gu, '')
-      .replace(/“[ \t]*”/gu, '')
-      .replace(/«[ \t]*»/gu, '')
+    let out = stripEmptyQuotes(fragment)
       // A deletion at a quote's start can leave `", ` behind.
       .replace(/(^|\s)(["“«])\s*(?:[,;:]+|\.(?!\.))\s*/gu, '$1$2')
-      // Scrubbing a quote down to its punctuation can empty it (`"."` → `""`).
-      .replace(/"[ \t]*"/gu, '')
-      .replace(/“[ \t]*”/gu, '')
-      .replace(/«[ \t]*»/gu, '')
+    // Scrubbing a quote down to its punctuation can empty it (`"."` → `""`).
+    out = stripEmptyQuotes(out)
       .replace(/[ \t]{2,}/gu, ' ')
       .replace(/,(\s*,)+/gu, ',')
       .replace(/[ \t]+([,.;:!?…])/gu, '$1')
@@ -371,7 +340,6 @@ async function sentenceDecisions(text, settings, lane) {
 }
 
 export {
-  HAS_WORD,
   MIN_CONTENT_WORDS_KEPT,
   MIN_WORDS_KEPT,
   clean,

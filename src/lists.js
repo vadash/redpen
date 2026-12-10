@@ -98,12 +98,6 @@ const EROTICA_PLAIN_WORDS = [
   'velvet-wrapped steel',
 ]
 
-/** @type {string[]} */
-const DEFAULT_PLAIN_WORDS = LEGAL_PLAIN_WORDS
-
-/** @type {string[]} */
-const DEFAULT_PATTERNS = WORD_PATTERNS
-
 /**
  * End (exclusive) of the `/.../flags` entry starting at `at`: scan to the
  * closing `/` outside a character class, then past flag letters.
@@ -155,10 +149,10 @@ function splitList(value) {
     found.push(entry)
   }
   if (Array.isArray(value)) {
-    for (const item of value) push(String(item).trim())
+    for (const item of value) push(item.trim())
     return found
   }
-  const text = String(value)
+  const text = value
   let buffer = ''
   /** @param {string} [entry] */
   const flush = (entry) => {
@@ -205,12 +199,12 @@ function builtinWords(settings = {}) {
 export {
   AGGRESSIVE_PLAIN_WORDS,
   BODY_PATTERNS,
-  DEFAULT_PLAIN_WORDS,
-  DEFAULT_PATTERNS,
   DEFAULT_OPAQUE,
   DEFAULT_WORDS,
   EROTICA_PLAIN_WORDS,
+  LEGAL_PLAIN_WORDS,
   QUOTE_PATTERNS,
+  WORD_PATTERNS,
   builtinWords,
   splitList,
 }
