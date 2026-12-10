@@ -145,6 +145,14 @@ const BOOLEAN_ATTRS = new Set([
   'selected',
 ])
 const ATTR_TOKEN = /^([A-Za-z_][A-Za-z0-9_:.-]*?)(?:=("[^"]*"|'[^']*'|[^\s"'=<>`]+))?\/?$/u
+const WS_CHAR = /\s/u
+const WS_RUN = /\s+/u
+const ATTR_NAME_END = /[A-Za-z0-9_-]$/u
+const BULLET_PREFIX = /^\s*[-*•]\s/u
+const FIRST_LETTER = /[A-Za-z]/u
+const ALNUM_CHAR = /[A-Za-z0-9]/u
+const POSSESSIVE_END = /['’]s$/iu
+const UPPER_FIRST_CHAR = /^\p{Lu}/u
 
 /**
  * @param {string | string[] | null | undefined} value
@@ -177,7 +185,7 @@ function tagAttrsRead(inner) {
     } else if (char === '"' || char === "'") {
       quote = char
       token += char
-    } else if (/\s/u.test(char)) {
+    } else if (WS_CHAR.test(char)) {
       if (token) tokens.push(token)
       token = ''
     } else token += char
@@ -190,7 +198,7 @@ function tagAttrsRead(inner) {
     if (!match) return false
     const [, name, value] = match
     if (value !== undefined) continue
-    if (!name || !/[A-Za-z0-9_-]$/u.test(name)) return false
+    if (!name || !ATTR_NAME_END.test(name)) return false
     if (BOOLEAN_ATTRS.has(name.toLowerCase())) continue
     bare++
     if (bare > 1) return false
@@ -681,25 +689,25 @@ const SMALL_LABEL_WORDS = new Set(['of', 'the', 'and', 'for', 'at', 'in', 'on', 
  */
 function isFieldLabel(raw, start, end, opaqueRanges) {
   if (opaqueRanges.some(([from, to]) => start >= from && end <= to)) return true
-  if (/^\s*[-*•]\s/u.test(raw) || raw.includes('[')) return true
-  const firstLetter = raw.search(/[A-Za-z]/u)
+  if (BULLET_PREFIX.test(raw) || raw.includes('[')) return true
+  const firstLetter = raw.search(FIRST_LETTER)
   if (firstLetter < 0) return false
   // `*` never occurs inside a label name, and a `_` before the first
   // letter is an emphasis opener; both mark a HUD-style label.
   if (raw.includes('*') || raw.slice(0, firstLetter).includes('_')) return true
   let lastLetter = raw.length - 1
-  while (lastLetter > firstLetter && !/[A-Za-z0-9]/u.test(raw[lastLetter])) lastLetter--
+  while (lastLetter > firstLetter && !ALNUM_CHAR.test(raw[lastLetter])) lastLetter--
   const tokens = raw
     .slice(firstLetter, lastLetter + 1)
-    .split(/\s+/u)
+    .split(WS_RUN)
     .filter(Boolean)
   if (tokens.length <= 1) return true
   // A possessive field name (`Kennedi's mood:`) or a Title-Case name
   // (`Current Mood:`, `Time of Day:`) reads as a HUD key, while a
   // sentence-case opener (`First rule:`, `The truth:`) is narration.
-  if (tokens.some((token) => /['’]s$/iu.test(token))) return true
+  if (tokens.some((token) => POSSESSIVE_END.test(token))) return true
   return tokens.every(
-    (token) => /^\p{Lu}/u.test(token) || SMALL_LABEL_WORDS.has(token.toLowerCase()),
+    (token) => UPPER_FIRST_CHAR.test(token) || SMALL_LABEL_WORDS.has(token.toLowerCase()),
   )
 }
 

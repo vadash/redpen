@@ -28,6 +28,7 @@ const TRAILING_BLANK = /[ \t\n]+$/u
 const LEADING_PUNCTUATION = /^[,;:]\s*/u
 const TRAILING_COMMA_SEMICOLON = /[,;]+$/u
 const TAG_START = /^<\/?[A-Za-z]/u
+const TAG_NAME = /^<\/?[A-Za-z][A-Za-z0-9:_-]*/u
 const LOWERCASE_LETTER = /^\p{Ll}/u
 const MARKUP = new Set(['*', '_', '"', ...OPENING_QUOTES, ...CLOSING_QUOTES])
 
@@ -294,7 +295,7 @@ function tagTokenEnd(text, from) {
   // The markup scanner's attribute-aware end: a `>` inside a quoted
   // attribute value does not close the tag. `openTagEnd` starts just
   // after the tag name, so measure the name first.
-  const name = /^<\/?[A-Za-z][A-Za-z0-9:_-]*/u.exec(text.slice(from))
+  const name = TAG_NAME.exec(text.slice(from))
   if (!name) return -1
   const end = openTagEnd(text, from + name[0].length)
   if (end < 0 || !TAG_START.test(text.slice(from, end))) return -1
