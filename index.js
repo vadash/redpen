@@ -129,7 +129,7 @@ async function trySave() {
 function refreshCounts() {
   if (!restoreButton) return
   const { restorable } = restorableCounts(context().chat)
-  restoreButton.textContent = `Restore all (${restorable})`
+  restoreButton.textContent = `Restore (${restorable})`
   restoreButton.disabled = restorable === 0
 }
 
@@ -477,6 +477,17 @@ async function openCuts(id) {
   })
 }
 
+async function openBuiltinList() {
+  const { callGenericPopup, POPUP_TYPE } = context()
+  const html = `<div class="redpen-cuts-text">${escapeHtml(builtinListText())}</div>`
+  await callGenericPopup(html, POPUP_TYPE.TEXT, '', {
+    wide: true,
+    large: true,
+    allowVerticalScrolling: true,
+    okButton: 'Close',
+  })
+}
+
 async function runBatch() {
   if (batchRunning) return
   batchRunning = true
@@ -532,7 +543,7 @@ async function runBatch() {
     })
   } finally {
     batchRunning = false
-    if (processButton) processButton.textContent = label ?? 'Cut slop in this whole chat'
+    if (processButton) processButton.textContent = label ?? 'Cut whole chat'
     if (exportButton) exportButton.disabled = false
   }
 }
@@ -553,7 +564,11 @@ function exportDebug() {
     const exportedAt = new Date().toISOString()
     const result = buildDebugExport({ items, settings: settings(), messages, exportedAt })
     if (result.entries.length === 0) {
-      setStatus('No exportable cuts yet.')
+      setStatus(
+        items.some((item) => item.record.cuts.length > 0)
+          ? 'Existing cuts predate debug spans; re-cut to export.'
+          : 'No exportable cuts yet.',
+      )
       return
     }
     const stamp = `${exportedAt.slice(0, 10).replaceAll('-', '')}-${exportedAt.slice(11, 19).replaceAll(':', '')}`
@@ -564,7 +579,7 @@ function exportDebug() {
     link.href = url
     link.download = `redpen-debug-${stamp}.json`
     link.click()
-    URL.revokeObjectURL(url)
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
     setStatus(
       `Exported debug report: ${result.summary.cuts} cuts from ${result.summary.cutMessages} messages.`,
     )
@@ -680,15 +695,7 @@ async function mountSettings() {
   restoreButton?.addEventListener('click', () => void runRevertAll())
   exportButton?.addEventListener('click', () => exportDebug())
   const viewListButton = panel.querySelector('[data-redpen-viewlist]')
-  const builtinsEl = /** @type {HTMLTextAreaElement | null} */ (
-    panel.querySelector('#redpen_builtins')
-  )
-  viewListButton?.addEventListener('click', () => {
-    if (!builtinsEl) return
-    builtinsEl.hidden = !builtinsEl.hidden
-    if (!builtinsEl.hidden && !builtinsEl.value) builtinsEl.value = builtinListText()
-    viewListButton?.setAttribute('aria-expanded', String(!builtinsEl.hidden))
-  })
+  viewListButton?.addEventListener('click', () => void openBuiltinList())
   const drawerToggle = panel.querySelector('.inline-drawer-toggle')
   drawerToggle?.addEventListener('click', () => void refreshTics())
   refreshCounts()

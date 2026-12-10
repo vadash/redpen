@@ -67,7 +67,7 @@
  * @typedef {ModelContext | ScorchContext} LaneContext
  * @typedef {Object} Lane
  * @property {(text: string, settings: Settings) => LaneContext | null | Promise<LaneContext | null>} context
- * @property {(sentence: Sentence, context: LaneContext, settings: Settings) => Promise<Decision | null> | Decision | null} decide
+ * @property {(sentence: Sentence, context: LaneContext, settings: Settings) => Promise<Decision | Decision[] | null> | Decision | Decision[] | null} decide
  */
 
 import { parseMarkup } from './markup.js'

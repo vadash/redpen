@@ -64,7 +64,9 @@ const DEBUG_EXPORT_VERSION = '3.0.0'
 
 /**
  * Raw neighbour text around `span`: the sentences overlapping the span form
- * the target, with up to two sentences on either side. A span overlapping
+ * the target, with up to two sentences on either side. Two each side is
+ * deliberate: a debug reader judges a cut against its surrounding prose,
+ * and the export is a user-initiated local download. A span overlapping
  * no sentence gets empty fields, because no sentence owns its neighbours.
  * @param {string} original
  * @param {ReadonlyArray<{ start: number, end: number }>} found
@@ -141,9 +143,12 @@ export function buildDebugExport(input) {
 export function builtinListText() {
   return [
     'Built-in words and patterns (read-only):',
+    '=== Words & phrases ===',
     ...DEFAULT_PLAIN_WORDS,
     'Note: single plain words match by lemma, except trap forms which match exactly. Field labels are ignored.',
+    '=== Regex patterns ===',
     ...DEFAULT_PATTERNS,
+    '=== Structural tropes ===',
     ...STRUCTURAL_DESCRIPTIONS,
   ].join('\n')
 }

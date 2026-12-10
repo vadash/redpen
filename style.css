@@ -1,7 +1,7 @@
 .redpen-settings .redpen-controls {
   display: flex;
   flex-direction: column;
-  gap: 28px;
+  gap: 14px;
 }
 
 .redpen-settings .menu_button {
@@ -11,7 +11,7 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 12px;
+  padding: 10px;
   border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
   border-radius: 8px;
   background: color-mix(in srgb, currentColor 8%, transparent);
@@ -19,6 +19,7 @@
 
 .redpen-settings .redpen-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
@@ -28,7 +29,7 @@
   gap: 8px;
   min-width: 0;
   margin: 0;
-  padding: 12px;
+  padding: 10px;
   border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
   border-radius: 8px;
   background: color-mix(in srgb, currentColor 6%, transparent);
@@ -137,7 +138,7 @@
 }
 
 .redpen-settings .redpen-actions .menu_button {
-  flex: 1;
+  flex: 1 1 7rem;
   width: auto;
 }
 

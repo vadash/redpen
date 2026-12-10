@@ -59,7 +59,7 @@
  * @typedef {ModelContext | ScorchContext} LaneContext
  * @typedef {Object} Lane
  * @property {(text: string, settings: Settings) => LaneContext | null | Promise<LaneContext | null>} context
- * @property {(sentence: Sentence, context: LaneContext, settings: Settings) => Promise<Decision | null> | Decision | null} decide
+ * @property {(sentence: Sentence, context: LaneContext, settings: Settings) => Promise<Decision | Decision[] | null> | Decision | Decision[] | null} decide
  */
 
 import { CLOSING_QUOTES, OPENING_QUOTES, parseMarkup } from './markup.js'
@@ -318,15 +318,20 @@ async function sentenceDecisions(text, settings, lane) {
   const planned = []
   for (const sentence of sentences(context.masked)) {
     // biome-ignore lint/performance/noAwaitInLoops: sentences decide in order against one shared scorer; planned order is the output order
-    const decision = await lane.decide(sentence, context, settings)
-    if (!decision) continue
-    const { ranges } = decision
-    if (ranges.length === 0) continue
-    if (
-      ranges.some(([start, end]) => context.guarded.some(([from, to]) => start < to && from < end))
-    )
-      continue
-    planned.push(decision)
+    const decided = await lane.decide(sentence, context, settings)
+    if (!decided) continue
+    const decisions = Array.isArray(decided) ? decided : [decided]
+    for (const decision of decisions) {
+      const { ranges } = decision
+      if (ranges.length === 0) continue
+      if (
+        ranges.some(([start, end]) =>
+          context.guarded.some(([from, to]) => start < to && from < end),
+        )
+      )
+        continue
+      planned.push(decision)
+    }
   }
   return { context, planned }
 }

@@ -62,10 +62,10 @@ Redpen cuts raw source spans, never a rendered DOM. A tag parser scans the store
 | Words and phrases scorch removes | A built-in legal and financial list | One per line, or separated by `\|`. Case-insensitive, whole-word. |
 | Opaque tags | A built-in preset HUD list | One per line, or separated by `\|`. The model ignores their contents; scorch still removes listed words there. Empty ones are never pruned. |
 | Repeated phrases in the last ten replies | — | The settings panel lists phrases repeated across your last ten replies. Add one to the list above and Redpen removes it from future replies, or dismiss it for this chat. |
-| Cut slop in this whole chat | — | A button that cuts every reply in the active chat at once, with a Cancel button while it runs. |
-| Restore all | — | A button that restores every cut reply to its pre-Redpen text. Messages edited by hand are skipped. |
+| Cut whole chat | — | A button that cuts every reply in the active chat at once, with a Cancel button while it runs. |
+| Restore | — | A button that restores every cut reply to its pre-Redpen text. Messages edited by hand are skipped. |
 
-Greetings and your own messages are never changed. A cut reply keeps its pre-Redpen text in the chat file: open the ⋯ menu on the reply and choose Redpen cuts (N) to see what was removed or restore it, or use Restore all in the settings panel.
+Greetings and your own messages are never changed. A cut reply keeps its pre-Redpen text in the chat file: open the ⋯ menu on the reply and choose Redpen cuts (N) to see what was removed or restore it, or use Restore in the settings panel.
 
 ## Limits
 

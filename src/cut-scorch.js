@@ -577,17 +577,40 @@ function moreFallenQuotes(sentence, context, fallen, outside) {
 }
 
 /**
- * Decision for a sentence whose quote falls on its own words: the quote
- * goes whole, matches outside it stay partial cuts, and a label
- * overlapped by the quote goes with it. Quotes `fallingQuotes` skipped
- * (one covering the sentence end, or the sentence's only fallen quote
- * when it trails the sentence) are judged on their own words too, and
- * what remains must still pass the kept-word, content-word, and
- * dangling floors, or the whole sentence goes instead of a fragment.
+ * Guards that made one fallen quote fall: only the removed share,
+ * floors, and dangling checks apply to a quote on its own words. The
+ * verb and comma-trim checks do not apply to this scope.
+ * @param {ScorchContext} context
+ * @param {Match[]} inSentence
+ * @param {Range} range
+ * @returns {string[]}
+ */
+function fallenQuoteGuards(context, inSentence, range) {
+  const [start, end] = range
+  const inside = inSentence.filter((match) => match.start >= start && match.end <= end)
+  const verdict = partialVerdict({ start, end }, context, inside)
+  /** @type {Set<string>} */
+  const picked = new Set()
+  if (verdict.counts.fractionHit) picked.add('fraction')
+  if (verdict.below) picked.add('below')
+  if (verdict.dangling) picked.add('dangling')
+  return GUARD_ORDER.filter((guard) => picked.has(guard))
+}
+
+/**
+ * Decisions for a sentence whose quote falls on its own words: each
+ * fallen quote goes whole under its own guards, matches outside it
+ * stay one partial decision with no guards, and a label overlapped by
+ * a quote goes with it. Quotes `fallingQuotes` skipped (one covering
+ * the sentence end, or the sentence's only fallen quote when it trails
+ * the sentence) are judged on their own words too, and what remains
+ * must still pass the kept-word, content-word, and dangling floors, or
+ * the whole sentence goes instead of a fragment. Splitting keeps a
+ * quote's guards and whole verdict off the surviving partial cuts.
  * @param {Sentence} sentence
  * @param {ScorchContext} context
  * @param {Match[]} inSentence
- * @returns {ScorchDecision | null}
+ * @returns {ScorchDecision[] | null}
  */
 function fallenQuoteDecision(sentence, context, inSentence) {
   const fallen = fallingQuotes(sentence, context, inSentence)
@@ -600,25 +623,16 @@ function fallenQuoteDecision(sentence, context, inSentence) {
   /** @type {Match[]} */
   const removedMatches = [...fallen.map(([start, end]) => ({ start, end })), ...outside]
   const remainder = partialVerdict(sentence, context, removedMatches)
-  // A quote carries only the checks that made it fall (removed share,
-  // floors, dangling); the remainder carries only its floors. The verb
-  // and comma-trim checks do not apply to either scope.
-  /** @type {Set<string>} */
-  const picked = new Set()
-  for (const [start, end] of fallen) {
-    const inside = inSentence.filter((match) => match.start >= start && match.end <= end)
-    const verdict = partialVerdict({ start, end }, context, inside)
-    if (verdict.counts.fractionHit) picked.add('fraction')
-    if (verdict.below) picked.add('below')
-    if (verdict.dangling) picked.add('dangling')
-  }
-  if (remainder.remainderFails) {
-    if (remainder.below) picked.add('below')
-    if (remainder.dangling) picked.add('dangling')
-  }
-  const guards = GUARD_ORDER.filter((guard) => picked.has(guard))
+  // The remainder carries only its floors; see `fallenQuoteGuards` for
+  // the quote-scope checks.
+  const quoteGuards = fallen.map((range) => fallenQuoteGuards(context, inSentence, range))
   const matches = inSentence
   if (remainder.remainderFails) {
+    /** @type {Set<string>} */
+    const picked = new Set(quoteGuards.flat())
+    if (remainder.below) picked.add('below')
+    if (remainder.dangling) picked.add('dangling')
+    const guards = GUARD_ORDER.filter((guard) => picked.has(guard))
     const [wholeStart, wholeEnd] = wholeSpan(sentence, context, true)
     const wholeLabels = context.labels.filter(
       ([labelStart, labelEnd]) => labelEnd <= wholeStart || labelStart >= wholeEnd,
@@ -627,19 +641,30 @@ function fallenQuoteDecision(sentence, context, inSentence) {
       [[wholeStart, wholeEnd]],
       mergeRanges([...wholeLabels, ...context.guarded]),
     )
-    return { whole: true, ranges, matches, guards }
+    return [{ whole: true, ranges, matches, guards }]
   }
   const keptLabels = context.labels.filter(([labelStart, labelEnd]) =>
     fallen.every(([start, end]) => labelEnd <= start || labelStart >= end),
   )
-  const ranges = subtractRanges(
-    mergeRanges([
-      ...fallen,
-      ...outside.map((match) => /** @type {Range} */ ([match.start, match.end])),
-    ]),
-    mergeRanges([...keptLabels, ...context.guarded]),
-  )
-  return { whole: true, ranges, matches, guards }
+  const cutLabels = mergeRanges([...keptLabels, ...context.guarded])
+  const decisions = fallen.map(([start, end], index) => ({
+    whole: true,
+    ranges: subtractRanges([/** @type {Range} */ ([start, end])], cutLabels),
+    matches: inSentence.filter((match) => match.start >= start && match.end <= end),
+    guards: /** @type {string[]} */ (quoteGuards[index]),
+  }))
+  if (outside.length > 0) {
+    decisions.push({
+      whole: false,
+      ranges: subtractRanges(
+        mergeRanges(outside.map((match) => /** @type {Range} */ ([match.start, match.end]))),
+        cutLabels,
+      ),
+      matches: outside,
+      guards: [],
+    })
+  }
+  return decisions
 }
 
 /**
@@ -836,7 +861,7 @@ function guardNames(verdict) {
 /**
  * @param {Sentence} sentence
  * @param {ScorchContext} context
- * @returns {ScorchDecision | null}
+ * @returns {ScorchDecision | ScorchDecision[] | null}
  */
 function scorchDecide(sentence, context) {
   const { matches, labels } = context

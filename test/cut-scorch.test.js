@@ -72,6 +72,21 @@ test('scorch why records a fallen quote as a whole verdict', async () => {
   assertSpanInvariant(original, cuts)
 })
 
+test('scorch why keeps fallen quote guards off a surviving outside match', async () => {
+  const original =
+    'He nods first. "That is illegal." she said slowly checking ledger today now. She waits there.'
+  const { text, cuts } = await scorch(original, { customWords: 'illegal|ledger' })
+  assert.equal(text, 'He nods first. She said slowly checking today now. She waits there.')
+  assert.equal(cuts.length, 2)
+  assert.equal(cuts[0].why.verdict, 'whole')
+  assert.deepEqual(cuts[0].why.guards, ['below'])
+  assert.deepEqual(cuts[0].why.hits, [{ text: 'illegal', source: 'word' }])
+  assert.equal(cuts[1].why.verdict, 'partial')
+  assert.deepEqual(cuts[1].why.guards, [])
+  assert.deepEqual(cuts[1].why.hits, [{ text: 'ledger', source: 'word' }])
+  assertSpanInvariant(original, cuts)
+})
+
 test('scorch why records a lemma hit with its lemma', async () => {
   const original = 'He smelled of ozone today now.'
   const { text, cuts } = await scorch(original, { customWords: 'smell' })

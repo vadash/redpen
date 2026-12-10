@@ -266,6 +266,9 @@ test('builtinListText contains plain entries, patterns, structural lines and the
   assert.ok(text.includes('knuckles'))
   assert.ok(text.includes('mouth'))
   assert.ok(text.toLowerCase().includes('lemma'))
+  assert.ok(text.includes('=== Words & phrases ==='))
+  assert.ok(text.includes('=== Regex patterns ==='))
+  assert.ok(text.includes('=== Structural tropes ==='))
   assert.ok(text.toLowerCase().includes('trap'))
   // Order runs plain entries, then the note, then patterns, then structural lines.
   assert.ok(text.indexOf('ledger') < text.indexOf('strike'))
