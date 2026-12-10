@@ -1,6 +1,7 @@
 // @ts-strict
 
 /** @typedef {import('./types.js').Range} Range */
+/** @typedef {import('./types.js').ReadonlyRange} ReadonlyRange */
 /** @typedef {import('./types.js').Score} Score */
 /** @typedef {import('./types.js').ScoredPiece} ScoredPiece */
 /** @typedef {import('./types.js').ScorchPiece} ScorchPiece */
@@ -51,6 +52,18 @@ function cutOf(text, kind, span, score) {
  */
 function insideSpan(span, outer) {
   return span[0] >= outer[0] && span[1] <= outer[1]
+}
+
+/**
+ * Whether every piece lies wholly inside some range.
+ * @param {ReadonlyArray<ReadonlyRange>} ranges
+ * @param {ReadonlyArray<{ start: number, end: number }>} pieces
+ * @returns {boolean}
+ */
+function coversAll(ranges, pieces) {
+  return pieces.every((piece) =>
+    ranges.some(([start, end]) => piece.start >= start && piece.end <= end),
+  )
 }
 
 /**
@@ -133,9 +146,26 @@ async function scorchPlan(text, settings, surface) {
 
   // Keep the last sentence when removal would take every word, so redpen never reverts the whole reply.
   let ranges = mergeRanges(planned.flatMap((entry) => entry.ranges))
-  const covered = context.found.every((piece) =>
-    ranges.some(([start, end]) => piece.start >= start && piece.end <= end),
-  )
+  // `emptiesOpaque` sees one decision at a time, so two condemned sentences
+  // inside one opaque element can jointly empty it. Mirror the whole-reply
+  // guard per opaque element: clear the last overlapping decision until a
+  // word survives inside each element.
+  for (const [opaqueStart, opaqueEnd] of context.opaqueRanges) {
+    const inside = context.found.filter(
+      (piece) => piece.start >= opaqueStart && piece.end <= opaqueEnd,
+    )
+    while (inside.length > 0 && coversAll(ranges, inside)) {
+      const last = [...planned]
+        .reverse()
+        .find((entry) =>
+          entry.ranges.some(([start, end]) => start < opaqueEnd && opaqueStart < end),
+        )
+      if (!last) break
+      last.ranges = []
+      ranges = mergeRanges(planned.flatMap((entry) => entry.ranges))
+    }
+  }
+  const covered = coversAll(ranges, context.found)
   if (covered) {
     const last = [...planned].reverse().find((entry) => entry.whole && entry.ranges.length > 0)
     if (last) last.ranges = []

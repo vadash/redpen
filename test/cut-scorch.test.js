@@ -356,6 +356,24 @@ test('a fallback inside an opaque block keeps its HUD label row', async () => {
   assert.ok(text.includes('Traits:') && text.includes('sharp') && !text.includes('currency'))
 })
 
+test('two condemned sentences cannot jointly empty an opaque element', async () => {
+  const original =
+    '<thought_engine>Ledger noted. Case closed.</thought_engine> She smiled at him warmly today.'
+  const { text, cuts } = await redpen(original, async () => [], {
+    ...DEFAULTS,
+    scorchOpaque: true,
+  })
+  assert.equal(
+    text,
+    '<thought_engine> Case closed.</thought_engine> She smiled at him warmly today.',
+  )
+  assert.deepEqual(
+    cuts.map((cut) => cut.removed),
+    ['Ledger noted.'],
+  )
+  assertSpanInvariant(original, cuts)
+})
+
 test('a fallen quote inside an opaque block keeps its HUD row when the remainder fails', async () => {
   const original =
     '<bond>\nNote: "Illegal." she said.\nMood: calm and steady today</bond> He nods first. She waits there.'

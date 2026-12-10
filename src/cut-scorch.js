@@ -42,9 +42,10 @@ function hudCapped(context, start, end) {
 /**
  * Whether `ranges` would remove every word piece inside some opaque
  * element (an emptied SMS `<div>` bubble, a gutted tracker block). Such
- * a decision is skipped whole: an empty opaque element carries no
- * pruning path (except `div`, which cleanup prunes), so deleting the
- * last words would leave a husk.
+ * a decision is skipped whole: cleanup prunes only empty `div`s, and a
+ * styled div bubble may be intentional, so deleting the last words
+ * would leave a husk. Decisions from different sentences are guarded
+ * again in `scorchPlan` (`cut.js`), where all planned ranges are known.
  * @param {ScorchContext} context
  * @param {ReadonlyArray<ReadonlyRange>} ranges
  * @returns {boolean}
