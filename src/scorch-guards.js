@@ -95,13 +95,24 @@ function keptAfter(found, sentence, match, matches, from) {
 
 /**
  * Whether a match opens with a comma, marking a comma-led clause trim.
+ * A match nested inside a comma-led match counts too: the outer span
+ * already exempts the whole clause, so its sub-matches must not
+ * re-trigger the dangling/verb guards from inside deleted text.
  * Every guard asks this so the exemption is stated once.
  * @param {ScorchContext} context
  * @param {Match} match
+ * @param {Match[]} [inSentence]
  * @returns {boolean}
  */
-function isCommaLed(context, match) {
-  return context.masked[match.start] === ','
+function isCommaLed(context, match, inSentence = []) {
+  if (context.masked[match.start] === ',') return true
+  return inSentence.some(
+    (other) =>
+      other !== match &&
+      context.masked[other.start] === ',' &&
+      match.start >= other.start &&
+      match.end <= other.end,
+  )
 }
 
 /**
@@ -152,8 +163,10 @@ function hasFiniteVerb(pieces) {
  */
 function strandsClauseFragment(sentence, context, inSentence, match) {
   const [clauseStart, clauseEnd] = clauseBounds(context, sentence, match.start, match.end)
-  // Only interior clauses: initial/final fragments are the floors' job.
-  if (clauseStart <= sentence.start || clauseEnd >= sentence.end) return false
+  // Skip only when the clause spans the whole sentence (both edges):
+  // initial/final gutted clauses still strand fragments
+  // (`Drop [noted], whatever...`) that the floors alone would pass.
+  if (clauseStart <= sentence.start && clauseEnd >= sentence.end) return false
   const inside = context.found.filter(
     (piece) =>
       piece.start >= clauseStart &&
@@ -529,7 +542,8 @@ function strandsComplement(sentence, context, inSentence, match, piece) {
  */
 function leavesDangling(sentence, context, inSentence) {
   return inSentence.some(
-    (match) => !isCommaLed(context, match) && danglingAt(sentence, context, inSentence, match),
+    (match) =>
+      !isCommaLed(context, match, inSentence) && danglingAt(sentence, context, inSentence, match),
   )
 }
 
@@ -651,7 +665,8 @@ function closingQuoteComma(sentence, context, match) {
  */
 function trimsCommaClause(sentence, context, inSentence) {
   for (const match of inSentence) {
-    if (!isCommaLed(context, match) && !closingQuoteComma(sentence, context, match)) continue
+    if (!isCommaLed(context, match, inSentence) && !closingQuoteComma(sentence, context, match))
+      continue
     const before = segmentsIn(context, sentence.start, match.start).filter(
       (segment) => !removedBy(segment, inSentence),
     )
@@ -674,7 +689,7 @@ function removedVerbs(sentence, context, inSentence) {
   /** @type {ScorchPiece[]} */
   const verbs = []
   for (const match of inSentence) {
-    if (isCommaLed(context, match)) continue
+    if (isCommaLed(context, match, inSentence)) continue
     for (const piece of context.found) {
       if (piece.start < match.start || piece.end > match.end) continue
       if (piece.start < sentence.start || piece.end > sentence.end) continue
@@ -716,17 +731,20 @@ function strandsAt(sentence, context, inSentence, piece) {
     if (removedBy(candidate, inSentence)) continue
     const gap = context.masked.slice(candidate.end, right.start)
     if (CLAUSE_BOUNDARY.test(gap)) return false
-    if (candidate.tags.some((tag) => tag === 'Noun' || tag === 'Pronoun')) {
-      before = candidate
-      break
-    }
-    // Contraction fragments (`didn` + `t`) inherit the whole term's
-    // Auxiliary tag; the apostrophe gap or a one-letter auxiliary
-    // fragment marks them without naming the letter.
+    // Contraction fragments are skipped, never taken as the subject:
+    // `didn` + `t` carry the Auxiliary tag, while `ve`/`ll`/`re` inherit
+    // the pronoun's tags. An apostrophe gap to the verb, or an apostrophe
+    // directly before the candidate joined to the previous piece, marks
+    // them (`They've logged`, `You'll witness`, `We're invoicing`).
+    const beforeChar = context.masked[candidate.start - 1]
+    const joined =
+      index > 0 && /** @type {ScorchPiece} */ (found[index - 1]).end === candidate.start - 1
     const contraction =
       gap === "'" ||
       gap === '’' ||
-      (candidate.text.length === 1 && candidate.tags.includes('Auxiliary'))
+      (joined &&
+        (beforeChar === "'" || beforeChar === '’') &&
+        candidate.tags.some((tag) => tag === 'Auxiliary' || tag === 'Pronoun'))
     if (candidate.tags.includes('Negative') || contraction) negated = true
     if (
       contraction ||
@@ -736,6 +754,10 @@ function strandsAt(sentence, context, inSentence, piece) {
     ) {
       right = candidate
       continue
+    }
+    if (candidate.tags.some((tag) => tag === 'Noun' || tag === 'Pronoun')) {
+      before = candidate
+      break
     }
     return false
   }
