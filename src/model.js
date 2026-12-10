@@ -162,10 +162,12 @@ export async function loadScorer(transformers, { onProgress } = {}) {
   transformers.env.localModelPath = localModelPath()
   // Vendored ONNX Runtime WASM (asyncify pair, the transformers.js default
   // selection): without this the web build points wasmPaths at jsDelivr
-  // onnxruntime-web. Node ignores it (onnxruntime-node backend).
+  // onnxruntime-web. Browser only: under Node the onnxruntime-node backend
+  // ignores it, but setting it there makes transformers.js fetch-preload
+  // file:// URLs and dump stack noise on stderr.
   const wasmRoot = `${localModelPath()}transformers-4.3.2/`
   const { wasm } = transformers.env.backends.onnx
-  if (wasm) {
+  if (wasm && typeof window !== 'undefined') {
     wasm.wasmPaths = {
       mjs: `${wasmRoot}ort-wasm-simd-threaded.asyncify.mjs`,
       wasm: `${wasmRoot}ort-wasm-simd-threaded.asyncify.wasm`,

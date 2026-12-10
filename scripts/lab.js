@@ -110,7 +110,6 @@ let files = 0
 let messages = 0
 let changed = 0
 let unbalanced = 0
-let unbalancedBefore = 0
 let skippedTotal = 0
 let whole = 0
 let partial = 0
@@ -129,7 +128,6 @@ try {
       for (const [index, text] of texts.entries()) {
         messages++
         const before = tagBalance(text)
-        if (!before.balanced) unbalancedBefore++
         // biome-ignore lint/performance/noAwaitInLoops: messages score sequentially against one model and print in order
         const { text: after, cuts } = await redpen(text, score, settings)
         const balance = tagBalance(after)
@@ -177,6 +175,4 @@ console.log(
 console.log(
   `  kinds: ${bump(byKind) || 'none'} | model ${modelCuts} vs scorch ${byKind.get('scorch') ?? 0} | whole ${whole} vs partial ${partial}`,
 )
-console.log(
-  `  ${unbalancedBefore} unbalanced before -> ${unbalanced} after, ${skippedTotal} lines skipped`,
-)
+console.log(`  ${unbalanced} unbalanced after, ${skippedTotal} lines skipped`)
