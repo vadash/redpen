@@ -111,6 +111,21 @@ export const BODY_PATTERNS = [
   String.raw`/\b(?:he|she|they) (?:crack|cracks|cracked|cracking|pop|pops|popped|popping) (?:his|her|their) knuckles\b/iu`,
   String.raw`/\b(?:his|her|their) (?:cheeks|ears) (?:flush|flushes|flushed|flushing|burn|burns|burned|burning) (?:pink|red)\b/iu`,
   String.raw`/\b(?:he|she|they) (?:crick|cricks|cricked|cricking) (?:his|her|their) neck\b/iu`,
+  String.raw`/\b(?:breath|breaths)\s+(?:hitched|hitches|hitching|caught|catches|catching)\b/iu`,
+  String.raw`/\bpupils\s+(?:dilate|dilated|dilating|dilates)\b/iu`,
+  String.raw`/\b(?:glassy|glazed|half-lidded|heavy-lidded|hooded)\s+eyes\b/iu`,
+  String.raw`/\b(?:his|her|their)\s+(?:eyes|gaze)\s+(?:were|was|looked|grew|went)\s+(?:glassy|glazed|half-lidded|heavy-lidded|hooded)\b/iu`,
+  String.raw`/\b(?:he|she|they)\s+(?:pant|panted|panting|sigh|sighed|sighing|sob|sobbed|sobbing|whimper|whimpered|whimpering)\b/iu`,
+  String.raw`/\b(?:he|she|they)\s+(?:quiver|quivered|quivering|shudder|shuddered|shuddering|squirm|squirmed|squirming|thrash|thrashed|thrashing|tremble|trembled|trembling|twitch|twitched|twitching|writhe|writhed|writhing|convulse|convulsed|convulsing|spasm|spasmed|spasming|jolt|jolted|jolting)\b/iu`,
+  String.raw`/\b(?:his|her|their)\s+(?:body|hands|legs|arms|muscles|shoulders)\s+(?:quiver|quivered|shudder|shuddered|convulse|convulsed|convulsing|spasm|spasmed|spasming|twitch|twitched|tremble|trembled)\b/iu`,
+  String.raw`/\b(?:he|she|they)\s+(?:blush|blushed|blushing)\b/iu`,
+  String.raw`/\b(?:he|she|they)\s+(?:sweat|sweated|sweating)\b/iu`,
+  String.raw`/\b(?:his|her|their)\s+(?:skin|palms|brow|forehead|shirt)\s+(?:was|were|grew|went|felt)\s+sweaty\b/iu`,
+  String.raw`/\b(?:his|her|their)\s+(?:heart|pulse|stomach)\s+(?:flutter|fluttered|fluttering|flutters|throb|throbbed|throbbing|throbs|pulsed|pulsing|pulses)\b/iu`,
+  String.raw`/\b(?:(?:he|she|they)\s+(?:went|goes|was|were|felt|lay|stood)|(?:his|her|their)\s+(?:body|limbs|arms|legs|hands)\s+(?:went|goes|was|were|felt))\s+limp\b/iu`,
+  String.raw`/\b(?:jolt|jolted|jolting)\s+through\b/iu`,
+  String.raw`/\b(?:his|her|their)\s+(?:muscles|shoulders|body|skin|jaw)\s+(?:went|was|were|felt|grew|seemed)\s+taut\b/iu`,
+  String.raw`/\bsculpted\s+(?:body|abs|arms|arm|chest|back|physique|frame|shoulders)\b/iu`,
 ]
 /** @type {string[]} */
 export const BODY_PLAIN_WORDS = ['nail-biting']

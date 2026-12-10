@@ -308,6 +308,19 @@ export const CLERICAL_PLAIN_WORDS = [
   'wrote it off',
   'zero sum',
   'zero-sum game',
+  'tabulates',
+  'enumerate',
+  'enumerates',
+  'enumerated',
+  'enumerating',
+  'enumeration',
+  'scorecard',
+  'hashmark',
+  'hashmarks',
+  'tally-mark',
+  'tally-marks',
+  'checking them off',
+  'marking them down',
 ]
 /** @type {string[]} */
 export const CLERICAL_PATTERNS = [
@@ -349,4 +362,5 @@ export const CLERICAL_PATTERNS = [
   String.raw`/\b(?:a|the)\s+(?:\w+\s+)?(?:deficit|surplus|shortfall)\s+of\s+[^.!?\n…\u0022”»]+/iu`,
   String.raw`/\btransferred\s+[^.!?\n…\u0022”»]+?\s+to\s+the\s+(?:mental|back|quiet)\s+(?:archive|vault|ledger)\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(?:itemized|cataloged|listed)\s+every\s+[^.!?\n…\u0022”»]+?\s+in\s+(?:the\s+back\s+of\s+(?:his|her|my|their)\s+mind|(?:the|his|her|my|their)\s+(?:mind|heart|ledger))\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\bitem\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s*:\s*[^.!?\n…\u0022”»]+/iu`,
 ]

@@ -38,7 +38,6 @@ export const COUNTING_PLAIN_WORDS = [
   'counting aloud',
   'counting silently',
   'ticking them off',
-  'running tally',
   'mental tally',
   'running count',
   'mental count',
@@ -56,6 +55,7 @@ export const COUNTING_PLAIN_WORDS = [
   "more times than I'd like to count",
   "three strikes and you're out",
   'two strikes already',
+  'ninety-nine percent of people',
 ]
 /** @type {string[]} */
 export const COUNTING_PATTERNS = [
@@ -87,7 +87,8 @@ export const COUNTING_PATTERNS = [
   String.raw`/\b(?:she|he|they|we|i|you)\s+had\s+hit\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bwe['‘’]re\s+at\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bwe['‘’]re\s+up\s+to\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\b(?:she|he|they|we|i|you)\s+counted\s+(?:off\s+|to\s+)?(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\b(?:she|he|they|we|i|you)\s+counted\s+off\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)(?:\s+[\w'-]+)?\s+seconds\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\b(?:she|he|they|we|i|you)\s+counted\s+to\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+under\s+(?:his|her|their|my|your)\s+breath\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(?:she|he|they|we|i|you)\s+had\s+counted\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(?:she|he|they|we|i|you)\s+counted\s+every\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(?:she|he|they|we|i|you)\s+counted\s+the\b[^.!?\n…\u0022”»]*/iu`,
@@ -166,4 +167,5 @@ export const COUNTING_PATTERNS = [
   String.raw`/\bthat\s+wasn['‘’]t\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)(?:\s+[\w'-]+(?:\s+[\w'-]+){0,2})?\s*,\s*it\s+was\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bone\s+for\s+every\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(?:she|he|they|we|i|you)\s+wasn['‘’]t\s+counting\s*,\s*except\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\b[\w-]+ percent\s+of\s+[\w'-]+(?:\s+[\w'-]+){0,2}\s+would\b[^.!?\n…\u0022”»]*/iu`,
 ]

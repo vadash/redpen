@@ -217,7 +217,6 @@ export const EROTICA_PLAIN_WORDS = [
   'breath caught',
   'breath caught in her throat',
   'breath caught in his throat',
-  'breath hitching',
   'broken moan',
   'bruised her lips',
   'brutal pace',
@@ -305,7 +304,6 @@ export const EROTICA_PLAIN_WORDS = [
   'pulse fluttering',
   'punishing grip',
   'punishing pace',
-  'pupils blown wide',
   'purred against her neck',
   'purred in his ear',
   'pushed her over the edge',
@@ -367,6 +365,14 @@ export const EROTICA_PLAIN_WORDS = [
   'white-hot explosion',
   'white-hot heat',
   'worshipped every inch',
+  'plunder',
+  'plundered',
+  'plundering',
+  'ravage',
+  'ravaged',
+  'ravaging',
+  'snarl',
+  'snarled',
 ]
 /** @type {string[]} */
 export const EROTICA_PATTERNS = [
@@ -393,7 +399,6 @@ export const EROTICA_PATTERNS = [
   // Part 3 KEEP-PATTERNS (37) converted from slot templates.
   String.raw`/\b(?:voice|tone|whisper|murmur|growl)\s+(?:was\s+|sounded\s+|felt\s+)?(?:thick|rough|dark|husky|hoarse|gravelly|low|raw|ragged)\s+with\s+(?:desire|lust|need|arousal|heat|hunger|want)\b/iu`,
   String.raw`/\b(?:voice|tone|whisper)\s+(?:dropped|drops|dropping|fell|falls)\s+(?:an\s+octave|half\s+an\s+octave|a\s+notch)\b/iu`,
-  String.raw`/\b(?:breath|breaths)\s+(?:hitched|hitches|hitching|caught|catches|catching)\b/iu`,
   String.raw`/\b(?:breath|exhale)\s+(?:escaped|escape|spilled|left)\s+in\s+a\s+(?:ragged\s+|broken\s+)?(?:groan|moan|gasp|whimper|sigh)\b/iu`,
   String.raw`/\b(?:belly|stomach|core|gut|chest|body|blood)\s+(?:pooled|pooling|pools)\s+with\s+(?:(?:searing|burning|liquid|white-hot)\s+)?(?:heat|desire|warmth|fire)\b/iu`,
   String.raw`/\b(?:heat|warmth|fire|desire)\s+(?:coiled|coiling|coils)\s+low\s+in\s+(?:his|her|their)\s+(?:belly|stomach|gut|core|chest)\b/iu`,

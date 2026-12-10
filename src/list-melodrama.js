@@ -151,6 +151,7 @@ export const MELODRAMA_PATTERNS = [
   String.raw`/\bsuffocating\s+under\s+[\w'-]+(?:\s+[\w'-]+){0,2}\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bcrushed\s+beneath\s+the\s+weight\s+of\s+[\w'-]+(?:\s+[\w'-]+){0,2}\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bthere\s+was\s+no\s+\w+ing\s+from\s+[\w'-]+(?:\s+[\w'-]+){0,2}\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\b[\w'-]+(?:\s+[\w'-]+){0,2}\s+(?:threaten|threatens|threatened|threatening)\s+to\s+(?:consume|engulf|swallow)\s+(?:her|him|them|me|us)\b[^.!?\n…\u0022”»]*/iu`,
 ]
 
 /** @type {string[]} */
@@ -331,4 +332,15 @@ export const MELODRAMA_PLAIN_WORDS = [
   'from this moment on',
   'from this moment forward',
   "if it's the last thing I do",
+  'unsettled',
+  'perp',
+  'stricken',
+  'practically a crime',
+  'heart-wrenching',
+  'spine-chilling',
+  'blood-chilling',
+  'hair-raising',
+  'came undone',
+  'falling apart at the seams',
+  'nothing else existed',
 ]

@@ -1,290 +1,14 @@
 // @ts-strict
 
+import { BODY_PATTERNS, BODY_PLAIN_WORDS } from './list-body.js'
+import { CLERICAL_PATTERNS, CLERICAL_PLAIN_WORDS } from './list-clerical.js'
+import { COUNTING_PATTERNS, COUNTING_PLAIN_WORDS } from './list-counting.js'
+import { EROTICA_PATTERNS, EROTICA_PLAIN_WORDS } from './list-erotica.js'
+import { LEGAL_PATTERNS, LEGAL_PLAIN_WORDS } from './list-legal.js'
+import { MELODRAMA_PATTERNS, MELODRAMA_PLAIN_WORDS } from './list-melodrama.js'
+import { QUIPS_PATTERNS, QUIPS_PLAIN_WORDS } from './list-quips.js'
+
 const FLAG_CHAR = /[a-z]/iu
-// Clerical pack: ledger, filing and bookkeeping entries.
-// Existing entries redistributed 2026-12-11; new-entry sourcing in later slice.
-/** @type {string[]} */
-const CLERICAL_PLAIN_WORDS = [
-  'invoice',
-  'invoices',
-  'banked',
-  'banking',
-  'account',
-  'accounts',
-  'accounting',
-  'audit',
-  'audits',
-  'ledger',
-  'ledgers',
-  'filing',
-  'filed',
-  'economy',
-  'economic',
-  'currency',
-  'financing',
-  'finance',
-  'financial',
-  'transaction',
-  'transactions',
-  'protocol',
-  'protocols',
-  'procedure',
-  'procedures',
-  'compliance',
-  'debt',
-  'debts',
-  'payment',
-  'payments',
-  'subscription',
-  'unprofessional',
-  'reportable',
-  'inspection',
-  'inspector',
-  'appraisal',
-  'assessment',
-  'evaluation',
-  'quarterly',
-  'fiscal',
-  'revenue',
-  'asset',
-  'liability',
-  'equity',
-  'collateral',
-  'escrow',
-  'logged',
-  'noted',
-  'noted down',
-  'the ledger',
-  'the math',
-  'verbatim',
-  'tally',
-  'on the books',
-  'off the books',
-  'paper trail',
-  'audit trail',
-  'for the minutes',
-  'itemized',
-  'arithmetic',
-  'rubric',
-  'mental ledger',
-  'bill',
-  'bills',
-  'billing',
-  'billed',
-  'fee',
-  'fees',
-  'receipt',
-  'itinerary',
-  'receipts',
-  'tax',
-  'taxed',
-  'taxes',
-  'bank',
-  'deposit',
-  'deposits',
-  'owed',
-  'owes',
-  'balance',
-  'budget',
-  'retail',
-  'professional',
-]
-/** @type {string[]} */
-const CLERICAL_PATTERNS = [
-  String.raw`/\bthat\s+goes\s+in\s+my\s+ledger\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\bit['‘’]s\s+arithmetic\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\bmental\s+note\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\badded\s+(?:it|that)\s+to\s+(?:my|the)\s+ledger\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\btak(?:e|es|ing)\s+notes\b[^.!?\n…\u0022”»]*/iu`,
-]
-
-// Legal pack: courtroom and statutory entries. Bare `conditions` stays
-// out because the lemma pass reached `medical condition`; the compound
-// `terms and conditions` stays.
-// Existing entries redistributed 2026-12-11; new-entry sourcing in later slice.
-/** @type {string[]} */
-const LEGAL_PLAIN_WORDS = [
-  'law',
-  'legal',
-  'legally',
-  'ruling',
-  'contract',
-  'contracts',
-  'binding',
-  'clause',
-  'clauses',
-  'statute',
-  'statutes',
-  'judge',
-  'judges',
-  'lawyer',
-  'lawyers',
-  'attorney',
-  'precedent',
-  'appeal',
-  'appeals',
-  'policy',
-  'jurisdiction',
-  'constitutional',
-  'lease',
-  'fined',
-  'penalty',
-  'permit',
-  'regulation',
-  'regulations',
-  'evidence',
-  'witness',
-  'testimony',
-  'verdict',
-  'verdicts',
-  'dispute',
-  'misconduct',
-  'malpractice',
-  'forensic',
-  'notarized',
-  'arbitration',
-  'indemnity',
-  'waiver',
-  'disclaimer',
-  'statutory',
-  'municipal',
-  'federal',
-  'felony',
-  'misdemeanor',
-  'prosecution',
-  'defendant',
-  'plaintiff',
-  'tribunal',
-  'hearing',
-  'docket',
-  'subpoena',
-  'bail',
-  'parole',
-  'probation',
-  'for the record',
-  'new rule',
-  'new ruling',
-  'infraction',
-  'violation',
-  'objection',
-  'sustained',
-  'overruled',
-  'motion denied',
-  'case closed',
-  'rest my case',
-  'fine print',
-  'stipulation',
-  'bylaw',
-  'on the record',
-  'off the record',
-  'illegal',
-  'illegally',
-  'non-negotiable',
-  'terms and conditions',
-  'sued',
-  'load-bearing',
-  'load bearing',
-  'court',
-  'rule',
-  'rules',
-  'license',
-  'proof',
-  'terms',
-  'claim',
-  'claims',
-  'canon',
-]
-/** @type {string[]} */
-const LEGAL_PATTERNS = [
-  String.raw`/\b[Ee]xhibit\s+[A-Z]\b(?![a-z])[^.!?\n…\u0022”»]*/u`,
-  String.raw`/\bthere\s+are\s+(?:rules|laws)\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\bthat['‘’]s\s+the\s+law\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\bthat['‘’]s\s+illegal\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\bfor\s+future\s+reference\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\bi\s+(?:just\s+made|(?:literally\s+)?(?:don['‘’]t|do\s+not)\s+make|do\s+make)\s+the\s+rules?\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\b(?:(?:new\s+)?rules?\s+(?:i|we)\s+just\s+(?:made|invented)|that['‘’]s\s+(?:a\s+)?new\s+rules?)\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\b(?:i|we)\s+just\s+(?:made|invented)\s+(?:it|that)(?=\s*[.!?,;]["”»']?\s*(?:$|\n)|[.!?]["”»']?\s*$)/iu`,
-  String.raw`/\b(?:in|into|going\s+in)\s+the\s+vault\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\brule\s+(?:number\s+)?(?:one|two|three|1|2|3)\b\s*[:.—][^.!?\n…\u0022”»]*/iu`,
-]
-
-// Counting pack: scorekeeping cadence entries. Bare `two times` and
-// `four times` stay out because the `that's four times now` pattern
-// covers the slop shape without deleting ordinary actions.
-// Existing entries redistributed 2026-12-11; new-entry sourcing in later slice.
-/** @type {string[]} */
-const COUNTING_PLAIN_WORDS = ['keeping score', 'scoreboard']
-/** @type {string[]} */
-const COUNTING_PATTERNS = [
-  String.raw`/\bthat['‘’]s\s+(?:one|two|three|four|five|\d+)\s+times?\s+now\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\bstrike\s+(?:one|two|three)\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\bpoint\s+(?:one|two|three)\s*[:.—-]/iu`,
-  String.raw`/\bcount:\s*(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\b[^.!?\n…\u0022”»]*/iu`,
-  // `i counted` bundles the subject with its verb, so a plain entry would
-  // delete the verb and strand the subject (`every penny ...` left behind).
-  // Consuming the rest of the clause forces the whole-sentence decision.
-  String.raw`/\bi\s+counted\b(?:\s*(?:—|:|,)?\s*(?:one|two|three|four|five|\d+)\b|\s+(?:every|all|them|down)\b|\s+the\s+(?:seconds|pennies)\b|\s*[,—:]|\s*(?=[.!?]))[^.!?\n…\u0022”»]*/iu`,
-]
-
-// Quips pack: contrastive one-liners.
-// Existing entries redistributed 2026-12-11; new-entry sourcing in later slice.
-/** @type {string[]} */
-const QUIPS_PATTERNS = [
-  String.raw`/\byou\s+can['‘’]t\s+just\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\bmost\s+(?:people|men|women|guys|girls)\s+would\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\banyone\s+else\s+would\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\byou\s+don['‘’]t\s+get\s+to\b[^.!?\n…\u0022”»]*/iu`,
-]
-
-// Melodrama pack: triple-repeat exclamations.
-// Existing entries redistributed 2026-12-11; new-entry sourcing in later slice.
-/** @type {string[]} */
-const MELODRAMA_PATTERNS = [
-  String.raw`/\b(okay|wait|stop|no|please|fine)(?:,\s+|\s+-\s+|\s+)\1(?:,\s+|\s+-\s+|\s+)\1\b[.!?]?/iu`,
-  String.raw`/\b(okay|wait|stop|no|please|fine)[.!]?\s+\1[.!]?\s+\1[.!]?(?=["”»]|\s|$)/iu`,
-]
-
-// Body pack: breath, jaw and knuckle tics.
-// Existing entries redistributed 2026-12-11; new-entry sourcing in later slice.
-/** @type {string[]} */
-const BODY_PATTERNS = [
-  String.raw`/\bbreath (?:hitches|hitched|hitching)\b/iu`,
-  String.raw`/\bhitched breath\b/iu`,
-  String.raw`/\bpupils (?:blown|blew|blow) wide\b/iu`,
-  String.raw`/\b(?:muscle(?: in (?:his|her|their) jaw)?|jaw) (?:feathers|feathered|jumps|jumped|ticks|ticked|twitches|twitched|clenches|clenched|tightens|tightened|sets|set|locks|locked|worked|works|working)(?:\s+(?:once|twice))?\b/iu`,
-  String.raw`/\bclenched jaw\b/iu`,
-  String.raw`/\bwhite-knuckled\b/iu`,
-  String.raw`/\bknuckles\s+(?:whiten|whitens|whitened|whitening)\b/iu`,
-  String.raw`/\b(?:crescents|half-moons) into (?:his|her|their) palms\b/iu`,
-  String.raw`/\bthroat (?:bobs|bobbed|bobbing|worked|works|working)(?:\s+(?:once|twice))?\b/iu`,
-  String.raw`/\bAdam['‘’]s apple (?:bobs|bobbed|bobbing)\b/iu`,
-  String.raw`/\b(?:let(?:s|ting)?|letting) out a breath (?:he|she|they|i|you) didn['‘’]t know (?:he|she|they|i|you) (?:was|were) holding\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\bspine (?:straightens|straightened|stiffens|stiffened)\b/iu`,
-]
-
-// Erotica pack: romance vocabulary.
-// Existing entries redistributed 2026-12-11; new-entry sourcing in later slice.
-/** @type {string[]} */
-const EROTICA_PLAIN_WORDS = [
-  'ozone',
-  'velvet',
-  'furnace',
-  'husky',
-  'guttural',
-  'molten',
-  'ministrations',
-  'wrecked',
-  'sinewy',
-  'feral',
-  'unraveled',
-  'shattered',
-  'crescendo',
-  'chord',
-  'symphony',
-  'ruined for anyone else',
-  'bruising grip',
-  'velvet-wrapped steel',
-]
 
 /**
  * End (exclusive) of the `/.../flags` entry starting at `at`: scan to the
@@ -311,7 +35,7 @@ function regexEntryEnd(text, at) {
 }
 
 /** @type {string} */
-const DEFAULT_WORDS = `${[...CLERICAL_PLAIN_WORDS, ...LEGAL_PLAIN_WORDS, ...COUNTING_PLAIN_WORDS, ...EROTICA_PLAIN_WORDS].join('|')}\n${[...CLERICAL_PATTERNS, ...LEGAL_PATTERNS, ...COUNTING_PATTERNS, ...QUIPS_PATTERNS, ...MELODRAMA_PATTERNS, ...BODY_PATTERNS].join('\n')}`
+const DEFAULT_WORDS = `${[...CLERICAL_PLAIN_WORDS, ...LEGAL_PLAIN_WORDS, ...COUNTING_PLAIN_WORDS, ...QUIPS_PLAIN_WORDS, ...MELODRAMA_PLAIN_WORDS, ...BODY_PLAIN_WORDS, ...EROTICA_PLAIN_WORDS].join('|')}\n${[...CLERICAL_PATTERNS, ...LEGAL_PATTERNS, ...COUNTING_PATTERNS, ...QUIPS_PATTERNS, ...MELODRAMA_PATTERNS, ...BODY_PATTERNS, ...EROTICA_PATTERNS].join('\n')}`
 
 /** @type {string} */
 const DEFAULT_OPAQUE =
@@ -416,10 +140,10 @@ function builtinWords(settings = {}) {
     ...(settings.packClerical === false ? [] : [...CLERICAL_PLAIN_WORDS, ...CLERICAL_PATTERNS]),
     ...(settings.packLegal === false ? [] : [...LEGAL_PLAIN_WORDS, ...LEGAL_PATTERNS]),
     ...(settings.packCounting === false ? [] : [...COUNTING_PLAIN_WORDS, ...COUNTING_PATTERNS]),
-    ...(settings.packQuips === false ? [] : QUIPS_PATTERNS),
-    ...(settings.packMelodrama === false ? [] : MELODRAMA_PATTERNS),
-    ...(settings.packBody === false ? [] : BODY_PATTERNS),
-    ...(settings.packErotica === false ? [] : EROTICA_PLAIN_WORDS),
+    ...(settings.packQuips === false ? [] : [...QUIPS_PLAIN_WORDS, ...QUIPS_PATTERNS]),
+    ...(settings.packMelodrama === false ? [] : [...MELODRAMA_PLAIN_WORDS, ...MELODRAMA_PATTERNS]),
+    ...(settings.packBody === false ? [] : [...BODY_PLAIN_WORDS, ...BODY_PATTERNS]),
+    ...(settings.packErotica === false ? [] : [...EROTICA_PLAIN_WORDS, ...EROTICA_PATTERNS]),
   ]
 }
 
@@ -457,19 +181,17 @@ function effectiveOpaqueTags(settings = {}) {
   ]
 }
 
+// biome-ignore lint/performance/noBarrelFile: this module is the public seam importers use; pack data lives in per-family modules so each entry has one home
+export { BODY_PATTERNS, BODY_PLAIN_WORDS } from './list-body.js'
+export { CLERICAL_PATTERNS, CLERICAL_PLAIN_WORDS } from './list-clerical.js'
+export { COUNTING_PATTERNS, COUNTING_PLAIN_WORDS } from './list-counting.js'
+export { EROTICA_PATTERNS, EROTICA_PLAIN_WORDS } from './list-erotica.js'
+export { LEGAL_PATTERNS, LEGAL_PLAIN_WORDS } from './list-legal.js'
+export { MELODRAMA_PATTERNS, MELODRAMA_PLAIN_WORDS } from './list-melodrama.js'
+export { QUIPS_PATTERNS, QUIPS_PLAIN_WORDS } from './list-quips.js'
 export {
-  BODY_PATTERNS,
-  CLERICAL_PATTERNS,
-  CLERICAL_PLAIN_WORDS,
-  COUNTING_PATTERNS,
-  COUNTING_PLAIN_WORDS,
   DEFAULT_OPAQUE,
   DEFAULT_WORDS,
-  EROTICA_PLAIN_WORDS,
-  LEGAL_PATTERNS,
-  LEGAL_PLAIN_WORDS,
-  MELODRAMA_PATTERNS,
-  QUIPS_PATTERNS,
   builtinWords,
   escapeLiteral,
   effectiveOpaqueTags,

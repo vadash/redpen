@@ -481,8 +481,6 @@ const LEGAL_PLAIN_WORDS = [
   'testify',
   'testifying',
   'tort',
-  'transcript',
-  'transcripts',
   'treason',
   'treasonous',
   'trespass',
@@ -704,6 +702,19 @@ const LEGAL_PLAIN_WORDS = [
   'wrongfully accused',
   'you have the right to remain silent',
   'your honor',
+  'notarize',
+  'notary',
+  'redeem',
+  'redemption',
+  'settle',
+  'settlement',
+  'called to account',
+  'entered into the record',
+  'held to account',
+  'promissory note',
+  'struck from the record',
+  'demerit',
+  'demerits',
 ]
 /** @type {string[]} */
 const LEGAL_PATTERNS = [
@@ -795,6 +806,8 @@ const LEGAL_PATTERNS = [
   String.raw`/\bwithin\s+[^.!?\n…\u0022”»]*?\s+jurisdiction\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\byou\s+[\w'’-]+\s+[^,.!?\n…\u0022”»]+,\s+in\s+[^,.!?\n…\u0022”»]+,\s+on\s+[^,.!?\n…\u0022”»]+,\s+at\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(?:[\w'’-]+\s+){0,4}?(?:is|are)\s+circumstantial\s+at\s+best\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\brule\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s*:\s*[^.!?\n…\u0022”»]+/iu`,
+  String.raw`/\brule\s+number\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s*:\s*[^.!?\n…\u0022”»]+/iu`,
 ]
 
 export { LEGAL_PATTERNS, LEGAL_PLAIN_WORDS }
