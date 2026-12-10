@@ -294,6 +294,9 @@ async function computeEntryLemmas(words) {
 // on the joined entries turns every later reply into a Map hit instead of
 // a re-parse of every entry. The promise is cached so concurrent callers
 // share one parse; a rejection evicts itself so the next call retries.
+// Bounded like `sentenceCache`: iterative editing of the word list would
+// otherwise retain every intermediate list for the session.
+const ENTRY_LEMMA_CACHE_LIMIT = 256
 /** @type {Map<string, Promise<Set<string>>>} */
 const entryLemmaCache = new Map()
 
@@ -309,9 +312,17 @@ async function entryLemmas(words) {
   if (!cached) {
     cached = computeEntryLemmas(words)
     entryLemmaCache.set(key, cached)
+    if (entryLemmaCache.size > ENTRY_LEMMA_CACHE_LIMIT) {
+      const oldest = entryLemmaCache.keys().next().value
+      if (oldest !== undefined) entryLemmaCache.delete(oldest)
+    }
     cached.catch(() => {
       if (entryLemmaCache.get(key) === cached) entryLemmaCache.delete(key)
     })
+  } else {
+    // Touch to most-recently-used, mirroring `cachedSlice`.
+    entryLemmaCache.delete(key)
+    entryLemmaCache.set(key, cached)
   }
   return new Set(await cached)
 }
