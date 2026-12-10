@@ -9,6 +9,7 @@
     "repomix": "repomix",
     "fix": "biome check --write .",
     "check": "biome ci . && tsc --noEmit",
+    "bump": "node scripts/bump.mjs",
     "prepare": "node scripts/setup-hooks.js"
   },
   "devDependencies": {

@@ -1,0 +1,47 @@
+// Bump every version site in one shot: package.json, manifest.json,
+// both package-lock.json root entries, and the debug-export literal.
+// Manual per-file edits are how a site gets missed (7.0.0 shipped with
+// debug-export still at 6.0.0); test/debug-export.test.js is the
+// tripwire, this script is the prevention. All sites are validated
+// before any file is written, so a missing site fails without
+// leaving a half-bumped tree.
+// Usage: node scripts/bump.mjs <X.Y.Z>   (or: npm run bump -- <X.Y.Z>)
+import { readFileSync, writeFileSync } from 'node:fs'
+
+const version = process.argv[2]
+if (!version || !/^\d+\.\d+\.\d+$/u.test(version)) {
+  console.error('usage: node scripts/bump.mjs <X.Y.Z>')
+  process.exit(1)
+}
+const root = new URL('../', import.meta.url)
+const read = (name) => readFileSync(new URL(name, root), 'utf8')
+/**
+ * @param {string} name file label for errors
+ * @param {string} text file content
+ * @param {RegExp} pattern site pattern with one capture group around the version
+ * @param {number} count expected matches
+ * @returns {string} content with every match set to `version`
+ */
+function bumped(name, text, pattern, count) {
+  const global = new RegExp(pattern.source, 'gmu')
+  const found = text.match(global) ?? []
+  if (found.length !== count) {
+    throw new Error(
+      `${name}: expected ${count} version site(s) for ${pattern}, found ${found.length}`,
+    )
+  }
+  return text.replace(global, `$1${version}$2`)
+}
+/** @type {[string, string][]} */
+const writes = []
+for (const name of ['package.json', 'manifest.json']) {
+  writes.push([name, bumped(name, read(name), /^(\s*"version": ")[^"]+(")/u, 1)])
+}
+const lock = 'package-lock.json'
+let lockText = bumped(lock, read(lock), /^(\{\n  "name": "[^"\n]+",\n  "version": ")[^"]+(")/u, 1)
+lockText = bumped(lock, lockText, /^(\s*"": \{\n\s*"name": "[^"\n]+",\n\s*"version": ")[^"]+(")/u, 1)
+writes.push([lock, lockText])
+const exporter = 'src/debug-export.js'
+writes.push([exporter, bumped(exporter, read(exporter), /(version: ')[^']+(')/u, 1)])
+for (const [name, text] of writes) writeFileSync(new URL(name, root), text)
+console.log(`bumped to ${version}: ${writes.map(([name]) => name).join(', ')}`)
