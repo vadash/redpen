@@ -26,6 +26,12 @@ function windowSlice(subs, start, capacity, cls, sep) {
   let end = start
   while (end < subs.length) {
     const sub = subs[end]
+    // Zero-token pieces (emoji etc.) encode to nothing: skip forward
+    // instead of closing an empty window that respawns overlapping rows.
+    if (sub.length === 0) {
+      end++
+      continue
+    }
     const take =
       ids.length - 1 + sub.length > capacity ? sub.slice(0, capacity - (ids.length - 1)) : sub
     if (take.length === 0) break
