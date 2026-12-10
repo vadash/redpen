@@ -59,10 +59,13 @@ interface RedpenExtensionSettings {
   words?: string
   opaqueTags?: string
   scorchOpaque?: boolean
-  packQuotes?: boolean
+  packClerical?: boolean
+  packLegal?: boolean
+  packCounting?: boolean
+  packQuips?: boolean
+  packMelodrama?: boolean
   packBody?: boolean
   packErotica?: boolean
-  packAggressive?: boolean
   [key: string]: unknown
 }
 

@@ -8,7 +8,7 @@ import { buildDebugExport } from '../src/debug-export.js'
 import { loadScorer } from '../src/model.js'
 import process from 'node:process'
 const USAGE =
-  'Usage: node scripts/lab.js <chat.jsonl|dir|glob> [...] [--threshold=N] [--scorch-opaque] [--aggressive] [--erotica] [--summary-only] [--debug-out=path]'
+  'Usage: node scripts/lab.js <chat.jsonl|dir|glob> [...] [--threshold=N] [--scorch-opaque] [--erotica] [--summary-only] [--debug-out=path]'
 const SNIPPET = 120
 const KINDS = ['sentence', 'tail', 'head', 'both', 'scorch']
 const GLOB_CHARS = /[*?{[]/u
@@ -25,7 +25,6 @@ const settings = {
   ...DEFAULTS,
   ...(thresholdFlag ? { threshold: Number(thresholdFlag.slice('--threshold='.length)) } : {}),
   ...(flags.includes('--scorch-opaque') ? { scorchOpaque: true } : {}),
-  ...(flags.includes('--aggressive') ? { packAggressive: true } : {}),
   ...(flags.includes('--erotica') ? { packErotica: true } : {}),
 }
 const summaryOnly = flags.includes('--summary-only')
@@ -36,7 +35,7 @@ if (
     (flag) =>
       !flag.startsWith('--threshold=') &&
       !flag.startsWith('--debug-out=') &&
-      !['--scorch-opaque', '--aggressive', '--erotica', '--summary-only'].includes(flag),
+      !['--scorch-opaque', '--erotica', '--summary-only'].includes(flag),
   )
 ) {
   console.error(USAGE)

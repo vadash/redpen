@@ -581,18 +581,50 @@
             <label class="checkbox_label rp-toggle-row">
               <span class="rp-toggle-icon fa-solid fa-book-open" aria-hidden="true"></span>
               <span class="rp-toggle-copy">
-                <span class="rp-toggle-title">Built-in legal/slop list</span>
+                <span class="rp-toggle-title">Built-in word packs</span>
                 <small class="rp-hint">Turn off to disable all packs below.</small>
               </span>
               <input type="checkbox" data-redpen="useDefaultWords">
             </label>
             <label class="checkbox_label rp-toggle-row">
+              <span class="rp-toggle-icon fa-solid fa-file-lines" aria-hidden="true"></span>
+              <span class="rp-toggle-copy">
+                <span class="rp-toggle-title">Clerical pack</span>
+                <small class="rp-hint">Ledger, filing, taken notes, bills and receipts</small>
+              </span>
+              <input type="checkbox" data-redpen="packClerical">
+            </label>
+            <label class="checkbox_label rp-toggle-row">
+              <span class="rp-toggle-icon fa-solid fa-gavel" aria-hidden="true"></span>
+              <span class="rp-toggle-copy">
+                <span class="rp-toggle-title">Legal pack</span>
+                <small class="rp-hint">Courtroom, statutes, clauses, exhibits</small>
+              </span>
+              <input type="checkbox" data-redpen="packLegal">
+            </label>
+            <label class="checkbox_label rp-toggle-row">
+              <span class="rp-toggle-icon fa-solid fa-list-ol" aria-hidden="true"></span>
+              <span class="rp-toggle-copy">
+                <span class="rp-toggle-title">Counting pack</span>
+                <small class="rp-hint">Strike one, count: three, point one</small>
+              </span>
+              <input type="checkbox" data-redpen="packCounting">
+            </label>
+            <label class="checkbox_label rp-toggle-row">
               <span class="rp-toggle-icon fa-solid fa-quote-left" aria-hidden="true"></span>
               <span class="rp-toggle-copy">
-                <span class="rp-toggle-title">Quote formulas pack</span>
-                <small class="rp-hint">Contrastive quips, triple repeats</small>
+                <span class="rp-toggle-title">Quips pack</span>
+                <small class="rp-hint">You can't just, most people would</small>
               </span>
-              <input type="checkbox" data-redpen="packQuotes">
+              <input type="checkbox" data-redpen="packQuips">
+            </label>
+            <label class="checkbox_label rp-toggle-row">
+              <span class="rp-toggle-icon fa-solid fa-masks-theater" aria-hidden="true"></span>
+              <span class="rp-toggle-copy">
+                <span class="rp-toggle-title">Melodrama pack</span>
+                <small class="rp-hint">Triple repeats: wait, wait, wait</small>
+              </span>
+              <input type="checkbox" data-redpen="packMelodrama">
             </label>
             <label class="checkbox_label rp-toggle-row">
               <span class="rp-toggle-icon fa-solid fa-person" aria-hidden="true"></span>
@@ -601,14 +633,6 @@
                 <small class="rp-hint">Breath hitches, jaw clench, structural tropes</small>
               </span>
               <input type="checkbox" data-redpen="packBody">
-            </label>
-            <label class="checkbox_label rp-toggle-row">
-              <span class="rp-toggle-icon fa-solid fa-gavel" aria-hidden="true"></span>
-              <span class="rp-toggle-copy">
-                <span class="rp-toggle-title">Aggressive everyday legal words</span>
-                <small class="rp-hint">Court, rule, bill, fee, receipt</small>
-              </span>
-              <input type="checkbox" data-redpen="packAggressive">
             </label>
             <label class="checkbox_label rp-toggle-row">
               <span class="rp-toggle-icon fa-solid fa-heart" aria-hidden="true"></span>
@@ -675,7 +699,7 @@
   const q = (s) => host.querySelector(s)
   q('[data-redpen-restore]').textContent = 'Restore (52)'
   q('[data-redpen-status]').textContent = 'Loading model… 100%'
-  for (const name of ['enabled', 'cutSentences', 'cutTails', 'useDefaultWords', 'packQuotes', 'packBody', 'packAggressive', 'packErotica', 'useDefaultOpaqueTags'])
+  for (const name of ['enabled', 'cutSentences', 'cutTails', 'useDefaultWords', 'packClerical', 'packLegal', 'packCounting', 'packQuips', 'packMelodrama', 'packBody', 'packErotica', 'useDefaultOpaqueTags'])
     q(`[data-redpen="${name}"]`).checked = true
   q('#redpen_threshold').value = 0.9
   q('[data-redpen-value="threshold"]').textContent = '0.900'
