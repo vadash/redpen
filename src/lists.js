@@ -25,6 +25,12 @@ const WORD_PATTERNS = [
   String.raw`/\bi\s+counted\b[^.!?\n…\u0022”»]*/iu`,
 ]
 
+/** @type {string[]} */
+const DEFAULT_PLAIN_WORDS = PLAIN_WORDS.split('|')
+
+/** @type {string[]} */
+const DEFAULT_PATTERNS = WORD_PATTERNS
+
 /**
  * End (exclusive) of the `/.../flags` entry starting at `at`: scan to the
  * closing `/` outside a character class, then past flag letters.
@@ -103,3 +109,5 @@ export function splitList(value) {
   flush()
   return found
 }
+
+export { DEFAULT_PLAIN_WORDS, DEFAULT_PATTERNS }

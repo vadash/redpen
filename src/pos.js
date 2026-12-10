@@ -297,6 +297,13 @@ function extendOverPossessive(text, terms, span) {
   return { start, end: span.end }
 }
 
+/** @type {string[]} */
+const STRUCTURAL_DESCRIPTIONS = [
+  'white knuckles: knuckles, optional that, then turn, turned, turning, go, went, bleach or blanched, then white; a preceding possessive is included',
+  'goldfish mouth: mouth, lips or jaw followed by verbs that open, close, then open again within 10 terms with no subject pronoun (he, she, they, i, we) between; a trailing again is included and a preceding possessive is included',
+  'courtroom indictment: you plus a verb phrase opening the sentence, followed by two comma-led prepositional locatives (first in, on or at; second at, on, before or after and not led by the, this, that, him, her or them); discourse phrases such as in fact or at least do not count, and you did well, right, great, good, fine or best is spared',
+]
+
 /**
  * Structural spans of one parsed Intl sentence: white knuckles by match,
  * goldfish mouths and indictments validated on terms.
@@ -651,4 +658,4 @@ async function analyzeSentences(text, ranges = sentences(text)) {
   return { tagsBySpan, lemmasBySpan, structural }
 }
 
-export { entryLemmas, analyzeSentences }
+export { entryLemmas, analyzeSentences, STRUCTURAL_DESCRIPTIONS }
