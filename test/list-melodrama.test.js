@@ -13,9 +13,10 @@ import { assertSpanInvariant, scorer } from './scorer.js'
 // rides behind a clean carrier sentence, since a reply whose only sentence
 // falls is left untouched. All other family packs are off, so a cut here
 // can only come from a melodrama entry. The slice brief said 142 pattern
-// entries; the file carries 144 (the 142 converted templates plus the
+// entries; the file carries 141 (the 142 converted templates plus the
 // pre-existing Slice A threatened-to-consume pattern and the
-// ellipsis-repeat pattern). The count test pins the real length.
+// ellipsis-repeat pattern, minus 3 exact-duplicate widened pairs
+// removed at integration). The count test pins the real length.
 //
 // Misses found on first run and resolved (each reported to Main):
 // - Pattern fixes in src/list-melodrama.js (conversion bugs, adjudicated
@@ -252,11 +253,6 @@ const PATTERN_CASES = [
     'was torn between protecting',
   ],
   [
-    'is torn between <thing> and <thing>',
-    'I am torn between staying here and running away.',
-    'torn between staying here and running',
-  ],
-  [
     'felt torn between <thing> and <thing>',
     'She felt torn between vengeance and mercy.',
     'felt torn between vengeance and mercy',
@@ -265,11 +261,6 @@ const PATTERN_CASES = [
     'was caught between <thing> and <thing>',
     'They were caught between rival factions and a locked gate.',
     'caught between rival factions and a locked gate',
-  ],
-  [
-    'is caught between <thing> and <thing>',
-    'You are caught between a lie and a promise.',
-    'caught between a lie and a promise',
   ],
   [
     'found <person>self torn between <thing> and <thing>',
@@ -320,11 +311,6 @@ const PATTERN_CASES = [
     'whether <person> was ready or not',
     'Midnight arrived, whether he was ready or not.',
     'whether he was ready or not',
-  ],
-  [
-    'whether <person> is ready or not',
-    'The reckoning comes tomorrow, whether you are ready or not.',
-    'whether you are ready or not',
   ],
   ["to <person>'s <feeling>", 'To her utter horror, the vault was empty.', 'to her utter horror'],
   [
