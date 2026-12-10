@@ -43,12 +43,12 @@
  * @property {boolean} whole
  */
 
-import { isStopWord, regexOf, segmentWords } from './cut-scorch.js'
+import { regexOf } from './cut-scorch.js'
 import { eligible } from './history.js'
 import { splitList } from './lists.js'
 import { parseMarkup } from './markup.js'
 import { analyzeSentences } from './pos.js'
-import { pieces, sentences } from './text.js'
+import { isStopWord, pieces, segmentWords, sentences } from './text.js'
 
 const WINDOW = 10
 const MIN_REPLIES = 3

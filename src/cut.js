@@ -60,7 +60,7 @@ function configOf(settings) {
 }
 
 /**
- * Why payload for one merged scorch range: matches inside it dedupe by span (first registration wins), read in span order, and guards union in report order.
+ * Why payload for one merged scorch range: matches overlapping it dedupe by span (first registration wins), read in span order, and guards union in report order.
  * @param {ScorchDecision[]} planned
  * @param {string} text
  * @param {number} start
@@ -78,7 +78,7 @@ function whyFor(planned, text, start, end, surface = (from, to) => text.slice(fr
   const seen = new Set()
   for (const entry of contributors) {
     for (const match of entry.matches) {
-      if (match.start < start || match.end > end) continue
+      if (match.end <= start || match.start >= end) continue
       const key = `${match.start}:${match.end}`
       if (seen.has(key)) continue
       seen.add(key)

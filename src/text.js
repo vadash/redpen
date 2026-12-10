@@ -5,6 +5,7 @@
 /** @typedef {import('./types.js').Piece} Piece */
 /** @typedef {import('./types.js').Sentence} Sentence */
 
+import { eng } from '../3rdparty/stopwords-eng-3.1.5.js'
 /** @type {Intl.Segmenter | undefined} */
 let SENTENCE_SEGMENTER
 
@@ -107,6 +108,54 @@ export function sentences(text) {
     found.push({
       start: part.index + lead,
       end: part.index + part.segment.trimEnd().length,
+    })
+  }
+  return found
+}
+
+// Content density counts only non-stopwords, so a remnant of pure function
+// words (`That's a.`) is not a sentence. The vendored list carries
+// he/him/his/her but no she/herself/its; complete those paradigms.
+const STOPWORDS = new Set(eng)
+for (const pronoun of ['she', 'hers', 'herself', 'its']) STOPWORDS.add(pronoun)
+
+/**
+ * Whether a word segment is a function word: in the stopword set as-is, or
+ * via its contraction base (`that's` → `that`, `didn't` → `did`).
+ * @param {string} word
+ * @returns {boolean}
+ */
+export function isStopWord(word) {
+  const lower = word.toLowerCase().replaceAll('’', "'")
+  if (STOPWORDS.has(lower)) return true
+  // Irregular negative contractions whose n't-stripped stem is not a word
+  // (`wo`, `ca`, `sha`, `ai`); their bases are stopwords.
+  if (lower === "won't" || lower === "can't" || lower === "shan't" || lower === "ain't") return true
+  if (lower.endsWith("n't")) return STOPWORDS.has(lower.slice(0, -3))
+  const [base] = lower.split("'")
+  return base !== lower && STOPWORDS.has(base)
+}
+
+/** @type {Intl.Segmenter | undefined} */
+let WORD_SEGMENTER
+
+/**
+ * Word-like `Intl.Segmenter` tokens of `text`, offsets relative to it.
+ * Contractions stay one token (`That's`, `didn’t`), unlike `pieces()`.
+ * @param {string} text
+ * @returns {Piece[]}
+ */
+export function segmentWords(text) {
+  WORD_SEGMENTER ??= new Intl.Segmenter('en', { granularity: 'word' })
+  /** @type {Piece[]} */
+  const found = []
+  for (const part of WORD_SEGMENTER.segment(text)) {
+    if (!part.isWordLike) continue
+    found.push({
+      text: part.segment,
+      start: part.index,
+      end: part.index + part.segment.length,
+      word: true,
     })
   }
   return found

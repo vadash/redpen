@@ -575,6 +575,26 @@ function quoteRanges(text) {
 }
 
 /**
+ * Whitespace offsets between adjacent quotes (`"..." "..."`): a break
+ * there keeps the segmenter from fusing two utterances (one left behind
+ * when a cut removes the sentence between them) into a single sentence.
+ * @param {string} text
+ * @param {ReadonlyArray<ReadonlyRange>} quotes
+ * @returns {number[]}
+ */
+function adjacentQuoteBreaks(text, quotes) {
+  /** @type {number[]} */
+  const breaks = []
+  for (let index = 1; index < quotes.length; index++) {
+    const prevEnd = quotes[index - 1][1]
+    const start = quotes[index][0]
+    if (prevEnd < start && text[prevEnd] === ' ' && /^\s*$/u.test(text.slice(prevEnd, start)))
+      breaks.push(prevEnd)
+  }
+  return breaks
+}
+
+/**
  * @param {ReadonlyArray<ReadonlyRange>} ranges
  * @returns {ReadonlyArray<readonly [number, number]>}
  */
@@ -607,7 +627,8 @@ function modelLane(masked, guarded, tokenRanges) {
  */
 function scorchLane(scorchMasked, guarded, tokenRanges, opaqueRanges) {
   const statuses = statusRanges(scorchMasked)
-  const masked = blankRanges(scorchMasked, statuses)
+  const breaks = adjacentQuoteBreaks(scorchMasked, quoteRanges(scorchMasked))
+  const masked = blankRanges(scorchMasked, statuses, breaks)
   return Object.freeze({
     masked,
     labels: frozenRanges(labelRanges(masked)),

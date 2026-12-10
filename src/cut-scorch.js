@@ -16,7 +16,6 @@
 /** @typedef {import('./types.js').ScorchContext} ScorchContext */
 /** @typedef {import('./types.js').Matcher} Matcher */
 
-import { eng } from '../3rdparty/stopwords-eng-3.1.5.js'
 import {
   MIN_CONTENT_WORDS_KEPT,
   MIN_WORDS_KEPT,
@@ -28,13 +27,8 @@ import {
 import { builtinWords, hasStructuralPack, splitList } from './lists.js'
 import { parseMarkup } from './markup.js'
 import { analyzeSentences, entryLemmas } from './pos.js'
-import { mergeRanges, pieces, sentences, subtractRanges } from './text.js'
+import { isStopWord, mergeRanges, pieces, segmentWords, sentences, subtractRanges } from './text.js'
 
-// Content density counts only non-stopwords, so a remnant of pure function
-// words (`That's a.`) is not a sentence. The vendored list carries
-// he/him/his/her but no she/herself/its; complete those paradigms.
-const STOPWORDS = new Set(eng)
-for (const pronoun of ['she', 'hers', 'herself', 'its']) STOPWORDS.add(pronoun)
 const ESCAPE = /[.*+?^${}()|[\]\\]/gu
 const SINGLE_WORD = /^[\p{L}\p{N}]+$/u
 const ENTRY_WRAPPER = /^\/(.*)\/([a-z]*)$/isu
@@ -85,6 +79,38 @@ function insideLabel(labels, start, end) {
  */
 function insideRanges(ranges, start, end) {
   return ranges.some(([rangeStart, rangeEnd]) => start >= rangeStart && end <= rangeEnd)
+}
+
+/**
+ * Whether a whole cut over [start, end) hits a HUD row inside an opaque
+ * block: a field label overlapped by the cut, or a pipe-delimited /
+ * list-marked line (a `sola_board` row has no colon label). HUD rows keep
+ * their other values, so the cut caps to the matched words instead.
+ * @param {ScorchContext} context
+ * @param {number} start
+ * @param {number} end
+ * @returns {boolean}
+ */
+function hudCapped(context, start, end) {
+  const labelled = context.labels.some(
+    ([labelStart, labelEnd]) =>
+      insideRanges(context.opaqueRanges, labelStart, labelEnd) &&
+      labelEnd > start &&
+      labelStart < end,
+  )
+  if (labelled) return true
+  return context.opaqueRanges.some(([opaqueStart, opaqueEnd]) => {
+    const from = Math.max(start, opaqueStart)
+    const to = Math.min(end, opaqueEnd)
+    if (from >= to) return false
+    const segment = context.masked.slice(from, to)
+    if (segment.includes('|')) return true
+    const lineStart = context.masked.lastIndexOf('\n', from - 1) + 1
+    const lineEnd = context.masked.indexOf('\n', to)
+    const line = context.masked.slice(lineStart, lineEnd < 0 ? context.masked.length : lineEnd)
+    const trimmed = line.trimStart()
+    return trimmed.startsWith('- ') || trimmed.startsWith('|')
+  })
 }
 
 /**
@@ -220,7 +246,16 @@ async function scorchContext(text, settings) {
   // Lemmas, structural spans, and tags share one compromise parse per
   // sentence through the sentence cache.
   if (entry.size === 0 && !needStructural && matches.length === 0) return null
-  const analysis = await analyzeSentences(masked)
+  // Parse only sentences that can decide: wordless sentences carry no tags,
+  // lemmas, or structural spans, and with no lemma/structural matches in
+  // play only sentences holding a regex match decide at all.
+  const ranges = sentences(masked).filter((range) => {
+    if (!found.some((piece) => piece.start >= range.start && piece.start < range.end)) return false
+    if (entry.size === 0 && !needStructural)
+      return matches.some((match) => match.start < range.end && range.start < match.end)
+    return true
+  })
+  const analysis = await analyzeSentences(masked, ranges)
   // Tags and lemmas bind to their piece here, so no consumer reconstructs
   // them from a span or a parallel array.
   const tagged = found.map((piece) => ({
@@ -249,48 +284,6 @@ async function scorchContext(text, settings) {
     guarded: lane.guarded,
     tokenRanges: lane.tokenRanges,
   }
-}
-
-/**
- * Whether a word segment is a function word: in the stopword set as-is, or
- * via its contraction base (`that's` → `that`, `didn't` → `did`).
- * @param {string} word
- * @returns {boolean}
- */
-function isStopWord(word) {
-  const lower = word.toLowerCase().replaceAll('’', "'")
-  if (STOPWORDS.has(lower)) return true
-  // Irregular negative contractions whose n't-stripped stem is not a word
-  // (`wo`, `ca`, `sha`, `ai`); their bases are stopwords.
-  if (lower === "won't" || lower === "can't" || lower === "shan't" || lower === "ain't") return true
-  if (lower.endsWith("n't")) return STOPWORDS.has(lower.slice(0, -3))
-  const [base] = lower.split("'")
-  return base !== lower && STOPWORDS.has(base)
-}
-
-/** @type {Intl.Segmenter | undefined} */
-let WORD_SEGMENTER
-
-/**
- * Word-like `Intl.Segmenter` tokens of `text`, offsets relative to it.
- * Contractions stay one token (`That's`, `didn’t`), unlike `pieces()`.
- * @param {string} text
- * @returns {Piece[]}
- */
-function segmentWords(text) {
-  WORD_SEGMENTER ??= new Intl.Segmenter('en', { granularity: 'word' })
-  /** @type {Piece[]} */
-  const found = []
-  for (const part of WORD_SEGMENTER.segment(text)) {
-    if (!part.isWordLike) continue
-    found.push({
-      text: part.segment,
-      start: part.index,
-      end: part.index + part.segment.length,
-      word: true,
-    })
-  }
-  return found
 }
 
 /**
@@ -597,10 +590,13 @@ function fallenQuoteRange(context, quoteStart, quoteEnd, matches) {
   if (quoteMatches.length === 0) return null
   if (!partialVerdict({ start: quoteStart, end: quoteEnd }, context, quoteMatches).falls)
     return null
-  return expandToQuote(context.masked, { start: quoteStart, end: quoteEnd }, context.quotes, [
-    quoteStart,
-    quoteEnd,
-  ])
+  return expandToQuote(
+    context.masked,
+    { start: quoteStart, end: quoteEnd },
+    context.quotes,
+    [quoteStart, quoteEnd],
+    matches,
+  )
 }
 
 /**
@@ -713,7 +709,7 @@ function fallenQuoteDecision(sentence, context, inSentence) {
   const quoteGuards = fallen.map((range) => fallenQuoteGuards(context, inSentence, range))
   const matches = inSentence
   if (remainder.remainderFails) {
-    const wholeRanges = wholeSpan(sentence, context, true)
+    const wholeRanges = wholeSpan(sentence, context, true, inSentence)
     const wholeStart = wholeRanges[0]?.[0] ?? sentence.start
     const wholeEnd = wholeRanges.at(-1)?.[1] ?? sentence.end
     // Mirror `scorchDecide`: a label inside an opaque block is a HUD field
@@ -721,12 +717,7 @@ function fallenQuoteDecision(sentence, context, inSentence) {
     // fallback. Falling through keeps the fallen-quote decisions below
     // (quote gone, attribution kept) rather than a partial word cut that
     // would leave empty quotes inside the block.
-    const cappedWhole = context.labels.some(
-      ([labelStart, labelEnd]) =>
-        insideRanges(context.opaqueRanges, labelStart, labelEnd) &&
-        labelEnd > wholeStart &&
-        labelStart < wholeEnd,
-    )
+    const cappedWhole = hudCapped(context, wholeStart, wholeEnd)
     if (!cappedWhole) {
       /** @type {Set<string>} */
       const picked = new Set(quoteGuards.flat())
@@ -968,21 +959,14 @@ function scorchDecide(sentence, context) {
   if (fallenDecision) return fallenDecision
   const verdict = partialVerdict(sentence, context, inSentence)
   const { whole } = verdict
-  const wholeRanges = wholeSpan(sentence, context, whole)
+  const wholeRanges = wholeSpan(sentence, context, whole, inSentence)
   const wholeStart = wholeRanges[0]?.[0] ?? sentence.start
   const wholeEnd = wholeRanges.at(-1)?.[1] ?? sentence.end
   // A label overlapped by the fallback range goes with it; keeping it
   // would leave an empty `Evidence:` header behind. Inside an opaque
   // block the label is a HUD field key instead: cap the cut to the
   // matched words so the row and its other values survive.
-  const cappedWhole =
-    whole &&
-    labels.some(
-      ([labelStart, labelEnd]) =>
-        insideRanges(context.opaqueRanges, labelStart, labelEnd) &&
-        labelEnd > wholeStart &&
-        labelStart < wholeEnd,
-    )
+  const cappedWhole = whole && hudCapped(context, wholeStart, wholeEnd)
   const effectiveWhole = whole && !cappedWhole
   const keptLabels = labels.filter(
     ([labelStart, labelEnd]) => !effectiveWhole || labelEnd <= wholeStart || labelStart >= wholeEnd,
@@ -1070,13 +1054,17 @@ function multiQuoteRanges(ranges, sentence, quoteStart, quoteEnd) {
  * between two ranges instead of truncating the cut at the quote.
  * Expanding here would delete clean neighbouring dialogue over one
  * condemned sentence.
+ * When the widening splits across a quote boundary, a sub-range holding
+ * no match is clean neighbouring text the segmenter fused into this
+ * sentence; only sub-ranges overlapping a match are removed.
  * @param {string} text
  * @param {Sentence} sentence
  * @param {ReadonlyArray<ReadonlyRange>} quotes
  * @param {Range} span
+ * @param {Match[]} [matches]
  * @returns {Range[]}
  */
-function expandToQuote(text, sentence, quotes, span) {
+function expandToQuote(text, sentence, quotes, span, matches) {
   /** @type {Range[]} */
   let ranges = [[span[0], span[1]]]
   for (const [quoteStart, quoteEnd] of quotes) {
@@ -1092,7 +1080,12 @@ function expandToQuote(text, sentence, quotes, span) {
     if (first) first[0] = Math.min(first[0], start)
     if (last) last[1] = Math.max(last[1], end)
   }
-  return ranges.filter(([start, end]) => start < end)
+  const kept = ranges.filter(([start, end]) => start < end)
+  if (!matches || kept.length < 2) return kept
+  const overlapping = kept.filter(([start, end]) =>
+    matches.some((match) => match.start < end && start < match.end),
+  )
+  return overlapping.length > 0 ? overlapping : kept
 }
 
 /**
@@ -1103,9 +1096,10 @@ function expandToQuote(text, sentence, quotes, span) {
  * @param {Sentence} sentence
  * @param {ScorchContext} context
  * @param {boolean} whole
+ * @param {Match[]} [matches]
  * @returns {Range[]}
  */
-function wholeSpan(sentence, context, whole) {
+function wholeSpan(sentence, context, whole, matches) {
   const inner = core(context.masked, sentence)
   const { start: wholeStart, end: wholeEnd } = coreSpan(
     context.masked,
@@ -1114,7 +1108,7 @@ function wholeSpan(sentence, context, whole) {
     context.tokenRanges,
   )
   const ranges = whole
-    ? expandToQuote(context.masked, sentence, context.quotes, [wholeStart, wholeEnd])
+    ? expandToQuote(context.masked, sentence, context.quotes, [wholeStart, wholeEnd], matches)
     : [/** @type {Range} */ ([wholeStart, wholeEnd])]
   const [first] = ranges
   const last = ranges.at(-1)
@@ -1134,4 +1128,4 @@ const scorchLane = {
   decide: scorchDecide,
 }
 
-export { GUARD_ORDER, guardsOf, isStopWord, regexOf, scorchLane, segmentWords }
+export { GUARD_ORDER, guardsOf, regexOf, scorchLane }

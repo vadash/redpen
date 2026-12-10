@@ -1,9 +1,20 @@
 // @ts-strict
 
 const FLAG_CHAR = /[a-z]/iu
-/** @type {string} */
-const PLAIN_WORDS =
-  'law|legal|legally|ruling|rule|rules|tax|taxed|taxes|invoice|invoices|receipt|receipts|bill|bills|billing|billed|bank|banked|banking|deposit|deposits|account|accounts|accounting|audit|audits|ledger|ledgers|filing|filed|contract|contracts|binding|clause|clauses|statute|statutes|court|judge|judges|lawyer|lawyers|attorney|precedent|appeal|appeals|policy|jurisdiction|constitutional|license|lease|economy|economic|currency|financing|finance|financial|transaction|transactions|fee|fees|fined|penalty|permit|protocol|protocols|procedure|procedures|regulation|regulations|compliance|evidence|proof|witness|testimony|verdict|verdicts|claim|claims|dispute|debt|debts|owed|owes|payment|payments|balance|budget|retail|subscription|professional|unprofessional|misconduct|malpractice|reportable|forensic|inspection|inspector|appraisal|assessment|evaluation|quarterly|fiscal|revenue|asset|liability|equity|collateral|escrow|notarized|terms|conditions|arbitration|indemnity|waiver|disclaimer|statutory|municipal|federal|felony|misdemeanor|prosecution|defendant|plaintiff|tribunal|hearing|docket|subpoena|bail|parole|probation|for the record|logged|noted|noted down|the ledger|the math|three times|new rule|new ruling|infraction|violation|objection|sustained|overruled|motion denied|case closed|rest my case|verbatim|tally|keeping score|on the books|off the books|fine print|stipulation|bylaw|paper trail|audit trail|for the minutes|on the record|off the record|itemized'
+// Default legal pack, disjoint from the aggressive pack below: everyday
+// words with a legal reading (`court`, `bill`, everyday `fee`) live only
+// there, and bare `conditions` stays out entirely (the lemma pass reached
+// `medical condition`); the compound `terms and conditions` stays.
+/** @type {string[]} */
+const LEGAL_PLAIN_WORDS = [
+  ...'law|legal|legally|ruling|tax|taxed|taxes|invoice|invoices|bank|banked|banking|deposit|deposits|account|accounts|accounting|audit|audits|ledger|ledgers|filing|filed|contract|contracts|binding|clause|clauses|statute|statutes|judge|judges|lawyer|lawyers|attorney|precedent|appeal|appeals|policy|jurisdiction|constitutional|license|lease|economy|economic|currency|financing|finance|financial|transaction|transactions|fined|penalty|permit|protocol|protocols|procedure|procedures|regulation|regulations|compliance|evidence|proof|witness|testimony|verdict|verdicts|claim|claims|dispute|debt|debts|owed|owes|payment|payments|balance|budget|retail|subscription|professional|unprofessional|misconduct|malpractice|reportable|forensic|inspection|inspector|appraisal|assessment|evaluation|quarterly|fiscal|revenue|asset|liability|equity|collateral|escrow|notarized|terms|arbitration|indemnity|waiver|disclaimer|statutory|municipal|federal|felony|misdemeanor|prosecution|defendant|plaintiff|tribunal|hearing|docket|subpoena|bail|parole|probation|for the record|logged|noted|noted down|the ledger|the math|three times|new rule|new ruling|infraction|violation|objection|sustained|overruled|motion denied|case closed|rest my case|verbatim|tally|keeping score|on the books|off the books|fine print|stipulation|bylaw|paper trail|audit trail|for the minutes|on the record|off the record|itemized|illegal|illegally|arithmetic|scoreboard|non-negotiable|two times|four times|five times'.split(
+    '|',
+  ),
+  'terms and conditions',
+  'canon',
+  'rubric',
+  'sued',
+]
 
 /** @type {string[]} */
 const WORD_PATTERNS = [
@@ -22,17 +33,16 @@ const WORD_PATTERNS = [
   // `i counted` bundles the subject with its verb, so a plain entry would
   // delete the verb and strand the subject (`every penny ...` left behind).
   // Consuming the rest of the clause forces the whole-sentence decision.
-  String.raw`/\bi\s+counted\b(?:\s*(?:—|:|,)?\s*(?:one|two|three|four|five|\d+)\b|\s+(?:every|all|them|down)\b)[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\bi\s+counted\b(?:\s*(?:—|:|,)?\s*(?:one|two|three|four|five|\d+)\b|\s+(?:every|all|them|down)\b|\s*[,—:])[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bfor\s+future\s+reference\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bmental\s+note\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\bi\s+(?:just\s+made|don['‘’]t\s+make)\s+the\s+rules?\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\bi\s+(?:just\s+made|(?:literally\s+)?(?:don['‘’]t|do\s+not)\s+make|do\s+make)\s+the\s+rules?\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\btak(?:e|es|ing)\s+notes\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\brule\s+(?:number\s+)?(?:one|two|three|1|2|3)\b\s*[:.—][^.!?\n…\u0022”»]*/iu`,
 ]
 
 // Everyday words with a legal reading (`court`, `bill`, everyday `fee`):
 // held out of the default legal pack for the opt-in aggressive pack.
-// `conditions` leaves the default pack entirely (the lemma pass reached
-// `medical condition`); the compound `terms and conditions` stays.
 /** @type {string[]} */
 const AGGRESSIVE_PLAIN_WORDS = [
   'court',
@@ -49,17 +59,6 @@ const AGGRESSIVE_PLAIN_WORDS = [
 ]
 
 /** @type {string[]} */
-const LEGAL_PLAIN_WORDS = [
-  ...PLAIN_WORDS.split('|').filter(
-    (word) => !AGGRESSIVE_PLAIN_WORDS.includes(word) && word !== 'conditions',
-  ),
-  'terms and conditions',
-  'canon',
-  'rubric',
-  'sued',
-]
-
-/** @type {string[]} */
 const QUOTE_PATTERNS = [
   String.raw`/\bmost\s+(?:people|men|women|guys|girls)\s+would\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(?:nobody|no\s+one)\s+has\s+ever\b[^.!?\n…\u0022”»]*/iu`,
@@ -72,7 +71,10 @@ const BODY_PATTERNS = [
   String.raw`/\bbreath (?:hitches|hitched|hitching)\b/iu`,
   String.raw`/\bhitched breath\b/iu`,
   String.raw`/\bpupils (?:blown|blew|blow) wide\b/iu`,
-  String.raw`/\b(?:muscle(?: in (?:his|her|their) jaw)?|jaw) (?:feathers|feathered|jumps|jumped|ticks|ticked|twitches|twitched|clenches|clenched|tightens|tightened)\b/iu`,
+  String.raw`/\b(?:muscle(?: in (?:his|her|their) jaw)?|jaw) (?:feathers|feathered|jumps|jumped|ticks|ticked|twitches|twitched|clenches|clenched|tightens|tightened|sets|set|locks|locked)\b/iu`,
+  String.raw`/\bclenched jaw\b/iu`,
+  String.raw`/\bwhite-knuckled\b/iu`,
+  String.raw`/\bknuckles\s+(?:whiten|whitens|whitened|whitening)\b/iu`,
   String.raw`/\b(?:crescents|half-moons) into (?:his|her|their) palms\b/iu`,
   String.raw`/\bthroat (?:bobs|bobbed|bobbing)\b/iu`,
   String.raw`/\bAdam['‘’]s apple (?:bobs|bobbed|bobbing)\b/iu`,
@@ -131,7 +133,7 @@ const DEFAULT_WORDS = `${LEGAL_PLAIN_WORDS.join('|')}\n${[...WORD_PATTERNS, ...Q
 
 /** @type {string} */
 const DEFAULT_OPAQUE =
-  'style|script|svg|details|summary|div|section|article|header|footer|nav|aside|main|table|thead|tbody|tfoot|tr|td|th|ul|ol|li|dl|dt|dd|form|input|select|option|textarea|button|label|scene_header|sola_hud|sola_board|sola_easel|sola_text|chatterbox|bond|fengine|thought_engine|heart|char_matrix|monitor'
+  'style|script|svg|details|summary|div|section|article|header|footer|nav|aside|main|table|thead|tbody|tfoot|tr|td|th|ul|ol|li|dl|dt|dd|form|input|select|option|textarea|button|label|scene_header|sola_hud|sola_board|sola_easel|sola_text|chatterbox|bond|fengine|thought_engine|heart|char_matrix|monitor|internal_states'
 
 /**
  * Splits on newlines and `|`, except inside a `/.../flags` entry: regex

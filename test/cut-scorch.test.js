@@ -515,6 +515,7 @@ test('structural patterns cut goldfish-mouth and white-knuckles sentences', asyn
   const kept = 'He nods there. She sits down.'
   const tropes = [
     'Her mouth opens, then closes, then opens again.',
+    'Her mouth opens and closes.',
     'His jaw opens and closes and opens again.',
     'His mouth slowly opened, closed, and opened again.',
     'His mouth that opens, closes and opens again.',
@@ -688,13 +689,108 @@ test('a fallback inside a multi-sentence quote cuts only the condemned sentence'
   )
 })
 
-test('a fallback crossing out of a multi-sentence quote cuts past the closing mark', async () => {
+test('a fallback crossing out of a multi-sentence quote spares the clean quote half', async () => {
   const original =
     'She watches. "Well then. Learn from ME—" The recording takes everything now, the mug set down careful like evidence. She waits there.'
   const { text, cuts } = await scorch(original, { customWords: 'evidence' })
-  assert.equal(text, 'She watches. "Well then. " She waits there.')
+  assert.equal(text, 'She watches. "Well then. Learn from ME—" She waits there.')
   assert.ok(cuts.some((cut) => cut.removed.includes('evidence')))
   assertSpanInvariant(original, cuts)
+})
+
+test('adjacent quotes stay separate sentences in the scorch lane', async () => {
+  const original =
+    'He leans in close now. "Hnnh, you\'d leave a deposit, don\'t think I don\'t " "Five stars." She pulls back slowly there today.'
+  const { text, cuts } = await scorch(original, { useDefaultWords: true, customWords: '' })
+  assert.equal(text, 'He leans in close now. "Five stars." She pulls back slowly there today.')
+  assertSpanInvariant(original, cuts)
+})
+
+test('a match spanning two sentences is a hit on both cuts', async () => {
+  const original = 'He nods there. Okay. Okay okay, hear yourself now. She waits there today now.'
+  const { cuts } = await scorch(original, { useDefaultWords: true, customWords: '' })
+  assert.equal(cuts.length, 2)
+  for (const cut of cuts)
+    assert.deepEqual(
+      cut.why?.hits.map((hit) => hit.text),
+      ['Okay. Okay okay'],
+    )
+  assertSpanInvariant(original, cuts)
+})
+
+test('a pipe row inside an opaque block caps the fallback to the matched word', async () => {
+  const original =
+    'He nods there. <sola_board>Chat | E5 | queen | white | Holding the leak as canon, subs primed for the next drop. | from E5</sola_board> She waits there.'
+  const { text } = await scorch(original, {
+    useDefaultWords: true,
+    customWords: '',
+    opaqueTags: 'sola_board',
+  })
+  assert.ok(text.includes('Chat | E5 | queen | white |'), text)
+  assert.ok(text.includes('subs primed for the next drop.'), text)
+  assert.ok(!text.includes('canon'), text)
+})
+
+test('internal_states counts as opaque by default', async () => {
+  const { text } = await scorch('<internal_states>traits: legal</internal_states> He nods there.', {
+    useDefaultWords: true,
+    customWords: '',
+    opaqueTags: DEFAULTS.opaqueTags,
+  })
+  assert.ok(text.includes('traits:'), text)
+})
+
+test('counted, rules variants, and standalone legal words match by default', async () => {
+  const defaults = { useDefaultWords: true, customWords: '' }
+  const cases = [
+    ['I counted, that was like forty seconds today now, she said.', 'I counted'],
+    ['I literally do not make the rules today now, she said.', 'do not make the rules'],
+    ["I literally don't make the rules today now, she said.", "don't make the rules"],
+    ['I do make the rules today now, she said slowly.', 'I do make the rules'],
+    ['That is illegal stuff today now, she said slowly.', 'illegal'],
+    ['It is arithmetic today now, she said slowly.', 'arithmetic'],
+    ['The scoreboard ticks up today now, she said.', 'scoreboard'],
+    ['That part is non-negotiable today now, she said.', 'non-negotiable'],
+    ['She did it two times today now, she said.', 'two times'],
+    ['She did it four times today now, she said.', 'four times'],
+    ['She did it five times today now, she said.', 'five times'],
+    ['Take notes on this today now, she said slowly.', 'Take notes'],
+    ['Taking notes quietly today now, she said slowly.', 'Taking notes'],
+  ]
+  for (const [sentence, hit] of cases) {
+    const { cuts } = await scorch(`He nods there. ${sentence} She waits there today.`, defaults)
+    const hits = cuts.flatMap((cut) => cut.why?.hits.map((entry) => entry.text) ?? [])
+    assert.ok(
+      hits.some((text) => text.toLowerCase().includes(hit.toLowerCase())),
+      `${hit}: ${hits.join(', ')}`,
+    )
+  }
+  for (const spared of [
+    'I counted on him today now, she said slowly.',
+    'I counted to ten just now today, she said slowly.',
+  ]) {
+    const text = `He nods there. ${spared} She waits there today.`
+    assert.equal((await scorch(text, defaults)).text, text)
+  }
+})
+
+test('clenched jaw, jaw set and lock, and whitening knuckles match as body patterns', async () => {
+  const defaults = { useDefaultWords: true, customWords: '' }
+  const cases = [
+    ['Her clenched jaw stayed tight today now.', 'clenched jaw'],
+    ['Her jaw sets hard today now, she said.', 'jaw sets'],
+    ['His jaw locks tight today now, he said.', 'jaw locks'],
+    ['Her white-knuckled grip stayed tight today now.', 'white-knuckled'],
+    ['Her knuckles whitened around the cup today.', 'knuckles whitened'],
+  ]
+  for (const [sentence, hit] of cases) {
+    const { cuts } = await scorch(`He nods there. ${sentence} She waits there today.`, defaults)
+    const hits = cuts.flatMap((cut) => cut.why?.hits.map((entry) => entry.text) ?? [])
+    assert.ok(
+      hits.some((text) => text.toLowerCase().includes(hit)),
+      `${hit}: ${hits.join(', ')}`,
+    )
+  }
 })
 
 test('a cut quote capitalises its orphaned lowercase attribution', async () => {

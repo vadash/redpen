@@ -128,7 +128,8 @@ function matchTermLists(view, byKey) {
 /**
  * Next goldfish open/close stage for one lowercased term: open advances
  * from 0 to 1 and from 2 to 3, close advances from 1 to 2, anything else
- * holds the stage. Stage 3 completes the open, close, open run.
+ * holds the stage. Stage 2 (open, close) already completes a span; a
+ * further open advances to stage 3 and extends it.
  * @param {number} stage
  * @param {string} word
  * @returns {number}
@@ -142,11 +143,12 @@ function nextGoldfishStage(stage, word) {
 /**
  * Goldfish-mouth span for one `(mouth|lips|jaw) #Verb+` match: compromise
  * match syntax cannot skip the `then`/`and` between verbs, so the run is
- * validated on terms — the sentence must go open, close, open in order
- * after the mouth term. A trailing `again` goes with the span. The final
- * open must land within a few terms of the mouth, and a new subject
- * pronoun in between aborts the run, so a mouth that opens and a distant
- * drawer that opens do not join into one span.
+ * validated on terms — the sentence must go open then close in order
+ * after the mouth term, and a third open extends the span. A trailing
+ * `again` goes with the span. The completing verb must land within a few
+ * terms of the mouth, and a new subject pronoun in between aborts the
+ * run, so a mouth that opens and a distant drawer that opens do not join
+ * into one span.
  * @param {Term[]} terms
  * @param {Term[]} matched
  * @returns {MatchRange | null}
@@ -157,16 +159,24 @@ function goldfishRange(terms, matched) {
   if (at < 0) return null
   let stage = 0
   let lastAt = -1
+  let closeAt = -1
   for (let index = at + 1; index < terms.length && index - at <= GOLDFISH_MAX_DISTANCE; index++) {
     const word = /** @type {Term} */ (terms[index]).text.toLowerCase()
-    if (GOLDFISH_SUBJECTS.has(word)) return null
+    if (GOLDFISH_SUBJECTS.has(word)) {
+      if (stage === 2) break
+      return null
+    }
     stage = nextGoldfishStage(stage, word)
+    if (stage === 2 && CLOSE_FORM.test(word)) closeAt = index
     if (stage === 3) {
       lastAt = index
       break
     }
   }
-  if (lastAt < 0) return null
+  if (lastAt < 0) {
+    if (stage !== 2) return null
+    lastAt = closeAt
+  }
   const last = /** @type {Term} */ (terms[lastAt])
   const next = terms[lastAt + 1]
   return {
@@ -390,7 +400,7 @@ function extendOverPossessive(text, terms, span) {
 /** @type {string[]} */
 const STRUCTURAL_DESCRIPTIONS = [
   'white knuckles: knuckles, optional that, then turn, turned, turning, go, went, bleach or blanched, then white; a preceding possessive is included',
-  'goldfish mouth: mouth, lips or jaw followed by verbs that open, close, then open again within 10 terms with no subject pronoun (he, she, they, i, we) between; a trailing again is included and a preceding possessive is included',
+  'goldfish mouth: mouth, lips or jaw followed by verbs that open then close, optionally opening again, within 10 terms with no subject pronoun (he, she, they, i, we) between; a trailing again is included and a preceding possessive is included',
   'courtroom indictment: you plus a verb phrase opening the sentence (an and/no/so/well lead-in is allowed), followed by two comma-led prepositional locatives (first in, on or at; second at, on, before or after and not led by the, this, that, him, her or them); discourse phrases such as in fact or at least do not count, and you did well, right, great, good, fine or best is spared',
 ]
 
