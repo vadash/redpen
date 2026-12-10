@@ -4,8 +4,11 @@ import { parseMarkup, pruneEmptyTags, removeRanges } from '../src/markup.js'
 import { sentences } from '../src/text.js'
 import { run } from './scorer.js'
 
-test('parse blanks opaque contents for the model but not for scorch', () => {
-  const parsed = parseMarkup('<sola_hud>x</sola_hud> hi', { opaqueTags: ['sola_hud'] })
+test('parse with scorchOpaque blanks opaque for the model but not for scorch', () => {
+  const parsed = parseMarkup('<sola_hud>x</sola_hud> hi', {
+    opaqueTags: ['sola_hud'],
+    scorchOpaque: true,
+  })
   assert.equal(parsed.modelMasked, `${' '.repeat(9)}\n${' '.repeat(11)}\n hi`)
   assert.equal(parsed.scorchMasked, `${' '.repeat(9)}\nx${' '.repeat(10)}\n hi`)
   assert.deepEqual(parsed.modelGuarded, [[10, 11]])
@@ -26,7 +29,8 @@ test('parse masks preserve length and newlines', () => {
 
 test('parse guards raw contents and unclosed tails in both lanes and opaque contents only for the model', () => {
   const text = '<style>a{}</style><sola_hud>x</sola_hud> <b>y'
-  const parsed = parseMarkup(text, { opaqueTags: ['sola_hud'] })
+  // (scorchOpaque on: opaque contents stay visible to the scorch lane)
+  const parsed = parseMarkup(text, { opaqueTags: ['sola_hud'], scorchOpaque: true })
   assert.deepEqual(parsed.modelGuarded, [
     [7, 10],
     [28, 29],
@@ -45,6 +49,7 @@ test('parse guards raw contents and unclosed tails in both lanes and opaque cont
 test('an unclosed tag inside a closed parent ends at the parent close', async () => {
   const parsed = parseMarkup('<details><b>Note:</details>\n\nHer breath hitches.', {
     opaqueTags: ['details'],
+    scorchOpaque: true,
   })
   assert.deepEqual(parsed.scorchGuarded, [[12, 17]])
   assert.deepEqual(parsed.modelGuarded, [[9, 17]])
@@ -93,6 +98,7 @@ test('pruneEmptyTags prunes nested empty tags and keeps void, opaque, and punctu
   assert.equal(pruneEmptyTags('a<b><i></i></b>b'), 'ab')
   assert.equal(pruneEmptyTags('<hotpink></hotpink> She sits.'), ' She sits.')
   assert.equal(pruneEmptyTags('<div><br></div>'), '<div><br></div>')
+  assert.equal(pruneEmptyTags('<div class="msg"></div> hi', { opaqueTags: ['div'] }), ' hi')
   assert.equal(
     pruneEmptyTags('<b><sola_hud></sola_hud></b>', { opaqueTags: ['sola_hud'] }),
     '<b><sola_hud></sola_hud></b>',

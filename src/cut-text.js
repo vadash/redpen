@@ -9,7 +9,7 @@
 /** @typedef {import('./types.js').ScorchPiece} ScorchPiece */
 /** @typedef {import('./types.js').Match} Match */
 
-import { CLOSING_QUOTES, OPENING_QUOTES, openTagEnd, parseMarkup } from './markup.js'
+import { CLOSING_QUOTES, OPENING_QUOTES, openTagEnd, parseMarkup, quoteRanges } from './markup.js'
 import { overlaps } from './text.js'
 
 const MIN_WORDS_KEPT = 3
@@ -167,12 +167,51 @@ function tidy(text) {
 }
 
 /**
+ * Spaces before a closing quote: smart closers always collapse; a
+ * straight quote collapses only when it ends a known quote range, so
+ * an opening ` "` keeps its separating space.
+ * @param {string} fragment
+ * @param {number} start Absolute offset of `fragment` in `text`.
+ * @param {ReadonlySet<number>} closingStraight Indexes of straight closing quotes.
+ * @returns {string}
+ */
+function closeQuoteSpaces(fragment, start, closingStraight) {
+  let out = ''
+  let last = 0
+  for (const match of fragment.matchAll(/[ \t]+"/gu)) {
+    const quoteAt = start + match.index + match[0].length - 1
+    out += fragment.slice(last, match.index)
+    out += closingStraight.has(quoteAt) ? '"' : match[0]
+    last = match.index + match[0].length
+  }
+  out += fragment.slice(last)
+  return out.replace(/[ \t]+([”’»])/gu, '$1')
+}
+
+/**
+ * Safe spacing inside opaque content: a cut there can leave double
+ * spaces and spaced punctuation (`she assumed  from`, `standing, , x`).
+ * Tags, raw blocks, and unclosed regions stay verbatim.
+ * @param {string} fragment
+ * @returns {string}
+ */
+function opaqueScrub(fragment) {
+  return fragment
+    .replace(/[ \t]{2,}/gu, ' ')
+    .replace(/,(\s*,)+/gu, ',')
+    .replace(/[ \t]+([,.;:!?…])/gu, '$1')
+}
+
+/**
  * @param {string} text
  * @param {string | string[]} [opaqueTags]
  * @returns {string}
  */
 function clean(text, opaqueTags = []) {
-  const skip = parseMarkup(text, { opaqueTags }).skipRanges
+  const parsed = parseMarkup(text, { opaqueTags })
+  const skip = parsed.skipRanges
+  const opaque = parsed.opaqueRanges
+  const closingStraight = new Set(quoteRanges(text).map(([, end]) => end - 1))
   /** @type {(value: string) => string} */
   const stripEmptyQuotes = (value) =>
     value
@@ -181,10 +220,10 @@ function clean(text, opaqueTags = []) {
       .replace(/«[ \t]*»/gu, '')
   /** @type {(fragment: string, start: number, end: number) => string} */
   const scrub = (fragment, start, end) => {
-    let out = stripEmptyQuotes(fragment)
+    let out = stripEmptyQuotes(closeQuoteSpaces(fragment, start, closingStraight))
       // A deletion at a quote's start can leave `", ` behind.
       .replace(/(^|\s)(["“«])\s*(?:[,;:]+|\.(?!\.))\s*/gu, '$1$2')
-    // Scrubbing a quote down to its punctuation can empty it (`"."` → `""`).
+    // Scrubbing a quote down to its punctuation can empty it (`"."` -> `""`).
     out = stripEmptyQuotes(out)
       .replace(/[ \t]{2,}/gu, ' ')
       .replace(/,(\s*,)+/gu, ',')
@@ -205,7 +244,17 @@ function clean(text, opaqueTags = []) {
   const parts = []
   let at = 0
   for (const [start, end] of skip) {
-    parts.push(scrub(text.slice(at, start), at, start), text.slice(start, end))
+    parts.push(scrub(text.slice(at, start), at, start))
+    let cur = start
+    for (const [opaqueStart, opaqueEnd] of opaque) {
+      const from = Math.max(cur, opaqueStart, start)
+      const to = Math.min(opaqueEnd, end)
+      if (from >= to) continue
+      if (from > cur) parts.push(text.slice(cur, from))
+      parts.push(opaqueScrub(text.slice(from, to)))
+      cur = to
+    }
+    parts.push(text.slice(cur, end))
     at = end
   }
   parts.push(scrub(text.slice(at), at, text.length))

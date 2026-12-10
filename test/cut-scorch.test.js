@@ -351,6 +351,7 @@ test('a fallback inside an opaque block keeps its HUD label row', async () => {
   const { text } = await scorch('<bond>Traits: currency sharp</bond> He nods there today now.', {
     customWords: 'currency',
     opaqueTags: 'bond',
+    scorchOpaque: true,
   })
   assert.ok(text.includes('Traits:') && text.includes('sharp') && !text.includes('currency'))
 })
@@ -361,10 +362,11 @@ test('a fallen quote inside an opaque block keeps its HUD row when the remainder
   const { text, cuts } = await scorch(original, {
     customWords: 'illegal',
     opaqueTags: 'bond',
+    scorchOpaque: true,
   })
   assert.equal(
     text,
-    '<bond>\nNote:  She said.\nMood: calm and steady today</bond> He nods first. She waits there.',
+    '<bond>\nNote: She said.\nMood: calm and steady today</bond> He nods first. She waits there.',
   )
   assertSpanInvariant(original, cuts)
 })
@@ -377,7 +379,11 @@ test('a pipe-delimited field label is never scorched', async () => {
 test('a field label with a semicolon or apostrophe still caps an opaque fallback', async () => {
   const original =
     '<bond>- [T] Vaginal finale crit-locked; her new rule: every early ask pushes it further today\nHe nods there today.</bond> She waits there now.'
-  const { text } = await scorch(original, { customWords: 'new rule', opaqueTags: 'bond' })
+  const { text } = await scorch(original, {
+    customWords: 'new rule',
+    opaqueTags: 'bond',
+    scorchOpaque: true,
+  })
   assert.ok(text.includes('her new rule: every early ask pushes it further'), text)
   const labelled = "Kennedi's mood: filed down today\nHe nods there today."
   assert.equal((await scorch(labelled, { customWords: 'mood' })).text, labelled)
@@ -469,6 +475,7 @@ test('a whole cut before a closing tag keeps the tag out of the span', async () 
     useDefaultWords: true,
     customWords: '',
     opaqueTags: 'div',
+    scorchOpaque: true,
   })
   assert.ok(cuts.length > 0)
   assertSpanInvariant(original, cuts)
@@ -733,6 +740,7 @@ test('a HUD-capped cut reports hud-capped, not promotion guards', async () => {
     useDefaultWords: true,
     customWords: '',
     opaqueTags: 'sola_board',
+    scorchOpaque: true,
   })
   const partialGuards = cuts
     .filter((cut) => cut.why?.verdict === 'partial')
@@ -751,6 +759,7 @@ test('a pipe row inside an opaque block caps the fallback to the matched word', 
     useDefaultWords: true,
     customWords: '',
     opaqueTags: 'sola_board',
+    scorchOpaque: true,
   })
   assert.ok(text.includes('Chat | E5 | queen | white |'), text)
   assert.ok(text.includes('subs primed for the next drop.'), text)
@@ -762,6 +771,7 @@ test('internal_states counts as opaque by default', async () => {
     useDefaultWords: true,
     customWords: '',
     opaqueTags: DEFAULTS.opaqueTags,
+    scorchOpaque: true,
   })
   assert.ok(text.includes('traits:'), text)
 })
@@ -1137,10 +1147,21 @@ test('a trailing fallen quote goes whole and leaves no stranded comma', async ()
 })
 
 test('opaque tag values are scorched while the tags themselves survive', async () => {
-  const text = '<sola_hud>Legal.</sola_hud> He nods.'
+  const text = '<sola_hud>Legal status stands calm today.</sola_hud> He nods.'
   assert.equal(
-    (await scorch(text, { customWords: 'legal', opaqueTags: 'sola_hud' })).text,
-    '<sola_hud></sola_hud> He nods.',
+    (await scorch(text, { customWords: 'legal', opaqueTags: 'sola_hud', scorchOpaque: true })).text,
+    '<sola_hud> status stands calm today.</sola_hud> He nods.',
+  )
+  // A cut that would empty the opaque element is skipped whole.
+  assert.equal(
+    (
+      await scorch('<sola_hud>Legal.</sola_hud> He nods.', {
+        customWords: 'legal',
+        opaqueTags: 'sola_hud',
+        scorchOpaque: true,
+      })
+    ).text,
+    '<sola_hud>Legal.</sola_hud> He nods.',
   )
 })
 
@@ -1171,10 +1192,10 @@ test('cleanup never rewrites empty or punctuated attributes', async () => {
     (await scorch('<span title="">Legal. He nods.</span>', { customWords: 'legal' })).text,
     '<span title=""> He nods.</span>',
   )
-  const text = '<sola_hud title="a  ,  b">Legal.</sola_hud> He nods.'
+  const text = '<sola_hud title="a  ,  b">Legal status stands calm today.</sola_hud> He nods.'
   assert.equal(
-    (await scorch(text, { customWords: 'legal', opaqueTags: 'sola_hud' })).text,
-    '<sola_hud title="a  ,  b"></sola_hud> He nods.',
+    (await scorch(text, { customWords: 'legal', opaqueTags: 'sola_hud', scorchOpaque: true })).text,
+    '<sola_hud title="a  ,  b"> status stands calm today.</sola_hud> He nods.',
   )
 })
 

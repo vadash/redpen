@@ -52,12 +52,13 @@
  * @property {ReadonlyArray<readonly [number, number]>} scorchGuarded
  * @property {ReadonlyArray<readonly [number, number]>} tokenRanges
  * @property {ReadonlyArray<readonly [number, number]>} skipRanges
+ * @property {ReadonlyArray<readonly [number, number]>} opaqueRanges
  * @property {ModelLane} model
  * @property {ScorchLane} scorch
  * @property {TicLane} tic
  * @typedef {Object} MarkupOptions
  * @property {string | string[]} [opaqueTags]
- * @property {boolean} [scorchOpaque] When false the scorch lane hides opaque contents like the model lane; default true keeps the ADR 0001 scorch-inside-opaque behaviour.
+ * @property {boolean} [scorchOpaque] When false the scorch lane hides opaque contents like the model lane; default false keeps trackers untouched unless opted in.
  */
 
 import { HAS_WORD, blankRanges, mergeRanges, subtractRanges } from './text.js'
@@ -350,7 +351,7 @@ function scanMarkup(text, { opaqueTags = [] } = {}) {
  * @param {MarkupOptions} [options]
  * @returns {ParsedMarkup}
  */
-function parseMarkup(text, { opaqueTags = [], scorchOpaque = true } = {}) {
+function parseMarkup(text, { opaqueTags = [], scorchOpaque = false } = {}) {
   const { tags, markupRanges, rawRanges, opaqueRanges } = scanMarkup(text, { opaqueTags })
   const unclosed = tags
     .filter((tag) => tag.unclosed)
@@ -395,6 +396,7 @@ function parseMarkup(text, { opaqueTags = [], scorchOpaque = true } = {}) {
     scorchGuarded,
     tokenRanges,
     skipRanges: frozenRanges([...tokenRanges, ...modelGuarded]),
+    opaqueRanges: frozenRanges(opaqueRanges),
     get model() {
       model ??= modelLane(modelMasked, modelGuarded, tokenRanges)
       return model
@@ -436,7 +438,13 @@ function pruneEmptyTags(text, { opaqueTags = [] } = {}) {
     /** @type {Range[]} */
     const doomed = []
     for (const tag of tags) {
-      if (tag.selfClosing || tag.unclosed || tag.opaque || tag.closeStart === null) continue
+      if (
+        tag.selfClosing ||
+        tag.unclosed ||
+        (tag.opaque && tag.name !== 'div') ||
+        tag.closeStart === null
+      )
+        continue
       const open = tag.openEnd
       const close = tag.closeStart
       const blocked = tags.some(
@@ -520,8 +528,12 @@ function cappedRangesFor(text, opaqueRanges, labels) {
   /** @type {Range[]} */
   const found = []
   for (const [labelStart, labelEnd] of labels) {
-    if (opaqueRanges.some(([s, e]) => labelStart >= s && labelEnd <= e))
-      found.push([labelStart, labelEnd])
+    const range = opaqueRanges.find(([s, e]) => labelStart >= s && labelEnd <= e)
+    if (!range) continue
+    const lineStart = text.lastIndexOf('\n', labelStart - 1) + 1
+    const newline = text.indexOf('\n', labelEnd)
+    const lineEnd = newline < 0 ? text.length : newline
+    found.push([Math.max(lineStart, range[0]), Math.min(lineEnd, range[1])])
   }
   eachLine(text, (line, lineStart) => {
     const lineEnd = lineStart + line.length
@@ -529,6 +541,7 @@ function cappedRangesFor(text, opaqueRanges, labels) {
     const row =
       trimmed.startsWith('- ') ||
       trimmed.startsWith('•') ||
+      trimmed.startsWith('·') ||
       trimmed.startsWith('|') ||
       line.includes('|')
     if (!row) return
@@ -703,6 +716,7 @@ export {
   pruneEmptyTags,
   scanMarkup,
   openTagEnd,
+  quoteRanges,
   OPENING_QUOTES,
   CLOSING_QUOTES,
 }

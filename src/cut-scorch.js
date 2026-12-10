@@ -40,6 +40,28 @@ function hudCapped(context, start, end) {
 }
 
 /**
+ * Whether `ranges` would remove every word piece inside some opaque
+ * element (an emptied SMS `<div>` bubble, a gutted tracker block). Such
+ * a decision is skipped whole: an empty opaque element carries no
+ * pruning path (except `div`, which cleanup prunes), so deleting the
+ * last words would leave a husk.
+ * @param {ScorchContext} context
+ * @param {ReadonlyArray<ReadonlyRange>} ranges
+ * @returns {boolean}
+ */
+function emptiesOpaque(context, ranges) {
+  return context.opaqueRanges.some(([start, end]) => {
+    const pieces = piecesIn(context, start, end)
+    return (
+      pieces.length > 0 &&
+      pieces.every((piece) =>
+        ranges.some(([rangeStart, rangeEnd]) => piece.start >= rangeStart && piece.end <= rangeEnd),
+      )
+    )
+  })
+}
+
+/**
  * Ranges a whole cut over [wholeStart, wholeEnd) removes: the whole
  * ranges minus the labels they overlap and the guarded ranges. A label
  * inside an opaque block is a HUD field key and stays protected even
@@ -251,7 +273,11 @@ function scorchDecide(sentence, context) {
   if (!removed) return null
   // A falling quote goes whole before the mixed-sentence checks.
   const fallenDecision = fallenQuoteDecision(sentence, context, inSentence)
-  if (fallenDecision) return fallenDecision
+  if (fallenDecision) {
+    const decisions = Array.isArray(fallenDecision) ? fallenDecision : [fallenDecision]
+    const ranges = decisions.flatMap((decision) => decision.ranges)
+    return emptiesOpaque(context, ranges) ? null : fallenDecision
+  }
   const verdict = partialVerdict(sentence, context, inSentence)
   const { whole } = verdict
   const wholeRanges = whole ? wholeSpan(sentence, context, true, inSentence) : []
@@ -266,6 +292,7 @@ function scorchDecide(sentence, context) {
   const ranges = effectiveWhole
     ? wholeCutRanges(context, wholeRanges, wholeStart, wholeEnd)
     : inSentence.map((match) => /** @type {Range} */ ([match.start, match.end]))
+  if (emptiesOpaque(context, ranges)) return null
   return {
     whole: effectiveWhole,
     ranges,
