@@ -259,6 +259,33 @@ test('eligibility: mixed records export spanned cuts only, in input order, model
   assert.equal(out.entries[1].cuts[0].why.verdict, 'whole')
 })
 
+test('size: post-cut result text is not exported per entry', () => {
+  const original = SENTENCES.join(' ')
+  const span = /** @type {[number, number]} */ (sentenceSpan(original, SENTENCES[1]))
+  const result = `POSTCUTRESULT ${'filler sentence here. '.repeat(50)}`
+  const out = buildDebugExport({
+    items: [
+      {
+        messageIndex: 4,
+        swipeIndex: 0,
+        record: {
+          original,
+          result,
+          cuts: [{ kind: 'sentence', score: 0.9, removed: SENTENCES[1], span }],
+        },
+      },
+    ],
+    settings: SETTINGS,
+    messages: 5,
+    exportedAt: '20261210-120000',
+  })
+
+  assert.equal(out.entries.length, 1)
+  assert.equal('result' in out.entries[0], false)
+  assert.equal(JSON.stringify(out).includes('POSTCUTRESULT'), false)
+  assert.equal(out.entries[0].cuts[0].removed, SENTENCES[1])
+})
+
 test('builtinListText contains plain entries, patterns, structural lines and the lemma note', () => {
   const text = builtinListText()
   assert.ok(text.includes('ledger'))

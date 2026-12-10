@@ -29,7 +29,7 @@ import { sentences } from './text.js'
  * @property {ScorchWhy} [why]
  * @typedef {Object} ExportSourceRecord
  * @property {string} original
- * @property {string} [result] Post-cut text of the recorded swipe.
+ * @property {string} [result] Post-cut text of the recorded swipe; not exported.
  * @property {ExportSourceCut[]} cuts
  * @typedef {Object} ExportItem
  * @property {number} messageIndex
@@ -54,7 +54,6 @@ import { sentences } from './text.js'
  * @typedef {Object} DebugEntry
  * @property {number} messageIndex
  * @property {number} swipeIndex
- * @property {string} [result] Post-cut text of the recorded swipe.
  * @property {ExportedCut[]} cuts
  * @typedef {Object} DebugSummary
  * @property {number} messages
@@ -134,12 +133,7 @@ export function buildDebugExport(input) {
       return exported
     })
     cutCount += cuts.length
-    entries.push({
-      messageIndex: item.messageIndex,
-      swipeIndex: item.swipeIndex,
-      ...(item.record.result !== undefined ? { result: item.record.result } : {}),
-      cuts,
-    })
+    entries.push({ messageIndex: item.messageIndex, swipeIndex: item.swipeIndex, cuts })
   }
   return {
     version: DEBUG_EXPORT_VERSION,
