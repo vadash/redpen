@@ -22,6 +22,7 @@
  * @property {Range[]} markupRanges
  * @property {Range[]} opaqueRanges
  * @property {Range[]} rawRanges
+ * @property {number} strayCloses Close tags matching no open tag on the stack.
  * @typedef {Object} ModelLane
  * @property {string} masked
  * @property {string} narration
@@ -122,6 +123,7 @@ const BLOCK_TAGS = new Set([
   'ul',
 ])
 const HAS_CONTENT = /\S/u
+const ALL_WHITESPACE = /^\s*$/u
 const OPEN_TAG = /<([A-Za-z][A-Za-z0-9:_-]*)/uy
 const CLOSE_TAG = /<\/([A-Za-z][A-Za-z0-9:_-]*)\s*>/uy
 
@@ -204,6 +206,7 @@ function scanMarkup(text, { opaqueTags = [] } = {}) {
   /** @type {Tag[]} */
   const stack = []
   let at = 0
+  let strayCloses = 0
 
   while (at < text.length) {
     const start = text.indexOf('<', at)
@@ -231,6 +234,7 @@ function scanMarkup(text, { opaqueTags = [] } = {}) {
         }
       }
       if (index < 0) {
+        strayCloses++
         at = end
         continue
       }
@@ -333,6 +337,7 @@ function scanMarkup(text, { opaqueTags = [] } = {}) {
     markupRanges,
     opaqueRanges,
     rawRanges,
+    strayCloses,
   }
 }
 
@@ -452,6 +457,7 @@ function pruneEmptyTags(text, { opaqueTags = [] } = {}) {
   }
 }
 const DIGIT_CHAR = /\d/u
+const INCH_MEASURE = /\d['‘’]\d+$/u
 const STATUS_LINE = /^\s*\[[^\]]*\]\s*$/u
 const FIELD_LABEL = /^\s*(?:[-*•]\s*)?(?:\[[^\]]*\]\s*)?[A-Za-z][A-Za-z0-9 _'’;-]{0,40}:/u
 const OPENING_QUOTES = new Set(['“', '«'])
@@ -539,7 +545,7 @@ function quoteStep(text, at, open, found) {
     // digit inside dialogue still closes. A feet/inches measure inside
     // dialogue (`5'10"`) ends digit-apostrophe-digit before the mark and
     // is skipped even while a quote is open.
-    const inch = /\d['‘’]\d+$/u.test(text.slice(Math.max(0, at - 16), at))
+    const inch = INCH_MEASURE.test(text.slice(Math.max(0, at - 16), at))
     if (DIGIT_CHAR.test(text[at - 1] ?? '') && (open < 0 || inch)) return open
     if (open >= 0 && atLineStart(text, at) && quoteReopens(text, at)) {
       found.push([open, at])
@@ -586,9 +592,9 @@ function adjacentQuoteBreaks(text, quotes) {
   /** @type {number[]} */
   const breaks = []
   for (let index = 1; index < quotes.length; index++) {
-    const prevEnd = quotes[index - 1][1]
-    const start = quotes[index][0]
-    if (prevEnd < start && text[prevEnd] === ' ' && /^\s*$/u.test(text.slice(prevEnd, start)))
+    const [, prevEnd] = quotes[index - 1]
+    const [start] = quotes[index]
+    if (prevEnd < start && text[prevEnd] === ' ' && ALL_WHITESPACE.test(text.slice(prevEnd, start)))
       breaks.push(prevEnd)
   }
   return breaks
@@ -654,4 +660,12 @@ function ticLane(masked, guarded) {
   })
 }
 
-export { parseMarkup, removeRanges, pruneEmptyTags, OPENING_QUOTES, CLOSING_QUOTES }
+export {
+  parseMarkup,
+  removeRanges,
+  pruneEmptyTags,
+  scanMarkup,
+  openTagEnd,
+  OPENING_QUOTES,
+  CLOSING_QUOTES,
+}

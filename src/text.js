@@ -32,7 +32,7 @@ function subtractOne(range, cuts, found) {
  * @param {ReadonlyArray<ReadonlyRange>} ranges
  * @returns {Range[]}
  */
-export function mergeRanges(ranges) {
+function mergeRanges(ranges) {
   /** @type {Range[]} */
   const merged = []
   for (const [start, end] of ranges
@@ -51,7 +51,7 @@ export function mergeRanges(ranges) {
  * @param {ReadonlyArray<number>} [breaks] Offsets whose blanked byte becomes a newline, so the sentence segmenter stops there.
  * @returns {string}
  */
-export function blankRanges(text, ranges, breaks = []) {
+function blankRanges(text, ranges, breaks = []) {
   /** @type {string[]} */
   const parts = []
   let at = 0
@@ -73,7 +73,7 @@ export function blankRanges(text, ranges, breaks = []) {
  * @param {ReadonlyArray<ReadonlyRange>} cuts
  * @returns {Range[]}
  */
-export function subtractRanges(ranges, cuts) {
+function subtractRanges(ranges, cuts) {
   const sorted = mergeRanges(cuts)
   /** @type {Range[]} */
   const found = []
@@ -85,7 +85,7 @@ export function subtractRanges(ranges, cuts) {
  * @param {string} text
  * @returns {Piece[]}
  */
-export function pieces(text) {
+function pieces(text) {
   return [...text.matchAll(/[\p{L}\p{N}]+|[^\s\p{L}\p{N}]/gu)].map((match) => ({
     text: match[0],
     start: match.index,
@@ -98,7 +98,7 @@ export function pieces(text) {
  * @param {string} text
  * @returns {Sentence[]}
  */
-export function sentences(text) {
+function sentences(text) {
   /** @type {Sentence[]} */
   const found = []
   SENTENCE_SEGMENTER ??= new Intl.Segmenter('en', { granularity: 'sentence' })
@@ -125,7 +125,7 @@ for (const pronoun of ['she', 'hers', 'herself', 'its']) STOPWORDS.add(pronoun)
  * @param {string} word
  * @returns {boolean}
  */
-export function isStopWord(word) {
+function isStopWord(word) {
   const lower = word.toLowerCase().replaceAll('’', "'")
   if (STOPWORDS.has(lower)) return true
   // Irregular negative contractions whose n't-stripped stem is not a word
@@ -145,7 +145,7 @@ let WORD_SEGMENTER
  * @param {string} text
  * @returns {Piece[]}
  */
-export function segmentWords(text) {
+function segmentWords(text) {
   WORD_SEGMENTER ??= new Intl.Segmenter('en', { granularity: 'word' })
   /** @type {Piece[]} */
   const found = []
@@ -161,4 +161,15 @@ export function segmentWords(text) {
   return found
 }
 
-export const HAS_WORD = /[\p{L}\p{N}]/u
+const HAS_WORD = /[\p{L}\p{N}]/u
+
+export {
+  HAS_WORD,
+  blankRanges,
+  isStopWord,
+  mergeRanges,
+  pieces,
+  segmentWords,
+  sentences,
+  subtractRanges,
+}

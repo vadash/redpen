@@ -17,8 +17,7 @@
 /** @typedef {import('./types.js').LaneContext} LaneContext */
 /** @typedef {import('./types.js').Lane} Lane */
 
-import { CLOSING_QUOTES, OPENING_QUOTES, parseMarkup } from './markup.js'
-import { sentences } from './text.js'
+import { CLOSING_QUOTES, OPENING_QUOTES, openTagEnd, parseMarkup } from './markup.js'
 
 const MIN_WORDS_KEPT = 3
 const MIN_CONTENT_WORDS_KEPT = 2
@@ -227,9 +226,11 @@ function clean(text, opaqueTags = []) {
  */
 function tagTokenEnd(text, from) {
   if (text[from] !== '<') return -1
-  const gt = text.indexOf('>', from)
-  if (gt < 0 || !TAG_START.test(text.slice(from, gt + 1))) return -1
-  return gt + 1
+  // The markup scanner's attribute-aware end: a `>` inside a quoted
+  // attribute value does not close the tag.
+  const end = openTagEnd(text, from + 1)
+  if (end < 0 || !TAG_START.test(text.slice(from, end))) return -1
+  return end
 }
 
 /**
@@ -312,14 +313,15 @@ function lowercaseAfter(text, from, { spaced = false, newline = false, ranges = 
  * @param {string} text
  * @param {Settings} settings
  * @param {Lane} lane
+ * @param {LaneContext} [prepared] Context the caller already built for this text (the model lane shares one with its batch pre-score); skips the lane's own build.
  * @returns {Promise<{ context: LaneContext, planned: Decision[] } | null>}
  */
-async function sentenceDecisions(text, settings, lane) {
-  const context = await lane.context(text, settings)
+async function sentenceDecisions(text, settings, lane, prepared) {
+  const context = prepared ?? (await lane.context(text, settings))
   if (!context) return null
   /** @type {Decision[]} */
   const planned = []
-  for (const sentence of sentences(context.masked)) {
+  for (const sentence of context.sentences) {
     // biome-ignore lint/performance/noAwaitInLoops: sentences decide in order against one shared scorer; planned order is the output order
     const decided = await lane.decide(sentence, context, settings)
     if (!decided) continue

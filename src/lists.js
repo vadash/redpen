@@ -183,6 +183,43 @@ function splitList(value) {
   return found
 }
 
+const ENTRY_WRAPPER = /^\/(.*)\/([a-z]*)$/isu
+// `/` is escaped too, so the fragment also survives inside a `/.../` entry.
+const LITERAL_ESCAPE = /[.*+?^${}()|[\]\\/]/gu
+
+/**
+ * An entry wrapped in `/.../flags` is a regex as written; anything else is
+ * a literal phrase. An entry that does not compile stays a literal phrase.
+ * `global` is off for one-off `.test()` checks, where the `g` flag would
+ * make `test` stateful through `lastIndex`.
+ * @param {string} entry
+ * @param {boolean} [global]
+ * @returns {RegExp | null}
+ */
+function regexOf(entry, global = true) {
+  const match = entry.match(ENTRY_WRAPPER)
+  if (!match?.[1]) return null
+  const flags = new Set(match[2].replace(/[gy]/gu, ''))
+  if (global) flags.add('g')
+  if (!flags.has('v')) flags.add('u')
+  try {
+    return new RegExp(match[1], [...flags].join(''))
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Literal text as a regex fragment: metacharacters escaped, straight and
+ * curly apostrophes folded into one class (model output uses typographic
+ * apostrophes where the word lists use straight ones).
+ * @param {string} text
+ * @returns {string}
+ */
+function escapeLiteral(text) {
+  return text.replace(LITERAL_ESCAPE, '\\$&').replace(/['‘’]/gu, "['‘’]")
+}
+
 /**
  * Built-in entries for the pack settings: legal pack always (unless the
  * master switch is off), quote and body packs default on, aggressive and
@@ -222,6 +259,8 @@ export {
   QUOTE_PATTERNS,
   WORD_PATTERNS,
   builtinWords,
+  escapeLiteral,
   hasStructuralPack,
+  regexOf,
   splitList,
 }

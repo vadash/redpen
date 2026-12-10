@@ -95,6 +95,7 @@
  * @property {ScorchWhy} [why]
  * @typedef {Object} ModelContext
  * @property {string} masked
+ * @property {Sentence[]} sentences
  * @property {ReadonlyArray<readonly [number, number]>} statuses
  * @property {ReadonlyArray<readonly [number, number]>} quotes
  * @property {string} narration
@@ -102,6 +103,7 @@
  * @property {ReadonlyArray<readonly [number, number]>} tokenRanges
  * @typedef {Object} ScorchContext
  * @property {string} masked
+ * @property {Sentence[]} sentences
  * @property {ReadonlyArray<readonly [number, number]>} labels
  * @property {ReadonlyArray<readonly [number, number]>} opaqueRanges
  * @property {ReadonlyArray<readonly [number, number]>} quotes

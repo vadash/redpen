@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { DEFAULTS, redpen } from '../src/cut.js'
 import { pieces } from '../src/text.js'
+import { trailingQuote } from '../src/cut-text.js'
 import { assertSpanInvariant, run, scorch } from './scorer.js'
 
 test('the model lane runs before scorch', async () => {
@@ -757,21 +758,27 @@ test('counted, rules variants, and standalone legal words match by default', asy
     ['Take notes on this today now, she said slowly.', 'Take notes'],
     ['Taking notes quietly today now, she said slowly.', 'Taking notes'],
   ]
-  for (const [sentence, hit] of cases) {
-    const { cuts } = await scorch(`He nods there. ${sentence} She waits there today.`, defaults)
+  const results = await Promise.all(
+    cases.map(([sentence]) =>
+      scorch(`He nods there. ${sentence} She waits there today.`, defaults),
+    ),
+  )
+  results.forEach(({ cuts }, at) => {
+    const [, hit] = cases[at]
     const hits = cuts.flatMap((cut) => cut.why?.hits.map((entry) => entry.text) ?? [])
     assert.ok(
       hits.some((text) => text.toLowerCase().includes(hit.toLowerCase())),
       `${hit}: ${hits.join(', ')}`,
     )
-  }
-  for (const spared of [
+  })
+  const sparedTexts = [
     'I counted on him today now, she said slowly.',
     'I counted to ten just now today, she said slowly.',
-  ]) {
-    const text = `He nods there. ${spared} She waits there today.`
-    assert.equal((await scorch(text, defaults)).text, text)
-  }
+  ].map((spared) => `He nods there. ${spared} She waits there today.`)
+  const sparedResults = await Promise.all(sparedTexts.map((text) => scorch(text, defaults)))
+  sparedResults.forEach((result, at) => {
+    assert.equal(result.text, sparedTexts[at])
+  })
 })
 
 test('clenched jaw, jaw set and lock, and whitening knuckles match as body patterns', async () => {
@@ -783,14 +790,19 @@ test('clenched jaw, jaw set and lock, and whitening knuckles match as body patte
     ['Her white-knuckled grip stayed tight today now.', 'white-knuckled'],
     ['Her knuckles whitened around the cup today.', 'knuckles whitened'],
   ]
-  for (const [sentence, hit] of cases) {
-    const { cuts } = await scorch(`He nods there. ${sentence} She waits there today.`, defaults)
+  const results = await Promise.all(
+    cases.map(([sentence]) =>
+      scorch(`He nods there. ${sentence} She waits there today.`, defaults),
+    ),
+  )
+  results.forEach(({ cuts }, at) => {
+    const [, hit] = cases[at]
     const hits = cuts.flatMap((cut) => cut.why?.hits.map((entry) => entry.text) ?? [])
     assert.ok(
       hits.some((text) => text.toLowerCase().includes(hit)),
       `${hit}: ${hits.join(', ')}`,
     )
-  }
+  })
 })
 
 test('a cut quote capitalises its orphaned lowercase attribution', async () => {
@@ -936,10 +948,10 @@ test('a space-separated triple repeat matches without punctuation', async () => 
     ['He nods there. Okay okay okay then she said it again today. She waits.', 'Okay okay okay'],
     ['He nods there. Fine fine fine she said and turned away today. She waits.', 'Fine fine fine'],
   ]
-  for (const [text, hit] of cases) {
-    const { cuts } = await scorch(text, defaults)
-    assert.equal(cuts[0].why?.hits[0].text, hit, text)
-  }
+  const results = await Promise.all(cases.map(([text]) => scorch(text, defaults)))
+  results.forEach(({ cuts }, at) => {
+    assert.equal(cuts[0].why?.hits[0].text, cases[at][1], cases[at][0])
+  })
 })
 
 test('canon, rubric, sued and spine tropes match by default', async () => {
@@ -950,14 +962,17 @@ test('canon, rubric, sued and spine tropes match by default', async () => {
     ["You're a doctor, sued, she said and slammed the door loudly today.", 'sued'],
     ['Then her spine straightens like a switch in the quiet room today.', 'spine straightens'],
   ]
-  for (const [sentence, hit] of cases) {
-    const { cuts } = await scorch(`He nods there. ${sentence} She waits there.`, defaults)
+  const results = await Promise.all(
+    cases.map(([sentence]) => scorch(`He nods there. ${sentence} She waits there.`, defaults)),
+  )
+  results.forEach(({ cuts }, at) => {
+    const [, hit] = cases[at]
     const hits = cuts.flatMap((cut) => cut.why?.hits.map((entry) => entry.text) ?? [])
     assert.ok(
       hits.some((text) => text.toLowerCase().includes(hit)),
       `${hit}: ${hits.join(', ')}`,
     )
-  }
+  })
 })
 
 test('a mid-sentence cut does not leave doubled commas', async () => {
@@ -1114,4 +1129,9 @@ test('a status line is protected, bare, tag-wrapped, or inside a scorched quote'
     { customWords: 'new rule' },
   )
   assert.equal(text, '"\n[🕰️ Morning]\nI just made it up tonight." She smiles at him there.')
+})
+
+test('trailingQuote skips a tag whose quoted attribute holds a >', () => {
+  const text = '"Done." <b title="a>b"> '
+  assert.equal(trailingQuote(text, 0, text.length), 6)
 })

@@ -43,9 +43,8 @@
  * @property {boolean} whole
  */
 
-import { regexOf } from './cut-scorch.js'
 import { eligible } from './history.js'
-import { splitList } from './lists.js'
+import { escapeLiteral, regexOf, splitList } from './lists.js'
 import { parseMarkup } from './markup.js'
 import { analyzeSentences } from './pos.js'
 import { isStopWord, pieces, segmentWords, sentences } from './text.js'
@@ -59,9 +58,6 @@ const MIN_BIGRAM_REPLIES = 4
 // before this test, so `That's`/`It's` never reach it.
 const CAPITALISED_POSSESSIVE = /^[\p{Lu}][\p{L}\p{M}]*['’](?:s|S)?$/u
 
-// Escaped for literal use inside a `/.../iu` adoption regex; `/` is
-// included so an entry stays a single regex entry in the word lists.
-const REGEX_ESCAPE = /[.*+?^${}()|[\]\\/]/gu
 const WHITESPACE_ONLY = /^\s+$/u
 const WHITESPACE_RUN = /\s+/gu
 
@@ -177,6 +173,7 @@ async function analyze(mes, opaqueTags) {
     ranges.filter((range) =>
       found.some((piece) => piece.start >= range.start && piece.start < range.end),
     ),
+    { structural: false },
   )
   /** @type {AnalyzedSentence[]} */
   const analyzed = ranges.map((range) => ({
@@ -361,16 +358,6 @@ function variantsAt(lists, at) {
 }
 
 /**
- * Escapes literal text for the adoption regex, folding straight and
- * curly apostrophes into one class like the word-list matchers do.
- * @param {string} text
- * @returns {string}
- */
-function quoteClass(text) {
-  return text.replace(REGEX_ESCAPE, '\\$&').replace(/['‘’]/gu, "['‘’]")
-}
-
-/**
  * Regex body for forms whose piece lists align position by position.
  * @param {string[]} forms
  * @param {ReturnType<typeof pieces>[]} lists equal-length piece lists
@@ -386,8 +373,8 @@ function alignedBody(forms, lists) {
     const variants = variantsAt(lists, at)
     body +=
       variants.length === 1
-        ? quoteClass(variants[0])
-        : `(?:${variants.map((variant) => quoteClass(variant)).join('|')})`
+        ? escapeLiteral(variants[0])
+        : `(?:${variants.map((variant) => escapeLiteral(variant)).join('|')})`
   }
   return body
 }
@@ -398,7 +385,7 @@ function alignedBody(forms, lists) {
  * @returns {string}
  */
 function wholeBody(forms) {
-  return `(?:${forms.map((form) => quoteClass(form).replace(WHITESPACE_RUN, '\\s+')).join('|')})`
+  return `(?:${forms.map((form) => escapeLiteral(form).replace(WHITESPACE_RUN, '\\s+')).join('|')})`
 }
 
 /**
@@ -420,12 +407,11 @@ function rowsFrom(candidates, options) {
   const adopted = new Set(options.adopted ?? [])
   const listed = new Set([...(options.listed ?? [])].map((entry) => entry.toLowerCase()))
   // Listed regex entries (builtin patterns, adopted entries, user regexes)
-  // suppress by matching a surface form, not by string equality. The `g`
-  // flag `regexOf` adds would make `test` stateful, so it is dropped here.
+  // suppress by matching a surface form, not by string equality.
   /** @type {RegExp[]} */
   const listedPatterns = [...(options.listed ?? [])].flatMap((entry) => {
-    const pattern = regexOf(entry)
-    return pattern ? [new RegExp(pattern.source, pattern.flags.replace('g', ''))] : []
+    const pattern = regexOf(entry, false)
+    return pattern ? [pattern] : []
   })
   /** @type {TicRow[]} */
   const rows = candidates

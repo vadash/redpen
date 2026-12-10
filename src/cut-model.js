@@ -400,7 +400,8 @@ async function modelSentence(body, score, settings, keptCredit = 0) {
  * @returns {ModelContext}
  */
 function modelContext(text, settings) {
-  return parseMarkup(text, { opaqueTags: settings.opaqueTags }).model
+  const lane = parseMarkup(text, { opaqueTags: settings.opaqueTags }).model
+  return { ...lane, sentences: sentences(lane.masked) }
 }
 
 /**
@@ -432,7 +433,7 @@ function modelBody(sentence, context) {
 function modelBodies(context) {
   /** @type {{ body: string, keptCredit: number }[]} */
   const bodies = []
-  for (const sentence of sentences(context.masked)) {
+  for (const sentence of context.sentences) {
     const held = modelBody(sentence, context)
     if (held) bodies.push(held)
   }
@@ -505,12 +506,13 @@ async function modelDecide(sentence, context, settings, score) {
  * @param {string} text
  * @param {Score} score
  * @param {Settings} settings
+ * @param {ModelContext} [context] Prebuilt context shared with the decision pass, so bodies and decisions segment and mask once.
  * @returns {Promise<Score>}
  */
-async function batchedScore(text, score, settings) {
+async function batchedScore(text, score, settings, context) {
   const batch = typeof score.batch === 'function' ? score.batch : null
   if (!batch) return score
-  const bodies = modelBodies(modelContext(text, settings))
+  const bodies = modelBodies(context ?? modelContext(text, settings))
   /** @type {Map<string, ScoredPiece[]>} */
   const cache = new Map()
   const fresh = [...new Set(bodies.map(({ body }) => body))]
@@ -583,16 +585,18 @@ function extendSentenceOverFragment(cut, context, allSentences, planned) {
 async function modelCuts(text, score, settings) {
   if (!(settings.cutSentences || settings.cutTails)) return []
 
+  const laneContext = modelContext(text, settings)
   const found = await sentenceDecisions(
     text,
     settings,
-    modelLane(await batchedScore(text, score, settings)),
+    modelLane(await batchedScore(text, score, settings, laneContext)),
+    laneContext,
   )
   if (!found) return []
   const { context, planned } = /** @type {{ context: ModelContext, planned: ModelDecision[] }} */ (
     found
   )
-  const allSentences = sentences(context.masked)
+  const allSentences = context.sentences
 
   const countChars = (/** @type {string} */ value) => (value.match(/[\p{L}\p{N}]/gu) ?? []).length
   const size = countChars(context.narration)

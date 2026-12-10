@@ -24,14 +24,12 @@ import {
   lowercaseAfter,
   trailingQuote,
 } from './cut-text.js'
-import { builtinWords, hasStructuralPack, splitList } from './lists.js'
+import { builtinWords, escapeLiteral, hasStructuralPack, regexOf, splitList } from './lists.js'
 import { parseMarkup } from './markup.js'
 import { analyzeSentences, entryLemmas } from './pos.js'
 import { isStopWord, mergeRanges, pieces, segmentWords, sentences, subtractRanges } from './text.js'
-
-const ESCAPE = /[.*+?^${}()|[\]\\]/gu
 const SINGLE_WORD = /^[\p{L}\p{N}]+$/u
-const ENTRY_WRAPPER = /^\/(.*)\/([a-z]*)$/isu
+
 // A kept function word left heading a deleted noun phrase (`lost her`,
 // `broke the`) is not a sentence. Tags decide, with the plain words as a
 // fallback for mis-tagged phrasal particles (`waited on …`). `her` rests on
@@ -114,22 +112,24 @@ function hudCapped(context, start, end) {
 }
 
 /**
- * An entry wrapped in `/.../flags` is a regex as written; anything else is
- * a literal phrase. An entry that does not compile stays a literal phrase.
- * @param {string} entry
- * @returns {RegExp | null}
+ * Ranges a whole cut over [wholeStart, wholeEnd) removes: the whole
+ * ranges minus the labels they overlap and the guarded ranges. A label
+ * inside an opaque block is a HUD field key and stays protected even
+ * when overlapped: its row and other values survive.
+ * @param {ScorchContext} context
+ * @param {Range[]} wholeRanges
+ * @param {number} wholeStart
+ * @param {number} wholeEnd
+ * @returns {Range[]}
  */
-function regexOf(entry) {
-  const match = entry.match(ENTRY_WRAPPER)
-  if (!match?.[1]) return null
-  const flags = new Set(match[2].replace(/[gy]/gu, ''))
-  flags.add('g')
-  if (!flags.has('v')) flags.add('u')
-  try {
-    return new RegExp(match[1], [...flags].join(''))
-  } catch {
-    return null
-  }
+function wholeCutRanges(context, wholeRanges, wholeStart, wholeEnd) {
+  const keptLabels = context.labels.filter(
+    ([labelStart, labelEnd]) =>
+      labelEnd <= wholeStart ||
+      labelStart >= wholeEnd ||
+      insideRanges(context.opaqueRanges, labelStart, labelEnd),
+  )
+  return subtractRanges(wholeRanges, mergeRanges([...keptLabels, ...context.guarded]))
 }
 
 /**
@@ -155,7 +155,7 @@ function matchers(words) {
     // straight ones, and \b only sees ASCII word characters; Unicode
     // lookarounds keep custom entries starting or ending with punctuation
     // matchable too.
-    const parts = plain.map((word) => word.replace(ESCAPE, '\\$&').replace(/['‘’]/gu, "['‘’]"))
+    const parts = plain.map((word) => escapeLiteral(word))
     found.push({
       pattern: new RegExp(`(?<![\\p{L}\\p{N}_])(?:${parts.join('|')})(?![\\p{L}\\p{N}_])`, 'giu'),
       source: 'word',
@@ -249,7 +249,8 @@ async function scorchContext(text, settings) {
   // Parse only sentences that can decide: wordless sentences carry no tags,
   // lemmas, or structural spans, and with no lemma/structural matches in
   // play only sentences holding a regex match decide at all.
-  const ranges = sentences(masked).filter((range) => {
+  const allSentences = sentences(masked)
+  const ranges = allSentences.filter((range) => {
     if (!found.some((piece) => piece.start >= range.start && piece.start < range.end)) return false
     if (entry.size === 0 && !needStructural)
       return matches.some((match) => match.start < range.end && range.start < match.end)
@@ -275,6 +276,7 @@ async function scorchContext(text, settings) {
 
   return {
     masked,
+    sentences: allSentences,
     labels,
     opaqueRanges: lane.opaqueRanges,
     quotes: lane.quotes,
@@ -724,13 +726,7 @@ function fallenQuoteDecision(sentence, context, inSentence) {
       if (remainder.below) picked.add('below')
       if (remainder.dangling) picked.add('dangling')
       const guards = guardsOf(picked)
-      const wholeLabels = context.labels.filter(
-        ([labelStart, labelEnd]) =>
-          labelEnd <= wholeStart ||
-          labelStart >= wholeEnd ||
-          insideRanges(context.opaqueRanges, labelStart, labelEnd),
-      )
-      const ranges = subtractRanges(wholeRanges, mergeRanges([...wholeLabels, ...context.guarded]))
+      const ranges = wholeCutRanges(context, wholeRanges, wholeStart, wholeEnd)
       return [{ whole: true, ranges, matches, guards }]
     }
   }
@@ -945,7 +941,7 @@ function guardNames(verdict) {
  * @returns {ScorchDecision | ScorchDecision[] | null}
  */
 function scorchDecide(sentence, context) {
-  const { matches, labels } = context
+  const { matches } = context
   const inSentence = matches.filter(
     (match) => match.start < sentence.end && sentence.start < match.end,
   )
@@ -968,11 +964,8 @@ function scorchDecide(sentence, context) {
   // matched words so the row and its other values survive.
   const cappedWhole = whole && hudCapped(context, wholeStart, wholeEnd)
   const effectiveWhole = whole && !cappedWhole
-  const keptLabels = labels.filter(
-    ([labelStart, labelEnd]) => !effectiveWhole || labelEnd <= wholeStart || labelStart >= wholeEnd,
-  )
   const ranges = effectiveWhole
-    ? subtractRanges(wholeRanges, mergeRanges([...keptLabels, ...context.guarded]))
+    ? wholeCutRanges(context, wholeRanges, wholeStart, wholeEnd)
     : inSentence.map((match) => /** @type {Range} */ ([match.start, match.end]))
   return { whole: effectiveWhole, ranges, matches: inSentence, guards: guardNames(verdict) }
 }
@@ -1128,4 +1121,4 @@ const scorchLane = {
   decide: scorchDecide,
 }
 
-export { GUARD_ORDER, guardsOf, regexOf, scorchLane }
+export { GUARD_ORDER, guardsOf, scorchLane }

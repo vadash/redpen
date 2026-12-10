@@ -141,22 +141,14 @@ function nextGoldfishStage(stage, word) {
 }
 
 /**
- * Goldfish-mouth span for one `(mouth|lips|jaw) #Verb+` match: compromise
- * match syntax cannot skip the `then`/`and` between verbs, so the run is
- * validated on terms — the sentence must go open then close in order
- * after the mouth term, and a third open extends the span. A trailing
- * `again` goes with the span. The completing verb must land within a few
- * terms of the mouth, and a new subject pronoun in between aborts the
- * run, so a mouth that opens and a distant drawer that opens do not join
- * into one span.
+ * Stage scan after the mouth term: advances open/close stages within
+ * `GOLDFISH_MAX_DISTANCE` terms. Null when a new subject pronoun aborts
+ * the run before completion.
  * @param {Term[]} terms
- * @param {Term[]} matched
- * @returns {MatchRange | null}
+ * @param {number} at index of the mouth term
+ * @returns {{ stage: number, lastAt: number, closeAt: number } | null}
  */
-function goldfishRange(terms, matched) {
-  const [mouth] = matched
-  const at = terms.indexOf(/** @type {Term} */ (mouth))
-  if (at < 0) return null
+function goldfishRun(terms, at) {
   let stage = 0
   let lastAt = -1
   let closeAt = -1
@@ -173,9 +165,31 @@ function goldfishRange(terms, matched) {
       break
     }
   }
+  return { stage, lastAt, closeAt }
+}
+/**
+ * Goldfish-mouth span for one `(mouth|lips|jaw) #Verb+` match: compromise
+ * match syntax cannot skip the `then`/`and` between verbs, so the run is
+ * validated on terms — the sentence must go open then close in order
+ * after the mouth term, and a third open extends the span. A trailing
+ * `again` goes with the span. The completing verb must land within a few
+ * terms of the mouth, and a new subject pronoun in between aborts the
+ * run, so a mouth that opens and a distant drawer that opens do not join
+ * into one span.
+ * @param {Term[]} terms
+ * @param {Term[]} matched
+ * @returns {MatchRange | null}
+ */
+function goldfishRange(terms, matched) {
+  const [mouth] = matched
+  const at = terms.indexOf(/** @type {Term} */ (mouth))
+  if (at < 0) return null
+  const run = goldfishRun(terms, at)
+  if (!run) return null
+  let { lastAt } = run
   if (lastAt < 0) {
-    if (stage !== 2) return null
-    lastAt = closeAt
+    if (run.stage !== 2) return null
+    lastAt = run.closeAt
   }
   const last = /** @type {Term} */ (terms[lastAt])
   const next = terms[lastAt + 1]
@@ -679,6 +693,55 @@ function lemmasBySpanOf(doc, terms) {
 }
 
 /**
+ * Cache hit for `key`, touched to most-recently-used, or undefined.
+ * @param {string} key
+ * @returns {CachedSentence | undefined}
+ */
+function cachedSlice(key) {
+  const hit = sentenceCache.get(key)
+  if (!hit) return undefined
+  sentenceCache.delete(key)
+  sentenceCache.set(key, hit)
+  return hit
+}
+
+/**
+ * Stores `found` under `key`, evicting the least-recently-used entry past the bound.
+ * @param {string} key
+ * @param {CachedSentence} found
+ * @returns {void}
+ */
+function storeSlice(key, found) {
+  sentenceCache.set(key, found)
+  if (sentenceCache.size > SENTENCE_CACHE_LIMIT) {
+    const oldest = sentenceCache.keys().next().value
+    if (oldest !== undefined) sentenceCache.delete(oldest)
+  }
+}
+
+/**
+ * Tags by term span for one parsed slice, with each word fragment of a
+ * term (`pieces()` splits contractions and hyphenated words inside one
+ * term, `I'm` -> `I` + `m`) registered under the term's tags so
+ * consumers binding by piece span still see them. Lemmas stay on the
+ * whole term span only (see `lemmasBySpanOf`).
+ * @param {Term[]} terms
+ * @returns {Map<string, string[]>}
+ */
+function tagsBySpanOf(terms) {
+  /** @type {Map<string, string[]>} */
+  const tagsBySpan = new Map()
+  for (const term of terms) {
+    tagsBySpan.set(`${term.start}:${term.end}`, term.tags)
+    for (const piece of pieces(term.text)) {
+      if (!piece.word) continue
+      tagsBySpan.set(`${term.start + piece.start}:${term.start + piece.end}`, term.tags)
+    }
+  }
+  return tagsBySpan
+}
+
+/**
  * One compromise parse of a single sentence slice, fanned out to tags,
  * lemmas, and structural spans. Results are keyed by the slice string in
  * a bounded LRU so repeated sentences across pieces, lanes, and replies
@@ -686,40 +749,24 @@ function lemmasBySpanOf(doc, terms) {
  * add the sentence start back for absolute spans.
  * @param {any} nlp
  * @param {string} slice
+ * @param {boolean} [structural] Compute structural trope spans; false caches a plain entry under a separate key, so a later structural caller still computes them.
  * @returns {CachedSentence}
  */
-function analyzeSlice(nlp, slice) {
-  const hit = sentenceCache.get(slice)
-  if (hit) {
-    sentenceCache.delete(slice)
-    sentenceCache.set(slice, hit)
-    return hit
-  }
+function analyzeSlice(nlp, slice, structural = true) {
+  const key = structural ? `s:${slice}` : `p:${slice}`
+  const hit = cachedSlice(key)
+  if (hit) return hit
   /** @type {CachedSentence} */
   const found = { tagsBySpan: new Map(), lemmasBySpan: new Map(), structural: [] }
   if (slice.trim()) {
     const doc = nlp(slice)
     const terms = termsOf(doc)
-    for (const term of terms) {
-      found.tagsBySpan.set(`${term.start}:${term.end}`, term.tags)
-      // pieces() splits contractions and hyphenated words inside one term
-      // (`I'm` -> `I` + `m`); register each word fragment under the term's
-      // tags so consumers binding by piece span still see them. Lemmas
-      // stay on the whole term span only.
-      for (const piece of pieces(term.text)) {
-        if (!piece.word) continue
-        found.tagsBySpan.set(`${term.start + piece.start}:${term.start + piece.end}`, term.tags)
-      }
-    }
+    found.tagsBySpan = tagsBySpanOf(terms)
     found.lemmasBySpan = lemmasBySpanOf(doc, terms)
-    if (STRUCTURAL_HINT.test(slice)) {
+    if (structural && STRUCTURAL_HINT.test(slice)) {
       found.structural = structuralInSentence(slice, { start: 0, end: slice.length }, doc)
     }
-    sentenceCache.set(slice, found)
-    if (sentenceCache.size > SENTENCE_CACHE_LIMIT) {
-      const oldest = sentenceCache.keys().next().value
-      if (oldest !== undefined) sentenceCache.delete(oldest)
-    }
+    storeSlice(key, found)
   }
   return found
 }
@@ -732,9 +779,10 @@ function analyzeSlice(nlp, slice) {
  * sentences holding a piece when they need only piece annotations.
  * @param {string} text
  * @param {{ start: number, end: number }[]} [ranges]
+ * @param {{ structural?: boolean }} [options] `structural: false` skips trope spans for callers that discard them.
  * @returns {Promise<{ tagsBySpan: Map<string, string[]>, lemmasBySpan: Map<string, string>, structural: MatchRange[] }>}
  */
-async function analyzeSentences(text, ranges = sentences(text)) {
+async function analyzeSentences(text, ranges = sentences(text), options = {}) {
   /** @type {Map<string, string[]>} */
   const tagsBySpan = new Map()
   /** @type {Map<string, string>} */
@@ -746,7 +794,7 @@ async function analyzeSentences(text, ranges = sentences(text)) {
   for (const range of ranges) {
     const slice = text.slice(range.start, range.end)
     if (!slice.trim()) continue
-    const cached = analyzeSlice(nlp, slice)
+    const cached = analyzeSlice(nlp, slice, options.structural ?? true)
     /**
      * @template T
      * @param {Map<string, T>} from
