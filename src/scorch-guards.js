@@ -732,19 +732,24 @@ function strandsAt(sentence, context, inSentence, piece) {
     const gap = context.masked.slice(candidate.end, right.start)
     if (CLAUSE_BOUNDARY.test(gap)) return false
     // Contraction fragments are skipped, never taken as the subject:
-    // `didn` + `t` carry the Auxiliary tag, while `ve`/`ll`/`re` inherit
-    // the pronoun's tags. An apostrophe gap to the verb, or an apostrophe
-    // directly before the candidate joined to the previous piece, marks
-    // them (`They've logged`, `You'll witness`, `We're invoicing`).
+    // `didn` + `t` carry Auxiliary, `ve`/`ll`/`re` inherit the pronoun's
+    // tags, and `m` may carry only Copula (`I'm invoicing`). A fragment
+    // is apostrophe-adjacent to its stem: an apostrophe gap to the next
+    // piece for auxiliary stems, or an apostrophe directly before the
+    // candidate joined to the previous piece for suffix fragments. The
+    // subject stem itself (`I` in `I'm`, `we` in `we've`) is neither:
+    // its gap to the fragment is an apostrophe but it carries no
+    // Auxiliary/Copula tag and no apostrophe before it, so the scan
+    // stops there with the subject found.
     const beforeChar = context.masked[candidate.start - 1]
-    const joined =
-      index > 0 && /** @type {ScorchPiece} */ (found[index - 1]).end === candidate.start - 1
+    const joinedApostrophe =
+      index > 0 &&
+      /** @type {ScorchPiece} */ (found[index - 1]).end === candidate.start - 1 &&
+      (beforeChar === "'" || beforeChar === '’')
+    const auxLike = candidate.tags.some((tag) => tag === 'Auxiliary' || tag === 'Copula')
     const contraction =
-      gap === "'" ||
-      gap === '’' ||
-      (joined &&
-        (beforeChar === "'" || beforeChar === '’') &&
-        candidate.tags.some((tag) => tag === 'Auxiliary' || tag === 'Pronoun'))
+      (auxLike && (gap === "'" || gap === '’' || joinedApostrophe)) ||
+      (joinedApostrophe && candidate.tags.includes('Pronoun'))
     if (candidate.tags.includes('Negative') || contraction) negated = true
     if (
       contraction ||

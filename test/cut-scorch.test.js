@@ -320,6 +320,25 @@ test('a verb right after a contraction still strands its subject', async () => {
     ).text,
     'He nods there. She waits.',
   )
+  assert.equal(
+    (
+      await scorch(
+        "He nods there. I'm invoicing your dreams tonight now please today. She waits.",
+        {
+          customWords: 'invoicing',
+        },
+      )
+    ).text,
+    'He nods there. She waits.',
+  )
+  assert.equal(
+    (
+      await scorch("He nods there. I'm billing you tonight now please. She waits.", {
+        customWords: 'billing',
+      })
+    ).text,
+    'He nods there. She waits.',
+  )
 })
 
 test('a remnant with one content word removes the whole sentence', async () => {
