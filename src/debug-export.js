@@ -9,7 +9,7 @@ import {
   WORD_PATTERNS,
   effectiveOpaqueTags,
 } from './lists.js'
-import { parseMarkup } from './markup.js'
+import { LANES, parseMarkup } from './markup.js'
 import { STRUCTURAL_DESCRIPTIONS } from './scorch-tropes.js'
 import { sentences } from './text.js'
 
@@ -142,7 +142,7 @@ export function buildDebugExport(input) {
     const { masked } = parseMarkup(record.original, {
       opaqueTags: effectiveOpaqueTags(settings),
       scorchOpaque: settings.scorchOpaque,
-    }).scorch
+    }).lane(LANES.scorch)
     const found = sentences(masked)
     /** @type {ExportedCut[]} */
     const cuts = eligible.map((cut) => {

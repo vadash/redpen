@@ -45,7 +45,7 @@
 
 import { eligible } from './history.js'
 import { escapeLiteral, regexOf, splitList } from './lists.js'
-import { parseMarkup } from './markup.js'
+import { LANES, parseMarkup } from './markup.js'
 import { analyzeSentences } from './pos.js'
 import { isStopWord, pieces, segmentWords, sentences } from './text.js'
 
@@ -163,7 +163,7 @@ function fillSkeletonTokens(analyzed, ranges, found, tagsBySpan, lemmasBySpan) {
  */
 
 async function analyze(mes, opaqueTags) {
-  const { tic: lane } = parseMarkup(mes, { opaqueTags })
+  const lane = parseMarkup(mes, { opaqueTags }).lane(LANES.tic)
   const { masked, quotes } = lane
   const found = segmentWords(masked)
   const ranges = sentences(masked)

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { parseMarkup, pruneEmptyTags, removeRanges } from '../src/markup.js'
+import { LANES, parseMarkup, pruneEmptyTags, removeRanges } from '../src/markup.js'
 import { sentences } from '../src/text.js'
 import { run } from './scorer.js'
 
@@ -9,11 +9,13 @@ test('parse with scorchOpaque blanks opaque for the model but not for scorch', (
     opaqueTags: ['sola_hud'],
     scorchOpaque: true,
   })
-  assert.equal(parsed.modelMasked, `${' '.repeat(9)}\n${' '.repeat(11)}\n hi`)
-  assert.equal(parsed.scorchMasked, `${' '.repeat(9)}\nx${' '.repeat(10)}\n hi`)
-  assert.deepEqual(parsed.modelGuarded, [[10, 11]])
-  assert.deepEqual(parsed.scorchGuarded, [])
-  assert.deepEqual(parsed.tokenRanges, [
+  const model = parsed.lane(LANES.model)
+  const scorch = parsed.lane(LANES.scorch)
+  assert.equal(model.masked, `${' '.repeat(9)}\n${' '.repeat(11)}\n hi`)
+  assert.equal(scorch.masked, `${' '.repeat(9)}\nx${' '.repeat(10)}\n hi`)
+  assert.deepEqual(model.guarded, [[10, 11]])
+  assert.deepEqual(scorch.guarded, [])
+  assert.deepEqual(model.tokenRanges, [
     [0, 10],
     [11, 22],
   ])
@@ -23,27 +25,27 @@ test('parse masks preserve length and newlines', () => {
   const text = '<hotpink>\nHer breath hitches.\n</hotpink>'
   const expected = `${' '.repeat(9)}\nHer breath hitches.\n${' '.repeat(10)}`
   const parsed = parseMarkup(text)
-  assert.equal(parsed.modelMasked, expected)
-  assert.equal(parsed.scorchMasked, expected)
+  assert.equal(parsed.lane(LANES.model).masked, expected)
+  assert.equal(parsed.lane(LANES.scorch).masked, expected)
 })
 
 test('parse guards raw contents and unclosed tails in both lanes and opaque contents only for the model', () => {
   const text = '<style>a{}</style><sola_hud>x</sola_hud> <b>y'
   // (scorchOpaque on: opaque contents stay visible to the scorch lane)
   const parsed = parseMarkup(text, { opaqueTags: ['sola_hud'], scorchOpaque: true })
-  assert.deepEqual(parsed.modelGuarded, [
+  assert.deepEqual(parsed.lane(LANES.model).guarded, [
     [7, 10],
     [28, 29],
     [44, 45],
   ])
-  assert.deepEqual(parsed.scorchGuarded, [
+  assert.deepEqual(parsed.lane(LANES.scorch).guarded, [
     [7, 10],
     [44, 45],
   ])
   const tail = parseMarkup('<b>y')
-  assert.equal(tail.modelMasked, ' '.repeat(4))
-  assert.equal(tail.scorchMasked, ' '.repeat(4))
-  assert.deepEqual(tail.scorchGuarded, [[3, 4]])
+  assert.equal(tail.lane(LANES.model).masked, ' '.repeat(4))
+  assert.equal(tail.lane(LANES.scorch).masked, ' '.repeat(4))
+  assert.deepEqual(tail.lane(LANES.scorch).guarded, [[3, 4]])
 })
 
 test('an unclosed tag inside a closed parent ends at the parent close', async () => {
@@ -51,10 +53,10 @@ test('an unclosed tag inside a closed parent ends at the parent close', async ()
     opaqueTags: ['details'],
     scorchOpaque: true,
   })
-  assert.deepEqual(parsed.scorchGuarded, [[12, 17]])
-  assert.deepEqual(parsed.modelGuarded, [[9, 17]])
-  assert.equal(parsed.scorchMasked.endsWith('\n\nHer breath hitches.'), true)
-  assert.equal(parsed.modelMasked.endsWith('\n\nHer breath hitches.'), true)
+  assert.deepEqual(parsed.lane(LANES.scorch).guarded, [[12, 17]])
+  assert.deepEqual(parsed.lane(LANES.model).guarded, [[9, 17]])
+  assert.equal(parsed.lane(LANES.scorch).masked.endsWith('\n\nHer breath hitches.'), true)
+  assert.equal(parsed.lane(LANES.model).masked.endsWith('\n\nHer breath hitches.'), true)
   assert.equal(
     await run('<details><b>Note:</details>\n\nHer breath hitches. He waits.', [
       'Her breath hitches',
@@ -64,7 +66,7 @@ test('an unclosed tag inside a closed parent ends at the parent close', async ()
 })
 
 test('parse keeps a quoted > inside the tag token', () => {
-  assert.deepEqual(parseMarkup('<span title="a > b">x</span>').tokenRanges, [
+  assert.deepEqual(parseMarkup('<span title="a > b">x</span>').lane(LANES.model).tokenRanges, [
     [0, 20],
     [21, 28],
   ])
@@ -72,15 +74,15 @@ test('parse keeps a quoted > inside the tag token', () => {
 
 test('parse leaves a bare < as prose', () => {
   const parsed = parseMarkup('a < b')
-  assert.deepEqual(parsed.tokenRanges, [])
-  assert.equal(parsed.modelMasked, 'a < b')
-  assert.equal(parsed.scorchMasked, 'a < b')
+  assert.deepEqual(parsed.lane(LANES.model).tokenRanges, [])
+  assert.equal(parsed.lane(LANES.model).masked, 'a < b')
+  assert.equal(parsed.lane(LANES.scorch).masked, 'a < b')
 })
 
 test('parse treats an unclosed comment as markup to the end', () => {
   const parsed = parseMarkup('a<!-- b')
-  assert.deepEqual(parsed.tokenRanges, [[1, 7]])
-  assert.equal(parsed.modelMasked, 'a      ')
+  assert.deepEqual(parsed.lane(LANES.model).tokenRanges, [[1, 7]])
+  assert.equal(parsed.lane(LANES.model).masked, 'a      ')
 })
 
 test('removeRanges deletes prose and keeps tag bytes when a range crosses them', () => {
@@ -117,14 +119,14 @@ test('an inch mark inside dialogue does not close the quote', () => {
   const text = `"He is 5'10" tall," she said today.`
   const parsed = parseMarkup(text)
   assert.deepEqual(
-    [...parsed.scorch.quotes].map(([a, b]) => text.slice(a, b)),
+    [...parsed.lane(LANES.scorch).quotes].map(([a, b]) => text.slice(a, b)),
     [`"He is 5'10" tall,"`],
   )
 })
 
 test('sentences stop at block tag edges in the masked view', () => {
   const text = '<summary>Head</summary><br>Body text follows here.'
-  const { scorchMasked } = parseMarkup(text)
+  const { masked: scorchMasked } = parseMarkup(text).lane(LANES.scorch)
   assert.deepEqual(
     sentences(scorchMasked).map((s) => scorchMasked.slice(s.start, s.end).trim()),
     ['Head', 'Body text follows here.'],
@@ -133,7 +135,9 @@ test('sentences stop at block tag edges in the masked view', () => {
 
 test('markdown emphasis labels are HUD labels', () => {
   const text = '**Mood:** calm\n_Goal:_ rest\n- **Truth:** bent\nPlain: yes'
-  const labels = parseMarkup(text).scorch.labels.map(([a, b]) => text.slice(a, b))
+  const labels = parseMarkup(text)
+    .lane(LANES.scorch)
+    .labels.map(([a, b]) => text.slice(a, b))
   assert.deepEqual(labels, ['**Mood:**', '_Goal:_', '- **Truth:**', 'Plain:'])
 })
 
@@ -143,8 +147,16 @@ test('pre contents are raw and fenced blocks are guarded in both lanes', async (
   const fenced = 'She waits.\n```\nHer breath hitches. noted\n```\nHe stands there today.'
   assert.equal(await run(fenced, ['Her breath hitches']), fenced)
   const parsed = parseMarkup(fenced)
-  assert.ok(parsed.modelGuarded.some(([a, b]) => fenced.slice(a, b).includes('breath hitches')))
-  assert.ok(parsed.scorchGuarded.some(([a, b]) => fenced.slice(a, b).includes('breath hitches')))
+  assert.ok(
+    parsed
+      .lane(LANES.model)
+      .guarded.some(([a, b]) => fenced.slice(a, b).includes('breath hitches')),
+  )
+  assert.ok(
+    parsed
+      .lane(LANES.scorch)
+      .guarded.some(([a, b]) => fenced.slice(a, b).includes('breath hitches')),
+  )
 })
 
 test('code contents are raw in both lanes, whatever the scorch opaque setting', async () => {
@@ -172,5 +184,7 @@ test('a fence line inside a style block does not shift later fence pairing', asy
     '<style>\n```\n</style>\nShe waits.\n```\nHer breath hitches. noted\n```\nHe stands there today.'
   assert.equal(await run(text, ['Her breath hitches']), text)
   const parsed = parseMarkup(text)
-  assert.ok(parsed.scorchGuarded.some(([a, b]) => text.slice(a, b).includes('breath hitches')))
+  assert.ok(
+    parsed.lane(LANES.scorch).guarded.some(([a, b]) => text.slice(a, b).includes('breath hitches')),
+  )
 })

@@ -23,39 +23,30 @@
  * @property {Range[]} opaqueRanges
  * @property {Range[]} rawRanges
  * @property {number} strayCloses Close tags matching no open tag on the stack.
- * @typedef {Object} ModelLane
+ * @typedef {Object} LanePolicy
+ * @property {'model' | 'scorch'} base Which base masking the lane starts from: model blanks opaque contents, scorch blanks them only when scorchOpaque is false.
+ * @property {boolean} blankStatuses Blank status lines out of masked.
+ * @property {boolean} adjacentQuoteBreaks Turn the gap between adjacent quotes into a sentence break in masked.
+ * @property {boolean} guardQuotes Add dialogue ranges to guarded.
+ * @property {boolean} guardStatuses Add status ranges to guarded.
+ * @property {boolean} labels Compute HUD labels and capped ranges from masked.
+ * @property {boolean} narration Blank statuses and dialogue out of masked into narration.
+ * @typedef {Object} Lane
  * @property {string} masked
  * @property {string} narration
  * @property {ReadonlyArray<readonly [number, number]>} statuses
  * @property {ReadonlyArray<readonly [number, number]>} quotes
- * @property {ReadonlyArray<readonly [number, number]>} guarded
- * @property {ReadonlyArray<readonly [number, number]>} tokenRanges
- * @typedef {Object} ScorchLane
- * @property {string} masked
  * @property {ReadonlyArray<readonly [number, number]>} labels
  * @property {ReadonlyArray<readonly [number, number]>} cappedRanges
- * @property {ReadonlyArray<readonly [number, number]>} quotes
  * @property {ReadonlyArray<readonly [number, number]>} guarded
- * @property {ReadonlyArray<readonly [number, number]>} opaqueRanges
  * @property {ReadonlyArray<readonly [number, number]>} tokenRanges
- * @typedef {Object} TicLane
- * @property {string} masked
- * @property {ReadonlyArray<readonly [number, number]>} quotes
- * @property {ReadonlyArray<readonly [number, number]>} guarded
+ * @property {ReadonlyArray<readonly [number, number]>} opaqueRanges
+ * @property {ReadonlyArray<readonly [number, number]>} skipRanges
  * @typedef {Object} Removal
  * @property {string} text
  * @property {Range[]} dropped
  * @typedef {Object} ParsedMarkup
- * @property {string} modelMasked
- * @property {string} scorchMasked
- * @property {ReadonlyArray<readonly [number, number]>} modelGuarded
- * @property {ReadonlyArray<readonly [number, number]>} scorchGuarded
- * @property {ReadonlyArray<readonly [number, number]>} tokenRanges
- * @property {ReadonlyArray<readonly [number, number]>} skipRanges
- * @property {ReadonlyArray<readonly [number, number]>} opaqueRanges
- * @property {ModelLane} model
- * @property {ScorchLane} scorch
- * @property {TicLane} tic
+ * @property {(policy: LanePolicy) => Lane} lane Build the masked lane view for one policy row, cached per row.
  * @typedef {Object} MarkupOptions
  * @property {string | string[]} [opaqueTags]
  * @property {boolean} [scorchOpaque] When false the scorch lane hides opaque contents like the model lane; default false keeps trackers untouched unless opted in.
@@ -385,6 +376,36 @@ function scanMarkup(text, { opaqueTags = [] } = {}) {
 // The model lane reads no opaque content, while the scorch lane finds words inside it unless scorchOpaque is false.
 // Both lanes hide an unclosed tag up to its known end: an ancestor's close, or EOF.
 // Lane views build on first access, so a caller pays only for its lane.
+/** @type {{ model: LanePolicy, scorch: LanePolicy, tic: LanePolicy }} */
+const LANES = Object.freeze({
+  model: Object.freeze({
+    base: 'model',
+    blankStatuses: false,
+    adjacentQuoteBreaks: false,
+    guardQuotes: true,
+    guardStatuses: true,
+    labels: false,
+    narration: true,
+  }),
+  scorch: Object.freeze({
+    base: 'scorch',
+    blankStatuses: true,
+    adjacentQuoteBreaks: true,
+    guardQuotes: false,
+    guardStatuses: true,
+    labels: true,
+    narration: false,
+  }),
+  tic: Object.freeze({
+    base: 'model',
+    blankStatuses: true,
+    adjacentQuoteBreaks: false,
+    guardQuotes: false,
+    guardStatuses: true,
+    labels: false,
+    narration: false,
+  }),
+})
 /**
  * @param {string} text
  * @param {MarkupOptions} [options]
@@ -439,33 +460,48 @@ function parseMarkup(text, { opaqueTags = [], scorchOpaque = false } = {}) {
     ...(scorchOpaque ? [] : opaqueRanges),
   ])
   const tokenRanges = frozenRanges([...markupRanges, ...rawRanges])
-  /** @type {ModelLane | undefined} */
-  let model
-  /** @type {ScorchLane | undefined} */
-  let scorch
-  /** @type {TicLane | undefined} */
-  let tic
-  return Object.freeze({
-    modelMasked,
-    scorchMasked,
-    modelGuarded,
-    scorchGuarded,
-    tokenRanges,
-    skipRanges: frozenRanges([...tokenRanges, ...modelGuarded]),
-    opaqueRanges: frozenRanges(opaqueRanges),
-    get model() {
-      model ??= modelLane(modelMasked, modelGuarded, tokenRanges)
-      return model
-    },
-    get scorch() {
-      scorch ??= scorchLane(scorchMasked, scorchGuarded, tokenRanges, opaqueRanges)
-      return scorch
-    },
-    get tic() {
-      tic ??= ticLane(modelMasked, modelGuarded)
-      return tic
-    },
-  })
+  const opaqueFrozen = frozenRanges(opaqueRanges)
+  /** @type {Map<LanePolicy, Lane>} */
+  const views = new Map()
+  /**
+   * @param {LanePolicy} policy
+   * @returns {Lane}
+   */
+  const lane = (policy) => {
+    let view = views.get(policy)
+    if (view) return view
+    const baseMasked = policy.base === 'scorch' ? scorchMasked : modelMasked
+    const baseGuarded = policy.base === 'scorch' ? scorchGuarded : modelGuarded
+    const statuses = statusRanges(baseMasked)
+    const masked = blankRanges(
+      baseMasked,
+      policy.blankStatuses ? statuses : [],
+      policy.adjacentQuoteBreaks ? adjacentQuoteBreaks(baseMasked, quoteRanges(baseMasked)) : [],
+    )
+    const quotes = quoteRanges(masked)
+    const labels = policy.labels ? labelRanges(masked) : []
+    view = Object.freeze({
+      masked,
+      narration: policy.narration ? blankRanges(masked, [...statuses, ...quotes]) : masked,
+      statuses: frozenRanges(statuses),
+      quotes: frozenRanges(quotes),
+      labels: frozenRanges(labels),
+      cappedRanges: frozenRanges(
+        policy.labels ? cappedRangesFor(masked, opaqueRanges, labels) : [],
+      ),
+      guarded: frozenRanges([
+        ...baseGuarded,
+        ...(policy.guardQuotes ? quotes : []),
+        ...(policy.guardStatuses ? statuses : []),
+      ]),
+      tokenRanges,
+      opaqueRanges: opaqueFrozen,
+      skipRanges: frozenRanges([...tokenRanges, ...baseGuarded]),
+    })
+    views.set(policy, view)
+    return view
+  }
+  return Object.freeze({ lane })
 }
 
 /**
@@ -714,61 +750,8 @@ function frozenRanges(ranges) {
   return Object.freeze(mergeRanges(ranges).map((range) => Object.freeze(range)))
 }
 
-/**
- * @param {string} masked
- * @param {ReadonlyArray<ReadonlyRange>} guarded
- * @returns {ModelLane}
- */
-function modelLane(masked, guarded, tokenRanges) {
-  const statuses = statusRanges(masked)
-  const quotes = quoteRanges(masked)
-  return Object.freeze({
-    masked,
-    narration: blankRanges(masked, [...statuses, ...quotes]),
-    statuses: frozenRanges(statuses),
-    quotes: frozenRanges(quotes),
-    guarded: frozenRanges([...guarded, ...quotes, ...statuses]),
-    tokenRanges,
-  })
-}
-
-/**
- * @param {string} scorchMasked
- * @param {ReadonlyArray<ReadonlyRange>} guarded
- * @returns {ScorchLane}
- */
-function scorchLane(scorchMasked, guarded, tokenRanges, opaqueRanges) {
-  const statuses = statusRanges(scorchMasked)
-  const breaks = adjacentQuoteBreaks(scorchMasked, quoteRanges(scorchMasked))
-  const masked = blankRanges(scorchMasked, statuses, breaks)
-  const labels = labelRanges(masked)
-  return Object.freeze({
-    masked,
-    labels: frozenRanges(labels),
-    cappedRanges: frozenRanges(cappedRangesFor(masked, opaqueRanges, labels)),
-    quotes: frozenRanges(quoteRanges(masked)),
-    guarded: frozenRanges([...guarded, ...statuses]),
-    opaqueRanges: frozenRanges(opaqueRanges),
-    tokenRanges,
-  })
-}
-
-/**
- * @param {string} masked
- * @param {ReadonlyArray<ReadonlyRange>} guarded
- * @returns {TicLane}
- */
-function ticLane(masked, guarded) {
-  const statuses = statusRanges(masked)
-  const ticMasked = blankRanges(masked, statuses)
-  return Object.freeze({
-    masked: ticMasked,
-    quotes: frozenRanges(quoteRanges(ticMasked)),
-    guarded: frozenRanges([...guarded, ...statuses]),
-  })
-}
-
 export {
+  LANES,
   parseMarkup,
   removeRanges,
   pruneEmptyTags,

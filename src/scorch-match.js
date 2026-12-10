@@ -12,7 +12,7 @@
 /** @typedef {import('./types.js').Matcher} Matcher */
 
 import { builtinWords, escapeLiteral, regexOf, splitList, structuralPacks } from './lists.js'
-import { parseMarkup } from './markup.js'
+import { LANES, parseMarkup } from './markup.js'
 import { analyzeSentences, entryLemmas } from './pos.js'
 import { pieces, sentences } from './text.js'
 const SINGLE_WORD = /^[\p{L}\p{N}]+$/u
@@ -117,7 +117,7 @@ async function scorchContext(text, settings) {
   const lane = parseMarkup(text, {
     opaqueTags: settings.opaqueTags,
     scorchOpaque: settings.scorchOpaque,
-  }).scorch
+  }).lane(LANES.scorch)
   const { masked, labels } = lane
   // A label alone (up to its colon) is protected; a match that reaches the
   // colon or runs past it, e.g. `Count: three`, is an intentional pattern.

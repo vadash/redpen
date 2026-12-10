@@ -17,7 +17,7 @@
 /** @typedef {import('./types.js').ModelDecision} ModelDecision */
 /** @typedef {{ kind: 'sentence', score: number } | { kind: 'tail' | 'head', score: number, start: number, end: number } | { kind: 'both', score: number, head: { start: number, end: number }, tail: { start: number, end: number } }} SentenceDecision */
 
-import { parseMarkup } from './markup.js'
+import { LANES, parseMarkup } from './markup.js'
 import { HAS_WORD, mergeRanges, sentences } from './text.js'
 import { analyzeSentences } from './pos.js'
 import {
@@ -554,7 +554,7 @@ async function modelSentence(body, score, settings, keptCredit = 0) {
  * @returns {ModelContext}
  */
 function modelContext(text, settings) {
-  const lane = parseMarkup(text, { opaqueTags: settings.opaqueTags }).model
+  const lane = parseMarkup(text, { opaqueTags: settings.opaqueTags }).lane(LANES.model)
   return { ...lane, sentences: sentences(lane.masked) }
 }
 

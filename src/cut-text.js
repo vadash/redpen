@@ -10,7 +10,14 @@
 /** @typedef {import('./types.js').Match} Match */
 /** @typedef {import('./types.js').ReadonlyRange} ReadonlyRange */
 
-import { CLOSING_QUOTES, OPENING_QUOTES, openTagEnd, parseMarkup, quoteRanges } from './markup.js'
+import {
+  CLOSING_QUOTES,
+  LANES,
+  OPENING_QUOTES,
+  openTagEnd,
+  parseMarkup,
+  quoteRanges,
+} from './markup.js'
 import { blankRanges, overlaps, subtractRanges } from './text.js'
 
 const MIN_WORDS_KEPT = 3
@@ -223,11 +230,11 @@ function closingStraightOf(text, tokenRanges) {
  * @returns {string}
  */
 function clean(text, opaqueTags = []) {
-  const parsed = parseMarkup(text, { opaqueTags })
-  const skip = parsed.skipRanges
+  const lane = parseMarkup(text, { opaqueTags }).lane(LANES.model)
+  const skip = lane.skipRanges
   // Token ranges stay verbatim: scrubbing them would rewrite nested markup and raw blocks inside an opaque element.
-  const opaque = subtractRanges(parsed.opaqueRanges, parsed.tokenRanges)
-  const closingStraight = closingStraightOf(text, parsed.tokenRanges)
+  const opaque = subtractRanges(lane.opaqueRanges, lane.tokenRanges)
+  const closingStraight = closingStraightOf(text, lane.tokenRanges)
   /** @type {(value: string) => string} */
   const stripEmptyQuotes = (value) =>
     value
