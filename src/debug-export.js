@@ -60,7 +60,7 @@ import { sentences } from './text.js'
  */
 
 // Keep in sync with manifest.json.
-const DEBUG_EXPORT_VERSION = '2.0.0'
+const DEBUG_EXPORT_VERSION = '3.0.0'
 
 /**
  * Raw neighbour text around `span`: the sentences overlapping the span form

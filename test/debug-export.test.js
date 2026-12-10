@@ -59,7 +59,7 @@ test('worked example: scorch cut exports why, span and ±2 context', () => {
   })
 
   assert.equal(out.version, DEBUG_EXPORT_VERSION)
-  assert.equal(out.version, '2.0.0')
+  assert.equal(out.version, '3.0.0')
   assert.equal(out.exportedAt, '20261210-120000')
   assert.deepEqual(out.settings, SETTINGS)
   assert.deepEqual(out.summary, { messages: 7, cutMessages: 1, cuts: 1 })
