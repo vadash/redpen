@@ -19,10 +19,27 @@ test('cleanup also runs when only the model lane cuts', async () => {
 
 test('a flagged tail that starts at a clause opener is cut with its leading space', async () => {
   assert.equal(
-    await run('She crosses the room and stays there, chest heaving.', [
+    await run('She crosses the room, and stays there, chest heaving.', [
       'and stays there, chest heaving',
     ]),
     'She crosses the room.',
+  )
+})
+
+test('a bare coordinator tail over a noun phrase is left alone', async () => {
+  const text = 'He leans in, pressing over his mouth and nose until she stops breathing today.'
+  assert.equal(await run(text, ['and nose until she stops breathing']), text)
+})
+
+test('a head cut leaving a verb-phrase fragment is left alone', async () => {
+  const text = 'Her voice lost its edge, dropped to a low rasp by the door today.'
+  assert.equal(await run(text, ['Her voice lost its edge']), text)
+})
+
+test('a flagged sentence before inline dialogue is cut', async () => {
+  assert.equal(
+    await run('Her breath hitches. "Wait," he said.', ['Her breath hitches']),
+    '"Wait," he said.',
   )
 })
 

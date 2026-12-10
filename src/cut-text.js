@@ -24,6 +24,11 @@
  * @property {boolean} useDefaultWords
  * @property {string | string[]} customWords
  * @property {string | string[]} opaqueTags
+ * @property {boolean} [scorchOpaque]
+ * @property {boolean} [packQuotes]
+ * @property {boolean} [packBody]
+ * @property {boolean} [packErotica]
+ * @property {boolean} [packAggressive]
  * @typedef {Object} ModelDecision
  * @property {'sentence' | 'tail' | 'head' | 'both'} kind
  * @property {number} score
@@ -91,6 +96,23 @@ function core(text, sentence) {
 }
 
 /**
+ * Whether index `at` lies inside a sorted stop range (guarded or markup
+ * tokens). Masked text blanks those ranges to spaces, so a whitespace
+ * walk that ignores them steps into another lane's territory: one byte
+ * into a blanked closing tag, or across a whole blanked quote.
+ * @param {ReadonlyArray<readonly [number, number]>} stops
+ * @param {number} at
+ * @returns {boolean}
+ */
+function blockedAt(stops, at) {
+  for (const [start, end] of stops) {
+    if (at < start) return false
+    if (at < end) return true
+  }
+  return false
+}
+
+/**
  * Base range a whole-sentence cut removes: the full sentence when the
  * emphasis trimmed from both edges is balanced, otherwise the core
  * plus the one adjacent space on the unbalanced side. Lane-specific
@@ -99,14 +121,22 @@ function core(text, sentence) {
  * @param {string} text
  * @param {Sentence} sentence
  * @param {Core} inner
+ * @param {ReadonlyArray<readonly [number, number]>} [stops]
  * @returns {Span}
  */
-function coreSpan(text, sentence, inner) {
+function coreSpan(text, sentence, inner, stops = []) {
   const balanced = inner.lead === inner.trail
   let start = balanced ? sentence.start : inner.start
   let end = balanced ? sentence.end : inner.end
-  if (!balanced && inner.lead && !inner.trail && text[end] === ' ') end++
-  if (!balanced && inner.trail && !inner.lead && text[start - 1] === ' ') start--
+  if (!balanced && inner.lead && !inner.trail && text[end] === ' ' && !blockedAt(stops, end)) end++
+  if (
+    !balanced &&
+    inner.trail &&
+    !inner.lead &&
+    text[start - 1] === ' ' &&
+    !blockedAt(stops, start - 1)
+  )
+    start--
   return { start, end }
 }
 
@@ -114,17 +144,18 @@ function coreSpan(text, sentence, inner) {
  * @param {string} text
  * @param {Sentence} sentence
  * @param {Core} inner
+ * @param {ReadonlyArray<readonly [number, number]>} [stops]
  * @returns {Span}
  */
-function sentenceRange(text, sentence, inner) {
-  let { start, end } = coreSpan(text, sentence, inner)
+function sentenceRange(text, sentence, inner, stops = []) {
+  let { start, end } = coreSpan(text, sentence, inner, stops)
   const balanced = inner.lead === inner.trail
   if (!balanced && inner.lead && !inner.trail) {
-    while (text[end] === ' ') end++
+    while (text[end] === ' ' && !blockedAt(stops, end)) end++
     return { start, end }
   }
   let space = end
-  while (text[space] === ' ') space++
+  while (text[space] === ' ' && !blockedAt(stops, space)) space++
   if (
     space > end &&
     text[space] !== undefined &&
@@ -132,7 +163,7 @@ function sentenceRange(text, sentence, inner) {
     !(inner.trail && !balanced)
   )
     return { start, end: space }
-  while (start > 0 && text[start - 1] === ' ') start--
+  while (start > 0 && text[start - 1] === ' ' && !blockedAt(stops, start - 1)) start--
   return { start, end }
 }
 
@@ -140,11 +171,12 @@ function sentenceRange(text, sentence, inner) {
  * @param {string} text
  * @param {number} start
  * @param {number} end
+ * @param {ReadonlyArray<readonly [number, number]>} [stops]
  * @returns {Span}
  */
-function tailRange(text, start, end) {
+function tailRange(text, start, end, stops = []) {
   let from = start
-  while (from > 0 && text[from - 1] === ' ') from--
+  while (from > 0 && text[from - 1] === ' ' && !blockedAt(stops, from - 1)) from--
   return { start: from, end }
 }
 
@@ -152,11 +184,12 @@ function tailRange(text, start, end) {
  * @param {string} text
  * @param {number} start
  * @param {number} end
+ * @param {ReadonlyArray<readonly [number, number]>} [stops]
  * @returns {Span}
  */
-function headRange(text, start, end) {
+function headRange(text, start, end, stops = []) {
   let to = end
-  while (text[to] === ' ') to++
+  while (text[to] === ' ' && !blockedAt(stops, to)) to++
   return { start, end: to }
 }
 

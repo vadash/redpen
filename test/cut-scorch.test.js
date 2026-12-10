@@ -126,23 +126,27 @@ test('scorch deletes a verb whose infinitive is listed', async () => {
 })
 
 test('scorch deletes a singular noun listed in the plural', async () => {
+  // The deleted subject noun strands the verb, so the whole sentence goes.
   assert.equal(
-    (await scorch('The clause binds the parties.', { customWords: 'clauses' })).text,
-    'The binds the parties.',
+    (await scorch('The clause binds the parties. He nods there today.', { customWords: 'clauses' }))
+      .text,
+    'He nods there today.',
   )
 })
 
 test('scorch deletes a plural noun listed in the singular', async () => {
   assert.equal(
-    (await scorch('The clauses bind the parties.', { customWords: 'clause' })).text,
-    'The bind the parties.',
+    (await scorch('The clauses bind the parties. He nods there today.', { customWords: 'clause' }))
+      .text,
+    'He nods there today.',
   )
 })
 
 test('scorch deletes a listed plural by exact match as well as lemma', async () => {
   assert.equal(
-    (await scorch('The clauses bind the parties.', { customWords: 'clauses' })).text,
-    'The bind the parties.',
+    (await scorch('The clauses bind the parties. He nods there today.', { customWords: 'clauses' }))
+      .text,
+    'He nods there today.',
   )
 })
 
@@ -352,12 +356,12 @@ test('fallback removes the sentence once the removed fraction reaches the slider
   )
   assert.equal(
     (
-      await scorch('He nods. Her legal claim stands firm.', {
+      await scorch('She filed her legal claim copies today now.', {
         customWords: 'legal claim',
         scorchFallback: 0.5,
       })
     ).text,
-    'He nods. Her stands firm.',
+    'She filed her copies today now.',
   )
 })
 
@@ -460,6 +464,88 @@ test('built-in patterns spare ordinary English and still catch tally fragments',
   )
 })
 
+test('i counted only cuts the counting-off cadence, not ordinary counting', async () => {
+  const defaults = { useDefaultWords: true, customWords: '' }
+  const spared = 'He waits there. I counted forty seconds before the door opened. She left.'
+  assert.equal((await scorch(spared, defaults)).text, spared)
+  assert.equal(
+    (await scorch('He waits there. I counted three before the door opened. She left.', defaults))
+      .text,
+    'He waits there. She left.',
+  )
+})
+
+test('everyday inflections of balance, claim and condition are spared by default', async () => {
+  const defaults = { useDefaultWords: true, customWords: '' }
+  for (const text of [
+    'She balanced on the railing with both arms out wide.',
+    'She is claiming credit for the work done here today.',
+    'Her medical condition kept her home today now.',
+  ]) {
+    assert.equal((await scorch(`He nods there. ${text}`, defaults)).text, `He nods there. ${text}`)
+  }
+})
+
+test('broken remnants promote to whole instead of stranding function words', async () => {
+  const defaults = { useDefaultWords: true, customWords: '' }
+  for (const sentence of [
+    'The ledger snaps shut on the desk today.',
+    'A sterile procedure is documented here now.',
+    'There is no invoice on that one tonight.',
+    'The ledger applies to anything in this room tonight.',
+  ]) {
+    assert.equal((await scorch(`He nods there. ${sentence}`, defaults)).text, 'He nods there.')
+  }
+})
+
+test('a whole cut before a closing tag keeps the tag out of the span', async () => {
+  const original = '<div>Some intro text here. "Filed under legal protocol now</div> He nods there.'
+  const { cuts } = await scorch(original, {
+    useDefaultWords: true,
+    customWords: '',
+    opaqueTags: 'div',
+  })
+  assert.ok(cuts.length > 0)
+  assertSpanInvariant(original, cuts)
+  assert.ok(!cuts[0].removed.endsWith('<'))
+})
+
+test('scorch inside opaque tags can be turned off, and bulleted labels are protected', async () => {
+  const hud = '<bond>Mask: filed protocol</bond> He nods there.'
+  assert.equal(
+    (
+      await scorch(hud, {
+        useDefaultWords: true,
+        customWords: '',
+        opaqueTags: 'bond',
+        scorchOpaque: false,
+      })
+    ).text,
+    hud,
+  )
+  const labelled = '- Side: filed down\nHe nods there today.'
+  assert.equal((await scorch(labelled, { customWords: 'side' })).text, labelled)
+})
+
+test('scorch packs gate their entries independently', async () => {
+  const defaults = { useDefaultWords: true, customWords: '' }
+  const billed = 'He nods there. He paid the bill at the counter today.'
+  assert.equal((await scorch(billed, defaults)).text, billed)
+  assert.equal((await scorch(billed, { ...defaults, packAggressive: true })).text, 'He nods there.')
+  const velvet = 'He nods there. She spoke in a velvet voice today now.'
+  assert.equal((await scorch(velvet, defaults)).text, velvet)
+  assert.equal(
+    (await scorch(velvet, { ...defaults, packErotica: true })).text,
+    'He nods there. She spoke in a voice today now.',
+  )
+  const breath = 'He nods there. Her breath hitches in her chest today.'
+  assert.equal((await scorch(breath, { ...defaults, packBody: false })).text, breath)
+  assert.equal((await scorch(breath, defaults)).text, 'He nods there.')
+  const quip = 'He nods there. Most people would just accept that now.'
+  assert.equal((await scorch(quip, { ...defaults, packQuotes: false })).text, quip)
+  assert.equal((await scorch(quip, defaults)).text, 'He nods there.')
+})
+
 test('structural patterns cut goldfish-mouth and white-knuckles sentences', async () => {
   const defaults = { useDefaultWords: true, customWords: '' }
   const kept = 'He nods there. She sits down.'
@@ -494,6 +580,8 @@ test('structural indictment cuts every verb, spare praise and uncommaed prose', 
     'You left the key, on the counter, at noon.',
     'You stood there, in the doorway, at midnight.',
     '"You left the key, on the counter, at noon."',
+    'And you left the key, on the counter, at noon.',
+    'No, you left the key, on the counter, at noon.',
   ]
   const results = await Promise.all(
     tropes.map((trope) => scorch(`He nods there. ${trope} She sits down.`, defaults)),
@@ -622,7 +710,7 @@ test('a deletion at a quote start leaves no stray punctuation', async () => {
   )
 })
 
-test('a fallback inside a multi-sentence quote takes the whole quote', async () => {
+test('a fallback inside a multi-sentence quote cuts only the condemned sentence', async () => {
   assert.equal(
     (
       await scorch(
@@ -630,7 +718,7 @@ test('a fallback inside a multi-sentence quote takes the whole quote', async () 
         { customWords: 'new rule' },
       )
     ).text,
-    'He nods first. She smiles at him there.',
+    'He nods first. "I just made it up tonight." She smiles at him there.',
   )
 })
 
@@ -687,7 +775,7 @@ test('a cut quote behind emphasis or tags still capitalises its attribution', as
         settings,
       )
     ).text,
-    'He nods first. She snapped at him loudly. She waits there.',
+    'He nods first. *"Hello there."* she snapped at him loudly. She waits there.',
   )
 })
 
@@ -979,5 +1067,5 @@ test('a status line inside a scorched quote is protected', async () => {
     '"That\'s a new rule.\n[🕰️ Morning]\nI just made it up tonight." She smiles at him there.',
     { customWords: 'new rule' },
   )
-  assert.equal(text, '[🕰️ Morning] She smiles at him there.')
+  assert.equal(text, '"\n[🕰️ Morning]\nI just made it up tonight." She smiles at him there.')
 })

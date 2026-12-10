@@ -10,7 +10,7 @@ import {
   revertAll,
   swipeIndex,
 } from './src/history.js'
-import { DEFAULT_WORDS, splitList } from './src/lists.js'
+import { DEFAULT_WORDS, builtinWords, splitList } from './src/lists.js'
 import { loadScorer, modelCached } from './src/model.js'
 import { adoptionEntry, clearTicCache, findTics } from './src/tic.js'
 
@@ -248,10 +248,7 @@ async function refreshTics() {
         opaqueTags: options.opaqueTags,
         dismissed: lists.dismissed,
         adopted: lists.adopted,
-        listed: [
-          ...(options.useDefaultWords !== false ? splitList(DEFAULT_WORDS) : []),
-          ...splitList(options.customWords),
-        ],
+        listed: [...builtinWords(options), ...splitList(options.customWords)],
       })
     } catch (error) {
       // biome-ignore lint/suspicious/noConsole: a failed lookup must stay visible because the drawer section is where the user sees it
@@ -667,7 +664,11 @@ async function mountSettings() {
         name === 'enabled' ||
         name === 'customWords' ||
         name === 'opaqueTags' ||
-        name === 'useDefaultWords'
+        name === 'useDefaultWords' ||
+        name === 'packQuotes' ||
+        name === 'packBody' ||
+        name === 'packErotica' ||
+        name === 'packAggressive'
       )
         void refreshTics()
     })

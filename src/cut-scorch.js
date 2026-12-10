@@ -29,6 +29,11 @@
  * @property {boolean} useDefaultWords
  * @property {string | string[]} customWords
  * @property {string | string[]} opaqueTags
+ * @property {boolean} [scorchOpaque]
+ * @property {boolean} [packQuotes]
+ * @property {boolean} [packBody]
+ * @property {boolean} [packErotica]
+ * @property {boolean} [packAggressive]
  * @typedef {Object} ScorchDecision
  * @property {boolean} whole
  * @property {Range[]} ranges
@@ -62,6 +67,7 @@
  * @property {ScorchPiece[]} found
  * @property {number} fallback
  * @property {ReadonlyArray<readonly [number, number]>} guarded
+ * @property {ReadonlyArray<readonly [number, number]>} tokenRanges
  */
 
 import { eng } from '../3rdparty/stopwords-eng-3.1.5.js'
@@ -73,10 +79,10 @@ import {
   lowercaseAfter,
   trailingQuote,
 } from './cut-text.js'
-import { DEFAULT_WORDS, splitList } from './lists.js'
+import { builtinWords, splitList } from './lists.js'
 import { parseMarkup } from './markup.js'
 import { analyzeSentences, entryLemmas } from './pos.js'
-import { mergeRanges, pieces, subtractRanges } from './text.js'
+import { mergeRanges, pieces, sentences, subtractRanges } from './text.js'
 
 // Content density counts only non-stopwords, so a remnant of pure function
 // words (`That's a.`) is not a sentence. The vendored list carries
@@ -91,7 +97,7 @@ const ENTRY_WRAPPER = /^\/(.*)\/([a-z]*)$/isu
 // fallback for mis-tagged phrasal particles (`waited on …`). `her` rests on
 // its Possessive tag alone: as an object pronoun it is tagged Pronoun only.
 const DANGLING_TAGS = new Set(['Determiner', 'Possessive', 'Preposition'])
-const DANGLING_WORDS = new Set(['the', 'a', 'an', 'my', 'his', 'their', 'of', 'on'])
+const DANGLING_WORDS = new Set(['the', 'a', 'an', 'my', 'his', 'their', 'of', 'on', 'no', 'like'])
 const GAP_PUNCTUATION = /[^\s\p{L}\p{N}]/u
 const QUOTE_END_PUNCTUATION = /[.!?,…]/u
 const CLAUSE_BOUNDARY = /[,.;:!?…]/u
@@ -233,16 +239,16 @@ function applyStructuralMatches(labels, matches, structural) {
  */
 async function scorchContext(text, settings) {
   const custom = splitList(settings.customWords)
-  const words =
-    settings.useDefaultWords === false
-      ? custom
-      : [...new Set([...splitList(DEFAULT_WORDS), ...custom])]
+  const words = [...new Set([...builtinWords(settings), ...custom])]
   if (words.length === 0) return null
   const patterns = matchers(words)
   if (patterns.length === 0) return null
 
   const opaqueTags = settings.opaqueTags ?? []
-  const lane = parseMarkup(text, { opaqueTags }).scorch
+  const lane = parseMarkup(text, {
+    opaqueTags,
+    scorchOpaque: settings.scorchOpaque !== false,
+  }).scorch
   const { masked, labels } = lane
   // A label alone (up to its colon) is protected; a match that reaches the
   // colon or runs past it, e.g. `Count: three`, is an intentional pattern.
@@ -261,7 +267,7 @@ async function scorchContext(text, settings) {
   // follow useDefaultWords; the piece tags guard every partial cut below.
   // Lemmas, structural spans, and tags share one compromise parse per
   // sentence through the sentence cache.
-  const needStructural = settings.useDefaultWords !== false
+  const needStructural = settings.useDefaultWords !== false && settings.packBody !== false
   if (entry.size === 0 && !needStructural && matches.length === 0) return null
   const analysis = await analyzeSentences(masked)
   // Tags and lemmas bind to their piece here, so no consumer reconstructs
@@ -283,6 +289,7 @@ async function scorchContext(text, settings) {
     found: tagged,
     fallback: settings.scorchFallback ?? 0.35,
     guarded: lane.guarded,
+    tokenRanges: lane.tokenRanges,
   }
 }
 
@@ -392,7 +399,13 @@ function isCommaLed(context, match) {
  * the kept word before the span is such a function word and what follows
  * the span is punctuation or the end of the sentence (`She lost her.`).
  * A kept word right after the span (`He read a clause today`) is fine and
- * the cut stays partial.
+ * the cut stays partial. The same verdict covers a determiner heading a
+ * deleted noun directly before a verb, auxiliary, or preposition
+ * (`The bill snaps shut` would leave `The snaps shut`), adjectives between
+ * the determiner and the span (`a sterile procedure` - `sterile` hides the
+ * `a`), and a deleted subject noun phrase opening the sentence directly
+ * before a finite verb (`The ledger applies …` would leave a subjectless
+ * predicate).
  * @param {Sentence} sentence
  * @param {ScorchContext} context
  * @param {Match[]} inSentence
@@ -406,15 +419,58 @@ function leavesDangling(sentence, context, inSentence) {
     // stranded by this match; other matches in the sentence still count.
     if (isCommaLed(context, match)) continue
     const piece = keptBefore(found, sentence, match, inSentence)
-    if (!piece) continue
+    if (!piece) {
+      const after = found.find(
+        (candidate) =>
+          candidate.start >= match.end &&
+          candidate.end <= sentence.end &&
+          !removedBy(candidate, inSentence),
+      )
+      const subjectNoun = found.some(
+        (candidate) =>
+          candidate.start >= match.start &&
+          candidate.end <= match.end &&
+          candidate.start >= sentence.start &&
+          candidate.end <= sentence.end &&
+          candidate.tags.some((tag) => tag === 'Noun' || tag === 'Pronoun'),
+      )
+      if (
+        after &&
+        subjectNoun &&
+        after.tags.some((tag) => tag === 'Verb' || tag === 'Auxiliary') &&
+        !CLAUSE_BOUNDARY.test(context.masked.slice(match.end, after.start))
+      )
+        return true
+      continue
+    }
+    // Walk left over kept adjectives/adverbs: `a sterile [procedure],`
+    // strands the `a`, not the adjacent `sterile`.
+    let head = piece
+    while (
+      head.tags.some((tag) => tag === 'Adjective' || tag === 'Adverb') &&
+      !CLAUSE_BOUNDARY.test(context.masked.slice(head.end, match.start))
+    ) {
+      const prev = keptBefore(found, sentence, { start: head.start, end: head.start }, inSentence)
+      if (!prev) break
+      head = prev
+    }
+    const detLike =
+      head.tags.some((tag) => tag === 'Determiner' || tag === 'Possessive') ||
+      head.text.toLowerCase() === 'no'
     if (
-      !piece.tags.some((tag) => DANGLING_TAGS.has(tag)) &&
-      !DANGLING_WORDS.has(piece.text.toLowerCase())
+      !head.tags.some((tag) => DANGLING_TAGS.has(tag)) &&
+      !DANGLING_WORDS.has(head.text.toLowerCase())
     )
       continue
     const after = keptAfter(found, sentence, match, inSentence, piece)
     if (!after) return true
-    if (GAP_PUNCTUATION.test(context.masked.slice(match.end, after.start))) return true
+    const gap = context.masked.slice(match.end, after.start)
+    if (GAP_PUNCTUATION.test(gap)) return true
+    if (
+      detLike &&
+      after.tags.some((tag) => tag === 'Verb' || tag === 'Auxiliary' || tag === 'Preposition')
+    )
+      return true
   }
   return false
 }
@@ -913,23 +969,32 @@ function markerRun(text, from, marker, step) {
 function expandToQuote(text, sentence, quotes, span) {
   let [wholeStart, wholeEnd] = span
   for (const [quoteStart, quoteEnd] of quotes) {
-    if (sentence.start < quoteEnd && quoteStart < sentence.end) {
-      let start = quoteStart
-      let end = quoteEnd
-      // Balanced emphasis hugging the quote (`*"..."*`) goes with it, or
-      // the kept text inherits a dangling star on each side.
-      const marker = text[start - 1]
-      if (marker === '*' || marker === '_') {
-        const openRun = markerRun(text, start - 1, marker, -1)
-        const closeRun = markerRun(text, end, marker, 1)
-        if (openRun > 0 && openRun === closeRun) {
-          start -= openRun
-          end += closeRun
-        }
-      }
-      wholeStart = Math.min(wholeStart, start)
-      wholeEnd = Math.max(wholeEnd, end)
+    if (!(sentence.start < quoteEnd && quoteStart < sentence.end)) continue
+    const wholeQuote = sentence.start === quoteStart && sentence.end === quoteEnd
+    if (!wholeQuote && sentences(text.slice(quoteStart, quoteEnd)).length > 1) {
+      // A multi-sentence quote keeps its marks for the surviving sentences:
+      // cut only this sentence, shifted inside the opening/closing mark
+      // when the span reaches past either. Expanding here would delete
+      // clean neighbouring dialogue over one condemned sentence.
+      if (wholeStart <= quoteStart) wholeStart = quoteStart + 1
+      if (wholeEnd >= quoteEnd) wholeEnd = quoteEnd - 1
+      continue
     }
+    let start = quoteStart
+    let end = quoteEnd
+    // Balanced emphasis hugging the quote (`*"..."*`) goes with it, or
+    // the kept text inherits a dangling star on each side.
+    const marker = text[start - 1]
+    if (marker === '*' || marker === '_') {
+      const openRun = markerRun(text, start - 1, marker, -1)
+      const closeRun = markerRun(text, end, marker, 1)
+      if (openRun > 0 && openRun === closeRun) {
+        start -= openRun
+        end += closeRun
+      }
+    }
+    wholeStart = Math.min(wholeStart, start)
+    wholeEnd = Math.max(wholeEnd, end)
   }
   return [wholeStart, wholeEnd]
 }
@@ -946,7 +1011,12 @@ function expandToQuote(text, sentence, quotes, span) {
  */
 function wholeSpan(sentence, context, whole) {
   const inner = core(context.masked, sentence)
-  let { start: wholeStart, end: wholeEnd } = coreSpan(context.masked, sentence, inner)
+  let { start: wholeStart, end: wholeEnd } = coreSpan(
+    context.masked,
+    sentence,
+    inner,
+    context.tokenRanges,
+  )
   if (whole)
     [wholeStart, wholeEnd] = expandToQuote(context.masked, sentence, context.quotes, [
       wholeStart,

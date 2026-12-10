@@ -1,6 +1,13 @@
 // @ts-strict
 
-import { DEFAULT_PATTERNS, DEFAULT_PLAIN_WORDS } from './lists.js'
+import {
+  AGGRESSIVE_PLAIN_WORDS,
+  BODY_PATTERNS,
+  DEFAULT_PATTERNS,
+  DEFAULT_PLAIN_WORDS,
+  EROTICA_PLAIN_WORDS,
+  QUOTE_PATTERNS,
+} from './lists.js'
 import { STRUCTURAL_DESCRIPTIONS } from './pos.js'
 import { sentences } from './text.js'
 
@@ -22,6 +29,7 @@ import { sentences } from './text.js'
  * @property {ScorchWhy} [why]
  * @typedef {Object} ExportSourceRecord
  * @property {string} original
+ * @property {string} [result] Post-cut text of the recorded swipe.
  * @property {ExportSourceCut[]} cuts
  * @typedef {Object} ExportItem
  * @property {number} messageIndex
@@ -46,6 +54,7 @@ import { sentences } from './text.js'
  * @typedef {Object} DebugEntry
  * @property {number} messageIndex
  * @property {number} swipeIndex
+ * @property {string} [result] Post-cut text of the recorded swipe.
  * @property {ExportedCut[]} cuts
  * @typedef {Object} DebugSummary
  * @property {number} messages
@@ -60,7 +69,7 @@ import { sentences } from './text.js'
  */
 
 // Keep in sync with manifest.json.
-const DEBUG_EXPORT_VERSION = '3.0.0'
+const DEBUG_EXPORT_VERSION = '3.5.0'
 
 /**
  * Raw neighbour text around `span`: the sentences overlapping the span form
@@ -125,7 +134,12 @@ export function buildDebugExport(input) {
       return exported
     })
     cutCount += cuts.length
-    entries.push({ messageIndex: item.messageIndex, swipeIndex: item.swipeIndex, cuts })
+    entries.push({
+      messageIndex: item.messageIndex,
+      swipeIndex: item.swipeIndex,
+      ...(item.record.result !== undefined ? { result: item.record.result } : {}),
+      cuts,
+    })
   }
   return {
     version: DEBUG_EXPORT_VERSION,
@@ -148,6 +162,14 @@ export function builtinListText() {
     'Note: single plain words match by lemma, except trap forms which match exactly. Field labels are ignored.',
     '=== Regex patterns ===',
     ...DEFAULT_PATTERNS,
+    '=== Quote formulas pack ===',
+    ...QUOTE_PATTERNS,
+    '=== Body tics pack ===',
+    ...BODY_PATTERNS,
+    '=== Aggressive pack (opt-in) ===',
+    ...AGGRESSIVE_PLAIN_WORDS,
+    '=== Erotica pack (opt-in) ===',
+    ...EROTICA_PLAIN_WORDS,
     '=== Structural tropes ===',
     ...STRUCTURAL_DESCRIPTIONS,
   ].join('\n')

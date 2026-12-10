@@ -13,7 +13,7 @@ const WORD_PATTERNS = [
   String.raw`/\bpoint\s+(?:one|two|three)\s*[:.—-]/iu`,
   String.raw`/\b[Ee]xhibit\s+[A-Z]\b(?![a-z])[^.!?\n…\u0022”»]*/u`,
   String.raw`/\bcount:\s*(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\byou\s+can['‘’]t\s+just\s+say\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\byou\s+can['‘’]t\s+just\s+(?:say|do)\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bthere\s+are\s+(?:rules|laws)\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bthat['‘’]s\s+the\s+law\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bthat\s+goes\s+in\s+my\s+ledger\b[^.!?\n…\u0022”»]*/iu`,
@@ -22,11 +22,103 @@ const WORD_PATTERNS = [
   // `i counted` bundles the subject with its verb, so a plain entry would
   // delete the verb and strand the subject (`every penny ...` left behind).
   // Consuming the rest of the clause forces the whole-sentence decision.
-  String.raw`/\bi\s+counted\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\bi\s+counted\b(?:\s*(?:—|:|,)?\s*(?:one|two|three|four|five|\d+)\b|\s+(?:every|all|them|down)\b)[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\bfor\s+future\s+reference\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\bmental\s+note\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\bi\s+(?:just\s+made|don['‘’]t\s+make)\s+the\s+rules?\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\brule\s+(?:number\s+)?(?:one|two|three|1|2|3)\b\s*[:.—][^.!?\n…\u0022”»]*/iu`,
+]
+
+// Everyday words with a legal reading (`court`, `bill`, everyday `fee`):
+// held out of the default legal pack for the opt-in aggressive pack.
+// `conditions` leaves the default pack entirely (the lemma pass reached
+// `medical condition`); the compound `terms and conditions` stays.
+/** @type {string[]} */
+const AGGRESSIVE_PLAIN_WORDS = [
+  'court',
+  'rule',
+  'rules',
+  'bill',
+  'bills',
+  'billing',
+  'billed',
+  'fee',
+  'fees',
+  'receipt',
+  'receipts',
 ]
 
 /** @type {string[]} */
-const DEFAULT_PLAIN_WORDS = PLAIN_WORDS.split('|')
+const LEGAL_PLAIN_WORDS = [
+  ...PLAIN_WORDS.split('|').filter(
+    (word) => !AGGRESSIVE_PLAIN_WORDS.includes(word) && word !== 'conditions',
+  ),
+  'terms and conditions',
+]
+
+/** @type {string[]} */
+const QUOTE_PATTERNS = [
+  String.raw`/\bmost\s+(?:people|men|women|guys|girls)\s+would\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\b(?:nobody|no\s+one)\s+has\s+ever\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\banyone\s+else\s+would\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\b(okay|wait|stop|no|please)(?:[.,!]\s+|\s+-\s+)\1(?:[.,!]\s+|\s+-\s+)\1[.!]?\b/iu`,
+]
+
+/** @type {string[]} */
+const BODY_PATTERNS = [
+  String.raw`/\bbreath hitches\b/iu`,
+  String.raw`/\bhitched breath\b/iu`,
+  String.raw`/\bpupils blown wide\b/iu`,
+  String.raw`/\b(?:muscle|jaw) (?:feathers|jumps|ticks|twitches|clenches|clenched|tightens|tightened)\b/iu`,
+  String.raw`/\b(?:crescents|half-moons) into (?:his|her|their) palms\b/iu`,
+  String.raw`/\bthroat bobs\b/iu`,
+  String.raw`/\bAdam['‘’]s apple bobs\b/iu`,
+  String.raw`/\blet(?:s)? out a breath (?:he|she|they|i) didn['‘’]t know (?:he|she|they|i) (?:was|were) holding\b[^.!?\n…\u0022”»]*/iu`,
+]
+
+/** @type {string[]} */
+const EROTICA_PLAIN_WORDS = [
+  'ozone',
+  'velvet',
+  'furnace',
+  'husky',
+  'guttural',
+  'molten',
+  'ministrations',
+  'wrecked',
+  'sinewy',
+  'feral',
+  'unraveled',
+  'shattered',
+  'crescendo',
+  'chord',
+  'symphony',
+  'ruined for anyone else',
+  'bruising grip',
+  'velvet-wrapped steel',
+]
+
+/**
+ * Built-in entries for the pack settings: legal pack always (unless the
+ * master switch is off), quote and body packs default on, aggressive and
+ * erotica packs opt-in.
+ * @param {{ useDefaultWords?: boolean, packQuotes?: boolean, packBody?: boolean, packErotica?: boolean, packAggressive?: boolean }} [settings]
+ * @returns {string[]}
+ */
+export function builtinWords(settings = {}) {
+  if (settings.useDefaultWords === false) return []
+  return [
+    ...LEGAL_PLAIN_WORDS,
+    ...WORD_PATTERNS,
+    ...(settings.packQuotes === false ? [] : QUOTE_PATTERNS),
+    ...(settings.packBody === false ? [] : BODY_PATTERNS),
+    ...(settings.packAggressive ? AGGRESSIVE_PLAIN_WORDS : []),
+    ...(settings.packErotica ? EROTICA_PLAIN_WORDS : []),
+  ]
+}
+
+/** @type {string[]} */
+const DEFAULT_PLAIN_WORDS = LEGAL_PLAIN_WORDS
 
 /** @type {string[]} */
 const DEFAULT_PATTERNS = WORD_PATTERNS
@@ -56,7 +148,7 @@ function regexEntryEnd(text, at) {
 }
 
 /** @type {string} */
-export const DEFAULT_WORDS = `${PLAIN_WORDS}\n${WORD_PATTERNS.join('\n')}`
+export const DEFAULT_WORDS = `${LEGAL_PLAIN_WORDS.join('|')}\n${[...WORD_PATTERNS, ...QUOTE_PATTERNS, ...BODY_PATTERNS].join('\n')}`
 
 /** @type {string} */
 export const DEFAULT_OPAQUE =
@@ -110,4 +202,11 @@ export function splitList(value) {
   return found
 }
 
-export { DEFAULT_PLAIN_WORDS, DEFAULT_PATTERNS }
+export {
+  AGGRESSIVE_PLAIN_WORDS,
+  BODY_PATTERNS,
+  DEFAULT_PLAIN_WORDS,
+  DEFAULT_PATTERNS,
+  EROTICA_PLAIN_WORDS,
+  QUOTE_PATTERNS,
+}

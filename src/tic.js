@@ -33,6 +33,7 @@
  * @property {number} length
  * @property {number} start
  * @property {number} end
+ * @property {boolean} whole Whether the gram is the whole sentence.
  * @typedef {Object} Occurrence
  * @property {string} key
  * @property {number} length
@@ -42,6 +43,7 @@
  * @property {string} example
  * @property {number} lastReply
  * @property {string} setKey
+ * @property {boolean} whole
  */
 
 import { isStopWord, segmentWords } from './cut-scorch.js'
@@ -53,6 +55,7 @@ import { pieces, sentences } from './text.js'
 
 const WINDOW = 10
 const MIN_REPLIES = 3
+const MIN_BIGRAM_REPLIES = 4
 // Compromise tags known names, but invented possessive character names
 // (`Zorblax's`, `Gandalf's`) get no ProperNoun tag; a capitalised
 // possessive is a name for skeleton purposes. Stopwords are filtered
@@ -252,11 +255,11 @@ function gramsOf(sentence) {
     const last = part.at(-1)
     if (!first || !last) return
     const key = part.map((token) => token.token).join(' ')
-    found.push({ key, length, start: first.start, end: last.end })
+    found.push({ key, length, start: first.start, end: last.end, whole: length === tokens.length })
   }
+  for (let at = 0; at + 2 <= tokens.length; at++) add(at, 2)
   for (let at = 0; at + 3 <= tokens.length; at++) add(at, 3)
   for (let at = 0; at + 4 <= tokens.length; at++) add(at, 4)
-  if (tokens.length === 2) add(0, tokens.length)
   return found
 }
 
@@ -306,10 +309,12 @@ async function collectOccurrences(messages, indexes, opaqueTags) {
             example: '',
             lastReply: at,
             setKey: '',
+            whole: gram.whole,
           }
           found.set(gram.key, occurrence)
         }
         occurrence.replies.add(at)
+        occurrence.whole ||= gram.whole
         const phrase = analysis.masked.slice(gram.start, gram.end).replace(/\s+/gu, ' ').trim()
         occurrence.phrase = phrase
         rememberSurface(occurrence, phrase)
@@ -460,7 +465,9 @@ export async function findTics(messages, options = {}) {
   })
   const found = await collectOccurrences(messages, eligibleIndexes.slice(-WINDOW), opaqueTags)
   const candidates = [...found.values()].filter(
-    (occurrence) => occurrence.replies.size >= MIN_REPLIES,
+    (occurrence) =>
+      occurrence.replies.size >=
+      (occurrence.length === 2 && !occurrence.whole ? MIN_BIGRAM_REPLIES : MIN_REPLIES),
   )
   return rowsFrom(candidates, options)
 }

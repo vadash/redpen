@@ -93,6 +93,22 @@ test('fires for a whole two-token sentence repeated across three replies', async
   ])
 })
 
+test('an embedded two-word phrase needs four replies, a whole-sentence one needs three', async () => {
+  const sentences = [
+    'She noted down the time carefully.',
+    'She noted down the door firmly.',
+    'She noted down his name softly.',
+    'She noted down the cup slowly.',
+  ]
+  const embedded = (count) => [
+    { mes: 'Hello.' },
+    ...sentences.slice(0, count).map((mes) => ({ mes })),
+  ]
+  assert.deepEqual(await findTics(embedded(3)), [])
+  const rows = await findTics(embedded(4))
+  assert.ok(rows.some((row) => row.phrase.toLowerCase().includes('noted down')))
+})
+
 test('drops a proper noun without breaking the phrase that follows it', async () => {
   const messages = [
     { mes: 'Hello.' },

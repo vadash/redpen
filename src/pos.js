@@ -82,6 +82,7 @@ const DISCARD_AFTER_AT = new Set(['least', 'once', 'all', 'first'])
 // `at him`) is ordinary prose placement, not the indictment cadence.
 const DISCARD_SECOND = new Set(['the', 'this', 'that', 'him', 'her', 'them'])
 const POSSESSIVE_WORDS = new Set(['her', 'his', 'their', 'my', 'your', 'its', 'our'])
+const INDICTMENT_LEAD = new Set(['and', 'no', 'so', 'well'])
 const GOLDFISH_MAX_DISTANCE = 10
 const GOLDFISH_SUBJECTS = new Set(['he', 'she', 'they', 'i', 'we'])
 // Prefilter before the structural matchers: most sentences hold none of the
@@ -249,7 +250,12 @@ function indictmentEndAt(text, range, terms, fromAt) {
  * @returns {MatchRange | null}
  */
 function indictmentRange(text, range, terms, matched) {
-  if (matched[0] !== terms[0]) return null
+  const youAt = terms.indexOf(/** @type {Term} */ (matched[0]))
+  if (
+    youAt < 0 ||
+    !terms.slice(0, youAt).every((term) => INDICTMENT_LEAD.has(term.text.toLowerCase()))
+  )
+    return null
   const verbAt = terms.indexOf(/** @type {Term} */ (matched[matched.length - 1]))
   if (verbAt < 1) return null
   const afterVerb = terms[verbAt + 1]?.text.toLowerCase()
@@ -301,7 +307,7 @@ function extendOverPossessive(text, terms, span) {
 const STRUCTURAL_DESCRIPTIONS = [
   'white knuckles: knuckles, optional that, then turn, turned, turning, go, went, bleach or blanched, then white; a preceding possessive is included',
   'goldfish mouth: mouth, lips or jaw followed by verbs that open, close, then open again within 10 terms with no subject pronoun (he, she, they, i, we) between; a trailing again is included and a preceding possessive is included',
-  'courtroom indictment: you plus a verb phrase opening the sentence, followed by two comma-led prepositional locatives (first in, on or at; second at, on, before or after and not led by the, this, that, him, her or them); discourse phrases such as in fact or at least do not count, and you did well, right, great, good, fine or best is spared',
+  'courtroom indictment: you plus a verb phrase opening the sentence (an and/no/so/well lead-in is allowed), followed by two comma-led prepositional locatives (first in, on or at; second at, on, before or after and not led by the, this, that, him, her or them); discourse phrases such as in fact or at least do not count, and you did well, right, great, good, fine or best is spared',
 ]
 
 /**
@@ -481,7 +487,10 @@ function parseLemmas(nlp, text) {
  * `-ing`/`-ed` nouns in the built-in list (`hearing`, `ruling`,
  * `filing`) parse bare as gerunds, so they trap the same way: exact
  * legal-noun matches stay, but `V:hear`/`V:file` never reach ordinary
- * verbs (`heard a noise`, `filed a nail`).
+ * verbs (`heard a noise`, `filed a nail`). `balance`, `claim`, and
+ * `permit` trap the same way: their inflections (`balanced on the
+ * railing`, `claiming credit`, `weather permitting`) are ordinary
+ * physical verbs, so only the exact listed forms match.
  * @type {ReadonlySet<string>}
  */
 const TRAP_ENTRIES = new Set([
@@ -497,6 +506,10 @@ const TRAP_ENTRIES = new Set([
   'banking',
   'accounting',
   'financing',
+  'balance',
+  'claim',
+  'claims',
+  'permit',
 ])
 
 /**

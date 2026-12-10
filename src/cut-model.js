@@ -36,12 +36,14 @@
  * @property {boolean} useDefaultWords
  * @property {string | string[]} customWords
  * @property {string | string[]} opaqueTags
+ * @property {boolean} [scorchOpaque]
  * @typedef {Object} ModelContext
  * @property {string} masked
  * @property {ReadonlyArray<readonly [number, number]>} statuses
  * @property {ReadonlyArray<readonly [number, number]>} quotes
  * @property {string} narration
  * @property {ReadonlyArray<readonly [number, number]>} guarded
+ * @property {ReadonlyArray<readonly [number, number]>} tokenRanges
  * @typedef {Object} ScorchPiece
  * @property {string} text
  * @property {number} start
@@ -71,7 +73,7 @@
  */
 
 import { parseMarkup } from './markup.js'
-import { sentences } from './text.js'
+import { mergeRanges, sentences } from './text.js'
 import {
   HAS_WORD,
   MIN_WORDS_KEPT,
@@ -113,6 +115,68 @@ const CLAUSE_OPENERS = new Set([
   'whereas',
   'once',
   'with',
+])
+// Coordinators bare-opening a tail usually join noun phrases (`mouth and
+// nose`); a tail starting at one needs clause punctuation before it.
+const COORDINATORS = new Set(['and', 'but', 'or', 'nor', 'so', 'yet'])
+// First kept word of a head remainder must be able to open a sentence:
+// pronoun, determiner, preposition, subordinator, or adverb. A bare verb
+// continuation (`…, dropped to a low rasp.`) is a fragment, not a head cut.
+const HEAD_OPENERS = new Set([
+  'he',
+  'she',
+  'it',
+  'they',
+  'we',
+  'i',
+  'you',
+  'the',
+  'a',
+  'an',
+  'this',
+  'that',
+  'these',
+  'those',
+  'his',
+  'her',
+  'their',
+  'its',
+  'my',
+  'your',
+  'our',
+  'in',
+  'on',
+  'at',
+  'to',
+  'from',
+  'with',
+  'by',
+  'for',
+  'after',
+  'before',
+  'while',
+  'when',
+  'as',
+  'there',
+  'here',
+  'then',
+  'now',
+  'still',
+  'already',
+  'just',
+  'only',
+  'even',
+  'also',
+  'soon',
+  'once',
+  'if',
+  'because',
+  'although',
+  'though',
+  'unless',
+  'whereas',
+  'until',
+  'since',
 ])
 // Filler words may score cold inside an otherwise hot tail; content words may not.
 const TAIL_FILLER = new Set([
@@ -160,13 +224,14 @@ function tailOf(scored, keptCredit = 0) {
   const before = scored[scored.indexOf(first) - 1]
   const { end } = last
   if (before && TAIL_PUNCTUATION.has(before.text)) return { start: before.start, end }
-  if (CLAUSE_OPENERS.has(first.text.toLowerCase())) return { start: first.start, end }
+  if (CLAUSE_OPENERS.has(first.text.toLowerCase()) && !COORDINATORS.has(first.text.toLowerCase()))
+    return { start: first.start, end }
   const opener = words[w - 1]
-  if (CLAUSE_OPENERS.has(opener.text.toLowerCase())) {
+  if (opener && CLAUSE_OPENERS.has(opener.text.toLowerCase())) {
     const beforeOpener = scored[scored.indexOf(opener) - 1]
-    const start =
-      beforeOpener && TAIL_PUNCTUATION.has(beforeOpener.text) ? beforeOpener.start : opener.start
-    return { start, end }
+    if (beforeOpener && TAIL_PUNCTUATION.has(beforeOpener.text))
+      return { start: beforeOpener.start, end }
+    if (!COORDINATORS.has(opener.text.toLowerCase())) return { start: opener.start, end }
   }
   return null
 }
@@ -213,6 +278,11 @@ function headOf(scored) {
   if (head.filter(hot).length * 2 < head.length) return null
   const after = scored[/** @type {number} */ (atWord.get(words[last])) + 1]
   if (!after || !TAIL_PUNCTUATION.has(after.text)) return null
+  const remainder = words[last + 1]
+  if (!remainder) return null
+  const remainderWord = remainder.text.toLowerCase()
+  const properNoun = /^\p{Lu}/u.test(remainder.text)
+  if (!properNoun && !HEAD_OPENERS.has(remainderWord) && !remainderWord.endsWith('ly')) return null
   return { start: first.start, end: after.end }
 }
 
@@ -398,16 +468,19 @@ async function modelDecide(sentence, context, settings, score) {
   const { inner, body } = held
   const decision = await modelSentence(body, score, settings, held.keptCredit)
   if (!decision) return null
+  const stops = mergeRanges([...context.guarded, ...context.tokenRanges])
   if (decision.kind === 'both') {
     const head = headRange(
       context.narration,
       inner.start + decision.head.start,
       inner.start + decision.head.end,
+      stops,
     )
     const tail = tailRange(
       context.narration,
       inner.start + decision.tail.start,
       inner.start + decision.tail.end,
+      stops,
     )
     if (head.end <= head.start || tail.end <= tail.start) return null
     return {
@@ -421,10 +494,20 @@ async function modelDecide(sentence, context, settings, score) {
   }
   const range =
     decision.kind === 'sentence'
-      ? sentenceRange(context.narration, sentence, inner)
+      ? sentenceRange(context.narration, sentence, inner, stops)
       : decision.kind === 'tail'
-        ? tailRange(context.narration, inner.start + decision.start, inner.start + decision.end)
-        : headRange(context.narration, inner.start + decision.start, inner.start + decision.end)
+        ? tailRange(
+            context.narration,
+            inner.start + decision.start,
+            inner.start + decision.end,
+            stops,
+          )
+        : headRange(
+            context.narration,
+            inner.start + decision.start,
+            inner.start + decision.end,
+            stops,
+          )
   if (range.end <= range.start) return null
   return {
     kind: decision.kind,

@@ -28,11 +28,13 @@
  * @property {ReadonlyArray<readonly [number, number]>} statuses
  * @property {ReadonlyArray<readonly [number, number]>} quotes
  * @property {ReadonlyArray<readonly [number, number]>} guarded
+ * @property {ReadonlyArray<readonly [number, number]>} tokenRanges
  * @typedef {Object} ScorchLane
  * @property {string} masked
  * @property {ReadonlyArray<readonly [number, number]>} labels
  * @property {ReadonlyArray<readonly [number, number]>} quotes
  * @property {ReadonlyArray<readonly [number, number]>} guarded
+ * @property {ReadonlyArray<readonly [number, number]>} tokenRanges
  * @typedef {Object} TicLane
  * @property {string} masked
  * @property {ReadonlyArray<readonly [number, number]>} quotes
@@ -52,6 +54,7 @@
  * @property {TicLane} tic
  * @typedef {Object} MarkupOptions
  * @property {string | string[]} [opaqueTags]
+ * @property {boolean} [scorchOpaque] When false the scorch lane hides opaque contents like the model lane; default true keeps the ADR 0001 scorch-inside-opaque behaviour.
  */
 
 import { blankRanges, mergeRanges, subtractRanges } from './text.js'
@@ -314,7 +317,7 @@ function unclosedRanges(tags) {
     .map((tag) => /** @type {Range} */ ([tag.openEnd, Math.max(tag.end, tag.openEnd)]))
 }
 
-// The model lane reads no opaque content, while the scorch lane must find words inside it.
+// The model lane reads no opaque content, while the scorch lane finds words inside it unless scorchOpaque is false.
 // Both lanes hide an unclosed tag up to its known end: an ancestor's close, or EOF.
 // Lane views build on first access, so a caller pays only for its lane.
 /**
@@ -322,7 +325,7 @@ function unclosedRanges(tags) {
  * @param {MarkupOptions} [options]
  * @returns {ParsedMarkup}
  */
-function parseMarkup(text, { opaqueTags = [] } = {}) {
+function parseMarkup(text, { opaqueTags = [], scorchOpaque = true } = {}) {
   const { tags, markupRanges, rawRanges, opaqueRanges } = scanMarkup(text, { opaqueTags })
   const unclosed = unclosedRanges(tags)
   const modelMasked = blankRanges(text, [
@@ -331,9 +334,18 @@ function parseMarkup(text, { opaqueTags = [] } = {}) {
     ...unclosed,
     ...opaqueRanges,
   ])
-  const scorchMasked = blankRanges(text, [...markupRanges, ...rawRanges, ...unclosed])
+  const scorchMasked = blankRanges(text, [
+    ...markupRanges,
+    ...rawRanges,
+    ...unclosed,
+    ...(scorchOpaque ? [] : opaqueRanges),
+  ])
   const modelGuarded = frozenRanges([...opaqueRanges, ...rawRanges, ...unclosed])
-  const scorchGuarded = frozenRanges([...rawRanges, ...unclosed])
+  const scorchGuarded = frozenRanges([
+    ...rawRanges,
+    ...unclosed,
+    ...(scorchOpaque ? [] : opaqueRanges),
+  ])
   const tokenRanges = frozenRanges([...markupRanges, ...rawRanges])
   /** @type {ModelLane | undefined} */
   let model
@@ -349,11 +361,11 @@ function parseMarkup(text, { opaqueTags = [] } = {}) {
     tokenRanges,
     skipRanges: frozenRanges([...tokenRanges, ...modelGuarded]),
     get model() {
-      model ??= modelLane(modelMasked, modelGuarded)
+      model ??= modelLane(modelMasked, modelGuarded, tokenRanges)
       return model
     },
     get scorch() {
-      scorch ??= scorchLane(scorchMasked, scorchGuarded)
+      scorch ??= scorchLane(scorchMasked, scorchGuarded, tokenRanges)
       return scorch
     },
     get tic() {
@@ -414,7 +426,7 @@ function pruneEmptyTags(text, { opaqueTags = [] } = {}) {
 const HAS_WORD = /[\p{L}\p{N}]/u
 const DIGIT_CHAR = /\d/u
 const STATUS_LINE = /^\s*\[[^\]]*\]\s*$/u
-const FIELD_LABEL = /^\s*[A-Za-z][A-Za-z0-9 _-]{0,40}:/u
+const FIELD_LABEL = /^\s*(?:[-*•]\s*)?(?:\[[^\]]*\]\s*)?[A-Za-z][A-Za-z0-9 _-]{0,40}:/u
 const OPENING_QUOTES = new Set(['“', '«'])
 const CLOSING_QUOTES = new Set(['”', '»'])
 
@@ -541,7 +553,7 @@ function frozenCopy(ranges) {
  * @param {ReadonlyArray<ReadonlyRange>} guarded
  * @returns {ModelLane}
  */
-function modelLane(masked, guarded) {
+function modelLane(masked, guarded, tokenRanges) {
   const statuses = statusRanges(masked)
   const quotes = quoteRanges(masked)
   return Object.freeze({
@@ -550,6 +562,7 @@ function modelLane(masked, guarded) {
     statuses: frozenCopy(statuses),
     quotes: frozenCopy(quotes),
     guarded: frozenRanges([...guarded, ...quotes, ...statuses]),
+    tokenRanges,
   })
 }
 
@@ -558,7 +571,7 @@ function modelLane(masked, guarded) {
  * @param {ReadonlyArray<ReadonlyRange>} guarded
  * @returns {ScorchLane}
  */
-function scorchLane(scorchMasked, guarded) {
+function scorchLane(scorchMasked, guarded, tokenRanges) {
   const statuses = statusRanges(scorchMasked)
   const masked = blankRanges(scorchMasked, statuses)
   return Object.freeze({
@@ -566,6 +579,7 @@ function scorchLane(scorchMasked, guarded) {
     labels: frozenCopy(labelRanges(masked)),
     quotes: frozenCopy(quoteRanges(masked)),
     guarded: frozenRanges([...guarded, ...statuses]),
+    tokenRanges,
   })
 }
 

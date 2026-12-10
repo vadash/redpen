@@ -34,6 +34,11 @@
  * @property {boolean} useDefaultWords
  * @property {string | string[]} customWords
  * @property {string | string[]} opaqueTags
+ * @property {boolean} [scorchOpaque]
+ * @property {boolean} [packQuotes]
+ * @property {boolean} [packBody]
+ * @property {boolean} [packErotica]
+ * @property {boolean} [packAggressive]
  * @typedef {Object} ModelDecision
  * @property {'sentence' | 'tail' | 'head' | 'both'} kind
  * @property {number} score
@@ -69,6 +74,7 @@
  * @property {ReadonlyArray<readonly [number, number]>} quotes
  * @property {string} narration
  * @property {ReadonlyArray<readonly [number, number]>} guarded
+ * @property {ReadonlyArray<readonly [number, number]>} tokenRanges
  * @typedef {Object} ScorchContext
  * @property {string} masked
  * @property {ReadonlyArray<readonly [number, number]>} labels
@@ -77,6 +83,7 @@
  * @property {ScorchPiece[]} found
  * @property {number} fallback
  * @property {ReadonlyArray<readonly [number, number]>} guarded
+ * @property {ReadonlyArray<readonly [number, number]>} tokenRanges
  * @typedef {ModelContext | ScorchContext} LaneContext
  * @typedef {Object} Lane
  * @property {(text: string, settings: Settings) => LaneContext | null | Promise<LaneContext | null>} context
@@ -186,6 +193,8 @@ async function scorchPlan(text, settings, surface) {
  * text, cuts, and spans in original coordinates and keep no
  * coordinate bookkeeping of their own. A remnant that empties the
  * reply, loses every word, or changes nothing reverts to `text`.
+ * Scorch `whole` spans mapped back can enclose a model head/tail span
+ * they subsume; those model entries drop from the report.
  * @param {string} text
  * @param {ModelDecision[]} model
  * @param {Settings} settings
@@ -211,32 +220,39 @@ async function applyCuts(text, model, settings) {
           removeRanges(intermediate, scorched.ranges),
         )
       : intermediate
-  const cuts = [
-    ...model.flatMap((cut) =>
-      cut.kind === 'both'
-        ? cut.ranges.map(([start, end], at) => ({
-            kind: at === 0 ? 'head' : 'tail',
+  const modelCutsReport = model.flatMap((cut) =>
+    cut.kind === 'both'
+      ? cut.ranges.map(([start, end], at) => ({
+          kind: at === 0 ? 'head' : 'tail',
+          score: cut.score,
+          removed: text.slice(start, end).trim(),
+          span: /** @type {Range} */ ([start, end]),
+        }))
+      : [
+          {
+            kind: cut.kind,
             score: cut.score,
-            removed: text.slice(start, end).trim(),
-            span: /** @type {Range} */ ([start, end]),
-          }))
-        : [
-            {
-              kind: cut.kind,
-              score: cut.score,
-              removed: text.slice(cut.ranges[0][0], cut.ranges[0][1]).trim(),
-              span: /** @type {Range} */ ([cut.ranges[0][0], cut.ranges[0][1]]),
-            },
-          ],
+            removed: text.slice(cut.ranges[0][0], cut.ranges[0][1]).trim(),
+            span: /** @type {Range} */ ([cut.ranges[0][0], cut.ranges[0][1]]),
+          },
+        ],
+  )
+  // Scorch spans index the post-model text; map each back through the
+  // model removal so every cut span is in original coordinates, and
+  // recompute `removed` from the original so casing the head pass
+  // changed cannot break slice(span) === removed.
+  const scorchCutsReport = scorched.cuts.map((cut) => {
+    const span = /** @type {Range} */ (mapSpans(text, dropped, [cut.span])[0])
+    return { ...cut, span, removed: text.slice(span[0], span[1]).trim() }
+  })
+  const wholeSpans = scorchCutsReport
+    .filter((cut) => cut.why?.verdict === 'whole')
+    .map((cut) => cut.span)
+  const cuts = [
+    ...modelCutsReport.filter(
+      (cut) => !wholeSpans.some(([start, end]) => cut.span[0] >= start && cut.span[1] <= end),
     ),
-    // Scorch spans index the post-model text; map each back through the
-    // model removal so every cut span is in original coordinates, and
-    // recompute `removed` from the original so casing the head pass
-    // changed cannot break slice(span) === removed.
-    ...scorched.cuts.map((cut) => {
-      const span = /** @type {Range} */ (mapSpans(text, dropped, [cut.span])[0])
-      return { ...cut, span, removed: text.slice(span[0], span[1]).trim() }
-    }),
+    ...scorchCutsReport,
   ]
   if (cuts.length === 0) return { text, cuts: [], spans: [], failed: false }
 
@@ -279,6 +295,11 @@ export const DEFAULTS = Object.freeze({
   useDefaultWords: true,
   customWords: '',
   opaqueTags: DEFAULT_OPAQUE,
+  scorchOpaque: true,
+  packQuotes: true,
+  packBody: true,
+  packErotica: false,
+  packAggressive: false,
 })
 
 /**
