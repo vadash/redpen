@@ -1,7 +1,7 @@
 // @ts-strict
 
 import { pieces, sentences } from './text.js'
-import { STRUCTURAL_HINT, structuralInSentence } from './scorch-tropes.js'
+import { hasStructuralHint, structuralInSentence } from './scorch-tropes.js'
 
 /**
  * @typedef {Object} Term
@@ -394,7 +394,7 @@ function analyzeSlice(nlp, slice, structural = true) {
     const terms = termsOf(doc)
     found.tagsBySpan = tagsBySpanOf(terms)
     found.lemmasBySpan = lemmasBySpanOf(doc, terms)
-    if (structural && STRUCTURAL_HINT.test(slice)) {
+    if (structural && hasStructuralHint(slice)) {
       found.structural = structuralInSentence(slice, { start: 0, end: slice.length }, doc, termsOf)
     }
     storeSlice(key, found)

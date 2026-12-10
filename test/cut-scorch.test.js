@@ -442,7 +442,7 @@ test('built-in patterns spare ordinary English and still catch tally fragments',
     'He nods there. Point one. She sits down.',
     'He nods there. Count: three for the ledger. She sits down.',
     'He nods there. Exhibit A: the ledger page. She sits down.',
-    'He nods there. You did the dishes, in the sink, at midnight sharp. She sits down.',
+    'He nods there. You did the dishes, in the sink, before midnight, at dawn sharp. She sits down.',
   ]
   const kept = 'He nods there. She sits down.'
   const caughtResults = await Promise.all(caught.map((text) => scorch(text, defaults)))
@@ -557,6 +557,9 @@ test('structural patterns cut goldfish-mouth and white-knuckles sentences', asyn
   const spared = [
     'He nods there. She opens her mouth to speak. She sits down.',
     'He nods there. His knuckles turned red around the cup. She sits down.',
+    'He nods there. Her mouth opens, a sound close to a sob escaping now today. She sits down.',
+    'He nods there. Her mouth opens as the door closes now today. She sits down.',
+    'He nods there. Your mouth opens, and you close your eyes now today. She sits down.',
   ]
   const sparedResults = await Promise.all(spared.map((text) => scorch(text, defaults)))
   sparedResults.forEach((result, at) => {
@@ -568,11 +571,11 @@ test('structural indictment cuts every verb, spare praise and uncommaed prose', 
   const defaults = { useDefaultWords: true, customWords: '' }
   const kept = 'He nods there. She sits down.'
   const tropes = [
-    'You left the key, on the counter, at noon.',
-    'You stood there, in the doorway, at midnight.',
-    '"You left the key, on the counter, at noon."',
-    'And you left the key, on the counter, at noon.',
-    'No, you left the key, on the counter, at noon.',
+    'You left the key, on the counter, before noon, at dawn.',
+    'You stood there, in the doorway, before midnight, at dawn.',
+    '"You left the key, on the counter, before noon, at dawn."',
+    'And you left the key, on the counter, before noon, at dawn.',
+    'No, you left the key, on the counter, before noon, at dawn.',
   ]
   const results = await Promise.all(
     tropes.map((trope) => scorch(`He nods there. ${trope} She sits down.`, defaults)),
@@ -586,6 +589,10 @@ test('structural indictment cuts every verb, spare praise and uncommaed prose', 
     'He nods there. You sat down, in silence, at the table. She sits down.',
     'He nods there. You looked up, in surprise, at the noise. She sits down.',
     'He nods there. You sat down, in the chair, at the table. She sits down.',
+    'He nods there. You left the key, on the counter, at noon. She sits down.',
+    'He nods there. You fell asleep, in my arms, before midnight. She sits down.',
+    'He nods there. You kissed her, on the mouth, on a dare. She sits down.',
+    'He nods there. You waited, in the hallway, after class. She sits down.',
   ]
   const sparedResults = await Promise.all(spared.map((text) => scorch(text, defaults)))
   sparedResults.forEach((result, at) => {
@@ -598,7 +605,7 @@ test('an indictment ending in an ellipsis keeps its attribution', async () => {
   assert.equal(
     (
       await scorch(
-        'He nods first. "You left the cup, in the kitchen, at noon…" she said slowly today now. She waits there.',
+        'He nods first. "You left the cup, in the kitchen, before noon, at dawn…" she said slowly today now. She waits there.',
         defaults,
       )
     ).text,
@@ -738,10 +745,10 @@ test('a triple repeat does not cross into a clause with real content', async () 
   assert.equal(text, original)
   assert.equal(cuts.length, 0)
 })
-
 test('packBody off keeps the indictment, default words off kills it', async () => {
   const defaults = { useDefaultWords: true, customWords: '' }
-  const trope = 'He nods there. You left the key, on the counter, at noon. She sits down.'
+  const trope =
+    'He nods there. You left the key, on the counter, before noon, at dawn. She sits down.'
   assert.equal(
     (await scorch(trope, { ...defaults, packBody: false })).text,
     'He nods there. She sits down.',
