@@ -4,8 +4,15 @@
     "filePath": "repomix-output.md",
     "style": "markdown",
     "compress": false,
-    "patterns": [{ "pattern": "test/**/*.js", "compress": true }],
-    "headerText": "Redpen pack. Source, types, UI, and curated docs are verbatim. Tests are tree-sitter compressed (signatures and structure only). Omitted on purpose: package-lock.json, LICENSE, assets/, test/reference.json, hook scripts, and CI/editor config."
+    "patterns": [
+      { "pattern": "test/scorer.js" },
+      { "pattern": "test/**/*.js", "compress": true },
+      { "pattern": "scripts/lab.js", "compress": true },
+      { "pattern": "biome.json", "directoryStructureOnly": true },
+      { "pattern": "tsconfig.json", "directoryStructureOnly": true }
+    ],
+    "tokenBudget": 105000,
+    "headerText": "Redpen pack. Raw: src/, index.js, settings.html, style.css, types/, test/scorer.js, package.json, manifest.json, README.md, GLOSSARY.md, AGENTS.md, docs/design.md, docs/adr/. Compressed (structure only): test/*.test.js, scripts/lab.js. Structure-only: biome.json, tsconfig.json. JSDoc comments are kept on purpose: they carry the checkJs types. Omitted on purpose: package-lock.json, LICENSE, assets/, 3rdparty/ (vendored libraries), proto/, test/reference.json (tokenizer fixture), scripts/bump.mjs, scripts/pre-commit.js, scripts/setup-hooks.js, .github/, .vscode/, .githooks/."
   },
   "include": [
     "index.js",
@@ -21,6 +28,8 @@
     "repomix.config.json",
     "README.md",
     "GLOSSARY.md",
+    "AGENTS.md",
+    "docs/design.md",
     "docs/adr/*.md",
     "test/**/*.js"
   ],
