@@ -434,9 +434,12 @@ async function openCuts(id) {
     customButtons: [{ text: 'Restore original', result: POPUP_RESULT.CUSTOM1 }],
   })
   if (result !== POPUP_RESULT.CUSTOM1 || epoch !== chatEpoch) return
-  const current = context().chat[id]
-  if (!current) return
-  let restored = restoreMessage(current)
+  // The slot may have been deleted or replaced while the popup was open
+  // (same chat, so the epoch alone cannot catch it); never restore into
+  // whichever message now sits at `id`.
+  if (context().chat[id] !== message) return
+  let target = message
+  let restored = restoreMessage(target)
   if (restored === 'diverged') {
     const confirm = await callGenericPopup(
       'This message changed since Redpen cut it. Restoring discards those changes.',
@@ -445,14 +448,13 @@ async function openCuts(id) {
       { okButton: 'Restore original', cancelButton: 'Cancel' },
     )
     if (confirm !== POPUP_RESULT.AFFIRMATIVE || epoch !== chatEpoch) return
-    const latest = context().chat[id]
-    if (!latest) return
-    restored = restoreMessage(latest, true)
+    target = context().chat[id]
+    if (target !== message) return
+    restored = restoreMessage(target, true)
   }
-  if (restored === 'none') return
-  if (epoch !== chatEpoch) return
+  if (restored === 'none' || epoch !== chatEpoch) return
   await finalize({
-    render: () => renderMessage(id, current),
+    render: () => renderMessage(id, target),
     sweepId: id,
   })
 }
@@ -681,10 +683,6 @@ async function mountSettings() {
   statusEl = /** @type {HTMLElement | null} */ (panel.querySelector('[data-redpen-status]'))
   ticsEl = /** @type {HTMLElement | null} */ (panel.querySelector('[data-redpen-tics]'))
   wordsEl = /** @type {HTMLTextAreaElement | null} */ (panel.querySelector('#redpen_words'))
-  if (wordsEl) {
-    if (wordsEl.value && !wordsEl.value.endsWith('\n')) wordsEl.value += '\n'
-    wordsEl.setSelectionRange(wordsEl.value.length, wordsEl.value.length)
-  }
   processButton?.addEventListener('click', () => {
     if (batchRunning) batchCancelled = true
     else void runBatch()
