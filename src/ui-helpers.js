@@ -4,6 +4,8 @@
 // (context(), saving) stays in index.js; these take plain objects.
 
 /** @typedef {import('./types.js').Range} Range */
+/** @typedef {import('./types.js').Cut} Cut */
+/** @typedef {import('./types.js').WhyHit} WhyHit */
 
 import { DEFAULT_OPAQUE, DEFAULT_WORDS, splitList } from './lists.js'
 
@@ -90,22 +92,121 @@ function escapeHtml(text) {
 }
 
 /**
+ * Human labels for scorch guard names in `why.guards`.
+ * @type {Record<string, string>}
+ */
+const GUARD_LABELS = {
+  fraction: 'listed words take most of it',
+  below: 'remnant below the word floor',
+  dangling: 'remnant would dangle',
+  'verb-stranded': 'remnant would strand a verb',
+  'hud-capped': 'capped to matched words in a HUD',
+  'comma-trim': 'comma-led clause trim',
+}
+
+const LEMMA_PREFIX = /^[NV]:/u
+
+/**
+ * One scorch hit as `` "text" `` plus its source qualifier, when any.
+ * @param {WhyHit} hit
+ * @returns {string}
+ */
+function whyHitText(hit) {
+  const base = `"${hit.text}"`
+  if (hit.source === 'lemma') {
+    const lemma = (hit.lemma ?? '').replace(LEMMA_PREFIX, '')
+    return lemma ? `${base} (lemma ${lemma})` : base
+  }
+  if (hit.source === 'regex') return `${base} (pattern)`
+  if (hit.source === 'structural') return `${base} (structural trope)`
+  return base
+}
+
+/**
+ * Plain-text reason one cut fired: model kind and percentage score, or the
+ * scorch verdict with its hits and the guards that shaped the cut.
+ * @param {Cut} cut
+ * @returns {string}
+ */
+function cutWhy(cut) {
+  if (cut.why) {
+    const hits = cut.why.hits.map(whyHitText).join(', ') || 'listed match'
+    const guards = cut.why.guards.map((guard) => GUARD_LABELS[guard] ?? guard)
+    return `Scorch ${cut.why.verdict}: ${hits}${guards.length > 0 ? ` — ${guards.join('; ')}` : ''}`
+  }
+  const score = cut.score !== undefined ? ` (${Math.round(cut.score * 100)}%)` : ''
+  if (cut.kind === 'sentence') return `Model whole sentence${score}`
+  if (cut.kind === 'tail') return `Model tail${score}`
+  if (cut.kind === 'head') return `Model head${score}`
+  return `Cut${score}`
+}
+
+/**
+ * Display entries for `cutsBody`: record cuts in span order when present,
+ * else the raw spans of legacy span-only records.
+ * @param {{ spans: Range[], cuts?: Cut[] }} record
+ * @returns {{ span: Range, cut: Cut | null }[]}
+ */
+function cutEntries(record) {
+  const cuts = (record.cuts ?? []).filter((cut) => Array.isArray(cut.span))
+  return cuts.length > 0
+    ? [...cuts]
+        .sort((a, b) => a.span[0] - b.span[0] || a.span[1] - b.span[1])
+        .map((cut) => ({ span: cut.span, cut }))
+    : record.spans.map((span) => ({ span, cut: null }))
+}
+
+/**
+ * One struck span and its why-list item: with a cut, the span carries a
+ * `` #number reason `` title and the item quotes a truncated excerpt of
+ * what was removed; span-only entries render the bare struck span.
+ * @param {string} removed
+ * @param {Cut | null} cut
+ * @param {number} number
+ * @returns {{ html: string, item: string | null }}
+ */
+function struckSpan(removed, cut, number) {
+  if (!cut)
+    return { html: `<span class="redpen-deleted">${escapeHtml(removed)}</span>`, item: null }
+  const reason = cutWhy(cut)
+  const excerpt = cut.removed?.trim() ? cut.removed.trim() : removed.trim()
+  const shown = excerpt.length > 48 ? `${excerpt.slice(0, 48).trimEnd()}…` : excerpt
+  return {
+    html: `<span class="redpen-deleted" title="${escapeHtml(`#${number} ${reason}`)}">${escapeHtml(removed)}</span>`,
+    item: `<li>${escapeHtml(`"${shown}" — ${reason}`)}</li>`,
+  }
+}
+
+/**
  * Cuts view body: original text with each span wrapped in a deleted
- * marker, spans clamped to forward order.
- * @param {{ original: string, spans: Range[] }} record
+ * marker, spans clamped to forward order. When the record carries cuts,
+ * each span gets a reason title and a numbered why list follows the diff
+ * (same numbering); legacy span-only records render the bare diff.
+ * @param {{ original: string, spans: Range[], cuts?: Cut[] }} record
  * @returns {string}
  */
 function cutsBody(record) {
+  const entries = cutEntries(record)
   let html = ''
   let pos = 0
-  for (const [start, end] of record.spans) {
-    const from = Math.max(start, pos)
+  /** @type {string[]} */
+  const items = []
+  for (const { span, cut } of entries) {
+    const from = Math.max(span[0], pos)
     if (from > pos) html += escapeHtml(record.original.slice(pos, from))
-    const removed = record.original.slice(from, Math.max(end, from))
-    html += `<span class="redpen-deleted">${escapeHtml(removed)}</span>`
-    pos = Math.max(end, from)
+    const removed = record.original.slice(from, Math.max(span[1], from))
+    if (cut && removed.trim().length === 0) {
+      pos = Math.max(span[1], from)
+      continue
+    }
+    const { html: spanHtml, item } = struckSpan(removed, cut, items.length + 1)
+    html += spanHtml
+    if (item) items.push(item)
+    pos = Math.max(span[1], from)
   }
-  return html + escapeHtml(record.original.slice(pos))
+  html += escapeHtml(record.original.slice(pos))
+  if (items.length > 0) html += `<ol class="redpen-cuts-why">${items.join('')}</ol>`
+  return html
 }
 
 /**
@@ -137,4 +238,4 @@ function ensureTicListsOf(metadata) {
   return /** @type {{ dismissed: string[], adopted: string[] }} */ (stored)
 }
 
-export { applySettings, cutsBody, ensureTicListsOf, escapeHtml, ticListsOf }
+export { applySettings, cutWhy, cutsBody, ensureTicListsOf, escapeHtml, ticListsOf }

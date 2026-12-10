@@ -99,11 +99,22 @@
 .redpen-deleted {
   color: var(--error-color, rgb(229, 83, 75));
   text-decoration: line-through;
+  cursor: help;
 }
 
 .redpen-cuts-text {
   white-space: pre-wrap;
   overflow-wrap: break-word;
+}
+
+.redpen-cuts-why {
+  margin: 12px 0 0;
+  padding-left: 1.5em;
+  text-align: left;
+}
+
+.redpen-cuts-why li {
+  margin: 4px 0;
 }
 
 .redpen-tics:not([hidden]) {

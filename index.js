@@ -52,6 +52,7 @@ let ticsEl = null
 /** @type {HTMLTextAreaElement | null} */
 let wordsEl = null
 let batchRunning = false
+let ticBusy = false
 let batchCancelled = false
 let chatChanged = false
 let chatEpoch = 0
@@ -153,8 +154,16 @@ function ticButton(text, onClick) {
   button.type = 'button'
   button.className = 'menu_button'
   button.textContent = text
+  button.disabled = ticBusy
   button.addEventListener('click', onClick)
   return button
+}
+
+/** @param {boolean} disabled */
+function setTicButtonsDisabled(disabled) {
+  ticsEl?.querySelectorAll('button').forEach((button) => {
+    button.disabled = disabled
+  })
 }
 
 /** @param {Awaited<ReturnType<typeof findTics>>[number]} row */
@@ -266,13 +275,19 @@ async function refreshTics() {
  * @returns {Promise<void>}
  */
 async function ticAction(message, toastText, action) {
+  if (ticBusy) return
+  ticBusy = true
+  setTicButtonsDisabled(true)
   try {
     await action()
     await trySave()
     await refreshTics()
   } catch (error) {
     reportError(error, message, toastText)
-    void refreshTics()
+    await refreshTics()
+  } finally {
+    ticBusy = false
+    setTicButtonsDisabled(false)
   }
 }
 
