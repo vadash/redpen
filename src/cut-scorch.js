@@ -5,12 +5,15 @@
 /** @typedef {import('./types.js').Range} Range */
 /** @typedef {import('./types.js').ReadonlyRange} ReadonlyRange */
 /** @typedef {import('./types.js').Sentence} Sentence */
+/** @typedef {import('./types.js').Settings} Settings */
 /** @typedef {import('./types.js').ScorchDecision} ScorchDecision */
+/** @typedef {import('./types.js').ScorchWhy} ScorchWhy */
 /** @typedef {import('./types.js').Match} Match */
 /** @typedef {import('./types.js').ScorchContext} ScorchContext */
 
-import { core, coreSpan, lowercaseAfter, trailingQuote } from './cut-text.js'
+import { core, coreSpan, lowercaseAfter, overlapsGuarded, trailingQuote } from './cut-text.js'
 import { guardNames, guardsOf, partialVerdict, piecesIn, removedBy } from './scorch-guards.js'
+import { scorchContext } from './scorch-match.js'
 import { contains, mergeRanges, sentences, subtractRanges } from './text.js'
 const QUOTE_END_PUNCTUATION = /[.!?,…]/u
 
@@ -45,7 +48,7 @@ function hudCapped(context, start, end) {
  * a decision is skipped whole: cleanup prunes only empty `div`s, and a
  * styled div bubble may be intentional, so deleting the last words
  * would leave a husk. Decisions from different sentences are guarded
- * again in `scorchPlan` (`cut.js`), where all planned ranges are known.
+ * again in `plan`, where all planned ranges are known.
  * @param {ScorchContext} context
  * @param {ReadonlyArray<ReadonlyRange>} ranges
  * @returns {boolean}
@@ -448,4 +451,119 @@ function wholeSpan(sentence, context, whole, matches) {
   return ranges
 }
 
-export { scorchDecide }
+/**
+ * Whether every piece lies wholly inside some range.
+ * @param {ReadonlyArray<ReadonlyRange>} ranges
+ * @param {ReadonlyArray<{ start: number, end: number }>} pieces
+ * @returns {boolean}
+ */
+function coversAll(ranges, pieces) {
+  return pieces.every((piece) =>
+    ranges.some(([start, end]) => piece.start >= start && piece.end <= end),
+  )
+}
+
+/**
+ * Why payload for one merged scorch range: matches overlapping it dedupe by span (first registration wins), read in span order, and guards union in report order.
+ * @param {ScorchDecision[]} planned
+ * @param {string} text
+ * @param {number} start
+ * @param {number} end
+ * @param {((start: number, end: number) => string)} [surface] Hit-text slicer in original coordinates; the lane text can differ in casing after a head cut.
+ * @returns {ScorchWhy}
+ */
+function whyFor(planned, text, start, end, surface = (from, to) => text.slice(from, to)) {
+  const contributors = planned.filter((entry) =>
+    entry.ranges.some(([rangeStart, rangeEnd]) => rangeStart < end && start < rangeEnd),
+  )
+  /** @type {Match[]} */
+  const inside = []
+  /** @type {Set<string>} */
+  const seen = new Set()
+  for (const entry of contributors) {
+    for (const match of entry.matches) {
+      if (match.end <= start || match.start >= end) continue
+      const key = `${match.start}:${match.end}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      inside.push(match)
+    }
+  }
+  inside.sort((a, b) => a.start - b.start || a.end - b.end)
+  const picked = new Set(contributors.flatMap((entry) => entry.guards))
+  return {
+    hits: inside.map((match) => ({
+      text: surface(match.start, match.end),
+      source: match.source ?? 'word',
+      ...(match.lemma ? { lemma: match.lemma } : {}),
+    })),
+    verdict: contributors.some((entry) => entry.whole) ? 'whole' : 'partial',
+    guards: guardsOf(picked),
+  }
+}
+
+/**
+ * Scorch decisions for a context in sentence order, minus empty and
+ * guarded-crossing entries.
+ * @param {ScorchContext} context
+ * @returns {ScorchDecision[]}
+ */
+function scorchPlanned(context) {
+  /** @type {ScorchDecision[]} */
+  const planned = []
+  for (const sentence of context.sentences) {
+    const decided = scorchDecide(sentence, context)
+    if (!decided) continue
+    for (const entry of Array.isArray(decided) ? decided : [decided]) {
+      if (entry.ranges.length === 0 || overlapsGuarded(entry.ranges, context.guarded)) continue
+      planned.push(entry)
+    }
+  }
+  return planned
+}
+
+/**
+ * Scorch ranges and why payloads for `text`, aligned by index and kept
+ * apart from removal so both lanes apply in one owned sequence.
+ * @param {string} text
+ * @param {Settings} settings
+ * @param {((start: number, end: number) => string)} [surface] Slices lane-text ranges in original coordinates; defaults to the lane text itself.
+ * @returns {Promise<{ ranges: Range[], whys: ScorchWhy[] }>}
+ */
+async function plan(text, settings, surface) {
+  const context = await scorchContext(text, settings)
+  if (!context) return { ranges: [], whys: [] }
+  const planned = scorchPlanned(context)
+
+  // Keep the last sentence when removal would take every word, so redpen never reverts the whole reply.
+  let ranges = mergeRanges(planned.flatMap((entry) => entry.ranges))
+  // `emptiesOpaque` sees one decision at a time, so two condemned sentences
+  // inside one opaque element can jointly empty it. Mirror the whole-reply
+  // guard per opaque element: clear the last overlapping decision until a
+  // word survives inside each element.
+  for (const [opaqueStart, opaqueEnd] of context.opaqueRanges) {
+    const inside = context.found.filter(
+      (piece) => piece.start >= opaqueStart && piece.end <= opaqueEnd,
+    )
+    while (inside.length > 0 && coversAll(ranges, inside)) {
+      const last = [...planned]
+        .reverse()
+        .find((entry) =>
+          entry.ranges.some(([start, end]) => start < opaqueEnd && opaqueStart < end),
+        )
+      if (!last) break
+      last.ranges = []
+      ranges = mergeRanges(planned.flatMap((entry) => entry.ranges))
+    }
+  }
+  const covered = coversAll(ranges, context.found)
+  if (covered) {
+    const last = [...planned].reverse().find((entry) => entry.whole && entry.ranges.length > 0)
+    if (last) last.ranges = []
+    ranges = mergeRanges(planned.flatMap((entry) => entry.ranges))
+  }
+  if (ranges.length === 0) return { ranges: [], whys: [] }
+  return { ranges, whys: ranges.map(([start, end]) => whyFor(planned, text, start, end, surface)) }
+}
+
+export { plan }

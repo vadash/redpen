@@ -1,20 +1,10 @@
 // @ts-strict
 
 /** @typedef {import('./types.js').Range} Range */
-/** @typedef {import('./types.js').ReadonlyRange} ReadonlyRange */
 /** @typedef {import('./types.js').Score} Score */
-/** @typedef {import('./types.js').ScoredPiece} ScoredPiece */
-/** @typedef {import('./types.js').ScorchPiece} ScorchPiece */
-/** @typedef {import('./types.js').Sentence} Sentence */
 /** @typedef {import('./types.js').Settings} Settings */
 /** @typedef {import('./types.js').ModelDecision} ModelDecision */
-/** @typedef {import('./types.js').ScorchDecision} ScorchDecision */
-/** @typedef {import('./types.js').WhyHit} WhyHit */
-/** @typedef {import('./types.js').ScorchWhy} ScorchWhy */
 /** @typedef {import('./types.js').Cut} Cut */
-/** @typedef {import('./types.js').Match} Match */
-/** @typedef {import('./types.js').ModelContext} ModelContext */
-/** @typedef {import('./types.js').ScorchContext} ScorchContext */
 
 import {
   capitaliseAttributions,
@@ -24,10 +14,7 @@ import {
   mapSpans,
 } from './cut-finish.js'
 import { modelCuts } from './cut-model.js'
-import { scorchDecide } from './cut-scorch.js'
-import { overlapsGuarded } from './cut-text.js'
-import { guardsOf } from './scorch-guards.js'
-import { scorchContext } from './scorch-match.js'
+import { plan } from './cut-scorch.js'
 import { effectiveOpaqueTags, splitList } from './lists.js'
 import { removeRanges } from './markup.js'
 import { HAS_WORD, mergeRanges } from './text.js'
@@ -61,132 +48,11 @@ function insideSpan(span, outer) {
 }
 
 /**
- * Whether every piece lies wholly inside some range.
- * @param {ReadonlyArray<ReadonlyRange>} ranges
- * @param {ReadonlyArray<{ start: number, end: number }>} pieces
- * @returns {boolean}
- */
-function coversAll(ranges, pieces) {
-  return pieces.every((piece) =>
-    ranges.some(([start, end]) => piece.start >= start && piece.end <= end),
-  )
-}
-
-/**
  * @param {Partial<Settings>} [settings]
  * @returns {Settings}
  */
 function configOf(settings) {
   return { ...DEFAULTS, ...settings, opaqueTags: effectiveOpaqueTags(settings ?? {}) }
-}
-
-/**
- * Why payload for one merged scorch range: matches overlapping it dedupe by span (first registration wins), read in span order, and guards union in report order.
- * @param {ScorchDecision[]} planned
- * @param {string} text
- * @param {number} start
- * @param {number} end
- * @param {((start: number, end: number) => string)} [surface] Hit-text slicer in original coordinates; the lane text can differ in casing after a head cut.
- * @returns {ScorchWhy}
- */
-function whyFor(planned, text, start, end, surface = (from, to) => text.slice(from, to)) {
-  const contributors = planned.filter((entry) =>
-    entry.ranges.some(([rangeStart, rangeEnd]) => rangeStart < end && start < rangeEnd),
-  )
-  /** @type {Match[]} */
-  const inside = []
-  /** @type {Set<string>} */
-  const seen = new Set()
-  for (const entry of contributors) {
-    for (const match of entry.matches) {
-      if (match.end <= start || match.start >= end) continue
-      const key = `${match.start}:${match.end}`
-      if (seen.has(key)) continue
-      seen.add(key)
-      inside.push(match)
-    }
-  }
-  inside.sort((a, b) => a.start - b.start || a.end - b.end)
-  const picked = new Set(contributors.flatMap((entry) => entry.guards))
-  return {
-    hits: inside.map((match) => ({
-      text: surface(match.start, match.end),
-      source: match.source ?? 'word',
-      ...(match.lemma ? { lemma: match.lemma } : {}),
-    })),
-    verdict: contributors.some((entry) => entry.whole) ? 'whole' : 'partial',
-    guards: guardsOf(picked),
-  }
-}
-
-/**
- * Scorch decisions for a context in sentence order, minus empty and
- * guarded-crossing entries.
- * @param {ScorchContext} context
- * @returns {ScorchDecision[]}
- */
-function scorchPlanned(context) {
-  /** @type {ScorchDecision[]} */
-  const planned = []
-  for (const sentence of context.sentences) {
-    const decided = scorchDecide(sentence, context)
-    if (!decided) continue
-    for (const entry of Array.isArray(decided) ? decided : [decided]) {
-      if (entry.ranges.length === 0 || overlapsGuarded(entry.ranges, context.guarded)) continue
-      planned.push(entry)
-    }
-  }
-  return planned
-}
-/**
- * Scorch ranges and cuts for `text`, kept apart from removal so both lanes apply in one owned sequence.
- * @param {string} text
- * @param {Settings} settings
- * @param {((start: number, end: number) => string)} [surface] Slices lane-text ranges in original coordinates; defaults to the lane text itself.
- * @returns {Promise<{ cuts: Cut[], ranges: Range[] }>}
- */
-async function scorchPlan(text, settings, surface) {
-  const context = await scorchContext(text, settings)
-  if (!context) return { cuts: [], ranges: [] }
-  const planned = scorchPlanned(context)
-
-  // Keep the last sentence when removal would take every word, so redpen never reverts the whole reply.
-  let ranges = mergeRanges(planned.flatMap((entry) => entry.ranges))
-  // `emptiesOpaque` sees one decision at a time, so two condemned sentences
-  // inside one opaque element can jointly empty it. Mirror the whole-reply
-  // guard per opaque element: clear the last overlapping decision until a
-  // word survives inside each element.
-  for (const [opaqueStart, opaqueEnd] of context.opaqueRanges) {
-    const inside = context.found.filter(
-      (piece) => piece.start >= opaqueStart && piece.end <= opaqueEnd,
-    )
-    while (inside.length > 0 && coversAll(ranges, inside)) {
-      const last = [...planned]
-        .reverse()
-        .find((entry) =>
-          entry.ranges.some(([start, end]) => start < opaqueEnd && opaqueStart < end),
-        )
-      if (!last) break
-      last.ranges = []
-      ranges = mergeRanges(planned.flatMap((entry) => entry.ranges))
-    }
-  }
-  const covered = coversAll(ranges, context.found)
-  if (covered) {
-    const last = [...planned].reverse().find((entry) => entry.whole && entry.ranges.length > 0)
-    if (last) last.ranges = []
-    ranges = mergeRanges(planned.flatMap((entry) => entry.ranges))
-  }
-  if (ranges.length === 0) return { cuts: [], ranges: [] }
-
-  const cuts = ranges
-    .map(([start, end]) => ({
-      ...cutOf(text, 'scorch', [start, end]),
-      why: whyFor(planned, text, start, end, surface),
-    }))
-    .filter((cut) => cut.removed)
-  if (cuts.length === 0) return { cuts: [], ranges: [] }
-  return { cuts, ranges }
 }
 
 /**
@@ -233,20 +99,24 @@ async function applyCuts(text, model, settings) {
   const removal = modelRanges.length > 0 ? removeRanges(text, modelRanges) : null
   const intermediate = removal ? capitaliseHeads(text, heads, modelRanges, removal) : text
   const dropped = removal?.dropped ?? []
-  const scorched = await scorchPlan(intermediate, settings, (start, end) => {
+  const planned = await plan(intermediate, settings, (start, end) => {
     const [mapped] = mapSpans(text, dropped, /** @type {Range[]} */ ([[start, end]]))
     return mapped ? text.slice(mapped[0], mapped[1]) : ''
   })
+  const scorchCuts = planned.ranges
+    .map((range, at) => ({ ...cutOf(intermediate, 'scorch', range), why: planned.whys[at] }))
+    .filter((cut) => cut.removed)
+  const scorchRanges = scorchCuts.length > 0 ? planned.ranges : []
   let cutText = intermediate
-  if (scorched.ranges.length > 0) {
-    const scorchRemoval = removeRanges(intermediate, scorched.ranges)
-    const attributed = capitaliseAttributions(intermediate, scorched.ranges, scorchRemoval)
-    cutText = capitaliseScorchHeads(intermediate, scorched.ranges, {
+  if (scorchRanges.length > 0) {
+    const scorchRemoval = removeRanges(intermediate, scorchRanges)
+    const attributed = capitaliseAttributions(intermediate, scorchRanges, scorchRemoval)
+    cutText = capitaliseScorchHeads(intermediate, scorchRanges, {
       text: attributed,
       dropped: scorchRemoval.dropped,
     })
   }
-  const cuts = reportCuts(text, model, scorched.cuts, dropped)
+  const cuts = reportCuts(text, model, scorchCuts, dropped)
   if (cuts.length === 0) return { text, cuts: [], spans: [], failed: false }
 
   const result = cleanup(cutText, settings.opaqueTags ?? [])
@@ -254,7 +124,7 @@ async function applyCuts(text, model, settings) {
   if (!HAS_WORD.test(result) && HAS_WORD.test(text))
     return { text, cuts: [], spans: [], failed: false }
   if (result === text) return { text, cuts: [], spans: [], failed: false }
-  const spans = mergeRanges([...modelRanges, ...mapSpans(text, dropped, scorched.ranges)])
+  const spans = mergeRanges([...modelRanges, ...mapSpans(text, dropped, scorchRanges)])
   return { text: result, cuts, spans, failed: false }
 }
 
