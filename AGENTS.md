@@ -23,17 +23,17 @@ Shipped as plain browser ES modules (no build step). Entry point: `index.js` (Si
 
 Pipeline order in `src/cut.js` (`redpen()`):
 
-1. **Markup scan (`src/markup.js`):** Single source of truth for tag balance, `opaqueRanges`, `rawRanges`, unclosed tags, `quoteRanges`, `statusRanges`, `labelRanges`, and `cappedRanges` (opaque HUD rows).
-   - **Coordinate invariant:** Masking (`blankRanges` in `src/text.js`) replaces masked characters with `' '` (preserving string length; `adjacentQuoteBreaks` turns `' '` → `'\n'` so `Intl.Segmenter` splits adjacent quotes). All spans stay in exact character offsets.
+1. **Markup scan (`src/markup.js`):** Single source of truth for tag balance, `opaqueRanges`, `rawRanges`, unclosed tags, `quoteRanges`, `statusRanges`, `labelRanges`, and `cappedRanges` (opaque HUD rows). Lane views come from one policy table (`LANES` rows via `parseMarkup(text).lane(policy)`).
+   - **Coordinate invariant:** Masking (`blankRanges` in `src/text.js`) replaces masked characters with `' '` (preserving string length; `adjacentQuoteBreaks` turns `' '` → `'\n'` so `Intl.Segmenter` splits adjacent quotes). All spans stay in exact character offsets; translation between lane views lives in `src/spans.js`.
 2. **Model lane (`src/cut-model.js`, `src/model.js`):** Scores `model.narration` via `redpen-slop-11m` (vendored in `3rdparty/redpen-slop-11m/`, loaded locally with remote models disabled; batched per sentence). `transformers.js` and its ONNX Runtime WASM are also vendored (`3rdparty/transformers-4.3.2/`, imported locally in `index.js`, `wasmPaths` set in `loadScorer`) — no CDN. Plans `sentence`, `tail`, `head`, and `both` cuts up to `maxCutFraction` (with `BUDGET_FLOOR`).
 3. **Apply model cuts + head capitalisation (`src/cut-finish.js`, `removeRanges`):** `removeRanges` keeps HTML tag bytes inside deleted spans so tags don't break; `dropped` records what was actually removed.
 4. **Scorch lane (`src/scorch-match.js` → `src/cut-scorch.js`):**
    - `src/lists.js`: built-in packs, regex compiler (`regexOf`, `escapeLiteral`), list parser (`splitList`).
-   - `src/pos.js`: lazy dynamic importer of vendored `3rdparty/compromise-14.21.0.mjs` (keep import path non-literal so `tsc` ignores it). Computes tags, typed lemmas (`V:`/`N:` minus `TRAP_ENTRIES`), and caches sentence slices (`s:` structural / `p:` plain; `!structural` reuses warm `s:` hits).
+   - `src/pos.js`: lazy dynamic importer of vendored `3rdparty/compromise-14.21.0.mjs` (keep import path non-literal so `tsc` ignores it). Returns pieces annotated in place (`.tags`/`.lemma`: `V:`/`N:` minus `TRAP_ENTRIES`), and caches sentence slices (`s:` structural / `p:` plain; `!structural` reuses warm `s:` hits).
    - `src/scorch-tropes.js`: structural matchers using `compromise` (`knuckles`, `goldfish`, `indictment`).
    - `src/scorch-guards.js`: remnant viability guards (`remnant`, `leavesDangling`, `strandsCopula`, `strandsSubject`, `strandsVerb`, `trimsCommaClause`, `partialVerdict`).
-   - `src/cut-scorch.js`: sentence/quote verdicts, multi-sentence quote safety, and `hudCapped` clamping.
-5. **Finish & history (`src/cut-finish.js`, `src/history.js`):** `capitaliseAttributions`, `mapSpans` (maps scorch offsets back across `dropped` to original coordinates), `cleanup` (prune empty tags → scrub spacing/empty quotes → prune again → tidy). `history.js` stores `original`, `result`, `cuts`, `spans`, and `fingerprint` per swipe.
+   - `src/cut-scorch.js`: `plan()` (per-sentence/quote verdicts, joint opaque-empty re-guard, whole-reply guard, why assembly), multi-sentence quote safety, and `hudCapped` clamping.
+5. **Finish & history (`src/cut-finish.js`, `src/spans.js`, `src/history.js`):** `capitaliseAttributions`, `cleanup` (prune empty tags → scrub spacing/empty quotes → prune again → tidy). `src/spans.js` owns coordinate translation (`mapSpans` maps scorch offsets back across `dropped` to original coordinates). `history.js` stores `original`, `result`, `cuts`, `spans`, and `fingerprint` per swipe.
 6. **Tic detector (`src/tic.js`):** Stateless n-gram detector over the last 10 assistant replies; generates surface-aligned `/.../iu` regexes on adoption.
 
 ## Tooling & Constraints

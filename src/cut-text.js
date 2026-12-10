@@ -321,16 +321,21 @@ function trailingQuote(text, start, end) {
 }
 
 /**
+ * Which optional characters count as gap.
+ * @typedef {{ newline?: boolean, punctuation?: boolean, carriageReturn?: boolean }} GapOptions
+ */
+/**
  * Whether `char` counts as gap only under an option: a line feed
  * under `newline`, a carriage return under `carriageReturn`, or a
  * clause separator punctuation under `punctuation`.
  * @param {string} char
- * @param {boolean} newline
- * @param {boolean} punctuation
- * @param {boolean} carriageReturn
+ * @param {GapOptions} [gap]
  * @returns {boolean}
  */
-function optionalGapChar(char, newline, punctuation, carriageReturn) {
+function optionalGapChar(
+  char,
+  { newline = false, punctuation = false, carriageReturn = false } = {},
+) {
   return (
     (newline && char === '\n') ||
     (carriageReturn && char === '\r') ||
@@ -347,12 +352,11 @@ function optionalGapChar(char, newline, punctuation, carriageReturn) {
  * clause separators a head cut leaves behind.
  * @param {string} text
  * @param {number} from
- * @param {boolean} newline
- * @param {boolean} punctuation
- * @param {boolean} carriageReturn
+ * @param {GapOptions} [gap]
  * @returns {{ at: number, spaced: boolean }}
  */
-function skipGap(text, from, newline, punctuation, carriageReturn) {
+function skipGap(text, from, gap = {}) {
+  const { newline = false, punctuation = false, carriageReturn = false } = gap
   let at = from
   let spaced = false
   while (at < text.length) {
@@ -362,7 +366,7 @@ function skipGap(text, from, newline, punctuation, carriageReturn) {
       at++
       continue
     }
-    if (optionalGapChar(char, newline, punctuation, carriageReturn)) {
+    if (optionalGapChar(char, { newline, punctuation, carriageReturn })) {
       at++
       continue
     }
@@ -403,7 +407,7 @@ function lowercaseAfter(
     ranges = [],
   } = {},
 ) {
-  const { at, spaced: seenSpace } = skipGap(text, from, newline, punctuation, carriageReturn)
+  const { at, spaced: seenSpace } = skipGap(text, from, { newline, punctuation, carriageReturn })
   if (spaced && !seenSpace) return -1
   if (!LOWERCASE_LETTER.test(text[at] ?? '')) return -1
   return ranges.some(([start, end]) => at >= start && at < end) ? -1 : at
