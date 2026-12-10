@@ -14,6 +14,13 @@
  * @property {number} end
  * @property {boolean} word
  * @property {number} prob
+ * @typedef {Object} ScorchPiece
+ * @property {string} text
+ * @property {number} start
+ * @property {number} end
+ * @property {boolean} word
+ * @property {string[]} tags
+ * @property {string} lemma
  * @typedef {((text: string) => Promise<ScoredPiece[]> | ScoredPiece[]) & { batch?: (texts: string[]) => Promise<ScoredPiece[][]> }} Score
  * @typedef {Object} Sentence
  * @property {number} start
@@ -71,8 +78,7 @@
  * @property {ReadonlyArray<readonly [number, number]>} labels
  * @property {ReadonlyArray<readonly [number, number]>} quotes
  * @property {Match[]} matches
- * @property {string[][]} pieceTags
- * @property {Piece[]} found
+ * @property {ScorchPiece[]} found
  * @property {number} fallback
  * @property {ReadonlyArray<readonly [number, number]>} guarded
  * @typedef {ModelContext | ScorchContext} LaneContext
@@ -378,15 +384,34 @@ async function modelSentence(body, score, settings, keptCredit = 0) {
 }
 
 /**
+ * Base range a whole-sentence cut removes: the full sentence when the
+ * emphasis trimmed from both edges is balanced, otherwise the core
+ * plus the one adjacent space on the unbalanced side. Lane-specific
+ * additions build on this range: the model lane eats its space runs
+ * around it, and the scorch lane takes the quote and trailing newline.
+ * @param {string} text
+ * @param {Sentence} sentence
+ * @param {Core} inner
+ * @returns {Span}
+ */
+function coreSpan(text, sentence, inner) {
+  const balanced = inner.lead === inner.trail
+  let start = balanced ? sentence.start : inner.start
+  let end = balanced ? sentence.end : inner.end
+  if (!balanced && inner.lead && !inner.trail && text[end] === ' ') end++
+  if (!balanced && inner.trail && !inner.lead && text[start - 1] === ' ') start--
+  return { start, end }
+}
+
+/**
  * @param {string} text
  * @param {Sentence} sentence
  * @param {Core} inner
  * @returns {Span}
  */
 function sentenceRange(text, sentence, inner) {
+  let { start, end } = coreSpan(text, sentence, inner)
   const balanced = inner.lead === inner.trail
-  let start = balanced ? sentence.start : inner.start
-  let end = balanced ? sentence.end : inner.end
   if (!balanced && inner.lead && !inner.trail) {
     while (text[end] === ' ') end++
     return { start, end }
@@ -623,14 +648,13 @@ function lemmaEntrySet(masked, words, found) {
  * matches pass the same label exclusion as the exact matches.
  * @param {ReadonlyArray<ReadonlyRange>} labels
  * @param {Match[]} matches
- * @param {Piece[]} found
+ * @param {ScorchPiece[]} found
  * @param {Set<string>} entry
- * @param {Map<string, string>} lemmasBySpan
  */
-function applyLemmaMatches(labels, matches, found, entry, lemmasBySpan) {
+function applyLemmaMatches(labels, matches, found, entry) {
   const seen = new Set(matches.map((match) => `${match.start}:${match.end}`))
   for (const piece of found) {
-    if (!entry.has(lemmasBySpan.get(`${piece.start}:${piece.end}`) ?? '')) continue
+    if (!entry.has(piece.lemma)) continue
     const key = `${piece.start}:${piece.end}`
     if (seen.has(key)) continue
     if (insideLabel(labels, piece.start, piece.end)) continue
@@ -692,7 +716,14 @@ async function scorchContext(text, settings) {
   const needStructural = settings.useDefaultWords !== false
   if (entry.size === 0 && !needStructural && matches.length === 0) return null
   const analysis = await analyzeSentences(masked)
-  if (entry.size > 0) applyLemmaMatches(labels, matches, found, entry, analysis.lemmasBySpan)
+  // Tags and lemmas bind to their piece here, so no consumer reconstructs
+  // them from a span or a parallel array.
+  const tagged = found.map((piece) => ({
+    ...piece,
+    tags: analysis.tagsBySpan.get(`${piece.start}:${piece.end}`) ?? [],
+    lemma: analysis.lemmasBySpan.get(`${piece.start}:${piece.end}`) ?? '',
+  }))
+  if (entry.size > 0) applyLemmaMatches(labels, matches, tagged, entry)
   if (needStructural) applyStructuralMatches(labels, matches, analysis.structural)
   if (matches.length === 0) return null
 
@@ -701,8 +732,7 @@ async function scorchContext(text, settings) {
     labels,
     quotes: lane.quotes,
     matches,
-    pieceTags: found.map((piece) => analysis.tagsBySpan.get(`${piece.start}:${piece.end}`) ?? []),
-    found,
+    found: tagged,
     fallback: settings.scorchFallback ?? 0.35,
     guarded: lane.guarded,
   }
@@ -760,36 +790,37 @@ function removedBy(piece, matches) {
 }
 
 /**
- * Index in `found` of the last kept piece before a match, within the
- * sentence, or -1 when the match opens the sentence.
- * @param {Piece[]} found
+ * Last kept piece before a match, within the sentence, or undefined
+ * when the match opens the sentence.
+ * @param {ScorchPiece[]} found
  * @param {Sentence} sentence
  * @param {Match} match
  * @param {Match[]} matches
- * @returns {number}
+ * @returns {ScorchPiece | undefined}
  */
 function keptBefore(found, sentence, match, matches) {
   for (let at = found.length - 1; at >= 0; at--) {
-    const piece = /** @type {Piece} */ (found[at])
+    const piece = /** @type {ScorchPiece} */ (found[at])
     if (piece.end > match.start) continue
     if (piece.start < sentence.start) break
-    if (!removedBy(piece, matches)) return at
+    if (!removedBy(piece, matches)) return piece
   }
-  return -1
+  return undefined
 }
 
 /**
- * First kept piece at or after a match's end, within the sentence.
- * @param {Piece[]} found
+ * First kept piece at or after a match's end, within the sentence and
+ * after `from`.
+ * @param {ScorchPiece[]} found
  * @param {Sentence} sentence
  * @param {Match} match
  * @param {Match[]} matches
- * @param {number} from
- * @returns {Piece | undefined}
+ * @param {ScorchPiece} from
+ * @returns {ScorchPiece | undefined}
  */
 function keptAfter(found, sentence, match, matches, from) {
-  for (let at = from; at < found.length; at++) {
-    const candidate = /** @type {Piece} */ (found[at])
+  for (const candidate of found) {
+    if (candidate.start < from.end) continue
     if (candidate.end > sentence.end) break
     if (candidate.start < match.end || removedBy(candidate, matches)) continue
     return candidate
@@ -815,16 +846,14 @@ function leavesDangling(sentence, context, inSentence) {
     // junction comma behind, so the word before that comma never counts as
     // stranded by this match; other matches in the sentence still count.
     if (context.masked[match.start] === ',') continue
-    const before = keptBefore(found, sentence, match, inSentence)
-    if (before < 0) continue
-    const piece = /** @type {Piece} */ (found[before])
-    const tags = context.pieceTags[before] ?? []
+    const piece = keptBefore(found, sentence, match, inSentence)
+    if (!piece) continue
     if (
-      !tags.some((tag) => DANGLING_TAGS.has(tag)) &&
+      !piece.tags.some((tag) => DANGLING_TAGS.has(tag)) &&
       !DANGLING_WORDS.has(piece.text.toLowerCase())
     )
       continue
-    const after = keptAfter(found, sentence, match, inSentence, before + 1)
+    const after = keptAfter(found, sentence, match, inSentence, piece)
     if (!after) return true
     if (GAP_PUNCTUATION.test(context.masked.slice(match.end, after.start))) return true
   }
@@ -859,7 +888,7 @@ function quoteEndsPunctuation(text, start, end) {
  * @param {ScorchContext} context
  * @param {number} start
  * @param {number} end
- * @returns {Piece[]}
+ * @returns {ScorchPiece[]}
  */
 function piecesIn(context, start, end) {
   return context.found.filter((piece) => piece.start >= start && piece.end <= end)
@@ -1096,14 +1125,14 @@ function trimsCommaClause(sentence, context, inSentence) {
  * @param {Sentence} sentence
  * @param {ScorchContext} context
  * @param {Match} match
- * @param {Piece[]} verbs
+ * @param {ScorchPiece[]} verbs
  * @returns {void}
  */
 function verbsInMatch(sentence, context, match, verbs) {
-  for (const [index, piece] of context.found.entries()) {
+  for (const piece of context.found) {
     if (piece.start < match.start || piece.end > match.end) continue
     if (piece.start < sentence.start || piece.end > sentence.end) continue
-    if (!(context.pieceTags[index] ?? []).includes('Verb')) continue
+    if (!piece.tags.includes('Verb')) continue
     verbs.push(piece)
   }
 }
@@ -1114,10 +1143,10 @@ function verbsInMatch(sentence, context, match, verbs) {
  * @param {Sentence} sentence
  * @param {ScorchContext} context
  * @param {Match[]} inSentence
- * @returns {Piece[]}
+ * @returns {ScorchPiece[]}
  */
 function removedVerbs(sentence, context, inSentence) {
-  /** @type {Piece[]} */
+  /** @type {ScorchPiece[]} */
   const verbs = []
   for (const match of inSentence) {
     if (context.masked[match.start] === ',') continue
@@ -1135,31 +1164,21 @@ function removedVerbs(sentence, context, inSentence) {
  * @param {Sentence} sentence
  * @param {ScorchContext} context
  * @param {Match[]} inSentence
- * @param {Piece} piece
+ * @param {ScorchPiece} piece
  * @returns {boolean}
  */
 function strandsAt(sentence, context, inSentence, piece) {
   const { found } = context
   const point = { start: piece.start, end: piece.start }
   const before = keptBefore(found, sentence, point, inSentence)
-  if (before < 0) return false
-  if (!(context.pieceTags[before] ?? []).some((tag) => tag === 'Noun' || tag === 'Pronoun'))
-    return false
-  const kept = /** @type {Piece} */ (found[before])
-  const after = keptAfter(
-    found,
-    sentence,
-    { start: piece.end, end: piece.end },
-    inSentence,
-    before + 1,
-  )
+  if (!before) return false
+  if (!before.tags.some((tag) => tag === 'Noun' || tag === 'Pronoun')) return false
+  const after = keptAfter(found, sentence, { start: piece.end, end: piece.end }, inSentence, before)
   if (!after) return false
-  const afterIndex = found.indexOf(after)
-  const afterTags = context.pieceTags[afterIndex] ?? []
-  const headed = afterTags.some(
+  const headed = after.tags.some(
     (tag) => tag === 'Determiner' || tag === 'Noun' || tag === 'Pronoun' || tag === 'Adjective',
   )
-  return headed && !context.masked.slice(kept.end, after.start).includes(',')
+  return headed && !context.masked.slice(before.end, after.start).includes(',')
 }
 
 /**
@@ -1276,11 +1295,10 @@ function expandToQuote(text, sentence, quotes, span) {
 }
 
 /**
- * Span a fallback (`whole`) cut removes: the plain sentence range when
- * emphasis is balanced, else the core range (plus/minus the one adjacent
- * space the model lane eats, since masked markup reads as spaces).
- * A fallback cut inside a quote takes the quote, or the kept sentences
- * of that quote are left with a dangling quote mark.
+ * Span a fallback (`whole`) cut removes: the shared core range, then
+ * the quote when the cut falls inside one (otherwise the kept
+ * sentences of that quote inherit a dangling quote mark), then a
+ * trailing newline when the cut starts a line.
  * @param {Sentence} sentence
  * @param {ScorchContext} context
  * @param {boolean} whole
@@ -1288,12 +1306,7 @@ function expandToQuote(text, sentence, quotes, span) {
  */
 function wholeSpan(sentence, context, whole) {
   const inner = core(context.masked, sentence)
-  const balanced = inner.lead === inner.trail
-  let wholeStart = balanced ? sentence.start : inner.start
-  let wholeEnd = balanced ? sentence.end : inner.end
-  if (!balanced && inner.lead && !inner.trail && context.masked[wholeEnd] === ' ') wholeEnd++
-  if (!balanced && inner.trail && !inner.lead && context.masked[wholeStart - 1] === ' ')
-    wholeStart--
+  let { start: wholeStart, end: wholeEnd } = coreSpan(context.masked, sentence, inner)
   if (whole)
     [wholeStart, wholeEnd] = expandToQuote(context.masked, sentence, context.quotes, [
       wholeStart,
