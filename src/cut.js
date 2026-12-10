@@ -297,12 +297,49 @@ function headOf(scored) {
 }
 
 /**
+ * Whether scored pieces read clean: no word piece reaches the slop floor.
+ * Shared by the decision path and the batch pre-score, so a cached score
+ * answers without another scorer call.
+ * @param {ScoredPiece[]} scored
+ * @returns {boolean}
+ */
+function isClean(scored) {
+  return scored.every((piece) => !piece.word || piece.prob < STILL_SLOP)
+}
+
+/**
  * @param {string} text
  * @param {Score} score
  * @returns {Promise<boolean>}
  */
 async function readsClean(text, score) {
-  return (await score(text)).every((piece) => !piece.word || piece.prob < STILL_SLOP)
+  return isClean(await score(text))
+}
+
+/**
+ * Both-cut tail behind a hot head remainder: the tail the rescored remainder
+ * carries, remapped to body coordinates, plus the core text validating it.
+ * Pure derivation shared by the decision path and the batch pre-score, so
+ * the second-level follow-up prefetches exactly what the decision validates.
+ * @param {string} body
+ * @param {{ start: number, end: number }} head
+ * @param {ScoredPiece[]} rescored
+ * @param {number} keptCredit
+ * @returns {{ coreText: string, tail: Span } | null}
+ */
+function headCore(body, head, rescored, keptCredit) {
+  const remainder = body.slice(0, head.start) + body.slice(head.end)
+  const tailAfterHead = tailOf(rescored, keptCredit)
+  if (!tailAfterHead) return null
+  const coreText = remainder.slice(0, tailAfterHead.start) + remainder.slice(tailAfterHead.end)
+  const split = head.start
+  const gap = head.end - head.start
+  const toBody = (at) => (at < split ? at : at + gap)
+  // A tail straddling the head joint would swallow the head itself.
+  const straddles = tailAfterHead.start < split && tailAfterHead.end > split
+  const tail = { start: toBody(tailAfterHead.start), end: toBody(tailAfterHead.end) }
+  if (straddles || tail.start < head.end || tail.end <= tail.start) return null
+  return { coreText, tail }
 }
 
 /**
@@ -319,19 +356,10 @@ async function readsClean(text, score) {
 async function modelHead(body, head, score, keptCredit, top) {
   const remainder = body.slice(0, head.start) + body.slice(head.end)
   if (await readsClean(remainder, score)) return { kind: 'head', score: top, ...head }
-  const rescored = await score(remainder)
-  const tailAfterHead = tailOf(rescored, keptCredit)
-  if (!tailAfterHead) return null
-  const coreText = remainder.slice(0, tailAfterHead.start) + remainder.slice(tailAfterHead.end)
-  if (!(await readsClean(coreText, score))) return null
-  const split = head.start
-  const gap = head.end - head.start
-  const toBody = (at) => (at < split ? at : at + gap)
-  // A tail straddling the head joint would swallow the head itself.
-  const straddles = tailAfterHead.start < split && tailAfterHead.end > split
-  const tail = { start: toBody(tailAfterHead.start), end: toBody(tailAfterHead.end) }
-  if (straddles || tail.start < head.end || tail.end <= tail.start) return null
-  return { kind: 'both', score: top, head, tail }
+  const cut = headCore(body, head, await score(remainder), keptCredit)
+  if (!cut) return null
+  if (!(await readsClean(cut.coreText, score))) return null
+  return { kind: 'both', score: top, head, tail: cut.tail }
 }
 
 /**
@@ -585,6 +613,22 @@ function modelBody(sentence, context) {
     ([from, to]) => from < inner.start && to > sentence.start && to <= inner.start,
   )
   return { inner, body, keptCredit: leadQuote ? 1 : 0 }
+}
+/**
+ * Candidate narration bodies of a context in sentence order. The batch
+ * pre-score enumerates through this instead of re-walking sentences, so body
+ * selection lives in `modelBody` alone and cannot drift from the decision.
+ * @param {ModelContext} context
+ * @returns {{ body: string, keptCredit: number }[]}
+ */
+function modelBodies(context) {
+  /** @type {{ body: string, keptCredit: number }[]} */
+  const bodies = []
+  for (const sentence of sentences(context.masked)) {
+    const held = modelBody(sentence, context)
+    if (held) bodies.push(held)
+  }
+  return bodies
 }
 
 /**
@@ -1357,7 +1401,8 @@ const scorchLane = {
  * First-level `readsClean` follow-ups for pre-scored bodies: the tail core
  * and head remainder each partially-hot sentence validates against.
  * Gating comes from `partialCuts`, the same helper the decision path
- * uses, so only sentences that reach validation prefetch.
+ * uses, so only sentences that reach validation prefetch. Second-level head
+ * cores prefetch separately through `headCoreTexts`, once these score.
  * @param {{ body: string, keptCredit: number }[]} bodies
  * @param {Map<string, ScoredPiece[]>} cache
  * @param {Settings} settings
@@ -1377,12 +1422,41 @@ function followUpTexts(bodies, cache, settings) {
 }
 
 /**
+ * Second-level `readsClean` follow-ups: the head-plus-tail core each
+ * head-cut sentence validates after its remainder reads hot. Derived through
+ * `partialCuts`, `isClean`, and `headCore`, the same helpers the decision
+ * path calls in the same order, so the pre-score executes the decision's
+ * steps instead of predicting them.
+ * @param {{ body: string, keptCredit: number }[]} bodies
+ * @param {Map<string, ScoredPiece[]>} cache
+ * @param {Settings} settings
+ * @returns {string[]}
+ */
+function headCoreTexts(bodies, cache, settings) {
+  /** @type {string[]} */
+  const follow = []
+  for (const { body, keptCredit } of bodies) {
+    const scored = cache.get(body)
+    if (!scored) continue
+    const partial = partialCuts(body, scored, settings, keptCredit)
+    if (!partial.head || !partial.headText) continue
+    const rescored = cache.get(partial.headText)
+    if (!rescored || isClean(rescored)) continue
+    const cut = headCore(body, partial.head, rescored, keptCredit)
+    if (cut) follow.push(cut.coreText)
+  }
+  return follow
+}
+
+/**
  * Pre-score every candidate narration sentence in one batch call, then every
- * first-level `readsClean` follow-up in a second one. The returned wrapper
- * serves both from its cache, so the per-sentence path below makes no scorer
- * call of its own; anything the pre-score could not foresee (a head core
- * behind a hot remainder) falls through to the lone scorer. Scorers without
- * `batch` pass through untouched.
+ * first-level `readsClean` follow-up in a second one and every second-level
+ * head core in a third. Each round derives its texts through the same helpers
+ * the decision path calls (`modelBody`, `partialCuts`, `isClean`, `headCore`),
+ * so batching executes the decision's steps rather than predicting them. The
+ * returned wrapper serves everything from its cache; anything still missing
+ * falls through to the lone scorer. Scorers without `batch` pass through
+ * untouched.
  * @param {string} text
  * @param {Score} score
  * @param {Settings} settings
@@ -1391,13 +1465,7 @@ function followUpTexts(bodies, cache, settings) {
 async function batchedScore(text, score, settings) {
   const batch = typeof score.batch === 'function' ? score.batch : null
   if (!batch) return score
-  const context = modelContext(text, settings)
-  /** @type {{ body: string, keptCredit: number }[]} */
-  const bodies = []
-  for (const sentence of sentences(context.masked)) {
-    const held = modelBody(sentence, context)
-    if (held) bodies.push(held)
-  }
+  const bodies = modelBodies(modelContext(text, settings))
   /** @type {Map<string, ScoredPiece[]>} */
   const cache = new Map()
   const fill = async (texts) => {
@@ -1410,6 +1478,7 @@ async function batchedScore(text, score, settings) {
   }
   await fill(bodies.map(({ body }) => body))
   await fill(followUpTexts(bodies, cache, settings))
+  await fill(headCoreTexts(bodies, cache, settings))
   return async (candidate) => {
     const hit = cache.get(candidate)
     if (hit) return hit

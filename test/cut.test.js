@@ -5,7 +5,7 @@ import { pieces, sentences } from '../src/text.js'
 import { analyzeSentences, entryLemmas } from '../src/pos.js'
 import { DEFAULT_WORDS, splitList } from '../src/lists.js'
 import { parseMarkup, pruneEmptyTags, removeRanges } from '../src/markup.js'
-import { scorer } from './scorer.js'
+import { batchedScorer, scorer } from './scorer.js'
 
 const SINGLE_WORD = /^[\p{L}\p{N}]+$/u
 
@@ -384,6 +384,52 @@ test('a combined head and tail cut reports both parts', async () => {
     ],
   )
 })
+test('the batch pre-score serves every model-lane text from its cache', async () => {
+  const text =
+    "Heart hammering against her ribs, she locked the door, letting out a breath she didn't know she was holding."
+  const hot = [
+    'Heart hammering against her ribs',
+    "letting out a breath she didn't know she was holding",
+  ]
+  const score = batchedScorer(hot)
+  const result = await redpen(text, score, {
+    ...DEFAULTS,
+    useDefaultWords: false,
+    customWords: '',
+    maxCutFraction: 1,
+  })
+  assert.equal(result.text, 'She locked the door.')
+  assert.ok(score.calls.batch.length > 0)
+  assert.deepEqual(score.calls.lone, [])
+})
+
+test('batch decisions equal lone decisions on the same inputs', async () => {
+  const texts = [
+    'Her breath hitches. She crosses the room.',
+    'He sets the cup down, jaw tight.',
+    'Jaw tightening, she walked out.',
+    "Heart hammering against her ribs, she locked the door, letting out a breath she didn't know she was holding.",
+    'She crosses the room. Her breath hitches. He sets the cup down, jaw tight.',
+    'He sets the cup down on the table.',
+  ]
+  const hot = [
+    'Her breath hitches',
+    'jaw tight',
+    'Jaw tightening',
+    'Heart hammering against her ribs',
+    "letting out a breath she didn't know she was holding",
+  ]
+  const settings = { ...DEFAULTS, useDefaultWords: false, customWords: '', maxCutFraction: 1 }
+  for (const text of texts) {
+    // biome-ignore lint/performance/noAwaitInLoops: each input decides on its own scorer pair, order keeps the diff readable on failure
+    const [lone, batched] = await Promise.all([
+      redpen(text, scorer(hot), settings),
+      redpen(text, batchedScorer(hot), settings),
+    ])
+    assert.deepEqual(batched, lone)
+  }
+})
+
 test('spans slice the original for model sentence and tail cuts', async () => {
   const text = 'She crosses the room. Her breath hitches. He sets the cup down, jaw tight.'
   const result = await redpen(text, scorer(['Her breath hitches', 'jaw tight']), {

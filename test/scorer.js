@@ -12,4 +12,22 @@ const scorer =
     }))
   }
 
-export { scorer }
+// Batch twin of the fake: identical lone scores plus a `batch` adapter over
+// the same rule, with per-entry call logs so tests prove the prefetch path
+// served a text instead of falling through to a lone call.
+const batchedScorer = (hot, prob = 0.999) => {
+  const lone = scorer(hot, prob)
+  const calls = { lone: [], batch: [] }
+  const score = (text) => {
+    calls.lone.push(text)
+    return lone(text)
+  }
+  score.batch = (texts) => {
+    calls.batch.push([...texts])
+    return Promise.resolve(texts.map(lone))
+  }
+  score.calls = calls
+  return score
+}
+
+export { batchedScorer, scorer }
