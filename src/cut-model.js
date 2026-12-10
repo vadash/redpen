@@ -499,9 +499,11 @@ async function modelSentence(body, score, settings, keptCredit = 0) {
   if (partial.hotCount === partial.wordCount) return whole
   for (const tail of partial.tails) {
     const tailText = body.slice(0, tail.start) + body.slice(tail.end)
+    // biome-ignore lint/performance/noAwaitInLoops: candidates validate in order; first clean prefix wins
     if (await readsClean(tailText, score)) return { kind: 'tail', score: partial.top, ...tail }
   }
   for (const head of partial.heads) {
+    // biome-ignore lint/performance/noAwaitInLoops: candidates validate in order; first clean remainder wins
     const headed = await modelHead(body, head, score, keptCredit, partial.top)
     if (headed) return headed
   }
