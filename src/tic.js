@@ -387,6 +387,31 @@ function alignedBody(forms, lists) {
 function wholeBody(forms) {
   return `(?:${forms.map((form) => escapeLiteral(form).replace(WHITESPACE_RUN, '\\s+')).join('|')})`
 }
+/**
+ * Matchers for the listed entries: regex entries (builtin patterns,
+ * adopted entries, user regexes) match a surface form directly; plain
+ * entries suppress by whole-word match inside a surface form (scorch
+ * already cuts them, so a containing phrase is not new) and share one
+ * alternation regex built once per call.
+ * @param {Iterable<string>} listed
+ * @returns {{ listedPatterns: RegExp[], plainPattern: RegExp | null }}
+ */
+function listedMatchers(listed) {
+  /** @type {RegExp[]} */
+  const listedPatterns = []
+  /** @type {string[]} */
+  const plainLiterals = []
+  for (const entry of listed) {
+    const pattern = regexOf(entry, false)
+    if (pattern) listedPatterns.push(pattern)
+    else if (entry.trim()) plainLiterals.push(escapeLiteral(entry.trim()))
+  }
+  const plainPattern =
+    plainLiterals.length > 0
+      ? new RegExp(`(?<![\\p{L}\\p{N}])(?:${plainLiterals.join('|')})(?![\\p{L}\\p{N}])`, 'iu')
+      : null
+  return { listedPatterns, plainPattern }
+}
 
 /**
  * Prunes each candidate to the longest gram sharing its reply set, drops
@@ -406,22 +431,7 @@ function rowsFrom(candidates, options) {
   const dismissed = new Set(options.dismissed ?? [])
   const adopted = new Set(options.adopted ?? [])
   const listed = new Set([...(options.listed ?? [])].map((entry) => entry.toLowerCase()))
-  // Listed regex entries (builtin patterns, adopted entries, user regexes)
-  // suppress by matching a surface form, not by string equality.
-  /** @type {RegExp[]} */
-  const listedPatterns = [...(options.listed ?? [])].flatMap((entry) => {
-    const pattern = regexOf(entry, false)
-    return pattern ? [pattern] : []
-  })
-  // Plain listed entries suppress by whole-word match inside a surface
-  // form: scorch already cuts them, so a containing phrase is not new.
-  /** @type {RegExp[]} */
-  const plainPatterns = [...(options.listed ?? [])].flatMap((entry) => {
-    if (regexOf(entry, false)) return []
-    const literal = entry.trim()
-    if (!literal) return []
-    return [new RegExp(`(?<![\\p{L}\\p{N}])${escapeLiteral(literal)}(?![\\p{L}\\p{N}])`, 'iu')]
-  })
+  const { listedPatterns, plainPattern } = listedMatchers(options.listed ?? [])
   /** @type {TicRow[]} */
   const rows = candidates
     .filter((occurrence) => occurrence.length === longestBySet.get(occurrence.setKey))
@@ -430,10 +440,11 @@ function rowsFrom(candidates, options) {
         !dismissed.has(occurrence.key) &&
         !adopted.has(occurrence.key) &&
         !listed.has(occurrence.phrase.toLowerCase()) &&
-        !plainPatterns.some((pattern) =>
+        !(
+          plainPattern &&
           [occurrence.phrase, ...occurrence.surfaceForms].some((form) =>
-            pattern.test(form.replace(WHITESPACE_RUN, ' ')),
-          ),
+            plainPattern.test(form.replace(WHITESPACE_RUN, ' ')),
+          )
         ) &&
         !listedPatterns.some((pattern) =>
           [occurrence.phrase, ...occurrence.surfaceForms].some((form) => pattern.test(form)),
