@@ -8,6 +8,8 @@ Redpen cuts slop from model-written roleplay replies without rewriting them. Rep
 
 **A deterministic scorch pass runs after the model.** It deletes listed legal words and phrases from every text node, skips markup, comments, and field labels, and removes the containing sentence or quote when the deletion reaches the fallback fraction or leaves fewer than three words. It ignores the per-lane cut budget but keeps the three-word floor. Word-only deletion was rejected because it leaves fragments such as "The says"; sentence-only deletion was rejected because one word would remove a whole line.
 
+**Partial cuts must leave a readable remnant (6.0).** Outside opaque/tracker tags, slop removal outranks preserving prose grammar: a word cut promotes to its whole sentence or quote when the remnant would strand a determiner/possessive before a non-noun-phrase continuation (`that's a rule I just invented`), strand a copula predicate (`It's canon.`), delete the head noun of a sentence-initial subject before its finite verb (`Fanum tax applies …`), strand a verb between subject and object, or drop below the word/content floors. Inside opaque tags the priority flips: broken grammar is acceptable, but tags stay balanced and HUD rows survive — a whole cut overlapping a HUD row (label, list-marked, or pipe-delimited line, computed once in markup as `cappedRanges`) caps to the matched words and reports a `hud-capped` guard instead of promotion guards. Structural tropes split by pack: the courtroom indictment is legal slop (`useDefaultWords`), white-knuckles/goldfish are body tics (`packBody` too). Contrastive formulas (`it's not X, it's Y`, `say that again`) were measured on the RP dump and left unlisted: dialogue uses them legitimately.
+
 ## Considered Options
 
 - DOM/WYSIWYG round-trip: loses raw bytes and custom tags.
@@ -19,4 +21,4 @@ Redpen cuts slop from model-written roleplay replies without rewriting them. Rep
 
 - Scorched replies may contain broken grammar below the fallback.
 - Opaque tags are the preset-specific knob; another preset adds its state tags.
-- No second LLM call; the scorer is local and the scorch matcher is regex.
+- No second LLM call; the scorer is local and the scorch matcher is regex plus compromise POS (lemmas and structural tropes, 0004).

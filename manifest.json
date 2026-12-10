@@ -6,7 +6,7 @@
   "js": "index.js",
   "css": "style.css",
   "author": "dempfi",
-  "version": "5.0.0",
+  "version": "6.0.0",
   "homePage": "https://github.com/dempfi/redpen",
   "auto_update": true
 }

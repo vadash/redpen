@@ -124,7 +124,7 @@ export function buildDebugExport(input) {
     entries.push({ messageIndex: item.messageIndex, swipeIndex: item.swipeIndex, cuts })
   }
   return {
-    version: '5.0.0', // Keep in sync with manifest.json.
+    version: '6.0.0', // Keep in sync with manifest.json.
     exportedAt: input.exportedAt,
     settings: input.settings,
     summary: { messages: input.messages, cutMessages: entries.length, cuts: cutCount },

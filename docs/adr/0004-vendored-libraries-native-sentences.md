@@ -8,6 +8,8 @@ Redpen ships plain JavaScript with no build step (0002). Its sentence splitting 
 
 **`quoteRanges()` and `pieces()` stay; POS annotates, never re-tokenizes.** quoteRanges carries the multiline-reopen and unpaired-quote semantics 0001 rests on. `pieces()` is the scorer alignment contract in `loadScorer`. Scorch matches on the union of exact form and lemma (verb infinitive, noun singular, plain single-word entries only; `/regex/` and phrase entries stay exact), joined to pieces by exact span, so normalization can only add matches.
 
+**`pos.js` stays the sole importer; tropes and guards consume its annotations (6.0).** The module split keeps the lazy loader, `termsOf`, lemma extraction, the slice caches, and `analyzeSentences` in `pos.js`; structural slop rules (indictment, white-knuckles, goldfish) live in `scorch-tropes.js` and locate candidates with compromise match views (`#Verb`, `#Copula`, `#Possessive`, …) before validating exact term spans — the indictment regex is gone, the compromise rule is its only owner. Remnant guards in `scorch-guards.js` read compromise tags on `pieces()`-aligned terms (copula fragments, determiner continuations, subject heads, contraction fragments kept whole), because camelized tags survive where surface regexes (`endsWith('s')`) misread. The slice cache is shared across structural and tic analysis (`s:` hits serve `p:` lookups).
+
 ## Considered Options
 
 - Runtime CDN imports: network dependency, breaks the air-gapped rule the model download already stretches.
