@@ -5,12 +5,6 @@ import { test } from 'node:test'
 import * as transformers from '@huggingface/transformers'
 import { DEFAULTS, redpen } from '../src/cut.js'
 import { loadScorer } from '../src/model.js'
-import process from 'node:process'
-
-if (process.env.REDPEN_MODELS) {
-  transformers.env.localModelPath = process.env.REDPEN_MODELS
-  transformers.env.allowRemoteModels = false
-}
 const score = await loadScorer(transformers)
 const reference = JSON.parse(readFileSync(new URL('./reference.json', import.meta.url), 'utf8'))
 

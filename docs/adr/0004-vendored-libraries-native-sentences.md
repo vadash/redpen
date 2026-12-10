@@ -2,7 +2,7 @@
 
 Redpen ships plain ES modules with no build step (0002). Text libraries are therefore vendored as pinned single files in `3rdparty/`, while sentence and word boundaries come from the browser's `Intl.Segmenter`, and quote/piece scanners stay hand-rolled where lane offsets and tokenizer alignment require exact semantics.
 
-**Vendor text libraries in `3rdparty/`, loaded locally.** `compromise` (`3rdparty/compromise-14.21.0.mjs`, `three` tier) provides POS tags, typed lemmas (`V:` infinitives and `N:` singulars), and match views; `3rdparty/stopwords-eng-3.1.5.js` supplies English stopwords (augmented in `text.js` with `she`, `hers`, `herself`, `its` and contraction handling for `won't`/`can't`/`shan't`/`ain't`). Updates are manual file swaps with upstream licenses kept. `@huggingface/transformers` and the `redpen-slop-11m` weights stay remote and browser-cached because neither fits a vendored single file.
+**Vendor text libraries in `3rdparty/`, loaded locally.** `compromise` (`3rdparty/compromise-14.21.0.mjs`, `three` tier) provides POS tags, typed lemmas (`V:` infinitives and `N:` singulars), and match views; `3rdparty/stopwords-eng-3.1.5.js` supplies English stopwords (augmented in `text.js` with `she`, `hers`, `herself`, `its` and contraction handling for `won't`/`can't`/`shan't`/`ain't`). Updates are manual file swaps with upstream licenses kept. The `redpen-slop-11m` weights are likewise vendored (`3rdparty/redpen-slop-11m/`: `config.json`, `tokenizer.json`, `tokenizer_config.json`, `onnx/model.onnx`, plus the upstream `README.md` carrying the CC-BY-NC-4.0 license, from `dempfi/redpen-slop-11m` @ `6e272b5`) and loaded locally with remote models disabled; only `@huggingface/transformers` itself stays remote (CDN, browser-cached).
 
 **`sentences()` and `segmentWords()` use `Intl.Segmenter('en')`.** Sentence segmentation trims whitespace offsets without abbreviation-merging heuristics (`Mr.` splits as its own fragment, accepted). Word-density and Tic extraction use `Intl.Segmenter('en', { granularity: 'word' })` (`segmentWords`) so contractions (`That's`, `didn't`) count as one word, while `pieces()` splits punctuation and apostrophe tokens separately to match `model.js` token alignment and `adoptionEntry` piece alignment.
 
@@ -20,6 +20,6 @@ Redpen ships plain ES modules with no build step (0002). Text libraries are ther
 
 ## Consequences
 
-- The repo carries ~350 KB of vendored JS and requires `Intl.Segmenter` in the browser (documented in `README.md`).
+- The repo carries ~350 KB of vendored JS plus the 44 MB vendored model weights and requires `Intl.Segmenter` in the browser (documented in `README.md`).
 - Density counting, lemmatization, and structural tropes are strictly English-only.
 - Word-list lemmatization (`entryLemmaCache`) is memoized per unique list, and sentence parses (`sentenceCache`) stay bounded at 256 slices.

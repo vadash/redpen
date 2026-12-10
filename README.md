@@ -10,7 +10,7 @@ Once slop lines stay in chat history, models copy their own output and get worse
 2. Paste `https://github.com/vadash/redpen`.
 3. Configure under **Extensions → Redpen**.
 
-On the first processed reply, Redpen downloads [Redpen Slop 11M](https://huggingface.co/dempfi/redpen-slop-11m) (44 MB) and caches it in your browser. Everything runs locally on your machine.
+The [Redpen Slop 11M](https://huggingface.co/dempfi/redpen-slop-11m) weights (44 MB ONNX, CC-BY-NC-4.0) ship in `3rdparty/redpen-slop-11m/` and load from the local extension files on first use — no model download. Everything runs locally on your machine.
 
 ## Why two passes
 

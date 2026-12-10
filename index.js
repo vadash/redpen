@@ -11,7 +11,7 @@ import {
   swipeIndex,
 } from './src/history.js'
 import { builtinWords, effectiveOpaqueTags, splitList } from './src/lists.js'
-import { loadScorer, modelCached } from './src/model.js'
+import { loadScorer } from './src/model.js'
 import { adoptionEntry, clearTicCache, findTics } from './src/tic.js'
 import {
   applySettings,
@@ -59,8 +59,6 @@ let chatEpoch = 0
 function loadedScorer() {
   scorer ??= (async () => {
     const transformers = await import(TRANSFORMERS)
-    if (!(await modelCached(transformers.env, globalThis.caches)))
-      globalThis.toastr?.info('Loading the Redpen model (44 MB on first use).', 'Redpen')
     setStatus('Loading model…')
     return loadScorer(transformers, {
       onProgress: (event) => {

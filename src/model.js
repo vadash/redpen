@@ -1,9 +1,11 @@
 import { pieces } from './text.js'
 
 const MAX_TOKENS = 128
-const MODEL = 'dempfi/redpen-slop-11m'
-const LEADING_SLASHES = /^\/+/u
-const TRAILING_SLASHES = /\/+$/u
+// Vendored directory name under `3rdparty/`; upstream `dempfi/redpen-slop-11m`.
+// A single segment keeps transformers.js treating it as a model id resolved
+// against `env.localModelPath` (see `loadScorer`).
+const MODEL = 'redpen-slop-11m'
+const WINDOWS_DRIVE_PREFIX = /^\/([A-Za-z]:)/u
 
 /**
  * Token ids and piece ownership for one text: `owner[token]` is the index
@@ -93,10 +95,27 @@ async function batchRows(network, tensor, tokenizer, cls, sep, texts) {
 }
 
 /**
+ * `3rdparty/` root transformers.js resolves `MODEL` against: a file-system
+ * path under Node (`file:` URLs are not readable by its file loader), an
+ * absolute URL in the browser (extension files are served next to `index.js`).
+ * @returns {string}
+ */
+function localModelPath() {
+  const root = new URL('../3rdparty/', import.meta.url)
+  if (root.protocol !== 'file:') return root.href
+  return decodeURIComponent(root.pathname).replace(WINDOWS_DRIVE_PREFIX, '$1')
+}
+
+/**
  * @param {typeof import('@huggingface/transformers')} transformers
  * @param {{ onProgress?: import('@huggingface/transformers').ProgressCallback }} [options]
  */
 export async function loadScorer(transformers, { onProgress } = {}) {
+  // Vendored weights only: local models are off by default in browsers, and
+  // remote fallback would silently re-download from Hugging Face on a miss.
+  transformers.env.allowLocalModels = true
+  transformers.env.allowRemoteModels = false
+  transformers.env.localModelPath = localModelPath()
   const { AutoTokenizer, AutoModelForTokenClassification, Tensor } = transformers
   const tokenizer = await AutoTokenizer.from_pretrained(MODEL)
   const network = await AutoModelForTokenClassification.from_pretrained(MODEL, {
@@ -110,25 +129,4 @@ export async function loadScorer(transformers, { onProgress } = {}) {
   const score = async (text) => (await batchRows(network, tensor, tokenizer, cls, sep, [text]))[0]
   score.batch = (texts) => batchRows(network, tensor, tokenizer, cls, sep, texts)
   return score
-}
-
-/**
- * Whether the model file is already in the browser cache, so loading it
- * downloads nothing. Any failure (no Cache API, cache disabled, lookup
- * error) reports false, so callers fall back to warning about a download.
- * @param {{ useBrowserCache?: boolean, cacheKey: string, remoteHost: string, remotePathTemplate: string }} env
- * @param {Pick<CacheStorage, 'open'>} [caches]
- */
-export async function modelCached(env, caches) {
-  if (!env.useBrowserCache || !caches) return false
-  const cache = await caches.open(env.cacheKey).catch(() => null)
-  if (!cache) return false
-  const host = env.remoteHost.replace(TRAILING_SLASHES, '')
-  const path = env.remotePathTemplate
-    .replaceAll('{model}', MODEL)
-    .replaceAll('{revision}', 'main')
-    .replace(LEADING_SLASHES, '')
-    .replace(TRAILING_SLASHES, '')
-  const url = `${host}/${path}/onnx/model.onnx`
-  return (await cache.match(url).catch(() => undefined)) !== undefined
 }
