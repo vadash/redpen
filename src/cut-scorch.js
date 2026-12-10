@@ -338,10 +338,68 @@ function isCommaLed(context, match) {
   return context.masked[match.start] === ','
 }
 
+const COPULA_WORDS = new Set(['is', 'are', 'was', 'were', 'be', 'been', 'being', 'am'])
+const COPULA_PREFIX = /^(?:seem|feel|look|sound)/u
+const CONTRACTION_FRAGMENTS = new Set(['s', 're', 'm'])
+const NP_CONTINUATION_TAGS = new Set(['Noun', 'Adjective', 'Adverb', 'Ordinal', 'Value', 'Date'])
+
 /**
- * Whether a match opening the sentence deletes its subject noun phrase
- * directly before a finite verb (`The ledger applies …` would leave a
- * subjectless predicate).
+ * Whether a kept piece can be a copula heading a predicate: a `Copula`
+ * tag, a plain copula word, a contraction fragment (`'s` in `It's`,
+ * which inherits the pronoun tags), or a seem/feel/look/sound verb.
+ * @param {ScorchPiece} piece
+ * @returns {boolean}
+ */
+function isCopulaPiece(piece) {
+  const word = piece.text.toLowerCase()
+  if (piece.tags.includes('Copula') || COPULA_WORDS.has(word)) return true
+  if (CONTRACTION_FRAGMENTS.has(word)) return true
+  return COPULA_PREFIX.test(word) && piece.tags.includes('Verb')
+}
+
+/**
+ * Whether a match directly follows a kept copula (over kept adverbs or
+ * negations) with no kept complement after it in the same clause:
+ * cutting `canon` from `It's canon.` or `The shirt is canon,` leaves a
+ * stranded copula. A kept noun/adjective/verb complement after the span
+ * (`It's not canon law …`) keeps the cut partial.
+ * @param {Sentence} sentence
+ * @param {ScorchContext} context
+ * @param {Match[]} inSentence
+ * @param {Match} match
+ * @returns {boolean}
+ */
+function strandsCopula(sentence, context, inSentence, match) {
+  const piece = keptBefore(context.found, sentence, match, inSentence)
+  if (!piece) return false
+  let head = piece
+  while (head.tags.some((tag) => tag === 'Adverb' || tag === 'Negative')) {
+    const prev = keptBefore(
+      context.found,
+      sentence,
+      { start: head.start, end: head.start },
+      inSentence,
+    )
+    if (!prev) break
+    head = prev
+  }
+  if (!isCopulaPiece(head)) return false
+  const after = keptAfter(context.found, sentence, match, inSentence, piece)
+  if (!after) return true
+  if (CLAUSE_BOUNDARY.test(context.masked.slice(match.end, after.start))) return true
+  if (after.tags.includes('Conjunction')) return true
+  return !after.tags.some(
+    (tag) => tag === 'Noun' || tag === 'Pronoun' || tag === 'Adjective' || tag === 'Verb',
+  )
+}
+
+/**
+ * Whether a match inside the sentence-initial noun phrase deletes its
+ * head noun directly before a finite verb, leaving only modifiers
+ * before that verb: `The ledger applies …` (nothing kept), `Fanum tax
+ * applies …` (`tax` cut, `Fanum` is a compound modifier), `the read
+ * receipt deployed …` (`receipt` cut). A kept finite verb or pronoun
+ * subject before the match means the match is not that head.
  * @param {Sentence} sentence
  * @param {ScorchContext} context
  * @param {Match[]} inSentence
@@ -356,7 +414,9 @@ function strandsSubject(sentence, context, inSentence, match) {
       candidate.end <= sentence.end &&
       !removedBy(candidate, inSentence),
   )
-  const subjectNoun = found.some(
+  if (!after?.tags.some((tag) => tag === 'Verb' || tag === 'Auxiliary')) return false
+  if (CLAUSE_BOUNDARY.test(context.masked.slice(match.end, after.start))) return false
+  const removedNoun = found.some(
     (candidate) =>
       candidate.start >= match.start &&
       candidate.end <= match.end &&
@@ -364,11 +424,16 @@ function strandsSubject(sentence, context, inSentence, match) {
       candidate.end <= sentence.end &&
       candidate.tags.some((tag) => tag === 'Noun' || tag === 'Pronoun'),
   )
-  return Boolean(
-    after &&
-      subjectNoun &&
-      after.tags.some((tag) => tag === 'Verb' || tag === 'Auxiliary') &&
-      !CLAUSE_BOUNDARY.test(context.masked.slice(match.end, after.start)),
+  if (!removedNoun) return false
+  const before = found.filter(
+    (candidate) =>
+      candidate.start >= sentence.start &&
+      candidate.end <= match.start &&
+      !removedBy(candidate, inSentence),
+  )
+  if (before.some((candidate) => candidate.tags.includes('Verb'))) return false
+  return !before.some(
+    (candidate) => candidate.tags.includes('Pronoun') && !candidate.tags.includes('Possessive'),
   )
 }
 
@@ -426,11 +491,11 @@ function strandsFollowing(sentence, context, inSentence, match, piece, head) {
   if (!after) return true
   const gap = context.masked.slice(match.end, after.start)
   if (GAP_PUNCTUATION.test(gap)) return true
-  if (
-    detLike &&
-    after.tags.some((tag) => tag === 'Verb' || tag === 'Auxiliary' || tag === 'Preposition')
-  )
-    return true
+  // A determiner/possessive head needs a kept word that can continue
+  // its noun phrase; a verb, pronoun, preposition, or conjunction
+  // (`that's a  I just invented`, `The bill snaps shut`) strands it.
+  // Time adverbials tag as Date in compromise and continue it.
+  if (detLike && !after.tags.some((tag) => NP_CONTINUATION_TAGS.has(tag))) return true
   // A plural noun/verb ambiguous word tagged as a noun (`the receipt
   // finishes printing` tags `finishes` as a noun compound) hides the
   // verb: the remainder has no finite verb before a kept gerund.
@@ -446,7 +511,6 @@ function strandsFollowing(sentence, context, inSentence, match, piece, head) {
   )
   if (!next) return false
   return (
-    next.tags.includes('Verb') &&
     next.text.toLowerCase().endsWith('ing') &&
     !GAP_PUNCTUATION.test(context.masked.slice(after.end, next.start))
   )
@@ -456,14 +520,15 @@ function strandsFollowing(sentence, context, inSentence, match, piece, head) {
  * Whether a partial cut strands a determiner, possessive, or preposition:
  * the kept word before the span is such a function word and what follows
  * the span is punctuation or the end of the sentence (`She lost her.`).
- * A kept word right after the span (`He read a clause today`) is fine and
- * the cut stays partial. The same verdict covers a determiner heading a
- * deleted noun directly before a verb, auxiliary, or preposition
- * (`The bill snaps shut` would leave `The snaps shut`), adjectives between
- * the determiner and the span (`a sterile procedure` - `sterile` hides the
- * `a`), and a deleted subject noun phrase opening the sentence directly
- * before a finite verb (`The ledger applies …` would leave a subjectless
- * predicate).
+ * A kept noun-phrase continuation right after the span (`like a legal
+ * gray area` cut at `legal` leaves `a gray area`) stays partial. The
+ * same verdict covers a determiner heading a deleted noun directly
+ * before a non-noun-phrase word (`The bill snaps shut`, `that's a rule
+ * I just invented`), adjectives between the determiner and the span
+ * (`a sterile procedure` - `sterile` hides the `a`), a deleted subject
+ * head noun opening the sentence directly before a finite verb
+ * (`Fanum tax applies …`), and a predicate cut straight after a kept
+ * copula (`It's canon.`, `The shirt is canon,`).
  * @param {Sentence} sentence
  * @param {ScorchContext} context
  * @param {Match[]} inSentence
@@ -476,11 +541,10 @@ function leavesDangling(sentence, context, inSentence) {
     // junction comma behind, so the word before that comma never counts as
     // stranded by this match; other matches in the sentence still count.
     if (isCommaLed(context, match)) continue
+    if (strandsCopula(sentence, context, inSentence, match)) return true
+    if (strandsSubject(sentence, context, inSentence, match)) return true
     const piece = keptBefore(found, sentence, match, inSentence)
-    if (!piece) {
-      if (strandsSubject(sentence, context, inSentence, match)) return true
-      continue
-    }
+    if (!piece) continue
     const head = danglingHead(sentence, context, inSentence, match, piece)
     if (strandsFollowing(sentence, context, inSentence, match, piece, head)) return true
   }
@@ -838,15 +902,19 @@ function strandsAt(sentence, context, inSentence, piece) {
       before = candidate
       break
     }
-    const contraction = gap === "'" || gap === '’'
-    if (candidate.tags.includes('Negative') || candidate.text.toLowerCase() === 't' || contraction)
-      negated = true
+    // Contraction fragments (`didn` + `t`) inherit the whole term's
+    // Auxiliary tag; the apostrophe gap or a one-letter auxiliary
+    // fragment marks them without naming the letter.
+    const contraction =
+      gap === "'" ||
+      gap === '’' ||
+      (candidate.text.length === 1 && candidate.tags.includes('Auxiliary'))
+    if (candidate.tags.includes('Negative') || contraction) negated = true
     if (
       contraction ||
       (negated && candidate.tags.includes('Auxiliary')) ||
       candidate.tags.includes('Adverb') ||
-      candidate.tags.includes('Negative') ||
-      candidate.text.toLowerCase() === 't'
+      candidate.tags.includes('Negative')
     ) {
       right = candidate
       continue

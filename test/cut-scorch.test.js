@@ -959,6 +959,55 @@ test('a determiner before an ambiguous plural noun leaves no fragment', async ()
   )
 })
 
+test('a copula predicate cut takes the whole sentence, a kept complement stays partial', async () => {
+  const defaults = { useDefaultWords: true, customWords: '' }
+  const kept = 'He nods there. She waits there.'
+  const tropes = ["It's canon.", 'The shirt is canon, she said today now.']
+  const results = await Promise.all(
+    tropes.map((trope) => scorch(`He nods there. ${trope} She waits there.`, defaults)),
+  )
+  results.forEach((result, at) => {
+    assert.equal(result.text, kept, tropes[at])
+  })
+  assert.equal(
+    (
+      await scorch("He nods there. You're wrecked today. She waits there.", {
+        customWords: 'wrecked',
+      })
+    ).text,
+    kept,
+  )
+  const partial = await scorch(
+    'He nods there. Like a legal gray area today now. She waits.',
+    defaults,
+  )
+  assert.ok(partial.text.includes('a gray area'), partial.text)
+})
+
+test('a determiner before a pronoun continuation takes the whole sentence', async () => {
+  const text = "He nods there. That's a rule I just invented today now. She waits there."
+  assert.equal(
+    (await scorch(text, { useDefaultWords: true, customWords: '' })).text,
+    'He nods there. She waits there.',
+  )
+})
+
+test('a compound subject head cut takes the whole sentence', async () => {
+  const kept = 'He nods there. She waits there.'
+  const cases = [
+    ['Fanum tax applies to everyone here today now.', 'tax'],
+    ['The read receipt deployed there today now.', 'receipt'],
+  ]
+  const results = await Promise.all(
+    cases.map(([trope, words]) =>
+      scorch(`He nods there. ${trope} She waits there.`, { customWords: words }),
+    ),
+  )
+  results.forEach((result, at) => {
+    assert.equal(result.text, kept, cases[at][0])
+  })
+})
+
 test('a triple repeat match includes its final punctuation', async () => {
   const { cuts } = await scorch('He nods there. "Okay. Okay. Okay." she said slowly today now.', {
     useDefaultWords: true,
