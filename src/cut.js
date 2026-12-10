@@ -59,6 +59,15 @@
  * @property {number} keptPieces
  * @property {number} keptContent
  * @property {boolean} fractionHit
+ * @typedef {Object} PartialVerdict
+ * @property {Remnant} counts Kept pieces, kept content, and removed share.
+ * @property {boolean} commaTrim Whether the cut trims a comma-led clause that stays partial.
+ * @property {boolean} below Whether the remnant drops below the kept-word or content-word floors.
+ * @property {boolean} dangling Whether the cut strands a dangling function word.
+ * @property {boolean} verbStranded Whether the cut deletes a verb between its subject and object.
+ * @property {boolean} falls Quote verdict: the removed fraction, floor, or dangling check fails on the quote alone.
+ * @property {boolean} remainderFails Remainder verdict: the sentence remnant after fallen quotes is no sentence at all.
+ * @property {boolean} whole Sentence verdict: the removed share passes the fallback fraction (a comma-clause trim exempted), or the remnant fails a floor, dangles, or strands a verb.
  * @typedef {ModelDecision | ScorchDecision} Decision
  * @typedef {Object} Cut
  * @property {string} kind
@@ -829,6 +838,17 @@ function keptAfter(found, sentence, match, matches, from) {
 }
 
 /**
+ * Whether a match opens with a comma, marking a comma-led clause trim.
+ * Every guard asks this so the exemption is stated once.
+ * @param {ScorchContext} context
+ * @param {Match} match
+ * @returns {boolean}
+ */
+function isCommaLed(context, match) {
+  return context.masked[match.start] === ','
+}
+
+/**
  * Whether a partial cut strands a determiner, possessive, or preposition:
  * the kept word before the span is such a function word and what follows
  * the span is punctuation or the end of the sentence (`She lost her.`).
@@ -845,7 +865,7 @@ function leavesDangling(sentence, context, inSentence) {
     // A comma-led clause trim (`..., her knuckles white`) leaves its own
     // junction comma behind, so the word before that comma never counts as
     // stranded by this match; other matches in the sentence still count.
-    if (context.masked[match.start] === ',') continue
+    if (isCommaLed(context, match)) continue
     const piece = keptBefore(found, sentence, match, inSentence)
     if (!piece) continue
     if (
@@ -946,26 +966,6 @@ function belowFloors(counts) {
 }
 
 /**
- * Whether the matches inside one quote make it fall on its own words:
- * the same removed fraction, kept-word, content-word, and dangling
- * checks as a whole sentence, scored on the quote alone.
- * @param {ScorchContext} context
- * @param {number} quoteStart
- * @param {number} quoteEnd
- * @param {Match[]} quoteMatches
- * @returns {boolean}
- */
-function quoteFalls(context, quoteStart, quoteEnd, quoteMatches) {
-  const counts = remnant({ start: quoteStart, end: quoteEnd }, context, quoteMatches)
-  if (!counts.removedPieces) return false
-  return (
-    counts.fractionHit ||
-    belowFloors(counts) ||
-    leavesDangling({ start: quoteStart, end: quoteEnd }, context, quoteMatches)
-  )
-}
-
-/**
  * Quotes inside `sentence` that fall on their own words. The segmenter
  * does not split a period inside a quote before a lowercase attribution
  * (`"That is illegal." she said`), so the mixed sentence would score the
@@ -990,7 +990,7 @@ function fallingQuotes(sentence, context, inSentence) {
       (match) => match.start >= quoteStart && match.end <= quoteEnd,
     )
     if (quoteMatches.length === 0) continue
-    if (quoteFalls(context, quoteStart, quoteEnd, quoteMatches))
+    if (partialVerdict({ start: quoteStart, end: quoteEnd }, context, quoteMatches).falls)
       fallen.push(
         expandToQuote(context.masked, { start: quoteStart, end: quoteEnd }, context.quotes, [
           quoteStart,
@@ -1005,7 +1005,7 @@ function fallingQuotes(sentence, context, inSentence) {
  * Fallen quotes beyond the first: `fallingQuotes` skips a quote
  * covering the sentence end, so a second quote holding outside
  * matches (`"that's illegal."` after the attribution) is judged on
- * its own words here and falls whole when {@link quoteFalls} passes.
+ * its own words here and falls whole when its partial verdict falls.
  * @param {Sentence} sentence
  * @param {ScorchContext} context
  * @param {Range[]} fallen
@@ -1020,7 +1020,7 @@ function moreFallenQuotes(sentence, context, fallen, outside) {
     if (fallen.some(([start, end]) => quoteStart >= start && quoteEnd <= end)) continue
     const quoteMatches = rest.filter((match) => match.start >= quoteStart && match.end <= quoteEnd)
     if (quoteMatches.length === 0) continue
-    if (!quoteFalls(context, quoteStart, quoteEnd, quoteMatches)) continue
+    if (!partialVerdict({ start: quoteStart, end: quoteEnd }, context, quoteMatches).falls) continue
     fallen.push(
       expandToQuote(context.masked, { start: quoteStart, end: quoteEnd }, context.quotes, [
         quoteStart,
@@ -1030,20 +1030,6 @@ function moreFallenQuotes(sentence, context, fallen, outside) {
     rest = rest.filter((match) => !(match.start >= quoteStart && match.end <= quoteEnd))
   }
   return rest
-}
-
-/**
- * Whether what remains of a sentence after its fallen quotes and
- * outside matches are removed is no sentence at all: fewer than the
- * kept-word or content-word floors, or a dangling function word.
- * @param {Sentence} sentence
- * @param {ScorchContext} context
- * @param {Match[]} removedMatches
- * @returns {boolean}
- */
-function quoteRemainderFails(sentence, context, removedMatches) {
-  const counts = remnant(sentence, context, removedMatches)
-  return belowFloors(counts) || leavesDangling(sentence, context, removedMatches)
 }
 
 /**
@@ -1069,7 +1055,7 @@ function fallenQuoteDecision(sentence, context, inSentence) {
   outside = moreFallenQuotes(sentence, context, fallen, outside)
   /** @type {Match[]} */
   const removedMatches = [...fallen.map(([start, end]) => ({ start, end })), ...outside]
-  if (quoteRemainderFails(sentence, context, removedMatches)) {
+  if (partialVerdict(sentence, context, removedMatches).remainderFails) {
     const [wholeStart, wholeEnd] = wholeSpan(sentence, context, true)
     const wholeLabels = context.labels.filter(
       ([labelStart, labelEnd]) => labelEnd <= wholeStart || labelStart >= wholeEnd,
@@ -1109,7 +1095,7 @@ function fallenQuoteDecision(sentence, context, inSentence) {
  */
 function trimsCommaClause(sentence, context, inSentence) {
   for (const match of inSentence) {
-    if (context.masked[match.start] !== ',') continue
+    if (!isCommaLed(context, match)) continue
     const before = segmentsIn(context, sentence.start, match.start).filter(
       (segment) => !removedBy(segment, inSentence),
     )
@@ -1149,7 +1135,7 @@ function removedVerbs(sentence, context, inSentence) {
   /** @type {ScorchPiece[]} */
   const verbs = []
   for (const match of inSentence) {
-    if (context.masked[match.start] === ',') continue
+    if (isCommaLed(context, match)) continue
     verbsInMatch(sentence, context, match, verbs)
   }
   return verbs
@@ -1198,24 +1184,33 @@ function strandsVerb(sentence, context, inSentence) {
 }
 
 /**
- * Whether the sentence falls on its in-sentence matches: the removed share
- * passes the fallback fraction (a comma-clause trim exempted), the remnant
- * drops below the kept-word or content-word floors, a dangling function
- * word is stranded, or a verb is cut between its subject and its object.
- * @param {Sentence} sentence
+ * What a partial cut removing `removed` from `range` leaves behind,
+ * counted once for the sentence, quote, and remainder verdicts. Every
+ * viability check reads this result instead of rescoring the remnant.
+ * Scopes ignore the fields outside their verdict: quotes skip the verb
+ * guard and the comma-trim exemption, the remainder skips the removed
+ * share and both of those.
+ * @param {Sentence} range
  * @param {ScorchContext} context
- * @param {Match[]} inSentence
- * @param {Remnant} counts
- * @returns {boolean}
+ * @param {Match[]} removed
+ * @returns {PartialVerdict}
  */
-function scorchWhole(sentence, context, inSentence, counts) {
-  const commaTrim = trimsCommaClause(sentence, context, inSentence)
-  return (
-    (counts.fractionHit && !commaTrim) ||
-    belowFloors(counts) ||
-    leavesDangling(sentence, context, inSentence) ||
-    strandsVerb(sentence, context, inSentence)
-  )
+function partialVerdict(range, context, removed) {
+  const counts = remnant(range, context, removed)
+  const commaTrim = trimsCommaClause(range, context, removed)
+  const below = belowFloors(counts)
+  const dangling = leavesDangling(range, context, removed)
+  const verbStranded = strandsVerb(range, context, removed)
+  return {
+    counts,
+    commaTrim,
+    below,
+    dangling,
+    verbStranded,
+    falls: counts.removedPieces > 0 && (counts.fractionHit || below || dangling),
+    remainderFails: below || dangling,
+    whole: (counts.fractionHit && !commaTrim) || below || dangling || verbStranded,
+  }
 }
 
 /**
@@ -1236,8 +1231,7 @@ function scorchDecide(sentence, context) {
   // A falling quote goes whole before the mixed-sentence checks.
   const fallenDecision = fallenQuoteDecision(sentence, context, inSentence)
   if (fallenDecision) return fallenDecision
-  const counts = remnant(sentence, context, inSentence)
-  const whole = scorchWhole(sentence, context, inSentence, counts)
+  const { whole } = partialVerdict(sentence, context, inSentence)
   const [wholeStart, wholeEnd] = wholeSpan(sentence, context, whole)
   // A label overlapped by the fallback range goes with it; keeping it
   // would leave an empty `Evidence:` header behind.
