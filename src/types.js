@@ -113,11 +113,6 @@
  * @property {number} fallback
  * @property {ReadonlyArray<readonly [number, number]>} guarded
  * @property {ReadonlyArray<readonly [number, number]>} tokenRanges
- * @typedef {ModelContext | ScorchContext} LaneContext
- * @typedef {ModelDecision | ScorchDecision} Decision
- * @typedef {Object} Lane
- * @property {(text: string, settings: Settings) => LaneContext | null | Promise<LaneContext | null>} context
- * @property {(sentence: Sentence, context: LaneContext, settings: Settings) => Promise<Decision | Decision[] | null> | Decision | Decision[] | null} decide
  * @typedef {((text: string) => Promise<ScoredPiece[]> | ScoredPiece[]) & { batch?: (texts: string[]) => Promise<ScoredPiece[][]> }} Score
  * @typedef {Object} SwipeInfo
  * @property {Record<string, unknown>} [extra]

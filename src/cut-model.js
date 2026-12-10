@@ -14,9 +14,6 @@
 /** @typedef {import('./types.js').ScorchDecision} ScorchDecision */
 /** @typedef {import('./types.js').Match} Match */
 /** @typedef {import('./types.js').ScorchContext} ScorchContext */
-/** @typedef {import('./types.js').Decision} Decision */
-/** @typedef {import('./types.js').LaneContext} LaneContext */
-/** @typedef {import('./types.js').Lane} Lane */
 /** @typedef {import('./types.js').ModelDecision} ModelDecision */
 /** @typedef {{ kind: 'sentence', score: number } | { kind: 'tail' | 'head', score: number, start: number, end: number } | { kind: 'both', score: number, head: { start: number, end: number }, tail: { start: number, end: number } }} SentenceDecision */
 
@@ -26,7 +23,7 @@ import {
   MIN_WORDS_KEPT,
   core,
   headRange,
-  sentenceDecisions,
+  overlapsGuarded,
   sentenceRange,
   tailRange,
 } from './cut-text.js'
@@ -171,6 +168,19 @@ const hot = (piece) => piece.prob >= SPAN_FLOOR
 const wordPieces = (scored) => scored.filter((piece) => piece.word)
 
 /**
+ * Whether a run reads hot: at least half its words are hot and every
+ * word is hot or filler. Shared by tailOf and headOf.
+ * @param {ScoredPiece[]} run
+ * @returns {boolean}
+ */
+function isHotRun(run) {
+  return (
+    run.filter(hot).length * 2 >= run.length &&
+    run.every((piece) => hot(piece) || TAIL_FILLER.has(piece.text.toLowerCase()))
+  )
+}
+
+/**
  * @param {ScoredPiece[]} scored
  * @returns {{ start: number, end: number } | null}
  */
@@ -180,13 +190,7 @@ function tailOf(scored, keptCredit = 0) {
   if (w + keptCredit < MIN_WORDS_KEPT) return null
   const tail = words.slice(w)
   const last = /** @type {ScoredPiece} */ (tail.at(-1))
-  const hotCount = tail.filter(hot).length
-  if (
-    !hot(last) ||
-    hotCount * 2 < tail.length ||
-    !tail.every((piece) => hot(piece) || TAIL_FILLER.has(piece.text.toLowerCase()))
-  )
-    return null
+  if (!hot(last) || !isHotRun(tail)) return null
   const first = words[w]
   const before = scored[scored.indexOf(first) - 1]
   const { end } = last
@@ -269,7 +273,7 @@ function headOf(scored) {
   if (last < 0 || !hot(words[last])) return null
   if (words.length - last - 1 < MIN_WORDS_KEPT) return null
   const head = words.slice(0, last + 1)
-  if (head.filter(hot).length * 2 < head.length) return null
+  if (!isHotRun(head)) return null
   const after = scored[/** @type {number} */ (atWord.get(words[last])) + 1]
   if (!after || !TAIL_PUNCTUATION.has(after.text)) return null
   const remainder = words[last + 1]
@@ -531,13 +535,6 @@ async function batchedScore(text, score, settings, context) {
   }
 }
 
-/** @type {(score: Score) => Lane} */
-const modelLane = (score) => ({
-  context: modelContext,
-  decide: (sentence, context, settings) =>
-    modelDecide(sentence, /** @type {ModelContext} */ (context), settings, score),
-})
-
 /**
  * Extend a whole-sentence cut over the next sentence when that sentence is
  * a stranded one-word fragment (`Her mouth opens. Closes.`): the fragment
@@ -585,17 +582,17 @@ function extendSentenceOverFragment(cut, context, allSentences, planned) {
 async function modelCuts(text, score, settings) {
   if (!(settings.cutSentences || settings.cutTails)) return []
 
-  const laneContext = modelContext(text, settings)
-  const found = await sentenceDecisions(
-    text,
-    settings,
-    modelLane(await batchedScore(text, score, settings, laneContext)),
-    laneContext,
-  )
-  if (!found) return []
-  const { context, planned } = /** @type {{ context: ModelContext, planned: ModelDecision[] }} */ (
-    found
-  )
+  const context = modelContext(text, settings)
+  const scoreFn = await batchedScore(text, score, settings, context)
+  /** @type {ModelDecision[]} */
+  const planned = []
+  for (const sentence of context.sentences) {
+    // biome-ignore lint/performance/noAwaitInLoops: sentences decide in order against one shared scorer; planned order is the output order
+    const decision = await modelDecide(sentence, context, settings, scoreFn)
+    if (!decision || decision.ranges.length === 0) continue
+    if (overlapsGuarded(decision.ranges, context.guarded)) continue
+    planned.push(decision)
+  }
   const allSentences = context.sentences
 
   const countChars = (/** @type {string} */ value) => (value.match(/[\p{L}\p{N}]/gu) ?? []).length

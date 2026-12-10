@@ -163,12 +163,38 @@ function segmentWords(text) {
 
 const HAS_WORD = /[\p{L}\p{N}]/u
 
+/**
+ * Whether half-open ranges `[aStart, aEnd)` and `[bStart, bEnd)` overlap.
+ * @param {number} aStart
+ * @param {number} aEnd
+ * @param {number} bStart
+ * @param {number} bEnd
+ * @returns {boolean}
+ */
+function overlaps(aStart, aEnd, bStart, bEnd) {
+  return aStart < bEnd && bStart < aEnd
+}
+
+/**
+ * Whether `[start, end)` lies wholly inside `[outerStart, outerEnd)`.
+ * @param {number} start
+ * @param {number} end
+ * @param {number} outerStart
+ * @param {number} outerEnd
+ * @returns {boolean}
+ */
+function contains(start, end, outerStart, outerEnd) {
+  return start >= outerStart && end <= outerEnd
+}
+
 export {
   HAS_WORD,
   blankRanges,
   isStopWord,
+  contains,
   mergeRanges,
   pieces,
+  overlaps,
   segmentWords,
   sentences,
   subtractRanges,

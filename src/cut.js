@@ -8,20 +8,19 @@
 /** @typedef {import('./types.js').Settings} Settings */
 /** @typedef {import('./types.js').ModelDecision} ModelDecision */
 /** @typedef {import('./types.js').ScorchDecision} ScorchDecision */
-/** @typedef {import('./types.js').Decision} Decision */
 /** @typedef {import('./types.js').WhyHit} WhyHit */
 /** @typedef {import('./types.js').ScorchWhy} ScorchWhy */
 /** @typedef {import('./types.js').Cut} Cut */
 /** @typedef {import('./types.js').Match} Match */
 /** @typedef {import('./types.js').ModelContext} ModelContext */
 /** @typedef {import('./types.js').ScorchContext} ScorchContext */
-/** @typedef {import('./types.js').LaneContext} LaneContext */
-/** @typedef {import('./types.js').Lane} Lane */
 
 import { capitaliseAttributions, capitaliseHeads, cleanup, mapSpans } from './cut-finish.js'
 import { modelCuts } from './cut-model.js'
-import { guardsOf, scorchLane } from './cut-scorch.js'
-import { sentenceDecisions } from './cut-text.js'
+import { scorchDecide } from './cut-scorch.js'
+import { overlapsGuarded } from './cut-text.js'
+import { guardsOf } from './scorch-guards.js'
+import { scorchContext } from './scorch-match.js'
 import { DEFAULT_OPAQUE, splitList } from './lists.js'
 import { removeRanges } from './markup.js'
 import { HAS_WORD, mergeRanges } from './text.js'
@@ -102,6 +101,25 @@ function whyFor(planned, text, start, end, surface = (from, to) => text.slice(fr
 }
 
 /**
+ * Scorch decisions for a context in sentence order, minus empty and
+ * guarded-crossing entries.
+ * @param {ScorchContext} context
+ * @returns {ScorchDecision[]}
+ */
+function scorchPlanned(context) {
+  /** @type {ScorchDecision[]} */
+  const planned = []
+  for (const sentence of context.sentences) {
+    const decided = scorchDecide(sentence, context)
+    if (!decided) continue
+    for (const entry of Array.isArray(decided) ? decided : [decided]) {
+      if (entry.ranges.length === 0 || overlapsGuarded(entry.ranges, context.guarded)) continue
+      planned.push(entry)
+    }
+  }
+  return planned
+}
+/**
  * Scorch ranges and cuts for `text`, kept apart from removal so both lanes apply in one owned sequence.
  * @param {string} text
  * @param {Settings} settings
@@ -109,10 +127,9 @@ function whyFor(planned, text, start, end, surface = (from, to) => text.slice(fr
  * @returns {Promise<{ cuts: Cut[], ranges: Range[] }>}
  */
 async function scorchPlan(text, settings, surface) {
-  const found = await sentenceDecisions(text, settings, /** @type {Lane} */ (scorchLane))
-  if (!found) return { cuts: [], ranges: [] }
-  const { context, planned } =
-    /** @type {{ context: ScorchContext, planned: ScorchDecision[] }} */ (found)
+  const context = await scorchContext(text, settings)
+  if (!context) return { cuts: [], ranges: [] }
+  const planned = scorchPlanned(context)
 
   // Keep the last sentence when removal would take every word, so redpen never reverts the whole reply.
   let ranges = mergeRanges(planned.flatMap((entry) => entry.ranges))

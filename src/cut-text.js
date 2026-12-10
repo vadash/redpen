@@ -6,18 +6,11 @@
 /** @typedef {import('./types.js').Sentence} Sentence */
 /** @typedef {import('./types.js').Span} Span */
 /** @typedef {import('./types.js').Core} Core */
-/** @typedef {import('./types.js').Settings} Settings */
-/** @typedef {import('./types.js').ModelDecision} ModelDecision */
-/** @typedef {import('./types.js').ScorchDecision} ScorchDecision */
-/** @typedef {import('./types.js').Decision} Decision */
-/** @typedef {import('./types.js').ModelContext} ModelContext */
 /** @typedef {import('./types.js').ScorchPiece} ScorchPiece */
 /** @typedef {import('./types.js').Match} Match */
-/** @typedef {import('./types.js').ScorchContext} ScorchContext */
-/** @typedef {import('./types.js').LaneContext} LaneContext */
-/** @typedef {import('./types.js').Lane} Lane */
 
 import { CLOSING_QUOTES, OPENING_QUOTES, openTagEnd, parseMarkup } from './markup.js'
+import { overlaps } from './text.js'
 
 const MIN_WORDS_KEPT = 3
 const MIN_CONTENT_WORDS_KEPT = 2
@@ -310,35 +303,14 @@ function lowercaseAfter(text, from, { spaced = false, newline = false, ranges = 
 }
 
 /**
- * @param {string} text
- * @param {Settings} settings
- * @param {Lane} lane
- * @param {LaneContext} [prepared] Context the caller already built for this text (the model lane shares one with its batch pre-score); skips the lane's own build.
- * @returns {Promise<{ context: LaneContext, planned: Decision[] } | null>}
+ * Whether any of `ranges` overlaps a guarded range (markup, quotes, or
+ * protected spans a decision must never touch).
+ * @param {Range[]} ranges
+ * @param {ReadonlyArray<readonly [number, number]>} guarded
+ * @returns {boolean}
  */
-async function sentenceDecisions(text, settings, lane, prepared) {
-  const context = prepared ?? (await lane.context(text, settings))
-  if (!context) return null
-  /** @type {Decision[]} */
-  const planned = []
-  for (const sentence of context.sentences) {
-    // biome-ignore lint/performance/noAwaitInLoops: sentences decide in order against one shared scorer; planned order is the output order
-    const decided = await lane.decide(sentence, context, settings)
-    if (!decided) continue
-    const decisions = Array.isArray(decided) ? decided : [decided]
-    for (const decision of decisions) {
-      const { ranges } = decision
-      if (ranges.length === 0) continue
-      if (
-        ranges.some(([start, end]) =>
-          context.guarded.some(([from, to]) => start < to && from < end),
-        )
-      )
-        continue
-      planned.push(decision)
-    }
-  }
-  return { context, planned }
+function overlapsGuarded(ranges, guarded) {
+  return ranges.some(([start, end]) => guarded.some(([from, to]) => overlaps(start, end, from, to)))
 }
 
 export {
@@ -349,7 +321,7 @@ export {
   coreSpan,
   headRange,
   lowercaseAfter,
-  sentenceDecisions,
+  overlapsGuarded,
   sentenceRange,
   tailRange,
   tidy,
