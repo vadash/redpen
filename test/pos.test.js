@@ -1,0 +1,25 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { DEFAULT_WORDS, splitList } from '../src/lists.js'
+import { entryLemmas } from '../src/pos.js'
+
+const SINGLE_WORD = /^[\p{L}\p{N}]+$/u
+
+test('entry lemmas are typed, skip trap forms, and are cached by entry list', async () => {
+  const words = ['smell', 'clauses', 'logged', 'noted', 'fined']
+  const first = await entryLemmas(words)
+  assert.deepEqual([...first].sort(), ['N:clause', 'V:smell'])
+  first.delete('V:smell')
+  assert.deepEqual([...(await entryLemmas(words))].sort(), ['N:clause', 'V:smell'])
+})
+
+test('built-in gerund nouns do not lemmatize to ordinary verbs', async () => {
+  const lemmas = await entryLemmas(
+    splitList(DEFAULT_WORDS).filter((word) => SINGLE_WORD.test(word)),
+  )
+  // `rule` itself is a listed word and lemmatizes on its own reading;
+  // the trapped `-ing` forms must not add hear/file from legal nouns.
+  assert.equal(lemmas.has('V:hear'), false)
+  assert.equal(lemmas.has('V:file'), false)
+  assert.equal(lemmas.has('V:bind'), false)
+})

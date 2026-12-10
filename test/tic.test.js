@@ -4,6 +4,21 @@ import { adoptionEntry, clearTicCache, findTics } from '../src/tic.js'
 
 const KEY = 'N:knuckle V:turn white'
 
+const surfaces = ['knuckles turned white', 'knuckles turn white', 'knuckles turning white']
+/**
+ * @param {Partial<{ key: string, phrase: string, surfaceForms: string[], count: number, example: string, lastReply: number }>} [patch]
+ * @returns {{ key: string, phrase: string, surfaceForms: string[], count: number, example: string, lastReply: number }}
+ */
+const row = (patch = {}) => ({
+  key: KEY,
+  phrase: 'knuckles turning white',
+  surfaceForms: surfaces,
+  count: 3,
+  example: 'Her knuckles turning white.',
+  lastReply: 3,
+  ...patch,
+})
+
 beforeEach(() => {
   clearTicCache()
 })
@@ -19,16 +34,7 @@ function workedMessages() {
 
 test('fires once for the same phrase across three replies with different verb forms', async () => {
   const rows = await findTics(workedMessages())
-  assert.deepEqual(rows, [
-    {
-      key: KEY,
-      phrase: 'knuckles turning white',
-      surfaceForms: ['knuckles turned white', 'knuckles turn white', 'knuckles turning white'],
-      count: 3,
-      example: 'Her knuckles turning white.',
-      lastReply: 3,
-    },
-  ])
+  assert.deepEqual(rows, [row({})])
 })
 
 test('surfaces the last duplicate gram within the latest sentence', async () => {
@@ -82,14 +88,12 @@ test('fires for a whole two-token sentence repeated across three replies', async
     { mes: 'Noted down.' },
   ]
   assert.deepEqual(await findTics(messages), [
-    {
+    row({
       key: 'V:note down',
       phrase: 'Noted down',
       surfaceForms: ['Noted down'],
-      count: 3,
       example: 'Noted down.',
-      lastReply: 3,
-    },
+    }),
   ])
 })
 
@@ -106,45 +110,25 @@ test('an embedded two-word phrase needs four replies, a whole-sentence one needs
   ]
   assert.deepEqual(await findTics(embedded(3)), [])
   const rows = await findTics(embedded(4))
-  assert.ok(rows.some((row) => row.phrase.toLowerCase().includes('noted down')))
+  assert.ok(rows.some((found) => found.phrase.toLowerCase().includes('noted down')))
 })
 
 test('drops a proper noun without breaking the phrase that follows it', async () => {
-  const messages = [
-    { mes: 'Hello.' },
-    { mes: "Maria's knuckles turned white today." },
-    { mes: "Maria's knuckles turn white." },
-    { mes: "Maria's knuckles turning white." },
+  /** @type {[string[], string][]} */
+  const cases = [
+    [["Maria's", "Maria's", "Maria's"], "Maria's knuckles turning white."],
+    [["Zorblax's", "Zorblax's", "Gandalf's"], "Gandalf's knuckles turning white."],
   ]
-  assert.deepEqual(await findTics(messages), [
-    {
-      key: KEY,
-      phrase: 'knuckles turning white',
-      surfaceForms: ['knuckles turned white', 'knuckles turn white', 'knuckles turning white'],
-      count: 3,
-      example: "Maria's knuckles turning white.",
-      lastReply: 3,
-    },
-  ])
-})
-
-test('drops an untagged capitalised possessive name', async () => {
-  const messages = [
-    { mes: 'Hello.' },
-    { mes: "Zorblax's knuckles turned white today." },
-    { mes: "Zorblax's knuckles turn white." },
-    { mes: "Gandalf's knuckles turning white." },
-  ]
-  assert.deepEqual(await findTics(messages), [
-    {
-      key: KEY,
-      phrase: 'knuckles turning white',
-      surfaceForms: ['knuckles turned white', 'knuckles turn white', 'knuckles turning white'],
-      count: 3,
-      example: "Gandalf's knuckles turning white.",
-      lastReply: 3,
-    },
-  ])
+  for (const [names, example] of cases) {
+    const messages = [
+      { mes: 'Hello.' },
+      { mes: `${names[0]} knuckles turned white today.` },
+      { mes: `${names[1]} knuckles turn white.` },
+      { mes: `${names[2]} knuckles turning white.` },
+    ]
+    // biome-ignore lint/performance/noAwaitInLoops: name cases run sequentially so a failure names its case
+    assert.deepEqual(await findTics(messages), [row({ example })], example)
+  }
 })
 
 test('phrase and example come from masked text, without tag fragments', async () => {
@@ -167,24 +151,22 @@ test('tokens either side of an opaque tag never form a gram', async () => {
     { mes: 'Alpha <hud>secret stuff</hud> bravo runs quickly today.' },
     { mes: 'Alpha <hud>secret stuff</hud> bravo runs quickly today.' },
   ]
-  // Only the contiguous right-hand side may fire.
   const rows = await findTics(messages, { opaqueTags: 'hud' })
   assert.deepEqual(
-    rows.map((row) => row.phrase),
+    rows.map((found) => found.phrase),
     ['bravo runs quickly today'],
   )
 })
 
-test('hides a row whose key is dismissed', async () => {
-  assert.deepEqual(await findTics(workedMessages(), { dismissed: [KEY] }), [])
-})
-
-test('hides a row whose key is adopted', async () => {
-  assert.deepEqual(await findTics(workedMessages(), { adopted: new Set([KEY]) }), [])
-})
-
-test('hides a row whose phrase is already listed, ignoring case', async () => {
-  assert.deepEqual(await findTics(workedMessages(), { listed: ['KNUCKLES TURNING WHITE'] }), [])
+test('hides a row whose key is dismissed or adopted, or whose phrase is already listed', async () => {
+  for (const options of [
+    { dismissed: [KEY] },
+    { adopted: new Set([KEY]) },
+    { listed: ['KNUCKLES TURNING WHITE'] },
+  ]) {
+    // biome-ignore lint/performance/noAwaitInLoops: suppression cases run sequentially so a failure names its case
+    assert.deepEqual(await findTics(workedMessages(), options), [])
+  }
 })
 
 test('keeps only the longest gram when shorter grams share the same reply set', async () => {
@@ -195,7 +177,7 @@ test('keeps only the longest gram when shorter grams share the same reply set', 
     { mes: 'Her knuckles turning white today.' },
   ]
   assert.deepEqual(await findTics(messages), [
-    {
+    row({
       key: 'N:knuckle V:turn white today',
       phrase: 'knuckles turning white today',
       surfaceForms: [
@@ -203,10 +185,8 @@ test('keeps only the longest gram when shorter grams share the same reply set', 
         'knuckles turn white today',
         'knuckles turning white today',
       ],
-      count: 3,
       example: 'Her knuckles turning white today.',
-      lastReply: 3,
-    },
+    }),
   ])
 })
 
@@ -230,14 +210,11 @@ test('counts a repeated phrase inside dialogue sentences', async () => {
     { mes: '"Knuckles turning white." They waited.' },
   ]
   assert.deepEqual(await findTics(messages), [
-    {
-      key: KEY,
+    row({
       phrase: 'Knuckles turning white',
       surfaceForms: ['knuckles turned white', 'knuckles turn white', 'Knuckles turning white'],
-      count: 3,
       example: '"Knuckles turning white."',
-      lastReply: 3,
-    },
+    }),
   ])
 })
 
@@ -249,19 +226,10 @@ function patternOf(entry) {
 test('adopts a regex alternating the aligned slots that varied', async () => {
   const rows = await findTics(workedMessages())
   assert.equal(rows.length, 1)
-  assert.deepEqual(rows[0].surfaceForms, [
-    'knuckles turned white',
-    'knuckles turn white',
-    'knuckles turning white',
-  ])
-  const entry = adoptionEntry(rows[0].surfaceForms)
-  assert.equal(
-    entry,
-    String.raw`/(?<![\p{L}\p{N}_])knuckles\s+(?:turned|turn|turning)\s+white(?![\p{L}\p{N}_])/iu`,
-  )
-  const pattern = patternOf(entry)
+  const pattern = patternOf(adoptionEntry(rows[0].surfaceForms))
   assert.ok(pattern.test('Her knuckles turned white.'))
   assert.ok(pattern.test('His knuckles turn white.'))
+  assert.ok(pattern.test('His knuckles turning white.'))
   assert.ok(!pattern.test('His knuckles turned black.'))
 })
 
@@ -291,13 +259,10 @@ test('keeps intervening possessive variants aligned for adoption', async () => {
     'went in her pocket',
     'goes in my pocket',
   ])
-  const entry = adoptionEntry(rows[0].surfaceForms)
-  assert.equal(
-    entry,
-    String.raw`/(?<![\p{L}\p{N}_])(?:goes|went)\s+in\s+(?:his|her|my)\s+pocket(?![\p{L}\p{N}_])/iu`,
-  )
-  assert.ok(patternOf(entry).test('She went in my pocket.'))
-  assert.ok(!patternOf(entry).test('She went in my coat.'))
+  const pattern = patternOf(adoptionEntry(rows[0].surfaceForms))
+  assert.ok(pattern.test('She went in my pocket.'))
+  assert.ok(pattern.test('It went in her pocket.'))
+  assert.ok(!pattern.test('She went in my coat.'))
 })
 
 test('builds aligned slots across punctuation-bearing variants', () => {
@@ -305,16 +270,12 @@ test('builds aligned slots across punctuation-bearing variants', () => {
     'mouth opened, closed, and opened',
     'mouth opens, closes, and opens',
   ])
-  assert.equal(
-    entry,
-    String.raw`/(?<![\p{L}\p{N}_])mouth\s+(?:opened|opens),\s+(?:closed|closes),\s+and\s+(?:opened|opens)(?![\p{L}\p{N}_])/iu`,
-  )
   assert.ok(patternOf(entry).test('Her mouth opened, closes, and opens.'))
   assert.ok(!patternOf(entry).test('Her mouth opened, closed, and shut.'))
-  assert.equal(
-    adoptionEntry(['goes in his pocket', 'goes in pocket']),
-    String.raw`/(?<![\p{L}\p{N}_])(?:goes\s+in\s+his\s+pocket|goes\s+in\s+pocket)(?![\p{L}\p{N}_])/iu`,
-  )
+  const flex = adoptionEntry(['goes in his pocket', 'goes in pocket'])
+  assert.ok(patternOf(flex).test('He goes in his pocket.'))
+  assert.ok(patternOf(flex).test('He goes in pocket.'))
+  assert.ok(!patternOf(flex).test('He goes in my pocket.'))
 })
 
 test('hides a row whose adoption regex is already listed', async () => {

@@ -14,8 +14,6 @@ import {
 } from '../src/history.js'
 import { scorer } from './scorer.js'
 
-// A scorer that records every text it sees, throws on texts containing "Boom", and
-// otherwise flags the worked-example phrases like the cut-test scorer.
 function trackingScorer(calls) {
   const base = scorer(['Her breath hitches', 'jaw tight'])
   return (text) => {
@@ -28,6 +26,15 @@ function trackingScorer(calls) {
 const settings = { ...DEFAULTS, useDefaultWords: false, customWords: '', maxCutFraction: 1 }
 const worked = 'She crosses the room. Her breath hitches. He sets the cup down, jaw tight.'
 const workedResult = 'She crosses the room. He sets the cup down.'
+
+/** @param {string} text */
+const msg = (text) => ({
+  mes: text,
+  swipes: [text],
+  swipe_id: 0,
+  extra: {},
+  swipe_info: [{ extra: {} }],
+})
 
 function silent(fn) {
   const original = console.error
@@ -74,7 +81,6 @@ test('processMessage cuts the active swipe and records the original in both plac
   assert.deepEqual(message.swipe_info[0].extra.redpen, record)
   assert.equal(message.extra.keep, 'top')
   assert.equal(message.swipe_info[0].extra.keep, 'slot')
-  assert.equal(recordOf(message)?.cuts.length ?? 0, 2)
 })
 
 test('restoreMessage brings back the original exactly and clears both records', async () => {
@@ -94,12 +100,11 @@ test('restoreMessage brings back the original exactly and clears both records', 
   assert.equal(message.swipe_info[0].extra.redpen, undefined)
   assert.equal(message.extra.keep, 'top')
   assert.equal(message.swipe_info[0].extra.keep, 'slot')
-  assert.equal(recordOf(message)?.cuts.length ?? 0, 0)
 })
 
 test('a zero-cut reply is recorded as clean and clears unconditionally on restore', async () => {
   const text = 'He sets the cup down on the table.'
-  const message = { mes: text, swipes: [text], swipe_id: 0, swipe_info: [{ extra: {} }] }
+  const message = msg(text)
   const status = await processMessage(message, scorer([]), settings, 1)
   assert.equal(status, 'clean')
   assert.equal(message.mes, text)
@@ -110,9 +115,7 @@ test('a zero-cut reply is recorded as clean and clears unconditionally on restor
   assert.deepEqual(record?.spans, [])
   assert.equal(typeof record?.fingerprint, 'string')
   assert.deepEqual(message.swipe_info[0].extra.redpen, record)
-  assert.equal(recordOf(message)?.cuts.length ?? 0, 0)
   message.mes = 'Edited after processing.'
-  assert.equal(record?.cuts.length, 0)
   assert.equal(restoreMessage(message), 'clean-cleared')
   assert.equal(message.mes, 'Edited after processing.')
   assert.equal(recordOf(message), null)
@@ -120,7 +123,7 @@ test('a zero-cut reply is recorded as clean and clears unconditionally on restor
 
 test('a scorer failure applies nothing and records nothing', async () => {
   const text = 'like a legal gray area'
-  const message = { mes: text, swipes: [text], swipe_id: 0, swipe_info: [{ extra: {} }] }
+  const message = msg(text)
   const status = await silent(() =>
     processMessage(
       message,
@@ -140,7 +143,7 @@ test('a scorer failure applies nothing and records nothing', async () => {
 })
 
 test('a recorded message is skipped without calling the scorer', async () => {
-  const message = { mes: worked, swipes: [worked], swipe_id: 0, swipe_info: [{ extra: {} }] }
+  const message = msg(worked)
   await processMessage(message, scorer(['Her breath hitches', 'jaw tight']), settings, 1)
   const calls = []
   const status = await processMessage(message, trackingScorer(calls), settings, 1)
@@ -168,7 +171,7 @@ test('recordOf returns the recorded original from either slot, else null', () =>
   assert.equal(recordOf({ mes: worked }), null)
 })
 test('a clean record re-scans when the threshold lowers, but not under the same settings', async () => {
-  const message = { mes: worked, swipes: [worked], swipe_id: 0, swipe_info: [{ extra: {} }] }
+  const message = msg(worked)
   const score = scorer(['Her breath hitches', 'jaw tight'], 0.95)
   const strict = { ...settings, threshold: 0.99 }
   assert.equal(await processMessage(message, score, strict, 1), 'clean')
@@ -187,7 +190,7 @@ test('a clean record re-scans when the threshold lowers, but not under the same 
 
 test('a clean record re-scans when customWords gains a phrase', async () => {
   const text = 'like a legal gray area'
-  const message = { mes: text, swipes: [text], swipe_id: 0, swipe_info: [{ extra: {} }] }
+  const message = msg(text)
   const base = { ...DEFAULTS, useDefaultWords: false, customWords: '' }
   assert.equal(await processMessage(message, scorer([]), base, 1), 'clean')
   assert.equal(
@@ -199,7 +202,7 @@ test('a clean record re-scans when customWords gains a phrase', async () => {
 
 test('a hand-edited clean message stays recorded when settings change', async () => {
   const text = 'He sets the cup down on the table.'
-  const message = { mes: text, swipes: [text], swipe_id: 0, swipe_info: [{ extra: {} }] }
+  const message = msg(text)
   assert.equal(await processMessage(message, scorer([]), settings, 1), 'clean')
   message.mes = 'Edited by hand after scanning.'
   assert.equal(
@@ -213,13 +216,7 @@ test('a hand-edited clean message stays recorded when settings change', async ()
 test('a swipe or edit during scoring discards the result', async () => {
   const base = scorer(['Her breath hitches', 'jaw tight'])
   const fresh = 'A brand new swipe opens the scene. Her breath hitches.'
-  const swiped = {
-    mes: worked,
-    swipes: [worked],
-    swipe_id: 0,
-    extra: {},
-    swipe_info: [{ extra: {} }],
-  }
+  const swiped = msg(worked)
   let swapped = false
   const swapping = (text) => {
     if (!swapped) {
@@ -238,13 +235,7 @@ test('a swipe or edit during scoring discards the result', async () => {
   assert.equal(swiped.extra.redpen, undefined)
 
   const editedText = 'The user rewrote this reply by hand.'
-  const edited = {
-    mes: worked,
-    swipes: [worked],
-    swipe_id: 0,
-    extra: {},
-    swipe_info: [{ extra: {} }],
-  }
+  const edited = msg(worked)
   let didEdit = false
   const editing = (text) => {
     if (!didEdit) {
@@ -295,7 +286,7 @@ test('eligibility takes precedence over a recorded greeting', async () => {
   assert.equal(greeting.mes, text)
   assert.notEqual(recordOf(greeting), null)
 
-  const cuttable = { mes: worked, swipes: [worked], swipe_id: 0, swipe_info: [{ extra: {} }] }
+  const cuttable = msg(worked)
   const counts = await processAll(
     [greeting, cuttable],
     scorer(['Her breath hitches', 'jaw tight']),
@@ -335,67 +326,32 @@ test('only the active swipe is applied and recorded', async () => {
   assert.equal(message.extra.redpen, undefined)
 })
 
-test('a fresh swipe does not inherit the previous swipe record', async () => {
-  const first = {
-    mes: worked,
-    swipes: [worked],
-    swipe_id: 0,
-    extra: {},
-    swipe_info: [{ extra: {} }],
-  }
+test('a fresh swipe does not inherit the previous swipe record, cloned slot or not', async () => {
+  const first = msg(worked)
   await processMessage(first, scorer(['Her breath hitches', 'jaw tight']), settings, 1)
   const previous = recordOf(first)
   const fresh = 'He opens the book on the window seat now. Her breath hitches.'
-  const message = {
-    mes: fresh,
-    swipes: [workedResult, fresh],
-    swipe_id: 1,
-    extra: { redpen: previous },
-    swipe_info: [{ extra: { redpen: previous } }, { extra: {} }],
+  for (const slot of [{ extra: {} }, { extra: { redpen: { ...previous } } }]) {
+    const message = {
+      mes: fresh,
+      swipes: [workedResult, fresh],
+      swipe_id: 1,
+      extra: { redpen: previous },
+      swipe_info: [{ extra: { redpen: previous } }, slot],
+    }
+    assert.equal(recordOf(message), null)
+    // biome-ignore lint/performance/noAwaitInLoops: slot cases run sequentially so each scenario stays readable
+    assert.equal(await processMessage(message, scorer(['Her breath hitches']), settings, 1), 'cut')
+    assert.equal(message.mes, 'He opens the book on the window seat now.')
+    assert.equal(message.swipes[0], workedResult)
+    assert.equal(restoreMessage(message), 'restored')
+    assert.equal(message.mes, fresh)
+    assert.equal(message.swipes[0], workedResult)
   }
-  assert.equal(recordOf(message), null)
-  assert.equal(recordOf(message)?.cuts.length ?? 0, 0)
-  assert.equal(await processMessage(message, scorer(['Her breath hitches']), settings, 1), 'cut')
-  assert.equal(message.mes, 'He opens the book on the window seat now.')
-  assert.equal(message.swipes[0], workedResult)
-  assert.equal(restoreMessage(message), 'restored')
-  assert.equal(message.mes, fresh)
-  assert.equal(message.swipes[0], workedResult)
-})
-
-test('a fresh swipe slot cloned from the previous record is not recorded', async () => {
-  const first = {
-    mes: worked,
-    swipes: [worked],
-    swipe_id: 0,
-    extra: {},
-    swipe_info: [{ extra: {} }],
-  }
-  await processMessage(first, scorer(['Her breath hitches', 'jaw tight']), settings, 1)
-  const previous = recordOf(first)
-  const fresh = 'He opens the book on the window seat now. Her breath hitches.'
-  const message = {
-    mes: fresh,
-    swipes: [workedResult, fresh],
-    swipe_id: 1,
-    extra: { redpen: previous },
-    swipe_info: [{ extra: { redpen: previous } }, { extra: { redpen: { ...previous } } }],
-  }
-  assert.equal(recordOf(message), null)
-  assert.equal(await processMessage(message, scorer(['Her breath hitches']), settings, 1), 'cut')
-  assert.equal(message.mes, 'He opens the book on the window seat now.')
-  assert.equal(restoreMessage(message), 'restored')
-  assert.equal(message.mes, fresh)
 })
 
 test('a hand-edited owner swipe keeps its record despite a later clone', async () => {
-  const first = {
-    mes: worked,
-    swipes: [worked],
-    swipe_id: 0,
-    extra: {},
-    swipe_info: [{ extra: {} }],
-  }
+  const first = msg(worked)
   await processMessage(first, scorer(['Her breath hitches', 'jaw tight']), settings, 1)
   const previous = recordOf(first)
   const fresh = 'He opens the book on the window seat now. Her breath hitches.'
@@ -418,13 +374,7 @@ test('a hand-edited owner swipe keeps its record despite a later clone', async (
 
 test('a continued reply reprocesses the joined original and records it', async () => {
   const score = scorer(['Her breath hitches', 'jaw tight'])
-  const message = {
-    mes: worked,
-    swipes: [worked],
-    swipe_id: 0,
-    extra: {},
-    swipe_info: [{ extra: {} }],
-  }
+  const message = msg(worked)
   await processMessage(message, score, settings, 1)
   const appended = ' Her breath hitches.'
   message.mes = workedResult + appended
@@ -444,13 +394,7 @@ test('a continued reply reprocesses the joined original and records it', async (
 
 test('a continued hand-edited reply stays recorded and untouched', async () => {
   const score = scorer(['Her breath hitches', 'jaw tight'])
-  const message = {
-    mes: worked,
-    swipes: [worked],
-    swipe_id: 0,
-    extra: {},
-    swipe_info: [{ extra: {} }],
-  }
+  const message = msg(worked)
   await processMessage(message, score, settings, 1)
   message.mes = 'The user rewrote this reply. Her breath hitches.'
   assert.equal(await processMessage(message, score, settings, 1, 'continue'), 'recorded')
@@ -478,8 +422,8 @@ test('writeRecord creates missing containers without clobbering existing keys', 
   assert.deepEqual(recordOf(topOnly), record)
 })
 
-test('diverged messages block restore and keep their record', async () => {
-  const message = { mes: worked, swipes: [worked], swipe_id: 0, swipe_info: [{ extra: {} }] }
+test('diverged messages block restore, keep their record, and restore when forced', async () => {
+  const message = msg(worked)
   await processMessage(message, scorer(['Her breath hitches', 'jaw tight']), settings, 1)
   assert.equal(recordOf(message)?.result, message.mes)
   message.mes = 'The user rewrote this reply.'
@@ -487,15 +431,6 @@ test('diverged messages block restore and keep their record', async () => {
   assert.equal(restoreMessage(message), 'diverged')
   assert.equal(message.mes, 'The user rewrote this reply.')
   assert.equal(recordOf(message)?.cuts.length ?? 0, 2)
-  assert.notEqual(recordOf(message), null)
-})
-
-test('forced restore restores a diverged message and clears its record', async () => {
-  const message = { mes: worked, swipes: [worked], swipe_id: 0, swipe_info: [{ extra: {} }] }
-  await processMessage(message, scorer(['Her breath hitches', 'jaw tight']), settings, 1)
-  message.mes = 'The user rewrote this reply.'
-  assert.equal(restoreMessage(message), 'diverged')
-  assert.equal(message.mes, 'The user rewrote this reply.')
   assert.equal(restoreMessage(message, true), 'restored')
   assert.equal(message.mes, worked)
   assert.equal(message.swipes[0], worked)
@@ -511,13 +446,13 @@ test('restoreMessage on an unrecorded message is none', () => {
 })
 
 test('revertAll and restorableCounts bucket restored, diverged, and clean records', async () => {
-  const restorable = { mes: worked, swipes: [worked], swipe_id: 0, swipe_info: [{ extra: {} }] }
+  const restorable = msg(worked)
   await processMessage(restorable, scorer(['Her breath hitches', 'jaw tight']), settings, 1)
-  const diverged = { mes: worked, swipes: [worked], swipe_id: 0, swipe_info: [{ extra: {} }] }
+  const diverged = msg(worked)
   await processMessage(diverged, scorer(['Her breath hitches', 'jaw tight']), settings, 1)
   diverged.mes = 'Changed since the cut.'
   const cleanText = 'He sets the cup down on the table.'
-  const clean = { mes: cleanText, swipes: [cleanText], swipe_id: 0, swipe_info: [{ extra: {} }] }
+  const clean = msg(cleanText)
   await processMessage(clean, scorer([]), settings, 1)
   const plain = { mes: 'Never processed at all.' }
   const messages = [restorable, diverged, clean, plain]
@@ -538,16 +473,10 @@ test('revertAll and restorableCounts bucket restored, diverged, and clean record
   assert.equal(plain.mes, 'Never processed at all.')
 })
 
-// biome-ignore lint/complexity/noExcessiveLinesPerFunction: one scenario assertion sequence; splitting it would scatter the setup it verifies
 test('processAll buckets cut, clean, failed, and recorded over eligible messages', async () => {
   const greeting = { mes: 'Greeting unique phrase opens the chat.' }
   const recordedText = 'Recorded unique phrase remains. Another sentence stays.'
-  const recorded = {
-    mes: recordedText,
-    swipes: [recordedText],
-    swipe_id: 0,
-    swipe_info: [{ extra: {} }],
-  }
+  const recorded = msg(recordedText)
   writeRecord(recorded, {
     original: recordedText,
     result: recordedText,
@@ -560,7 +489,7 @@ test('processAll buckets cut, clean, failed, and recorded over eligible messages
   const clean = { mes: cleanText }
   const failedText = 'Boom unique phrase lands here.'
   const failed = { mes: failedText }
-  const cuttable = { mes: worked, swipes: [worked], swipe_id: 0, swipe_info: [{ extra: {} }] }
+  const cuttable = msg(worked)
   const messages = [greeting, recorded, clean, failed, cuttable]
   const calls = []
   const progress = []
@@ -602,9 +531,9 @@ test('processAll buckets cut, clean, failed, and recorded over eligible messages
 
 test('processAll stops between messages when cancelled', async () => {
   const greeting = { mes: 'Greeting unique phrase opens the chat.' }
-  const first = { mes: worked, swipes: [worked], swipe_id: 0, swipe_info: [{ extra: {} }] }
-  const second = { mes: worked, swipes: [worked], swipe_id: 0, swipe_info: [{ extra: {} }] }
-  const third = { mes: worked, swipes: [worked], swipe_id: 0, swipe_info: [{ extra: {} }] }
+  const first = msg(worked)
+  const second = msg(worked)
+  const third = msg(worked)
   const progress = []
   let done = 0
   const counts = await processAll(

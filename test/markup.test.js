@@ -5,7 +5,6 @@ import { run } from './scorer.js'
 
 test('parse blanks opaque contents for the model but not for scorch', () => {
   const parsed = parseMarkup('<sola_hud>x</sola_hud> hi', { opaqueTags: ['sola_hud'] })
-  assert.equal(parsed.modelMasked.length, 25)
   assert.equal(parsed.modelMasked, `${' '.repeat(22)} hi`)
   assert.equal(parsed.scorchMasked, `${' '.repeat(10)}x${' '.repeat(11)} hi`)
   assert.deepEqual(parsed.modelGuarded, [[10, 11]])
@@ -22,7 +21,6 @@ test('parse masks preserve length and newlines', () => {
   const parsed = parseMarkup(text)
   assert.equal(parsed.modelMasked, expected)
   assert.equal(parsed.scorchMasked, expected)
-  assert.equal(parsed.modelMasked.length, text.length)
 })
 
 test('parse guards raw contents and unclosed tails in both lanes and opaque contents only for the model', () => {
@@ -37,14 +35,11 @@ test('parse guards raw contents and unclosed tails in both lanes and opaque cont
     [7, 10],
     [44, 45],
   ])
-})
-
-test('parse hides an unclosed tail from both lanes', () => {
-  const parsed = parseMarkup('<b>y')
-  assert.equal(parsed.modelMasked, ' '.repeat(4))
-  assert.equal(parsed.scorchMasked, ' '.repeat(4))
-  assert.deepEqual(parsed.modelGuarded, [[3, 4]])
-  assert.deepEqual(parsed.scorchGuarded, [[3, 4]])
+  const tail = parseMarkup('<b>y')
+  assert.equal(tail.modelMasked, ' '.repeat(4))
+  assert.equal(tail.scorchMasked, ' '.repeat(4))
+  assert.deepEqual(tail.modelGuarded, [[3, 4]])
+  assert.deepEqual(tail.scorchGuarded, [[3, 4]])
 })
 
 test('an unclosed tag inside a closed parent ends at the parent close', async () => {
@@ -94,23 +89,14 @@ test('removeRanges deletes prose and keeps tag bytes when a range crosses them',
   )
 })
 
-test('pruneEmptyTags removes nested empty content tags from the inside out', () => {
+test('pruneEmptyTags prunes nested empty tags and keeps void, opaque, and punctuation-only tags', async () => {
   assert.equal(pruneEmptyTags('a<b><i></i></b>b'), 'ab')
-})
-
-test('pruneEmptyTags keeps the surrounding space when it removes an empty tag', () => {
   assert.equal(pruneEmptyTags('<hotpink></hotpink> She sits.'), ' She sits.')
-})
-
-test('pruneEmptyTags keeps a tag whose only child is void or opaque', () => {
   assert.equal(pruneEmptyTags('<div><br></div>'), '<div><br></div>')
   assert.equal(
     pruneEmptyTags('<b><sola_hud></sola_hud></b>', { opaqueTags: ['sola_hud'] }),
     '<b><sola_hud></sola_hud></b>',
   )
-})
-
-test('pruneEmptyTags keeps punctuation-only tags', async () => {
   assert.equal(pruneEmptyTags('She stood up<em>.</em>'), 'She stood up<em>.</em>')
   assert.equal(pruneEmptyTags('<span>—</span>'), '<span>—</span>')
   assert.equal(pruneEmptyTags('<i>...</i>'), '<i>...</i>')

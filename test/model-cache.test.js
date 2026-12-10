@@ -31,20 +31,12 @@ function cachesWith(entries, seen) {
   })
 }
 
-test('modelCached is true when the model file is in the browser cache', async () => {
+test('modelCached checks the browser cache key and URL, and is false when unavailable', async () => {
   const seen = {}
   assert.equal(await modelCached(env, cachesWith(new Set([MODEL_URL]), seen)), true)
   assert.equal(seen.name, 'transformers-cache')
   assert.equal(seen.url, MODEL_URL)
-})
-
-test('modelCached is false when the model file is not in the browser cache', async () => {
-  const seen = {}
-  assert.equal(await modelCached(env, cachesWith(new Set(), seen)), false)
-  assert.equal(seen.url, MODEL_URL)
-})
-
-test('modelCached is false when browser caching is unavailable', async () => {
+  assert.equal(await modelCached(env, cachesWith(new Set(), {})), false)
   assert.equal(await modelCached(env, undefined), false)
   assert.equal(await modelCached({ ...env, useBrowserCache: false }, undefined), false)
 })

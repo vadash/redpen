@@ -14,9 +14,7 @@ const scorer =
     }))
   }
 
-// Batch twin of the fake: identical lone scores plus a `batch` adapter over
-// the same rule, with per-entry call logs so tests prove the prefetch path
-// served a text instead of falling through to a lone call.
+// Call logs let batch tests prove the prefetch path served a text instead of falling through to a lone call.
 const batchedScorer = (hot, prob = 0.999) => {
   const lone = scorer(hot, prob)
   const calls = { lone: [], batch: [] }
@@ -32,20 +30,19 @@ const batchedScorer = (hot, prob = 0.999) => {
   return score
 }
 
-// The model-lane tests turn scorch off so legal words in prose cannot interfere.
+const modelRun = async (text, hot, settings, prob) =>
+  redpen(text, scorer(hot, prob), {
+    ...DEFAULTS,
+    useDefaultWords: false,
+    customWords: '',
+    maxCutFraction: 1,
+    ...(settings ?? {}),
+  })
+
 // biome-ignore lint/style/useDefaultParameterLast: prob stays positional in existing calls while settings is usually omitted
 const run = async (text, hot, settings = {}, prob) =>
-  (
-    await redpen(text, scorer(hot, prob), {
-      ...DEFAULTS,
-      useDefaultWords: false,
-      customWords: '',
-      maxCutFraction: 1,
-      ...settings,
-    })
-  ).text
+  (await modelRun(text, hot, settings, prob)).text
 
-// Scorch-lane tests use a cold model scorer so only the word list can cut.
 const scorch = (text, settings = {}) =>
   redpen(text, scorer([]), {
     ...DEFAULTS,
@@ -61,4 +58,4 @@ function assertSpanInvariant(original, cuts) {
   for (const cut of cuts) assert.equal(original.slice(cut.span[0], cut.span[1]).trim(), cut.removed)
 }
 
-export { assertSpanInvariant, batchedScorer, run, scorch, scorer }
+export { assertSpanInvariant, batchedScorer, modelRun, run, scorch, scorer }

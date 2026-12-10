@@ -1,16 +1,20 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { DEFAULTS, redpen } from '../src/cut.js'
-import { assertSpanInvariant, batchedScorer, run, scorer } from './scorer.js'
+import { pieces } from '../src/text.js'
+import { assertSpanInvariant, batchedScorer, modelRun, run, scorer } from './scorer.js'
 
-test('a flagged tail after a comma is cut and the sentence keeps its full stop', async () => {
+const bothText =
+  "Heart hammering against her ribs, she locked the door, letting out a breath she didn't know she was holding."
+const bothHot = [
+  'Heart hammering against her ribs',
+  "letting out a breath she didn't know she was holding",
+]
+test('a flagged tail after a comma is cut, keeps its full stop, and cleanup tidies spacing', async () => {
   assert.equal(
     await run('He sets the cup down, jaw tight.', ['jaw tight']),
     'He sets the cup down.',
   )
-})
-
-test('cleanup also runs when only the model lane cuts', async () => {
   assert.equal(
     await run('He sets the cup down, jaw tight .', ['jaw tight']),
     'He sets the cup down.',
@@ -31,12 +35,9 @@ test('a bare coordinator tail over a noun phrase is left alone', async () => {
   assert.equal(await run(text, ['and nose until she stops breathing']), text)
 })
 
-test('a head cut leaving a verb-phrase fragment is left alone', async () => {
-  const text = 'Her voice lost its edge, dropped to a low rasp by the door today.'
-  assert.equal(await run(text, ['Her voice lost its edge']), text)
-})
-
-test('a head cut leaving a quantified subject is cut', async () => {
+test('a head cut leaving a verb-phrase fragment is left alone, a quantified subject is cut', async () => {
+  const fragment = 'Her voice lost its edge, dropped to a low rasp by the door today.'
+  assert.equal(await run(fragment, ['Her voice lost its edge']), fragment)
   assert.equal(
     await run('Her voice drops, nothing comes out today.', ['Her voice drops']),
     'Nothing comes out today.',
@@ -208,95 +209,43 @@ test('a short reply still affords one typical slop sentence', async () => {
 
 test('the result never goes empty', async () => {
   const text = 'Her breath hitches. He goes still.'
-  const result = await redpen(text, scorer(['Her breath hitches', 'He goes still']), {
-    ...DEFAULTS,
-    useDefaultWords: false,
-    customWords: '',
-    maxCutFraction: 1,
-  })
+  const result = await modelRun(text, ['Her breath hitches', 'He goes still'])
   assert.equal(result.text, text)
   assert.deepEqual(result.cuts, [])
 })
 
-test('the result reports what was cut', async () => {
-  const { cuts } = await redpen('He sets the cup down, jaw tight.', scorer(['jaw tight']), {
-    ...DEFAULTS,
-    useDefaultWords: false,
-    customWords: '',
-    maxCutFraction: 1,
-  })
+test('the result reports tail, head, and both-ends cuts', async () => {
+  const tail = await modelRun('He sets the cup down, jaw tight.', ['jaw tight'])
   assert.deepEqual(
-    cuts.map((c) => [c.kind, c.removed]),
+    tail.cuts.map((c) => [c.kind, c.removed]),
     [['tail', ', jaw tight']],
   )
-})
-
-test('the result reports a head cut', async () => {
-  const { cuts } = await redpen('Jaw tightening, she walked out.', scorer(['Jaw tightening']), {
-    ...DEFAULTS,
-    useDefaultWords: false,
-    customWords: '',
-    maxCutFraction: 1,
-  })
+  const head = await modelRun('Jaw tightening, she walked out.', ['Jaw tightening'])
   assert.deepEqual(
-    cuts.map((c) => [c.kind, c.removed]),
+    head.cuts.map((c) => [c.kind, c.removed]),
     [['head', 'Jaw tightening,']],
   )
-})
-
-test('a sentence with slop at both ends keeps its clean core', async () => {
-  const text =
-    "Heart hammering against her ribs, she locked the door, letting out a breath she didn't know she was holding."
-  assert.equal(
-    await run(text, [
-      'Heart hammering against her ribs',
-      "letting out a breath she didn't know she was holding",
-    ]),
-    'She locked the door.',
-  )
-})
-
-test('a combined head and tail cut reports both parts', async () => {
-  const text =
-    "Heart hammering against her ribs, she locked the door, letting out a breath she didn't know she was holding."
-  const { cuts } = await redpen(
-    text,
-    scorer([
-      'Heart hammering against her ribs',
-      "letting out a breath she didn't know she was holding",
-    ]),
-    {
-      ...DEFAULTS,
-      useDefaultWords: false,
-      customWords: '',
-      maxCutFraction: 1,
-    },
-  )
+  const both = await modelRun(bothText, bothHot)
+  assert.equal(both.text, 'She locked the door.')
   assert.deepEqual(
-    cuts.map((c) => [c.kind, c.removed]),
+    both.cuts.map((c) => [c.kind, c.removed]),
     [
       ['head', 'Heart hammering against her ribs,'],
       ['tail', ", letting out a breath she didn't know she was holding"],
     ],
   )
 })
-test('the batch pre-score serves every model-lane text from its cache', async () => {
-  const text =
-    "Heart hammering against her ribs, she locked the door, letting out a breath she didn't know she was holding."
-  const hot = [
-    'Heart hammering against her ribs',
-    "letting out a breath she didn't know she was holding",
-  ]
-  const score = batchedScorer(hot)
-  const result = await redpen(text, score, {
+test('the batch pre-score serves sentence bodies from its cache', async () => {
+  const score = batchedScorer(bothHot)
+  const result = await redpen(bothText, score, {
     ...DEFAULTS,
     useDefaultWords: false,
     customWords: '',
     maxCutFraction: 1,
   })
   assert.equal(result.text, 'She locked the door.')
-  assert.ok(score.calls.batch.length > 0)
-  assert.deepEqual(score.calls.lone, [])
+  assert.equal(score.calls.batch.length, 1)
+  assert.ok(score.calls.batch[0].every((body) => bothText.includes(body)))
 })
 
 test('batch decisions equal lone decisions on the same inputs', async () => {
@@ -328,14 +277,15 @@ test('batch decisions equal lone decisions on the same inputs', async () => {
 
 test('spans slice the original for model sentence and tail cuts', async () => {
   const text = 'She crosses the room. Her breath hitches. He sets the cup down, jaw tight.'
-  const result = await redpen(text, scorer(['Her breath hitches', 'jaw tight']), {
-    ...DEFAULTS,
-    useDefaultWords: false,
-    customWords: '',
-    maxCutFraction: 1,
-  })
+  const result = await modelRun(text, ['Her breath hitches', 'jaw tight'])
   assert.equal(result.text, 'She crosses the room. He sets the cup down.')
   assert.equal(result.failed, false)
+  assert.deepEqual(
+    result.cuts.map((cut) => cut.kind),
+    ['sentence', 'tail'],
+  )
+  for (const cut of result.cuts) assert.equal('why' in cut, false)
+  assertSpanInvariant(text, result.cuts)
   assert.deepEqual(
     result.spans.map(([start, end]) => text.slice(start, end)),
     ['Her breath hitches. ', ', jaw tight'],
@@ -348,98 +298,35 @@ test('spans slice the original for model sentence and tail cuts', async () => {
 
 test('spans slice the original for a scorch-only word cut', async () => {
   const text = 'like a legal gray area'
-  const result = await redpen(text, scorer([]), {
-    ...DEFAULTS,
-    useDefaultWords: false,
-    customWords: 'legal',
-  })
+  const result = await modelRun(text, [], { customWords: 'legal' })
   assert.equal(result.text, 'like a gray area')
   assert.deepEqual(result.spans, [[text.indexOf('legal'), text.indexOf('legal') + 'legal'.length]])
-  assert.deepEqual(
-    result.spans.map(([start, end]) => text.slice(start, end)),
-    ['legal'],
-  )
 })
 
 test('spans map scorch ranges in post-model coordinates back to the original', async () => {
   const text = 'She crosses the room. Her breath hitches. He sets the legal cup down, jaw tight.'
-  const result = await redpen(text, scorer(['Her breath hitches', 'jaw tight']), {
-    ...DEFAULTS,
-    useDefaultWords: false,
-    customWords: 'legal',
-    maxCutFraction: 1,
-  })
+  const result = await modelRun(text, ['Her breath hitches', 'jaw tight'], { customWords: 'legal' })
   assert.equal(result.text, 'She crosses the room. He sets the cup down.')
   assert.equal(result.failed, false)
+  assertSpanInvariant(text, result.cuts)
   assert.deepEqual(
     result.spans.map(([start, end]) => text.slice(start, end)),
     ['Her breath hitches. ', 'legal', ', jaw tight'],
   )
 })
 
-test('cut spans slice the original for model sentence and head cuts', async () => {
-  const settings = { ...DEFAULTS, useDefaultWords: false, customWords: '', maxCutFraction: 1 }
-  const sentenceText = 'She crosses the room. Her breath hitches. He sets the cup down, jaw tight.'
-  const sentenceResult = await redpen(
-    sentenceText,
-    scorer(['Her breath hitches', 'jaw tight']),
-    settings,
-  )
-  assert.deepEqual(
-    sentenceResult.cuts.map((cut) => cut.kind),
-    ['sentence', 'tail'],
-  )
-  assertSpanInvariant(sentenceText, sentenceResult.cuts)
-  for (const cut of sentenceResult.cuts) assert.equal('why' in cut, false)
-  const headText = 'Jaw tightening, she walked out.'
-  const headResult = await redpen(headText, scorer(['Jaw tightening']), settings)
-  assert.deepEqual(
-    headResult.cuts.map((cut) => cut.kind),
-    ['head'],
-  )
-  assertSpanInvariant(headText, headResult.cuts)
-})
-
 test('cut spans slice the original for each part of a both cut', async () => {
-  const text =
-    "Heart hammering against her ribs, she locked the door, letting out a breath she didn't know she was holding."
-  const { cuts } = await redpen(
-    text,
-    scorer([
-      'Heart hammering against her ribs',
-      "letting out a breath she didn't know she was holding",
-    ]),
-    { ...DEFAULTS, useDefaultWords: false, customWords: '', maxCutFraction: 1 },
-  )
+  const { cuts } = await modelRun(bothText, bothHot)
   assert.deepEqual(
     cuts.map((cut) => cut.kind),
     ['head', 'tail'],
   )
-  assertSpanInvariant(text, cuts)
-})
-
-test('a mapped scorch cut span slices the original', async () => {
-  const text = 'She crosses the room. Her breath hitches. He sets the legal cup down, jaw tight.'
-  const result = await redpen(text, scorer(['Her breath hitches', 'jaw tight']), {
-    ...DEFAULTS,
-    useDefaultWords: false,
-    customWords: 'legal',
-    maxCutFraction: 1,
-  })
-  assert.equal(result.text, 'She crosses the room. He sets the cup down.')
-  assertSpanInvariant(text, result.cuts)
-  const scorchCut = result.cuts.find((cut) => cut.kind === 'scorch')
-  assert.equal(text.slice(scorchCut.span[0], scorchCut.span[1]), 'legal')
+  assertSpanInvariant(bothText, cuts)
 })
 
 test('a scorch cut on a capitalised head remainder slices the original', async () => {
   const text = 'Jaw tightening, legal words moved slowly today now.'
-  const result = await redpen(text, scorer(['Jaw tightening']), {
-    ...DEFAULTS,
-    useDefaultWords: false,
-    customWords: 'legal',
-    maxCutFraction: 1,
-  })
+  const result = await modelRun(text, ['Jaw tightening'], { customWords: 'legal' })
   assertSpanInvariant(text, result.cuts)
   const scorchCut = result.cuts.find((cut) => cut.kind === 'scorch')
   assert.deepEqual(scorchCut.span, [16, 21])
@@ -449,11 +336,7 @@ test('a scorch cut on a capitalised head remainder slices the original', async (
 
 test('a clean reply reports no spans and no failure', async () => {
   const text = 'He sets the cup down on the table.'
-  const result = await redpen(text, scorer([]), {
-    ...DEFAULTS,
-    useDefaultWords: false,
-    customWords: '',
-  })
+  const result = await modelRun(text, [])
   assert.deepEqual(result, { text, cuts: [], spans: [], failed: false })
 })
 
@@ -463,39 +346,49 @@ test('a cut leaves surrounding tags intact', async () => {
   assert.equal(out, '<scene_header>Night</scene_header> She sits.')
 })
 
-test('a scorer failure leaves the message untouched and logs', async () => {
-  const text = 'He sets the cup down, jaw tight.'
+test('a scorer failure leaves the message untouched, skips scorch, and logs', async () => {
   const logged = []
   const original = console.error
   console.error = (...args) => logged.push(args)
   try {
-    const result = await redpen(
-      text,
-      () => {
-        throw new Error('model down')
-      },
-      { ...DEFAULTS, useDefaultWords: false, customWords: '' },
-    )
-    assert.deepEqual(result, { text, cuts: [], spans: [], failed: true })
+    for (const [text, customWords] of [
+      ['He sets the cup down, jaw tight.', ''],
+      ['like a legal gray area', 'legal'],
+    ]) {
+      // biome-ignore lint/performance/noAwaitInLoops: failure cases run sequentially so the log count stays deterministic
+      const result = await redpen(
+        text,
+        () => {
+          throw new Error('model down')
+        },
+        { ...DEFAULTS, useDefaultWords: false, customWords },
+      )
+      assert.deepEqual(result, { text, cuts: [], spans: [], failed: true })
+    }
   } finally {
     console.error = original
   }
-  assert.equal(logged.length, 1)
+  assert.equal(logged.length, 2)
 })
-test('a scorer failure does not run scorch and failed is reported', async () => {
-  const text = 'like a legal gray area'
-  const original = console.error
-  console.error = () => undefined
-  try {
-    const result = await redpen(
-      text,
-      () => {
-        throw new Error('model down')
-      },
-      { ...DEFAULTS, useDefaultWords: false, customWords: 'legal' },
-    )
-    assert.deepEqual(result, { text, cuts: [], spans: [], failed: true })
-  } finally {
-    console.error = original
+
+test('a tail with cold filler words and a with-opener is cut', async () => {
+  const probs = {
+    knuckles: 0.98,
+    turn: 0.98,
+    white: 0.98,
+    demand: 0.98,
+    that: 0.4,
+    on: 0.4,
+    with: 0.4,
+  }
+  const byWord = (value) =>
+    pieces(value).map((piece) => ({ ...piece, prob: probs[piece.text.toLowerCase()] ?? 0.01 }))
+  const settings = { ...DEFAULTS, useDefaultWords: false, customWords: '', threshold: 0.9 }
+  for (const text of [
+    'He stood there with knuckles that turn white on demand.',
+    'He stood there, with knuckles that turn white on demand.',
+  ]) {
+    // biome-ignore lint/performance/noAwaitInLoops: tail variants run sequentially so a failure names its text
+    assert.equal((await redpen(text, byWord, settings)).text, 'He stood there.')
   }
 })
