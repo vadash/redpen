@@ -30,7 +30,7 @@ import { sentences } from './text.js'
  * @typedef {Object} ExportItem
  * @property {number} messageIndex
  * @property {number} swipeIndex
- * @property {ExportSourceRecord} record
+ * @property {ExportSourceRecord | null} record Null on unrecorded messages; contributes no entry.
  * @typedef {Object} DebugExportInput
  * @property {ExportItem[]} items
  * @property {unknown} settings
@@ -119,7 +119,8 @@ function breakdownOf(entries) {
 
 /**
  * Debug report object from caller-prepared active-swipe records. Only cuts
- * carrying a span are exportable, so legacy records contribute nothing.
+ * carrying a span are exportable, so legacy records contribute nothing, and
+ * items without a record (unrecorded messages) contribute nothing either.
  * @param {DebugExportInput} input
  * @returns {DebugExport}
  */
@@ -128,7 +129,9 @@ export function buildDebugExport(input) {
   const entries = []
   let cutCount = 0
   for (const item of input.items) {
-    const eligible = item.record.cuts.filter((cut) => Array.isArray(cut.span))
+    const { record } = item
+    if (!record) continue
+    const eligible = record.cuts.filter((cut) => Array.isArray(cut.span))
     if (eligible.length === 0) continue
     const settings =
       input.settings !== null && typeof input.settings === 'object'
@@ -136,7 +139,7 @@ export function buildDebugExport(input) {
             input.settings
           )
         : {}
-    const { masked } = parseMarkup(item.record.original, {
+    const { masked } = parseMarkup(record.original, {
       opaqueTags: effectiveOpaqueTags(settings),
       scorchOpaque: settings.scorchOpaque,
     }).scorch
@@ -151,7 +154,7 @@ export function buildDebugExport(input) {
         ...(cut.why !== undefined ? { why: cut.why } : {}),
         removed: cut.removed,
         span: [span[0], span[1]],
-        context: contextOf(item.record.original, found, span),
+        context: contextOf(record.original, found, span),
       }
       return exported
     })

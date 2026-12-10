@@ -1,14 +1,13 @@
 import { DEFAULTS } from './src/cut.js'
 import { buildDebugExport, builtinListText } from './src/debug-export.js'
 import {
-  eligible,
   processAll,
   processMessage,
-  recordOf,
+  recordsOf,
   restoreMessage,
   restorableCounts,
   revertAll,
-  swipeIndex,
+  stateOf,
 } from './src/history.js'
 import { builtinWords, effectiveOpaqueTags, splitList } from './src/lists.js'
 import { loadScorer } from './src/model.js'
@@ -329,8 +328,7 @@ function sweepOne(mesid) {
   const host = block.querySelector('.extraMesButtons')
   if (!host) return
   const message = context().chat[Number(mesid)]
-  const record = message ? recordOf(message) : null
-  const count = record?.cuts?.length ?? 0
+  const count = message ? stateOf(message).cutCount : 0
   const existing = host.querySelector('.redpen_cuts')
   if (!count) {
     existing?.remove()
@@ -419,10 +417,10 @@ async function openCuts(id) {
   const { chat, callGenericPopup, POPUP_TYPE, POPUP_RESULT } = context()
   const message = chat[id]
   if (!message) return
-  const record = recordOf(message)
-  if (!record || record.cuts.length === 0) return
+  const { record, cutCount } = stateOf(message)
+  if (!record || cutCount === 0) return
   const html =
-    `<h3>Redpen cut ${record.cuts.length} from this message</h3>` +
+    `<h3>Redpen cut ${cutCount} from this message</h3>` +
     `<div class="redpen-cuts-text">${cutsBody(record)}</div>`
   const result = await callGenericPopup(html, POPUP_TYPE.TEXT, '', {
     wide: true,
@@ -532,21 +530,17 @@ async function runBatch() {
 function exportDebug() {
   try {
     const { chat } = context()
-    const items = []
-    let messages = 0
-    for (let index = 0; index < chat.length; index++) {
-      const message = chat[index]
-      if (!eligible(message, index)) continue
-      messages++
-      const record = recordOf(message)
-      if (!record) continue
-      items.push({ messageIndex: index, swipeIndex: swipeIndex(message), record })
-    }
+    const items = recordsOf(chat)
     const exportedAt = new Date().toISOString()
-    const result = buildDebugExport({ items, settings: settings(), messages, exportedAt })
+    const result = buildDebugExport({
+      items,
+      settings: settings(),
+      messages: items.length,
+      exportedAt,
+    })
     if (result.entries.length === 0) {
       setStatus(
-        items.some((item) => item.record.cuts.length > 0)
+        items.some((item) => item.cutCount > 0)
           ? 'Existing cuts predate debug spans; re-cut to export.'
           : 'No exportable cuts yet.',
       )

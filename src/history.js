@@ -33,6 +33,20 @@
  * @property {number} restorable
  * @property {number} diverged
  * @property {number} clean
+ * @typedef {'none' | 'clean' | 'clean-rescan' | 'continued' | 'restorable' | 'diverged'} RecordStateName
+ * @typedef {Object} RecordState
+ * @property {HistoryRecord | null} record
+ * @property {number} swipeIndex
+ * @property {number} cutCount
+ * @property {string} appended Text appended past the recorded result; empty unless continued.
+ * @property {RecordStateName} state
+ * @typedef {Object} RecordEntry
+ * @property {number} messageIndex
+ * @property {number} swipeIndex
+ * @property {HistoryRecord | null} record
+ * @property {number} cutCount
+ * @property {string} appended
+ * @property {RecordStateName} state
  */
 
 import { fingerprintOf, redpen } from './cut.js'
@@ -58,15 +72,6 @@ function cutCount(record) {
 }
 
 /**
- * @param {HistoryRecord} record
- * @param {ChatMessage} message
- * @returns {boolean}
- */
-function diverged(record, message) {
-  return cutCount(record) > 0 && message.mes !== record.result
-}
-
-/**
  * @param {unknown} a
  * @param {unknown} b
  * @returns {boolean}
@@ -77,19 +82,6 @@ function sameRecord(a, b) {
   const left = /** @type {HistoryRecord} */ (a)
   const right = /** @type {HistoryRecord} */ (b)
   return left.original === right.original && left.result === right.result
-}
-
-/**
- * Whether a clean record re-scans under the current settings: written under a different fingerprint (or before fingerprints existed) and not hand-edited since (`mes` still equals its result). Cut records never re-scan implicitly.
- * @param {HistoryRecord} record
- * @param {string} fingerprint
- * @param {ChatMessage} message
- * @returns {boolean}
- */
-function cleanRescan(record, fingerprint, message) {
-  return (
-    cutCount(record) === 0 && record.fingerprint !== fingerprint && message.mes === record.result
-  )
 }
 
 /**
@@ -174,6 +166,55 @@ export function eligible(message, index) {
 }
 
 /**
+ * One derivation of a message's record state from its current text. A
+ * `continue` or `append` receipt that extends the recorded result is
+ * `continued`; a clean record under different settings whose text still
+ * equals its result is `clean-rescan`. Callers deciding restore or counts
+ * pass neither fingerprint nor type, so they see `clean` instead.
+ * @param {ChatMessage} message
+ * @param {string} [fingerprint] current settings fingerprint
+ * @param {string} [type] MESSAGE_RECEIVED type (`continue` or `append` continue the same message)
+ * @returns {RecordState}
+ */
+export function stateOf(message, fingerprint, type) {
+  const record = recordOf(message)
+  const swipe = swipeIndex(message)
+  if (!record) return { record: null, swipeIndex: swipe, cutCount: 0, appended: '', state: 'none' }
+  const cuts = cutCount(record)
+  const unchanged = message.mes === record.result
+  const found = { record, swipeIndex: swipe, cutCount: cuts, appended: '' }
+  if (
+    (type === 'continue' || type === 'append') &&
+    message.mes.startsWith(record.result) &&
+    message.mes.length > record.result.length
+  ) {
+    return { ...found, appended: message.mes.slice(record.result.length), state: 'continued' }
+  }
+  if (cuts === 0) {
+    const rescan = fingerprint !== undefined && record.fingerprint !== fingerprint && unchanged
+    return { ...found, state: rescan ? 'clean-rescan' : 'clean' }
+  }
+  return { ...found, state: unchanged ? 'restorable' : 'diverged' }
+}
+
+/**
+ * Record state for every eligible message in chat order, including
+ * unrecorded ones (`record: null`, state `none`) so callers can count
+ * eligible messages from the same walk.
+ * @param {ChatMessage[]} chat
+ * @returns {RecordEntry[]}
+ */
+export function recordsOf(chat) {
+  /** @type {RecordEntry[]} */
+  const entries = []
+  for (const [messageIndex, message] of chat.entries()) {
+    if (!eligible(message, messageIndex)) continue
+    entries.push({ messageIndex, ...stateOf(message) })
+  }
+  return entries
+}
+
+/**
  * Eligibility is decided before the recorded check, so an ineligible message
  * is never counted as recorded. A scorer failure is reported without
  * applying or recording anything. A `continue` or `append` receipt carries
@@ -200,17 +241,9 @@ export async function processMessage(message, score, settings, index, type) {
   if (!eligible(message, index)) return 'ineligible'
   let original = message.mes
   const fingerprint = fingerprintOf(settings)
-  const record = recordOf(message)
-  if (record) {
-    const continues =
-      (type === 'continue' || type === 'append') &&
-      message.mes.startsWith(record.result) &&
-      message.mes.length > record.result.length
-    if (!continues && !cleanRescan(record, fingerprint, message)) return 'recorded'
-    original = continues
-      ? record.original + message.mes.slice(record.result.length)
-      : record.original
-  }
+  const { record, state, appended } = stateOf(message, fingerprint, type)
+  if (record && state !== 'continued' && state !== 'clean-rescan') return 'recorded'
+  if (record) original = state === 'continued' ? record.original + appended : record.original
   const mesAtStart = message.mes
   const swipeAtStart = swipeIndex(message)
   const result = await redpen(original, score, settings)
@@ -271,13 +304,13 @@ export async function processAll(messages, score, settings, hooks) {
  * @returns {'restored' | 'clean-cleared' | 'diverged' | 'none'}
  */
 export function restoreMessage(message, forceDiverged = false) {
-  const record = recordOf(message)
+  const { record, state } = stateOf(message)
   if (!record) return 'none'
-  if (!cutCount(record)) {
+  if (state === 'clean' || state === 'clean-rescan') {
     clearRecord(message)
     return 'clean-cleared'
   }
-  if (diverged(record, message) && !forceDiverged) return 'diverged'
+  if (state === 'diverged' && !forceDiverged) return 'diverged'
   message.mes = record.original
   const swipe = swipeIndex(message)
   if (swipe >= 0 && message.swipes) message.swipes[swipe] = record.original
@@ -311,16 +344,13 @@ export function revertAll(messages, onRestored) {
 export function restorableCounts(messages) {
   /** @type {RestorableCounts} */
   const counts = { restorable: 0, diverged: 0, clean: 0 }
+  // Records on ineligible messages still count here (legacy records), so
+  // walk stateOf for every message rather than the eligible-only recordsOf.
   for (const message of messages) {
-    const record = recordOf(message)
-    if (!record) continue
-    if (!cutCount(record)) {
-      counts.clean++
-    } else if (diverged(record, message)) {
-      counts.diverged++
-    } else {
-      counts.restorable++
-    }
+    const { state } = stateOf(message)
+    if (state === 'clean' || state === 'clean-rescan') counts.clean++
+    else if (state === 'diverged') counts.diverged++
+    else if (state === 'restorable') counts.restorable++
   }
   return counts
 }
