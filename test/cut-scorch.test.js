@@ -151,6 +151,36 @@ test('a trap form still deletes by exact match, and its base form lemmatizes the
   )
 })
 
+test('an adverb before a deleted verb does not hide the stranded subject', async () => {
+  assert.equal(
+    (
+      await scorch('She calmly noted down the exact time and left today. He sits there.', {
+        customWords: 'noted down',
+      })
+    ).text,
+    'He sits there.',
+  )
+})
+
+test('a negation before a deleted verb does not hide the stranded subject', async () => {
+  assert.equal(
+    (
+      await scorch("She didn't bill the customer for the coffee today. He sits there.", {
+        customWords: 'bill',
+      })
+    ).text,
+    'He sits there.',
+  )
+  assert.equal(
+    (
+      await scorch('She did not bill the customer for the coffee today. He sits there.', {
+        customWords: 'bill',
+      })
+    ).text,
+    'He sits there.',
+  )
+})
+
 test('a verb entry never lemma-matches the same word as a plural noun', async () => {
   const text = 'The smells are strong today now.'
   assert.equal((await scorch(text, { customWords: 'smell' })).text, text)
@@ -399,6 +429,19 @@ test('structural indictment cuts every verb, spare praise and uncommaed prose', 
   sparedResults.forEach((result, at) => {
     assert.equal(result.text, spared[at])
   })
+})
+
+test('an indictment ending in an ellipsis keeps its attribution', async () => {
+  const defaults = { useDefaultWords: true, customWords: '' }
+  assert.equal(
+    (
+      await scorch(
+        'He nods first. "You left the cup, in the kitchen, at noon…" she said slowly today now. She waits there.',
+        defaults,
+      )
+    ).text,
+    'He nods first. She said slowly today now. She waits there.',
+  )
 })
 
 test('a partial cut ending after a dangling function word takes the whole sentence', async () => {
@@ -659,6 +702,14 @@ test('a comma-led knuckles clause trims instead of taking the main clause', asyn
   )
 })
 
+test('a knuckles clause after a closing quote keeps the quote mark', async () => {
+  const defaults = { useDefaultWords: true, customWords: '' }
+  assert.equal(
+    (await scorch('"Put that down right now," her knuckles turned white.', defaults)).text,
+    '"Put that down right now".',
+  )
+})
+
 test('the built-in list and custom words apply independently', async () => {
   const text = 'Like a legal gray area here today.'
   assert.equal((await scorch(text, { customWords: 'gray' })).text, 'Like a legal area here today.')
@@ -747,6 +798,18 @@ test('a quote emptied to its period leaves no empty quote pair behind', async ()
       )
     ).text,
     'He nods first. She slowly said those words, She waits there.',
+  )
+})
+
+test('a trailing fallen quote goes whole and leaves no stranded comma', async () => {
+  const { text, cuts } = await scorch(
+    'She quietly stepped into the bright room and said, "Filed."',
+    { customWords: 'filed' },
+  )
+  assert.equal(text, 'She quietly stepped into the bright room and said')
+  assert.deepEqual(
+    cuts.map((cut) => cut.removed),
+    ['"Filed."'],
   )
 })
 

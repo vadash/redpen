@@ -72,6 +72,7 @@ const IS_SPACE = /\s/u
 const LEADING_BLANK = /^[ \t\n]+/u
 const TRAILING_BLANK = /[ \t\n]+$/u
 const LEADING_PUNCTUATION = /^[,;:]\s*/u
+const TRAILING_COMMA_SEMICOLON = /[,;]+$/u
 const TAG_START = /^<\/?[A-Za-z]/u
 const LOWERCASE_LETTER = /^\p{Ll}/u
 const MARKUP = new Set(['*', '_', '"', ...OPENING_QUOTES, ...CLOSING_QUOTES])
@@ -194,9 +195,15 @@ function clean(text, opaqueTags = []) {
       .replace(/[ \t]{2,}/gu, ' ')
       .replace(/[ \t]+([,.;:!?…])/gu, '$1')
       .replace(/([,;:])\s*([.!?])/gu, '$2')
+      // A trimmed clause after a quote can leave `,".` behind.
+      .replace(/,([”’»"])\s*([.!?])/gu, '$1$2')
       .replace(/[ \t]+\n/gu, '\n')
     if (start === 0) out = out.replace(LEADING_BLANK, '').replace(LEADING_PUNCTUATION, '')
-    if (end === text.length) out = out.replace(TRAILING_BLANK, '')
+    if (end === text.length)
+      out = out
+        .replace(TRAILING_BLANK, '')
+        .replace(TRAILING_COMMA_SEMICOLON, '')
+        .replace(TRAILING_BLANK, '')
     return out
   }
   /** @type {string[]} */

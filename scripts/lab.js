@@ -6,7 +6,7 @@ import process from 'node:process'
 
 const USAGE = 'Usage: node scripts/lab.js <chat.jsonl>'
 const SNIPPET = 120
-const KINDS = ['sentence', 'tail', 'scorch']
+const KINDS = ['sentence', 'tail', 'head', 'scorch']
 
 const [, , path] = process.argv
 if (!path) {

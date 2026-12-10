@@ -89,6 +89,8 @@ const DANGLING_TAGS = new Set(['Determiner', 'Possessive', 'Preposition'])
 const DANGLING_WORDS = new Set(['the', 'a', 'an', 'my', 'his', 'their', 'of', 'on'])
 const GAP_PUNCTUATION = /[^\s\p{L}\p{N}]/u
 const QUOTE_END_PUNCTUATION = /[.!?,…]/u
+const CLAUSE_BOUNDARY = /[,.;:!?…]/u
+const CLOSING_QUOTE_COMMA = /[,;:]\s*["”’»]\s*$/u
 
 /**
  * Whether [start, end) lies inside a label range. The end must stay
@@ -521,6 +523,9 @@ function fallingQuotes(sentence, context, inSentence) {
  * covering the sentence end, so a second quote holding outside
  * matches (`"that's illegal."` after the attribution) is judged on
  * its own words here and falls whole when its partial verdict falls.
+ * With no first fallen quote, only a quote at the sentence end is
+ * judged here; a word-final quote mid-sentence keeps the
+ * sentence-wide decision.
  * @param {Sentence} sentence
  * @param {ScorchContext} context
  * @param {Range[]} fallen
@@ -528,10 +533,12 @@ function fallingQuotes(sentence, context, inSentence) {
  * @returns {Match[]} outside matches not inside a newly fallen quote
  */
 function moreFallenQuotes(sentence, context, fallen, outside) {
+  const trailingOnly = fallen.length === 0
   /** @type {Match[]} */
   let rest = outside
   for (const [quoteStart, quoteEnd] of context.quotes) {
     if (quoteStart < sentence.start || quoteEnd > sentence.end) continue
+    if (trailingOnly && quoteEnd < sentence.end) continue
     if (fallen.some(([start, end]) => quoteStart >= start && quoteEnd <= end)) continue
     const quoteMatches = rest.filter((match) => match.start >= quoteStart && match.end <= quoteEnd)
     if (quoteMatches.length === 0) continue
@@ -551,10 +558,10 @@ function moreFallenQuotes(sentence, context, fallen, outside) {
  * Decision for a sentence whose quote falls on its own words: the quote
  * goes whole, matches outside it stay partial cuts, and a label
  * overlapped by the quote goes with it. Quotes `fallingQuotes` skipped
- * (one covering the sentence end) holding outside matches are judged
- * on their own words too, and what remains must still pass the
- * kept-word, content-word, and dangling floors, or the whole sentence
- * goes instead of a fragment.
+ * (one covering the sentence end, or the sentence's only fallen quote
+ * when it trails the sentence) are judged on their own words too, and
+ * what remains must still pass the kept-word, content-word, and
+ * dangling floors, or the whole sentence goes instead of a fragment.
  * @param {Sentence} sentence
  * @param {ScorchContext} context
  * @param {Match[]} inSentence
@@ -562,12 +569,12 @@ function moreFallenQuotes(sentence, context, fallen, outside) {
  */
 function fallenQuoteDecision(sentence, context, inSentence) {
   const fallen = fallingQuotes(sentence, context, inSentence)
-  if (fallen.length === 0) return null
   /** @type {Match[]} */
   let outside = inSentence.filter(
     (match) => !fallen.some(([start, end]) => match.start >= start && match.end <= end),
   )
   outside = moreFallenQuotes(sentence, context, fallen, outside)
+  if (fallen.length === 0) return null
   /** @type {Match[]} */
   const removedMatches = [...fallen.map(([start, end]) => ({ start, end })), ...outside]
   if (partialVerdict(sentence, context, removedMatches).remainderFails) {
@@ -597,11 +604,13 @@ function fallenQuoteDecision(sentence, context, inSentence) {
 /**
  * Whether a match trims a comma-led clause (`She set the mug down,
  * her knuckles turning white.`): the match starts at the comma
- * (structural spans extended over their possessive) and the words kept
- * before the comma form a viable sentence on their own. Only words that
- * survive the other matches in the sentence count: a first clause gutted
- * by earlier cuts is not viable. Such a trim stays partial when only its
- * share of the sentence passes the whole-sentence fallback fraction; the
+ * (structural spans extended over their possessive), or right after a
+ * closing quote that follows a comma (`"Put that down," her knuckles
+ * turning white.`), and the words kept before the comma form a viable
+ * sentence on their own. Only words that survive the other matches in
+ * the sentence count: a first clause gutted by earlier cuts is not
+ * viable. Such a trim stays partial when only its share of the
+ * sentence passes the whole-sentence fallback fraction; the
  * kept-word, content-word, and dangling floors still apply.
  * @param {Sentence} sentence
  * @param {ScorchContext} context
@@ -610,7 +619,11 @@ function fallenQuoteDecision(sentence, context, inSentence) {
  */
 function trimsCommaClause(sentence, context, inSentence) {
   for (const match of inSentence) {
-    if (!isCommaLed(context, match)) continue
+    if (
+      !isCommaLed(context, match) &&
+      !CLOSING_QUOTE_COMMA.test(context.masked.slice(sentence.start, match.start))
+    )
+      continue
     const before = segmentsIn(context, sentence.start, match.start).filter(
       (segment) => !removedBy(segment, inSentence),
     )
@@ -659,21 +672,54 @@ function removedVerbs(sentence, context, inSentence) {
 /**
  * Whether a removed verb sits directly between its kept subject and its
  * kept object (`She noted down the exact time` leaves `She the exact
- * time`): a kept `#Noun`/`#Pronoun` immediately before it and a kept
+ * time`): a kept `#Noun`/`#Pronoun` before it and a kept
  * `#Determiner`/`#Noun`/`#Pronoun`/`#Adjective` immediately after it,
- * with no comma between them (a clause boundary).
+ * with no comma between them (a clause boundary). Adverbs, negations,
+ * and contraction fragments between subject and verb (`She calmly
+ * noted …`, `She didn't bill …`) do not hide the subject: the scan
+ * skips kept `#Adverb`/`#Negative` pieces, contraction fragments
+ * joined by an apostrophe, and an `#Auxiliary` heading such a negation.
+ * A plain auxiliary stops the scan: kept, it reads as a main verb
+ * (`He has the ozone`).
  * @param {Sentence} sentence
  * @param {ScorchContext} context
  * @param {Match[]} inSentence
  * @param {ScorchPiece} piece
  * @returns {boolean}
  */
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: one leftward subject scan; splitting it scatters the negation state
 function strandsAt(sentence, context, inSentence, piece) {
   const { found } = context
-  const point = { start: piece.start, end: piece.start }
-  const before = keptBefore(found, sentence, point, inSentence)
+  /** @type {ScorchPiece | undefined} */
+  let before
+  let right = piece
+  let negated = false
+  for (let index = found.indexOf(piece) - 1; index >= 0; index--) {
+    const candidate = /** @type {ScorchPiece} */ (found[index])
+    if (candidate.start < sentence.start) break
+    if (removedBy(candidate, inSentence)) continue
+    const gap = context.masked.slice(candidate.end, right.start)
+    if (CLAUSE_BOUNDARY.test(gap)) return false
+    if (candidate.tags.some((tag) => tag === 'Noun' || tag === 'Pronoun')) {
+      before = candidate
+      break
+    }
+    const contraction = gap === "'" || gap === '’'
+    if (candidate.tags.includes('Negative') || candidate.text.toLowerCase() === 't' || contraction)
+      negated = true
+    if (
+      contraction ||
+      (negated && candidate.tags.includes('Auxiliary')) ||
+      candidate.tags.includes('Adverb') ||
+      candidate.tags.includes('Negative') ||
+      candidate.text.toLowerCase() === 't'
+    ) {
+      right = candidate
+      continue
+    }
+    return false
+  }
   if (!before) return false
-  if (!before.tags.some((tag) => tag === 'Noun' || tag === 'Pronoun')) return false
   const after = keptAfter(found, sentence, { start: piece.end, end: piece.end }, inSentence, before)
   if (!after) return false
   const headed = after.tags.some(

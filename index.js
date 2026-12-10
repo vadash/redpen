@@ -603,7 +603,13 @@ async function mountSettings() {
       options[name] = readInput(input, percent)
       show()
       save()
-      if (name === 'enabled' || name === 'customWords' || name === 'opaqueTags') void refreshTics()
+      if (
+        name === 'enabled' ||
+        name === 'customWords' ||
+        name === 'opaqueTags' ||
+        name === 'useDefaultWords'
+      )
+        void refreshTics()
     })
   }
   processButton = /** @type {HTMLButtonElement | null} */ (

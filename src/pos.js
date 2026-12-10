@@ -89,6 +89,8 @@ const GOLDFISH_SUBJECTS = new Set(['he', 'she', 'they', 'i', 'we'])
 // passes per sentence without changing results.
 const STRUCTURAL_HINT = /\b(?:knuckles|mouth|lips|jaw|you)\b/iu
 const SENTENCE_CACHE_LIMIT = 256
+const SENTENCE_TERMINATOR = /[.!?…]/u
+const NON_SPACE = /\S/u
 /**
  * @typedef {Object} CachedSentence
  * @property {Map<string, string[]>} tagsBySpan relative `start:end` to tags
@@ -218,7 +220,7 @@ function locativeIndexes(text, terms, verbAt) {
 
 /**
  * Index of the last term of the indictment span: the last term before a
- * sentence-ending period, so quoted dialogue keeps its trailing
+ * sentence terminator, so quoted dialogue keeps its trailing
  * attribution. Falls back to the sentence's last term.
  * @param {string} text
  * @param {{ start: number, end: number }} range
@@ -230,7 +232,7 @@ function indictmentEndAt(text, range, terms, fromAt) {
   for (let at = fromAt; at < terms.length; at++) {
     const term = /** @type {Term} */ (terms[at])
     const to = terms[at + 1]?.start ?? range.end
-    if (text.slice(term.end, to).includes('.')) return at
+    if (SENTENCE_TERMINATOR.test(text.slice(term.end, to))) return at
   }
   return terms.length - 1
 }
@@ -286,8 +288,11 @@ function extendOverPossessive(text, terms, span) {
   let { start } = possessive
   const before = terms[at - 2]
   if (before) {
-    const comma = text.slice(before.end, possessive.start).lastIndexOf(',')
-    if (comma >= 0) start = before.end + comma
+    const between = text.slice(before.end, possessive.start)
+    const comma = between.lastIndexOf(',')
+    // Only a comma alone between the terms joins the span: a comma
+    // inside a closing quote (`now," her knuckles …`) stays behind.
+    if (comma >= 0 && !NON_SPACE.test(between.slice(comma + 1))) start = before.end + comma
   }
   return { start, end: span.end }
 }
