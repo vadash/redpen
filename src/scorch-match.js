@@ -155,14 +155,10 @@ async function scorchContext(text, settings) {
       return matches.some((match) => match.start < range.end && range.start < match.end)
     return true
   })
-  const analysis = await analyzeSentences(masked, ranges, { packs })
-  // Tags and lemmas bind to their piece here, so no consumer reconstructs
-  // them from a span or a parallel array.
-  const tagged = found.map((piece) => ({
-    ...piece,
-    tags: analysis.tagsBySpan.get(`${piece.start}:${piece.end}`) ?? [],
-    lemma: analysis.lemmasBySpan.get(`${piece.start}:${piece.end}`) ?? '',
-  }))
+  const { pieces: tagged, structural } = await analyzeSentences(masked, ranges, {
+    packs,
+    pieces: found,
+  })
   if (entry.size > 0)
     addMatches(
       labels,
@@ -170,7 +166,7 @@ async function scorchContext(text, settings) {
       tagged.filter((piece) => entry.has(piece.lemma)),
       'lemma',
     )
-  if (needStructural) addMatches(labels, matches, analysis.structural, 'structural')
+  if (needStructural) addMatches(labels, matches, structural, 'structural')
   if (matches.length === 0) return null
 
   return {

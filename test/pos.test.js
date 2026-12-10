@@ -40,10 +40,10 @@ test('a plain analysis reuses the warm structural slice cache', async () => {
   const text = 'Cacheprobe zqxw sentence parses here now.'
   const structural = await analyzeSentences(text)
   const plain = await analyzeSentences(text, undefined, { structural: false })
-  const [key] = structural.tagsBySpan.keys()
-  assert.ok(key)
+  const at = structural.pieces.findIndex((piece) => piece.tags.length > 0)
+  assert.ok(at >= 0)
   // Same array instance proves the second call read the `s:` entry
   // instead of re-parsing into a `p:` entry.
-  assert.equal(plain.tagsBySpan.get(key), structural.tagsBySpan.get(key))
+  assert.equal(plain.pieces[at]?.tags, structural.pieces[at]?.tags)
   assert.deepEqual(plain.structural, [])
 })

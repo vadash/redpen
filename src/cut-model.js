@@ -11,6 +11,7 @@
 /** @typedef {import('./types.js').Settings} Settings */
 /** @typedef {import('./types.js').ModelContext} ModelContext */
 /** @typedef {import('./types.js').ScorchPiece} ScorchPiece */
+/** @typedef {import('./types.js').AnnotatedPiece} AnnotatedPiece */
 /** @typedef {import('./types.js').ScorchDecision} ScorchDecision */
 /** @typedef {import('./types.js').Match} Match */
 /** @typedef {import('./types.js').ScorchContext} ScorchContext */
@@ -389,24 +390,24 @@ async function remainderHasVerb(body, remainder) {
   const [first] = remainder
   if (!first) return false
   try {
-    const { tagsBySpan } = await analyzeSentences(
+    const { pieces: tagged } = await analyzeSentences(
       body,
       [{ start: first.start, end: body.length }],
-      { structural: false },
+      { structural: false, pieces: remainder },
     )
     // First clause only: stop at clause punctuation in the gap, or at a
     // subordinator opening a later clause. Gerunds and infinitives are
     // not finite verbs.
-    /** @type {ScoredPiece | undefined} */
+    /** @type {AnnotatedPiece | undefined} */
     let prevPiece
-    for (const piece of remainder) {
+    for (const piece of tagged) {
       if (
         prevPiece &&
         (CLAUSE_GAP.test(body.slice(prevPiece.end, piece.start)) ||
           SUBORDINATORS.has(piece.text.toLowerCase()))
       )
         break
-      const tags = tagsBySpan.get(`${piece.start}:${piece.end}`) ?? []
+      const { tags } = piece
       if (
         tags.some((tag) => tag === 'Verb' || tag === 'Auxiliary' || tag === 'Copula') &&
         !tags.includes('Gerund') &&

@@ -266,15 +266,14 @@ function locativeIndexes(text, terms, verbAt) {
  * sentence terminator, so quoted dialogue keeps its trailing
  * attribution. Falls back to the sentence's last term.
  * @param {string} text
- * @param {{ start: number, end: number }} range
  * @param {Term[]} terms
  * @param {number} fromAt
  * @returns {number}
  */
-function indictmentEndAt(text, range, terms, fromAt) {
+function indictmentEndAt(text, terms, fromAt) {
   for (let at = fromAt; at < terms.length; at++) {
     const term = /** @type {Term} */ (terms[at])
-    const to = terms[at + 1]?.start ?? range.end
+    const to = terms[at + 1]?.start ?? text.length
     if (SENTENCE_TERMINATOR.test(text.slice(term.end, to))) return at
   }
   return terms.length - 1
@@ -287,12 +286,11 @@ function indictmentEndAt(text, range, terms, fromAt) {
  * (`did well`) spares the sentence. Two locatives are ordinary 2nd-person
  * placement (`in my arms, before midnight`) and never fire.
  * @param {string} text
- * @param {{ start: number, end: number }} range
  * @param {Term[]} terms
  * @param {Term[]} matched
  * @returns {MatchRange | null}
  */
-function indictmentRange(text, range, terms, matched) {
+function indictmentRange(text, terms, matched) {
   const youAt = terms.indexOf(/** @type {Term} */ (matched[0]))
   if (
     youAt < 0 ||
@@ -311,7 +309,7 @@ function indictmentRange(text, range, terms, matched) {
     return null
   const locatives = locativeIndexes(text, terms, verbAt)
   if (locatives.length < 3) return null
-  const endAt = indictmentEndAt(text, range, terms, /** @type {number} */ (locatives[2]))
+  const endAt = indictmentEndAt(text, terms, /** @type {number} */ (locatives[2]))
   return {
     start: /** @type {Term} */ (matched[0]).start,
     end: /** @type {Term} */ (terms[endAt]).end,
@@ -436,21 +434,16 @@ const STRUCTURAL_DESCRIPTIONS = [
 ]
 
 /**
- * Structural spans of one parsed Intl sentence: white knuckles by match,
- * goldfish mouths and indictments validated on terms. `termsOf` is the
- * pos.js document walker, passed in so this module stays cycle-free.
+ * Structural spans of one parsed Intl sentence slice: white knuckles by
+ * match, goldfish mouths and indictments validated on terms. `text` is
+ * the slice and `terms` its slice-relative terms, so every span indexes
+ * `text` directly.
  * @param {string} text
- * @param {{ start: number, end: number }} range
+ * @param {Term[]} terms
  * @param {any} doc
- * @param {(doc: any) => Term[]} termsOf
  * @returns {MatchRange[]}
  */
-function structuralInSentence(text, range, doc, termsOf) {
-  const terms = termsOf(doc).map((term) => ({
-    ...term,
-    start: term.start + range.start,
-    end: term.end + range.start,
-  }))
+function structuralInSentence(text, terms, doc) {
   if (terms.length === 0) return []
   const byKey = new Map(terms.map((term) => [term.key, term]))
   /** @type {MatchRange[]} */
@@ -461,8 +454,7 @@ function structuralInSentence(text, range, doc, termsOf) {
       if (span) found.push({ ...span, kind })
     }
   }
-  const slice = text.slice(range.start, range.end)
-  if (KNUCKLES_HINT.test(slice)) {
+  if (KNUCKLES_HINT.test(text)) {
     collect(
       'knuckles that? (turn|turned|turning|go|went|bleach|blanched) white',
       'body',
@@ -473,14 +465,14 @@ function structuralInSentence(text, range, doc, termsOf) {
         }),
     )
   }
-  if (MOUTH_HINT.test(slice)) {
+  if (MOUTH_HINT.test(text)) {
     collect('(mouth|lips|jaw) (that|#Adverb)* #Verb+', 'body', (matched) => {
       const span = goldfishRange(terms, matched)
       return span ? extendOverPossessive(text, terms, span) : null
     })
   }
-  if (LEADING_YOU.test(slice) && LOCATIVE_COMMA.test(slice)) {
-    collect('you #Verb+', 'legal', (matched) => indictmentRange(text, range, terms, matched))
+  if (LEADING_YOU.test(text) && LOCATIVE_COMMA.test(text)) {
+    collect('you #Verb+', 'legal', (matched) => indictmentRange(text, terms, matched))
   }
   return found
 }

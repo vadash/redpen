@@ -3,6 +3,9 @@
 import { pieces, sentences } from './text.js'
 import { hasStructuralHint, structuralInSentence } from './scorch-tropes.js'
 
+/** @typedef {import('./types.js').Piece} Piece */
+/** @typedef {import('./types.js').AnnotatedPiece} AnnotatedPiece */
+
 /**
  * @typedef {Object} Term
  * @property {string} text
@@ -10,6 +13,13 @@ import { hasStructuralHint, structuralInSentence } from './scorch-tropes.js'
  * @property {number} end
  * @property {string[]} tags
  * @property {string} key
+ */
+/**
+ * @typedef {Object} Annotation
+ * @property {number} start
+ * @property {number} end
+ * @property {string[]} tags
+ * @property {string} lemma
  */
 
 /** @type {Promise<any> | null} */
@@ -65,8 +75,7 @@ function termsOf(doc) {
 const SENTENCE_CACHE_LIMIT = 256
 /**
  * @typedef {Object} CachedSentence
- * @property {Map<string, string[]>} tagsBySpan relative `start:end` to tags
- * @property {Map<string, string>} lemmasBySpan relative `start:end` to lemma
+ * @property {Annotation[]} annotations slice-relative annotations
  * @property {MatchRange[]} structural relative spans
  */
 /** @type {Map<string, CachedSentence>} */
@@ -308,21 +317,38 @@ async function entryLemmas(words) {
 }
 
 /**
- * Lemma by relative term span for one parsed sentence slice.
+ * Tag and lemma annotations of one parsed sentence slice, relative to the
+ * slice. Each word fragment of a term (`pieces()` splits contractions and
+ * hyphenated words inside one term, `I'm` -> `I` + `m`) carries the term's
+ * tags so pieces binding by span still see them. Lemmas stay on the whole
+ * term span only.
  * @param {any} doc
  * @param {Term[]} terms
- * @returns {Map<string, string>}
+ * @returns {Annotation[]}
  */
-function lemmasBySpanOf(doc, terms) {
-  /** @type {Map<string, string>} */
-  const bySpan = new Map()
-  if (terms.length === 0) return bySpan
+function annotationsOf(doc, terms) {
+  /** @type {Annotation[]} */
+  const annotations = []
+  if (terms.length === 0) return annotations
   const { infinitives, singulars } = transformsOf(doc, terms)
   for (const term of terms) {
-    const lemma = lemmaOf(term, infinitives, singulars)
-    if (lemma) bySpan.set(`${term.start}:${term.end}`, lemma)
+    annotations.push({
+      start: term.start,
+      end: term.end,
+      tags: term.tags,
+      lemma: lemmaOf(term, infinitives, singulars) ?? '',
+    })
+    for (const piece of pieces(term.text)) {
+      if (!piece.word || (piece.start === 0 && piece.end === term.text.length)) continue
+      annotations.push({
+        start: term.start + piece.start,
+        end: term.start + piece.end,
+        tags: term.tags,
+        lemma: '',
+      })
+    }
   }
-  return bySpan
+  return annotations
 }
 
 /**
@@ -353,33 +379,11 @@ function storeSlice(key, found) {
 }
 
 /**
- * Tags by term span for one parsed slice, with each word fragment of a
- * term (`pieces()` splits contractions and hyphenated words inside one
- * term, `I'm` -> `I` + `m`) registered under the term's tags so
- * consumers binding by piece span still see them. Lemmas stay on the
- * whole term span only (see `lemmasBySpanOf`).
- * @param {Term[]} terms
- * @returns {Map<string, string[]>}
- */
-function tagsBySpanOf(terms) {
-  /** @type {Map<string, string[]>} */
-  const tagsBySpan = new Map()
-  for (const term of terms) {
-    tagsBySpan.set(`${term.start}:${term.end}`, term.tags)
-    for (const piece of pieces(term.text)) {
-      if (!piece.word) continue
-      tagsBySpan.set(`${term.start + piece.start}:${term.start + piece.end}`, term.tags)
-    }
-  }
-  return tagsBySpan
-}
-
-/**
- * One compromise parse of a single sentence slice, fanned out to tags,
- * lemmas, and structural spans. Results are keyed by the slice string in
+ * One compromise parse of a single sentence slice, fanned out to
+ * annotations and structural spans. Results are keyed by the slice string in
  * a bounded LRU so repeated sentences across pieces, lanes, and replies
- * parse once. Relative spans keep the entry offset-independent; callers
- * add the sentence start back for absolute spans.
+ * parse once. Relative spans keep the entry offset-independent; binding a
+ * piece adds the sentence start back.
  * @param {any} nlp
  * @param {string} slice
  * @param {boolean} [structural] Compute structural trope spans; false caches a plain entry under a separate key, so a later structural caller still computes them.
@@ -394,35 +398,17 @@ function analyzeSlice(nlp, slice, structural = true) {
   const hit = cachedSlice(key)
   if (hit) return hit
   /** @type {CachedSentence} */
-  const found = { tagsBySpan: new Map(), lemmasBySpan: new Map(), structural: [] }
+  const found = { annotations: [], structural: [] }
   if (slice.trim()) {
     const doc = nlp(slice)
     const terms = termsOf(doc)
-    found.tagsBySpan = tagsBySpanOf(terms)
-    found.lemmasBySpan = lemmasBySpanOf(doc, terms)
+    found.annotations = annotationsOf(doc, terms)
     if (structural && hasStructuralHint(slice)) {
-      found.structural = structuralInSentence(slice, { start: 0, end: slice.length }, doc, termsOf)
+      found.structural = structuralInSentence(slice, terms, doc)
     }
     storeSlice(key, found)
   }
   return found
-}
-
-/**
- * Copy `from` span-keyed entries into `to`, shifted by `offset`.
- * @template T
- * @param {Map<string, T>} from
- * @param {Map<string, T>} to
- * @param {number} offset
- * @returns {void}
- */
-function rebaseSpans(from, to, offset) {
-  for (const [key, value] of from) {
-    const sep = key.indexOf(':')
-    const start = Number(key.slice(0, sep)) + offset
-    const end = Number(key.slice(sep + 1)) + offset
-    to.set(`${start}:${end}`, value)
-  }
 }
 
 /**
@@ -440,24 +426,48 @@ function pushStructural(cached, structural, packs, offset) {
   }
 }
 /**
- * Tags, lemmas, and structural spans for the given sentence ranges from
+ * Annotates the pieces inside `range` from a cached slice entry, matching
+ * on exact span rebased by the range start.
+ * @param {AnnotatedPiece[]} annotated
+ * @param {CachedSentence} cached
+ * @param {{ start: number, end: number }} range
+ * @returns {void}
+ */
+function annotateInRange(annotated, cached, range) {
+  for (const piece of annotated) {
+    if (piece.start < range.start || piece.start >= range.end) continue
+    const hit = cached.annotations.find(
+      (entry) => entry.start + range.start === piece.start && entry.end + range.start === piece.end,
+    )
+    if (!hit) continue
+    piece.tags = hit.tags
+    piece.lemma = hit.lemma
+  }
+}
+/**
+ * Annotated pieces and structural spans for the given sentence ranges from
  * one compromise parse per sentence. Defaults to every Intl sentence in
- * the text. Blank text (or no ranges) returns empty maps without loading
- * compromise. Only the given ranges are parsed, so callers pass just the
- * sentences holding a piece when they need only piece annotations.
+ * the text. Blank text (or no ranges) returns unannotated pieces without
+ * loading compromise. Only the given ranges are parsed, so callers pass
+ * just the sentences holding a piece when they need only piece
+ * annotations. `options.pieces` supplies the pieces to annotate at the
+ * caller's granularity; it defaults to `pieces(text)`. Pieces outside
+ * the parsed ranges keep empty tags and lemma.
  * @param {string} text
  * @param {{ start: number, end: number }[]} [ranges]
- * @param {{ structural?: boolean, packs?: { legal?: boolean, body?: boolean } }} [options] `structural: false` skips trope spans for callers that discard them; `packs` filters spans by kind.
- * @returns {Promise<{ tagsBySpan: Map<string, string[]>, lemmasBySpan: Map<string, string>, structural: MatchRange[] }>}
+ * @param {{ structural?: boolean, packs?: { legal?: boolean, body?: boolean }, pieces?: Piece[] }} [options] `structural: false` skips trope spans for callers that discard them; `packs` filters spans by kind.
+ * @returns {Promise<{ pieces: AnnotatedPiece[], structural: MatchRange[] }>}
  */
 async function analyzeSentences(text, ranges = sentences(text), options = {}) {
-  /** @type {Map<string, string[]>} */
-  const tagsBySpan = new Map()
-  /** @type {Map<string, string>} */
-  const lemmasBySpan = new Map()
+  /** @type {AnnotatedPiece[]} */
+  const annotated = (options.pieces ?? pieces(text)).map((piece) => ({
+    ...piece,
+    tags: /** @type {string[]} */ ([]),
+    lemma: '',
+  }))
   /** @type {MatchRange[]} */
   const structural = []
-  if (ranges.length === 0 || !text.trim()) return { tagsBySpan, lemmasBySpan, structural }
+  if (ranges.length === 0 || !text.trim()) return { pieces: annotated, structural }
   const packs = options.packs ?? {}
   const wantStructural =
     options.structural !== false && (packs.legal !== false || packs.body !== false)
@@ -466,11 +476,10 @@ async function analyzeSentences(text, ranges = sentences(text), options = {}) {
     const slice = text.slice(range.start, range.end)
     if (!slice.trim()) continue
     const cached = analyzeSlice(nlp, slice, wantStructural)
-    rebaseSpans(cached.tagsBySpan, tagsBySpan, range.start)
-    rebaseSpans(cached.lemmasBySpan, lemmasBySpan, range.start)
+    annotateInRange(annotated, cached, range)
     if (options.structural !== false) pushStructural(cached, structural, packs, range.start)
   }
-  return { tagsBySpan, lemmasBySpan, structural }
+  return { pieces: annotated, structural }
 }
 
 export { entryLemmas, analyzeSentences }

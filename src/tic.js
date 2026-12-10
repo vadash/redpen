@@ -1,6 +1,7 @@
 // @ts-strict
 
 /** @typedef {import('./types.js').ChatMessage} ChatMessage */
+/** @typedef {import('./types.js').AnnotatedPiece} AnnotatedPiece */
 /**
  * @typedef {Object} TicOptions
  * @property {string | string[]} [opaqueTags]
@@ -126,28 +127,24 @@ function splitAtQuotes(analyzed, quotes) {
 }
 
 /**
- * Fills skeleton tokens from word pieces, skipping stopwords and proper
- * nouns. A piece keeps its lowercased form unless the shared sentence
- * analysis carries a lemma for its exact span.
+ * Fills skeleton tokens from annotated word pieces, skipping stopwords
+ * and proper nouns. A piece keeps its lowercased form unless the shared
+ * sentence analysis carries a lemma for it.
  * @param {AnalyzedSentence[]} analyzed
  * @param {{ start: number, end: number }[]} ranges
- * @param {{ text: string, start: number, end: number }[]} found
- * @param {Map<string, string[]>} tagsBySpan
- * @param {Map<string, string>} lemmasBySpan
+ * @param {AnnotatedPiece[]} found
  */
-function fillSkeletonTokens(analyzed, ranges, found, tagsBySpan, lemmasBySpan) {
+function fillSkeletonTokens(analyzed, ranges, found) {
   found.forEach((piece) => {
     if (isStopWord(piece.text)) return
-    const key = `${piece.start}:${piece.end}`
-    if (tagsBySpan.get(key)?.includes('ProperNoun') || CAPITALISED_POSSESSIVE.test(piece.text))
-      return
+    if (piece.tags.includes('ProperNoun') || CAPITALISED_POSSESSIVE.test(piece.text)) return
     const rangeAt = ranges.findIndex(
       (range) => piece.start >= range.start && piece.start < range.end,
     )
     const sentence = analyzed[rangeAt]
     if (!sentence) return
     sentence.tokens.push({
-      token: lemmasBySpan.get(key) ?? piece.text.toLowerCase(),
+      token: piece.lemma || piece.text.toLowerCase(),
       start: piece.start,
       end: piece.end,
     })
@@ -168,12 +165,12 @@ async function analyze(mes, opaqueTags) {
   const found = segmentWords(masked)
   const ranges = sentences(masked)
   // One compromise parse per sentence feeds both tags and lemmas.
-  const { tagsBySpan, lemmasBySpan } = await analyzeSentences(
+  const { pieces: annotated } = await analyzeSentences(
     masked,
     ranges.filter((range) =>
       found.some((piece) => piece.start >= range.start && piece.start < range.end),
     ),
-    { structural: false },
+    { structural: false, pieces: found },
   )
   /** @type {AnalyzedSentence[]} */
   const analyzed = ranges.map((range) => ({
@@ -181,7 +178,7 @@ async function analyze(mes, opaqueTags) {
     end: range.end,
     tokens: [],
   }))
-  fillSkeletonTokens(analyzed, ranges, found, tagsBySpan, lemmasBySpan)
+  fillSkeletonTokens(analyzed, ranges, annotated)
   // Tokens either side of a blanked opaque/status range are not
   // contiguous prose: split the sentence there so no gram bridges it.
   // Plain markup (`<em>`) is not guarded, so emphasis still joins.

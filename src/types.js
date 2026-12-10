@@ -15,13 +15,14 @@
  * @property {number} end
  * @property {boolean} word
  * @property {number} prob
- * @typedef {Object} ScorchPiece
+ * @typedef {Object} AnnotatedPiece
  * @property {string} text
  * @property {number} start
  * @property {number} end
  * @property {boolean} word
  * @property {string[]} tags
  * @property {string} lemma
+ * @typedef {AnnotatedPiece} ScorchPiece
  * @typedef {Object} Sentence
  * @property {number} start
  * @property {number} end
