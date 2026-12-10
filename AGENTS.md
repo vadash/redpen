@@ -41,3 +41,4 @@ Pipeline order in `src/cut.js` (`redpen()`):
 - **Quality gate:** Biome for lint/format and `tsc --checkJs` via JSDoc (`// @ts-strict`, shared contracts in `src/types.js`, ST globals in `types/globals.d.ts`). Run `npm run check` and `npm test`.
 - **Chat dump testing:** Run `node scripts/lab.js <chat.jsonl>` against real chat exports whenever changing lists, guards, or markup rules to verify cuts and confirm `0 unbalanced after`.
 - **Terminology & decisions:** Follow `GLOSSARY.md` (`Scorch`, `Dialogue`, `Cut`, `Tic`). Architectural invariants live in `docs/adr/` — update them if you change lane contracts or tag/guard behavior.
+- **Settings design:** `docs/design.md` is the drawer contract (Summaryception-series tokens, tabs, toggle rows, binding hooks) — update it with any settings markup or style change.

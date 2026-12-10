@@ -1,0 +1,728 @@
+<!-- Redpen settings preview (generated snapshot).
+     Sources: ../../settings.html + ../../style.css are inlined below.
+     Regenerate by re-running the assembly step in this file's history if the
+     drawer markup/styles change; schema/state/script are preview-only.
+     Open this file directly in a browser (no server needed). FA icons via CDN. -->
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Redpen settings preview</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+<style>
+.redpen-settings {
+  --rp-border: var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.16));
+  --rp-surface: rgba(255, 255, 255, 0.045);
+  --rp-surface-strong: rgba(255, 255, 255, 0.075);
+  --rp-field: var(--SmartThemeBlurTintColor, rgba(18, 18, 24, 0.86));
+  --rp-accent: var(--SmartThemeQuoteColor, rgb(255, 107, 107));
+  --rp-radius: 8px;
+  color: var(--SmartThemeBodyColor, rgb(221, 221, 221));
+  font-size: 0.9em;
+}
+
+.redpen-settings * {
+  box-sizing: border-box;
+}
+
+.redpen-settings :focus-visible {
+  outline: 2px solid var(--rp-accent);
+  outline-offset: 1px;
+}
+
+.rp-drawer-header {
+  align-items: center;
+  gap: 6px;
+}
+
+.rp-title,
+.rp-section-title,
+.rp-tab-button {
+  display: inline-flex;
+  align-items: center;
+}
+
+.rp-title {
+  gap: 6px;
+  min-width: 0;
+}
+
+.rp-title .fa-solid,
+.rp-section-title .fa-solid,
+.rp-tab-button i,
+.rp-toggle-icon,
+.rp-tuning-title .fa-solid {
+  color: var(--rp-accent);
+}
+
+.rp-section {
+  margin: 5px 0 7px;
+  padding: 7px;
+  border: 1px solid var(--rp-border);
+  border-radius: var(--rp-radius);
+  background: var(--rp-surface);
+}
+
+.rp-enable-section {
+  margin-top: 6px;
+}
+
+.rp-section-header,
+.rp-field-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.rp-section-title {
+  gap: 5px;
+  margin: 0;
+  font-size: 0.84em;
+  font-weight: 700;
+}
+
+.rp-gloss {
+  font-size: 0.76em;
+  font-weight: 400;
+  line-height: 1.25;
+  opacity: 0.68;
+}
+
+.rp-tuning-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: color-mix(in srgb, var(--SmartThemeBodyColor, rgb(221, 221, 221)) 82%, transparent);
+  font-size: 0.78em;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.rp-hint {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.76em;
+  font-weight: 400;
+  line-height: 1.25;
+  opacity: 0.68;
+}
+
+.rp-tab-list {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(74px, 1fr));
+  gap: 3px;
+  margin: 6px 0 8px;
+  padding: 3px;
+  border: 1px solid var(--rp-border);
+  border-radius: var(--rp-radius);
+  background: color-mix(in srgb, var(--rp-field) 88%, black);
+}
+
+.rp-tab-button {
+  min-width: 0;
+  min-height: 26px;
+  justify-content: center;
+  gap: 4px;
+  padding: 3px 5px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--SmartThemeBodyColor, rgb(221, 221, 221));
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.76em;
+}
+
+.rp-tab-button.active {
+  border-color: var(--rp-border);
+  background: var(--rp-surface-strong);
+}
+
+.rp-tab-panel {
+  display: none;
+}
+
+.rp-tab-panel.active {
+  display: block;
+}
+
+.rp-row,
+.rp-toggle-grid {
+  margin-bottom: 8px;
+}
+
+.redpen-settings label {
+  font-weight: 600;
+}
+
+.rp-row label {
+  display: block;
+  margin-bottom: 3px;
+}
+
+.rp-row label > span {
+  font-size: 0.9em;
+  line-height: 1.2;
+}
+
+.rp-row .rp-hint {
+  margin: -1px 0 5px;
+}
+
+.rp-slider-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rp-slider-row input[type="range"] {
+  flex: 1;
+  min-width: 0;
+}
+
+.rp-val {
+  flex: 0 0 52px;
+  min-width: 52px;
+  max-width: 82px;
+  min-height: 26px;
+  padding: 2px 5px;
+  border: 1px solid var(--rp-border);
+  border-radius: 6px;
+  background: var(--rp-surface-strong);
+  color: var(--SmartThemeBodyColor, rgb(221, 221, 221));
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.rp-toggle-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+  gap: 5px;
+  align-items: start;
+}
+
+.rp-row:last-child,
+.rp-toggle-grid:last-child,
+.rp-section > :last-child {
+  margin-bottom: 0;
+}
+
+.redpen-settings .rp-toggle-row {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  margin: 0;
+  padding: 4px 6px;
+  border: 1px solid var(--rp-border);
+  border-radius: 7px;
+  background: rgba(0, 0, 0, 0.08);
+}
+
+.redpen-settings .rp-toggle-row:has(input:checked) {
+  border-color: color-mix(in srgb, var(--rp-accent) 58%, var(--rp-border));
+  background: var(--rp-surface-strong);
+}
+
+.redpen-settings .rp-toggle-row:has(input:disabled) {
+  opacity: 0.56;
+}
+
+.redpen-settings .rp-toggle-row input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  justify-self: end;
+}
+
+.rp-toggle-icon {
+  width: 16px;
+  font-size: 0.78em;
+  text-align: center;
+}
+
+.rp-toggle-copy {
+  display: block;
+  min-width: 0;
+}
+
+.rp-toggle-title {
+  display: block;
+  font-size: 0.88em;
+  line-height: 1.2;
+}
+
+.rp-toggle-copy .rp-hint {
+  font-size: 0.76em;
+}
+
+.rp-action-row {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.redpen-settings .menu_button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 26px;
+  max-width: 100%;
+  font-size: 0.86em;
+  white-space: normal;
+}
+
+.rp-action-row .menu_button {
+  flex: 1 1 0;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rp-field-header .menu_button {
+  flex: none;
+}
+
+.rp-status {
+  display: block;
+  margin-top: 6px;
+  padding: 4px 7px;
+  border: 1px solid var(--rp-border);
+  border-radius: 7px;
+  background: var(--rp-surface);
+  font-size: 0.82em;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.rp-status:empty {
+  display: none;
+}
+
+.rp-textarea {
+  width: 100%;
+  padding: 6px 7px;
+  border: 1px solid var(--rp-border);
+  border-radius: var(--rp-radius);
+  background: var(--rp-field);
+  color: var(--SmartThemeBodyColor, rgb(221, 221, 221));
+  font-family: monospace;
+  font-size: 0.8em;
+  line-height: 1.34;
+  resize: vertical;
+}
+
+.rp-tics:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid var(--rp-border);
+}
+
+.rp-tic-heading {
+  color: color-mix(in srgb, var(--SmartThemeBodyColor, rgb(221, 221, 221)) 82%, transparent);
+  font-size: 0.84em;
+}
+
+.rp-tic-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 7px;
+  border: 1px solid var(--rp-border);
+  border-radius: var(--rp-radius);
+  background: var(--rp-field);
+  font-size: 0.88em;
+  line-height: 1.25;
+}
+
+.rp-tic-row small {
+  font-size: 0.86em;
+  opacity: 0.68;
+}
+
+.rp-tic-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.rp-tic-actions .menu_button {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.rp-tic-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.82em;
+  opacity: 0.85;
+}
+
+.rp-tic-footer .menu_button {
+  flex: none;
+}
+
+@media (max-width: 520px) {
+  .rp-tab-button {
+    min-height: 30px;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 0.7em;
+  }
+
+  .redpen-settings .menu_button {
+    flex: 1 1 auto;
+  }
+
+  .redpen-settings .rp-toggle-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .rp-action-row {
+    flex-wrap: wrap;
+  }
+}
+
+.redpen-deleted {
+  color: var(--error-color, rgb(229, 83, 75));
+  text-decoration: line-through;
+  cursor: help;
+}
+
+.redpen-cuts-text {
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+.redpen-cuts-why {
+  margin: 12px 0 0;
+  padding-left: 1.5em;
+  text-align: left;
+}
+
+.redpen-cuts-why li {
+  margin: 4px 0;
+}
+
+</style>
+<style>
+  :root {
+    --SmartThemeBorderColor: rgba(255, 255, 255, 0.16);
+    --SmartThemeBlurTintColor: rgba(18, 18, 24, 0.86);
+    --SmartThemeQuoteColor: #f2994a;
+    --SmartThemeBodyColor: #ddd;
+    --error-color: #e5534b;
+  }
+  html, body { margin: 0; background: #141417; color: #ddd; font-family: system-ui, 'Segoe UI', Roboto, sans-serif; }
+  body { padding: 8px; max-width: 700px; margin: 0 auto; }
+  .inline-drawer { background: #1d1d21; border: 1px solid #333; border-radius: 10px; overflow: hidden; }
+  .inline-drawer-toggle { display: flex; justify-content: space-between; align-items: center; padding: 7px 10px; cursor: pointer; font-size: 1.05em; }
+  .inline-drawer-content { padding: 0 10px 10px; }
+  .inline-drawer-icon { opacity: 0.8; }
+  .checkbox_label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+  .menu_button {
+    background: rgba(255, 255, 255, 0.07); color: #ddd; border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 6px; padding: 4px 8px; cursor: pointer; font: inherit;
+  }
+  input[type='range'] { accent-color: #9a9a9a; }
+  input[type='checkbox'] { accent-color: #ddd; }
+</style>
+<div id="host"><div class="redpen-settings">
+  <div class="inline-drawer">
+    <div class="inline-drawer-toggle inline-drawer-header rp-drawer-header">
+      <div class="rp-title">
+        <span class="fa-solid fa-pen-nib" aria-hidden="true"></span>
+        <b>Redpen</b>
+      </div>
+      <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
+    </div>
+    <div class="inline-drawer-content">
+      <section class="rp-section rp-enable-section" aria-label="Redpen status and actions">
+        <label class="checkbox_label rp-toggle-row">
+          <span class="rp-toggle-icon fa-solid fa-power-off" aria-hidden="true"></span>
+          <span class="rp-toggle-copy">
+            <span class="rp-toggle-title">Cut slop from model replies</span>
+            <small class="rp-hint">New replies are cut on arrival; Restore undoes existing cuts.</small>
+          </span>
+          <input type="checkbox" data-redpen="enabled">
+        </label>
+        <div class="rp-action-row">
+          <button type="button" class="menu_button" data-redpen-process>Cut whole chat</button>
+          <button type="button" class="menu_button" data-redpen-restore>Restore (0)</button>
+          <button type="button" class="menu_button" data-redpen-export>Export debug</button>
+        </div>
+        <small class="rp-status" data-redpen-status></small>
+      </section>
+
+      <div class="rp-tab-list" role="tablist" aria-label="Redpen settings">
+        <button
+          type="button"
+          class="rp-tab-button active"
+          id="rp-tab-model"
+          role="tab"
+          aria-selected="true"
+          aria-controls="rp-panel-model"
+          data-rp-tab="rp-panel-model"
+        >
+          <i class="fa-solid fa-brain" aria-hidden="true"></i><span>Model</span>
+        </button>
+        <button
+          type="button"
+          class="rp-tab-button"
+          id="rp-tab-scorch"
+          role="tab"
+          aria-selected="false"
+          aria-controls="rp-panel-scorch"
+          data-rp-tab="rp-panel-scorch"
+        >
+          <i class="fa-solid fa-fire" aria-hidden="true"></i><span>Scorch</span>
+        </button>
+        <button
+          type="button"
+          class="rp-tab-button"
+          id="rp-tab-advanced"
+          role="tab"
+          aria-selected="false"
+          aria-controls="rp-panel-advanced"
+          data-rp-tab="rp-panel-advanced"
+        >
+          <i class="fa-solid fa-sliders" aria-hidden="true"></i><span>Advanced</span>
+        </button>
+      </div>
+
+      <div class="rp-tab-panel active" id="rp-panel-model" role="tabpanel" aria-labelledby="rp-tab-model">
+        <section class="rp-section" aria-label="Model cutting">
+          <div class="rp-section-header">
+            <h4 class="rp-section-title">
+              <span class="fa-solid fa-microchip" aria-hidden="true"></span>
+              <span>Model cutting</span>
+              <span class="rp-gloss">narration only</span>
+            </h4>
+          </div>
+
+          <div class="rp-row">
+            <label for="redpen_threshold"><span>Confidence needed to cut</span></label>
+            <small class="rp-hint">Higher cuts less. Recommended 0.94–0.97; below 0.92 often cuts real action and sensory detail — prefer Scorch packs or Tic adoption to cut more. At 0.95, 92% of what it flags is slop; at 0.99, 97% is.</small>
+            <div class="rp-slider-row">
+              <input id="redpen_threshold" type="range" min="0.7" max="0.999" step="0.001" data-redpen="threshold">
+              <span class="rp-val" data-redpen-value="threshold"></span>
+            </div>
+          </div>
+
+          <div class="rp-row">
+            <label for="redpen_budget"><span>Most narration the model may remove</span></label>
+            <small class="rp-hint">Very short replies keep a small minimum allowance, or one slop sentence would always exceed the share.</small>
+            <div class="rp-slider-row">
+              <input id="redpen_budget" type="range" min="5" max="60" step="5" data-redpen="maxCutFraction" data-unit="percent">
+              <span class="rp-val" data-redpen-value="maxCutFraction"></span>
+            </div>
+          </div>
+
+          <div class="rp-toggle-grid">
+            <label class="checkbox_label rp-toggle-row">
+              <span class="rp-toggle-icon fa-solid fa-scissors" aria-hidden="true"></span>
+              <span class="rp-toggle-copy">
+                <span class="rp-toggle-title">Remove a sentence when most of it is slop</span>
+              </span>
+              <input type="checkbox" data-redpen="cutSentences">
+            </label>
+            <label class="checkbox_label rp-toggle-row">
+              <span class="rp-toggle-icon fa-solid fa-arrow-right" aria-hidden="true"></span>
+              <span class="rp-toggle-copy">
+                <span class="rp-toggle-title">Trim a slop tail that starts a new clause</span>
+              </span>
+              <input type="checkbox" data-redpen="cutTails">
+            </label>
+          </div>
+        </section>
+      </div>
+
+      <div class="rp-tab-panel" id="rp-panel-scorch" role="tabpanel" aria-labelledby="rp-tab-scorch">
+        <section class="rp-section" aria-label="Scorch">
+          <div class="rp-section-header">
+            <h4 class="rp-section-title">
+              <span class="fa-solid fa-fire" aria-hidden="true"></span>
+              <span>Scorch</span>
+              <span class="rp-gloss">listed words &amp; tropes</span>
+            </h4>
+          </div>
+
+          <div class="rp-row">
+            <label for="redpen_scorch"><span>Scorch fallback</span></label>
+            <small class="rp-hint">When removing the listed words would take this share of a sentence, the whole sentence or quote goes instead.</small>
+            <div class="rp-slider-row">
+              <input id="redpen_scorch" type="range" min="5" max="90" step="5" data-redpen="scorchFallback" data-unit="percent">
+              <span class="rp-val" data-redpen-value="scorchFallback"></span>
+            </div>
+          </div>
+
+          <div class="rp-field-header">
+            <span class="rp-tuning-title">
+              <span class="fa-solid fa-list" aria-hidden="true"></span>
+              <span>Built-in packs</span>
+            </span>
+            <button type="button" class="menu_button" data-redpen-viewlist>View list</button>
+          </div>
+
+          <div class="rp-toggle-grid">
+            <label class="checkbox_label rp-toggle-row">
+              <span class="rp-toggle-icon fa-solid fa-book-open" aria-hidden="true"></span>
+              <span class="rp-toggle-copy">
+                <span class="rp-toggle-title">Built-in legal/slop list</span>
+                <small class="rp-hint">Turn off to disable all packs below.</small>
+              </span>
+              <input type="checkbox" data-redpen="useDefaultWords">
+            </label>
+            <label class="checkbox_label rp-toggle-row">
+              <span class="rp-toggle-icon fa-solid fa-quote-left" aria-hidden="true"></span>
+              <span class="rp-toggle-copy">
+                <span class="rp-toggle-title">Quote formulas pack</span>
+                <small class="rp-hint">Contrastive quips, triple repeats</small>
+              </span>
+              <input type="checkbox" data-redpen="packQuotes">
+            </label>
+            <label class="checkbox_label rp-toggle-row">
+              <span class="rp-toggle-icon fa-solid fa-person" aria-hidden="true"></span>
+              <span class="rp-toggle-copy">
+                <span class="rp-toggle-title">Body tics pack</span>
+                <small class="rp-hint">Breath hitches, jaw clench, structural tropes</small>
+              </span>
+              <input type="checkbox" data-redpen="packBody">
+            </label>
+            <label class="checkbox_label rp-toggle-row">
+              <span class="rp-toggle-icon fa-solid fa-gavel" aria-hidden="true"></span>
+              <span class="rp-toggle-copy">
+                <span class="rp-toggle-title">Aggressive everyday legal words</span>
+                <small class="rp-hint">Court, rule, bill, fee, receipt</small>
+              </span>
+              <input type="checkbox" data-redpen="packAggressive">
+            </label>
+            <label class="checkbox_label rp-toggle-row">
+              <span class="rp-toggle-icon fa-solid fa-heart" aria-hidden="true"></span>
+              <span class="rp-toggle-copy">
+                <span class="rp-toggle-title">Erotica slop pack</span>
+                <small class="rp-hint">Velvet, furnace, husky…</small>
+              </span>
+              <input type="checkbox" data-redpen="packErotica">
+            </label>
+          </div>
+
+          <div class="rp-row">
+            <label for="redpen_words"><span>Custom words &amp; patterns</span></label>
+            <textarea id="redpen_words" class="rp-textarea" rows="3" data-redpen="customWords" placeholder="one per line"></textarea>
+            <small class="rp-hint">One per line, or separated by |. Matching is case-insensitive and whole-word. Wrap an entry in /…/flags (e.g. /strike one/iu) to match it as a regex instead.</small>
+          </div>
+
+          <div class="rp-tics" data-redpen-tics hidden></div>
+        </section>
+      </div>
+
+      <div class="rp-tab-panel" id="rp-panel-advanced" role="tabpanel" aria-labelledby="rp-tab-advanced">
+        <section class="rp-section" aria-label="Advanced">
+          <div class="rp-section-header">
+            <h4 class="rp-section-title">
+              <span class="fa-solid fa-tags" aria-hidden="true"></span>
+              <span>Opaque tags</span>
+              <span class="rp-gloss">left alone</span>
+            </h4>
+          </div>
+
+          <div class="rp-toggle-grid">
+            <label class="checkbox_label rp-toggle-row">
+              <span class="rp-toggle-icon fa-solid fa-shield-halved" aria-hidden="true"></span>
+              <span class="rp-toggle-copy">
+                <span class="rp-toggle-title">Use built-in opaque tags</span>
+                <small class="rp-hint">Default HUD and status tags.</small>
+              </span>
+              <input type="checkbox" data-redpen="useDefaultOpaqueTags">
+            </label>
+            <label class="checkbox_label rp-toggle-row">
+              <span class="rp-toggle-icon fa-solid fa-fire" aria-hidden="true"></span>
+              <span class="rp-toggle-copy">
+                <span class="rp-toggle-title">Scorch inside opaque tags</span>
+                <small class="rp-hint">Off keeps their contents untouched.</small>
+              </span>
+              <input type="checkbox" data-redpen="scorchOpaque">
+            </label>
+          </div>
+
+          <div class="rp-row">
+            <label for="redpen_opaque"><span>Custom opaque tags</span></label>
+            <textarea id="redpen_opaque" class="rp-textarea" rows="2" aria-label="Custom opaque tags" data-redpen="customOpaqueTags" placeholder="sola_hud | scene_header"></textarea>
+            <small class="rp-hint">One per line, or separated by |. The model ignores their contents; scorch leaves them alone unless turned on above. Empty opaque tags are kept (empty div bubbles are pruned).</small>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+</div>
+</div>
+<script>
+  const host = document.getElementById('host')
+  const q = (s) => host.querySelector(s)
+  q('[data-redpen-restore]').textContent = 'Restore (52)'
+  q('[data-redpen-status]').textContent = 'Loading model… 100%'
+  for (const name of ['enabled', 'cutSentences', 'cutTails', 'useDefaultWords', 'packQuotes', 'packBody', 'packAggressive', 'packErotica', 'useDefaultOpaqueTags'])
+    q(`[data-redpen="${name}"]`).checked = true
+  q('#redpen_threshold').value = 0.9
+  q('[data-redpen-value="threshold"]').textContent = '0.900'
+  q('#redpen_budget').value = 35
+  q('[data-redpen-value="maxCutFraction"]').textContent = '35%'
+  q('#redpen_scorch').value = 35
+  q('[data-redpen-value="scorchFallback"]').textContent = '35%'
+  const tics = q('[data-redpen-tics]')
+  tics.hidden = false
+  const heading = document.createElement('div')
+  heading.className = 'rp-tic-heading'
+  heading.innerHTML = '<b>Repeated phrases</b>'
+  tics.append(heading)
+  for (const [phrase, example] of [
+    ['shoulder blade (×4 replies)', 'She smears her face against your shoulder blade.'],
+    ['flat against (×4 replies)', "Her thigh presses flat against yours under the covers and she pretends it didn't."],
+  ]) {
+    const row = document.createElement('div')
+    row.className = 'rp-tic-row'
+    const p = document.createElement('div')
+    p.textContent = phrase
+    const ex = document.createElement('small')
+    ex.textContent = example
+    const actions = document.createElement('div')
+    actions.className = 'rp-tic-actions'
+    for (const label of ['Add to list', 'Dismiss']) {
+      const b = document.createElement('button')
+      b.type = 'button'
+      b.className = 'menu_button'
+      b.textContent = label
+      actions.append(b)
+    }
+    row.append(p, ex, actions)
+    tics.append(row)
+  }
+  const tabButtons = host.querySelectorAll('[data-rp-tab]')
+  for (const tabButton of tabButtons) {
+    tabButton.addEventListener('click', () => {
+      for (const other of tabButtons) {
+        const active = other === tabButton
+        other.classList.toggle('active', active)
+        other.setAttribute('aria-selected', String(active))
+        const target = other.dataset.rpTab
+        if (target) host.querySelector(`#${target}`)?.classList.toggle('active', active)
+      }
+    })
+  }
+  const tab = new URLSearchParams(location.search).get('tab') || 'model'
+  host.querySelector(`[data-rp-tab="rp-panel-${tab}"]`)?.click()
+</script>

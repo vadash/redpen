@@ -169,13 +169,13 @@ function setTicButtonsDisabled(disabled) {
 /** @param {Awaited<ReturnType<typeof findTics>>[number]} row */
 function ticRowEl(row) {
   const block = document.createElement('div')
-  block.className = 'redpen-tic-row'
+  block.className = 'rp-tic-row'
   const phrase = document.createElement('div')
   phrase.textContent = `${row.phrase} (×${row.count} replies)`
   const example = document.createElement('small')
   example.textContent = row.example
   const actions = document.createElement('div')
-  actions.className = 'redpen-tic-actions'
+  actions.className = 'rp-tic-actions'
   actions.append(
     ticButton('Add to list', () => void addTicToList(row)),
     ticButton('Dismiss', () => void dismissTic(row)),
@@ -187,7 +187,7 @@ function ticRowEl(row) {
 /** @param {number} count */
 function ticFooterEl(count) {
   const footer = document.createElement('div')
-  footer.className = 'redpen-tic-footer'
+  footer.className = 'rp-tic-footer'
   const label = document.createElement('small')
   label.textContent = `Hidden in this chat (${count})`
   footer.append(
@@ -210,6 +210,7 @@ function renderTics(rows) {
   ticsEl.hidden = false
   if (rows.length > 0) {
     const heading = document.createElement('div')
+    heading.className = 'rp-tic-heading'
     const title = document.createElement('b')
     title.textContent = 'Repeated phrases'
     heading.append(title)
@@ -697,6 +698,20 @@ async function mountSettings() {
   exportButton?.addEventListener('click', () => exportDebug())
   const viewListButton = panel.querySelector('[data-redpen-viewlist]')
   viewListButton?.addEventListener('click', () => void openBuiltinList())
+  const tabButtons = /** @type {NodeListOf<HTMLButtonElement>} */ (
+    panel.querySelectorAll('[data-rp-tab]')
+  )
+  for (const tabButton of tabButtons) {
+    tabButton.addEventListener('click', () => {
+      for (const other of tabButtons) {
+        const active = other === tabButton
+        other.classList.toggle('active', active)
+        other.setAttribute('aria-selected', String(active))
+        const target = other.dataset.rpTab
+        if (target) panel.querySelector(`#${target}`)?.classList.toggle('active', active)
+      }
+    })
+  }
   const drawerToggle = panel.querySelector('.inline-drawer-toggle')
   drawerToggle?.addEventListener('click', () => void refreshTics())
   refreshCounts()
