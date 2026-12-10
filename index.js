@@ -10,9 +10,16 @@ import {
   revertAll,
   swipeIndex,
 } from './src/history.js'
-import { DEFAULT_WORDS, builtinWords, splitList } from './src/lists.js'
+import { builtinWords, splitList } from './src/lists.js'
 import { loadScorer, modelCached } from './src/model.js'
 import { adoptionEntry, clearTicCache, findTics } from './src/tic.js'
+import {
+  applySettings,
+  cutsBody,
+  ensureTicListsOf,
+  escapeHtml,
+  ticListsOf,
+} from './src/ui-helpers.js'
 
 const KEY = 'redpen'
 const TRANSFORMERS = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2'
@@ -27,38 +34,7 @@ function settings() {
     current = {}
     store[KEY] = current
   }
-  let migrated = false
-  // One-time split of the old single `words` wall: entries beyond the
-  // built-in list are the user's additions; a pared-down wall stays custom.
-  if (current.words !== undefined) {
-    const old = splitList(current.words)
-    const defaults = splitList(DEFAULT_WORDS)
-    const known = new Set(defaults.map((word) => word.toLowerCase()))
-    const extra = old.filter((word) => !known.has(word.toLowerCase()))
-    if (old.length >= defaults.length / 2) {
-      current.useDefaultWords ??= true
-      current.customWords ??= extra.join('\n')
-    } else {
-      current.useDefaultWords ??= false
-      current.customWords ??= old.join('\n')
-    }
-    // biome-ignore lint/performance/noDelete: migration must remove the legacy key so it is not saved again
-    delete current.words
-    migrated = true
-  }
-  for (const key of LEGACY) {
-    if (key in current) {
-      delete current[key]
-      migrated = true
-    }
-  }
-  // A stored `undefined` must not override the initial value it shadows.
-  for (const key of Object.keys(INITIAL)) {
-    if (current[key] === undefined) {
-      delete current[key]
-    }
-  }
-  const merged = Object.assign(current, { ...INITIAL, ...current })
+  const { merged, migrated } = applySettings(current, INITIAL, LEGACY)
   if (migrated) context().saveSettingsDebounced()
   return merged
 }
@@ -159,13 +135,7 @@ function refreshCounts() {
 }
 
 function ticLists() {
-  const stored = context().chatMetadata?.redpen
-  const dismissed = stored?.dismissed
-  const adopted = stored?.adopted
-  return {
-    dismissed: Array.isArray(dismissed) ? dismissed : [],
-    adopted: Array.isArray(adopted) ? adopted : [],
-  }
+  return ticListsOf(context().chatMetadata)
 }
 
 /**
@@ -174,11 +144,7 @@ function ticLists() {
 function ensureTicLists() {
   const host = context()
   host.chatMetadata ??= {}
-  // biome-ignore lint/suspicious/noAssignInExpressions: stored is the live metadata record that callers mutate and save
-  const stored = (host.chatMetadata.redpen ??= {})
-  if (!Array.isArray(stored.dismissed)) stored.dismissed = []
-  if (!Array.isArray(stored.adopted)) stored.adopted = []
-  return /** @type {{ dismissed: string[], adopted: string[] }} */ (stored)
+  return ensureTicListsOf(host.chatMetadata)
 }
 
 /**
@@ -357,28 +323,6 @@ async function clearTics() {
       stored.adopted.length = 0
     },
   )
-}
-
-function escapeHtml(text) {
-  return text
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;')
-}
-
-function cutsBody(record) {
-  let html = ''
-  let pos = 0
-  for (const [start, end] of record.spans) {
-    const from = Math.max(start, pos)
-    if (from > pos) html += escapeHtml(record.original.slice(pos, from))
-    const removed = record.original.slice(from, Math.max(end, from))
-    html += `<span class="redpen-deleted">${escapeHtml(removed)}</span>`
-    pos = Math.max(end, from)
-  }
-  return html + escapeHtml(record.original.slice(pos))
 }
 
 function sweepOne(mesid) {
