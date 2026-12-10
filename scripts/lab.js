@@ -122,18 +122,15 @@ let partial = 0
 try {
   const score = await loadScorer(await import('@huggingface/transformers'))
   for (const input of inputs) {
-    // biome-ignore lint/performance/noAwaitInLoops: inputs resolve in argv order for stable reports
     const paths = await filesOf(input)
     for (const path of paths) {
       files++
-      // biome-ignore lint/performance/noAwaitInLoops: files read in order; one chat at a time bounds memory
       const { texts, skipped } = textsOf(await readFile(path, 'utf8'))
       skippedTotal += skipped
       if (!summaryOnly && paths.length > 1) console.log(`\n== ${path} (${texts.length} messages)`)
       for (const [index, text] of texts.entries()) {
         messages++
         const before = tagBalance(text)
-        // biome-ignore lint/performance/noAwaitInLoops: messages score sequentially against one model and print in order
         const { text: after, cuts } = await redpen(text, score, settings)
         const balance = tagBalance(after)
         if (after !== text) changed++

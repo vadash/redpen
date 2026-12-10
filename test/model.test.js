@@ -11,7 +11,6 @@ const reference = JSON.parse(readFileSync(new URL('./reference.json', import.met
 test('browser-side scoring matches the PyTorch checkpoint on every reference sentence', async () => {
   for (const { text, offsets, probs } of reference) {
     const expected = Math.max(...probs.filter((_, token) => offsets[token][1] > offsets[token][0]))
-    // biome-ignore lint/performance/noAwaitInLoops: reference sentences score sequentially so the first mismatch stops the test
     const actual = Math.max(...(await score(text)).map((piece) => piece.prob))
     assert.ok(Math.abs(actual - expected) < 1e-3, `${text}: ${actual} vs ${expected}`)
   }

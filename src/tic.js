@@ -276,7 +276,6 @@ async function collectOccurrences(messages, indexes, opaqueTags) {
   )
   /** @type {Map<string, Occurrence>} */
   const found = new Map()
-  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: one collection pass over analyses, sentences, and grams sharing occurrence state
   indexes.forEach((at, position) => {
     const message = messages[at]
     const analysis = analyses[position]

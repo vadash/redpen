@@ -7,8 +7,9 @@
 // leaving a half-bumped tree.
 // Usage: node scripts/bump.mjs <X.Y.Z>   (or: npm run bump -- <X.Y.Z>)
 import { readFileSync, writeFileSync } from 'node:fs'
+import process from 'node:process'
 
-const version = process.argv[2]
+const [, , version] = process.argv
 if (!version || !/^\d+\.\d+\.\d+$/u.test(version)) {
   console.error('usage: node scripts/bump.mjs <X.Y.Z>')
   process.exit(1)
@@ -38,8 +39,18 @@ for (const name of ['package.json', 'manifest.json']) {
   writes.push([name, bumped(name, read(name), /^(\s*"version": ")[^"]+(")/u, 1)])
 }
 const lock = 'package-lock.json'
-let lockText = bumped(lock, read(lock), /^(\{\n  "name": "[^"\n]+",\n  "version": ")[^"]+(")/u, 1)
-lockText = bumped(lock, lockText, /^(\s*"": \{\n\s*"name": "[^"\n]+",\n\s*"version": ")[^"]+(")/u, 1)
+let lockText = bumped(
+  lock,
+  read(lock),
+  /^(\{\n {2}"name": "[^"\n]+",\n {2}"version": ")[^"]+(")/u,
+  1,
+)
+lockText = bumped(
+  lock,
+  lockText,
+  /^(\s*"": \{\n\s*"name": "[^"\n]+",\n\s*"version": ")[^"]+(")/u,
+  1,
+)
 writes.push([lock, lockText])
 const exporter = 'src/debug-export.js'
 writes.push([exporter, bumped(exporter, read(exporter), /(version: ')[^']+(')/u, 1)])

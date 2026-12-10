@@ -126,7 +126,6 @@ test('drops a proper noun without breaking the phrase that follows it', async ()
       { mes: `${names[1]} knuckles turn white.` },
       { mes: `${names[2]} knuckles turning white.` },
     ]
-    // biome-ignore lint/performance/noAwaitInLoops: name cases run sequentially so a failure names its case
     assert.deepEqual(await findTics(messages), [row({ example })], example)
   }
 })
@@ -164,7 +163,6 @@ test('hides a row whose key is dismissed or adopted, or whose phrase is already 
     { adopted: new Set([KEY]) },
     { listed: ['KNUCKLES TURNING WHITE'] },
   ]) {
-    // biome-ignore lint/performance/noAwaitInLoops: suppression cases run sequentially so a failure names its case
     assert.deepEqual(await findTics(workedMessages(), options), [])
   }
 })
@@ -289,7 +287,6 @@ test('hides a row whose adoption regex is already listed', async () => {
 
 test('hides a row a listed regex already catches, even when the entry differs', async () => {
   for (const entry of ['/knuckles turning white/iu', String.raw`/knuckles\s+turn\w*\s+white/iu`]) {
-    // biome-ignore lint/performance/noAwaitInLoops: suppression cases run sequentially so a failure names its case
     assert.deepEqual(await findTics(workedMessages(), { listed: [entry] }), [])
   }
 })

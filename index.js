@@ -617,7 +617,6 @@ function readInput(input, percent) {
   return percent ? Number(input.value) / 100 : Number(input.value)
 }
 
-// biome-ignore lint/complexity/noExcessiveLinesPerFunction: one mount flow (panel, bindings, buttons) sharing panel refs; the steps do not separate cleanly
 async function mountSettings() {
   const host =
     document.querySelector('#extensions_settings2') ??

@@ -17,7 +17,6 @@ test('entryLemmas stay correct after the cache evicts old word lists', async () 
   const words = ['smell', 'clauses']
   assert.deepEqual([...(await entryLemmas(words))].sort(), ['N:clause', 'V:smell'])
   for (let index = 0; index < 300; index++) {
-    // biome-ignore lint/performance/noAwaitInLoops: eviction requires sequential inserts past the bound
     const churned = await entryLemmas([`cacheprobe${index}`])
     assert.equal(churned.has('V:smell'), false)
   }

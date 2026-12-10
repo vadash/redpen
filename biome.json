@@ -1,7 +1,15 @@
 {
   "$schema": "node_modules/@biomejs/biome/configuration_schema.json",
   "files": {
-    "includes": ["**/*.js", "**/*.ts", "**/*.json", "**/*.css", "!test/reference.json", "!3rdparty"]
+    "includes": [
+      "**/*.js",
+      "**/*.mjs",
+      "**/*.ts",
+      "**/*.json",
+      "**/*.css",
+      "!test/reference.json",
+      "!3rdparty"
+    ]
   },
   "formatter": {
     "enabled": true,
@@ -22,8 +30,11 @@
       "complexity": {
         "preset": "recommended",
         "noVoid": "off",
-        "noExcessiveCognitiveComplexity": "warn",
-        "noExcessiveLinesPerFunction": "warn",
+        "noExcessiveCognitiveComplexity": {
+          "level": "warn",
+          "options": { "maxAllowedComplexity": 18 }
+        },
+        "noExcessiveLinesPerFunction": { "level": "warn", "options": { "maxLines": 90 } },
         "useOptionalChain": "warn"
       },
       "performance": "warn",
@@ -57,7 +68,7 @@
   "overrides": [
     { "includes": ["index.js"], "javascript": { "globals": ["SillyTavern", "toastr"] } },
     {
-      "includes": ["test/**/*.js", "scripts/**/*.js"],
+      "includes": ["test/**/*.js", "scripts/**/*.js", "scripts/**/*.mjs"],
       "linter": {
         "rules": {
           "correctness": {
@@ -66,6 +77,7 @@
             "useQwikValidLexicalScope": "off"
           },
           "suspicious": { "preset": "recommended", "noConsole": "off" },
+          "performance": { "noAwaitInLoops": "off" },
           "style": { "preset": "recommended", "noProcessEnv": "off" }
         }
       }

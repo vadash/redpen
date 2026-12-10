@@ -488,7 +488,6 @@ test('everyday inflections of balance, claim and condition are spared by default
     'She is claiming credit for the work done here today.',
     'Her medical condition kept her home today now.',
   ]) {
-    // biome-ignore lint/performance/noAwaitInLoops: sequential scorch calls keep failure output readable
     assert.equal((await scorch(`He nods there. ${text}`, defaults)).text, `He nods there. ${text}`)
   }
 })
@@ -501,7 +500,6 @@ test('broken remnants promote to whole instead of stranding function words', asy
     'There is no invoice on that one tonight.',
     'The ledger applies to anything in this room tonight.',
   ]) {
-    // biome-ignore lint/performance/noAwaitInLoops: sequential scorch calls keep failure output readable
     assert.equal((await scorch(`He nods there. ${sentence}`, defaults)).text, 'He nods there.')
   }
 })

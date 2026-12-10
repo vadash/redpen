@@ -1,5 +1,4 @@
 // @ts-strict
-// biome-ignore-all lint/complexity/noExcessiveCognitiveComplexity lint/complexity/noExcessiveLinesPerFunction: scanMarkup is one scanner over coupled tag and stack state; splitting it scatters that state across helpers
 
 /** @typedef {import('./types.js').Range} Range */
 /** @typedef {import('./types.js').ReadonlyRange} ReadonlyRange */
@@ -173,6 +172,7 @@ function tagNames(value) {
  * @param {string} inner text after the tag name, before `>`
  * @returns {boolean}
  */
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: one tokenise-then-validate pass over quoted attribute text; splitting it scatters the quote/token state
 function tagAttrsRead(inner) {
   /** @type {string[]} */
   const tokens = []
@@ -285,6 +285,7 @@ function fenceLines(text) {
  * @param {MarkupOptions} [options]
  * @returns {ScanResult}
  */
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity lint/complexity/noExcessiveLinesPerFunction: scanMarkup is one scanner over coupled tag and stack state; splitting it scatters that state across helpers
 function scanMarkup(text, { opaqueTags = [] } = {}) {
   const opaqueNames = tagNames(opaqueTags)
   /** @type {Tag[]} */
@@ -544,6 +545,7 @@ function parseMarkup(text, { opaqueTags = [], scorchOpaque = false } = {}) {
    * @param {LanePolicy} policy
    * @returns {Lane}
    */
+  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: one lane build over the shared masked and guarded views; splitting it scatters the view-freeze state
   const lane = (policy) => {
     let view = views.get(policy)
     if (view) return view

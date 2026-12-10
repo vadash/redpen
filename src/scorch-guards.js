@@ -684,7 +684,6 @@ function trimsCommaClause(sentence, context, inSentence) {
  * @param {Match[]} inSentence
  * @returns {ScorchPiece[]}
  */
-// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: one nested scan over matches and pieces; splitting it scatters the sentence bounds
 function removedVerbs(sentence, context, inSentence) {
   /** @type {ScorchPiece[]} */
   const verbs = []

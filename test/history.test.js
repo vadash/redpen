@@ -262,7 +262,6 @@ test('ineligible messages are skipped without calling the scorer', async () => {
   ]
   for (const { message, index } of cases) {
     const calls = []
-    // biome-ignore lint/performance/noAwaitInLoops: cases run sequentially so a failure names its case
     const status = await processMessage(message, trackingScorer(calls), settings, index)
     assert.equal(status, 'ineligible')
     assert.deepEqual(calls, [])
@@ -341,7 +340,6 @@ test('a fresh swipe does not inherit the previous swipe record, cloned slot or n
       swipe_info: [{ extra: { redpen: previous } }, slot],
     }
     assert.equal(recordOf(message), null)
-    // biome-ignore lint/performance/noAwaitInLoops: slot cases run sequentially so each scenario stays readable
     assert.equal(await processMessage(message, scorer(['Her breath hitches']), settings, 1), 'cut')
     assert.equal(message.mes, 'He opens the book on the window seat now.')
     assert.equal(message.swipes[0], workedResult)

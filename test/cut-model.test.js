@@ -330,7 +330,6 @@ test('batch decisions equal lone decisions on the same inputs', async () => {
   ]
   const settings = { ...DEFAULTS, useDefaultWords: false, customWords: '', maxCutFraction: 1 }
   for (const text of texts) {
-    // biome-ignore lint/performance/noAwaitInLoops: each input decides on its own scorer pair, order keeps the diff readable on failure
     const [lone, batched] = await Promise.all([
       redpen(text, scorer(hot), settings),
       redpen(text, batchedScorer(hot), settings),
@@ -419,7 +418,6 @@ test('a scorer failure leaves the message untouched, skips scorch, and logs', as
       ['He sets the cup down, jaw tight.', ''],
       ['like a legal gray area', 'legal'],
     ]) {
-      // biome-ignore lint/performance/noAwaitInLoops: failure cases run sequentially so the log count stays deterministic
       const result = await redpen(
         text,
         () => {
@@ -488,7 +486,6 @@ test('a meta sentence after ellipsis- or hyphen-interrupted speech is spared', a
   const settings = { threshold: 0.5 }
   for (const opener of ['"I think..."', '"I think-"', '"I think…', '"I think ']) {
     const text = `${opener} The sentence dies.`
-    // biome-ignore lint/performance/noAwaitInLoops: sequential variants share one scorer
     assert.equal(await run(text, ['The sentence dies'], settings), text)
   }
 })

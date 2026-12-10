@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
 const biomeBin = join(root, 'node_modules', '@biomejs', 'biome', 'bin', 'biome')
 const tscBin = join(root, 'node_modules', 'typescript', 'bin', 'tsc')
-const EXTENSIONS = ['.js', '.ts', '.json', '.css']
+const EXTENSIONS = ['.js', '.mjs', '.ts', '.json', '.css']
 
 function git(args) {
   return spawnSync('git', args, {

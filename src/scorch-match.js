@@ -105,7 +105,6 @@ function addMatches(labels, matches, candidates, source) {
  * @param {Settings} settings
  * @returns {Promise<ScorchContext | null>}
  */
-// biome-ignore lint/complexity/noExcessiveLinesPerFunction: one context build over shared match/lemma/structural state
 async function scorchContext(text, settings) {
   const custom = splitList(settings.customWords)
   const words = [...new Set([...builtinWords(settings), ...custom])]
