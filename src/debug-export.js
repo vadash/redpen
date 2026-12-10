@@ -8,7 +8,7 @@ import {
   QUOTE_PATTERNS,
   WORD_PATTERNS,
 } from './lists.js'
-import { STRUCTURAL_DESCRIPTIONS } from './pos.js'
+import { STRUCTURAL_DESCRIPTIONS } from './scorch-tropes.js'
 import { sentences } from './text.js'
 
 /** @typedef {import('./types.js').Range} Range */
