@@ -34,11 +34,14 @@ import { HAS_WORD, mergeRanges } from './text.js'
  * @returns {Cut}
  */
 function cutOf(text, kind, span, score) {
+  const raw = text.slice(span[0], span[1])
+  const lead = raw.length - raw.trimStart().length
+  const removed = raw.trim()
   return {
     kind,
     ...(score !== undefined ? { score } : {}),
-    removed: text.slice(span[0], span[1]).trim(),
-    span: /** @type {Range} */ ([span[0], span[1]]),
+    removed,
+    span: /** @type {Range} */ ([span[0] + lead, span[0] + lead + removed.length]),
   }
 }
 
@@ -151,7 +154,8 @@ function reportCuts(text, model, scorchCuts, dropped) {
   )
   const scorchReport = scorchCuts.map((cut) => {
     const span = /** @type {Range} */ (mapSpans(text, dropped, [cut.span])[0])
-    return { ...cut, span, removed: text.slice(span[0], span[1]).trim() }
+    const trimmed = cutOf(text, 'scorch', span)
+    return { ...cut, span: trimmed.span, removed: trimmed.removed }
   })
   const wholeSpans = scorchReport
     .filter((cut) => cut.why?.verdict === 'whole')

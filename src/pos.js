@@ -16,7 +16,7 @@ let loading = null
 // Variable specifier on purpose — a literal pulls the vendored build into tsc's program.
 /** @type {string} */
 const COMPROMISE_PATH = '../3rdparty/compromise-14.21.0.mjs'
-/** @typedef {{ start: number, end: number }} MatchRange */
+/** @typedef {{ start: number, end: number, kind?: 'legal' | 'body' }} MatchRange */
 
 /**
  * Sole importer of the vendored compromise build. The import runs on first
@@ -436,28 +436,23 @@ function structuralInSentence(text, range, doc) {
   const byKey = new Map(terms.map((term) => [term.key, term]))
   /** @type {MatchRange[]} */
   const found = []
-  /**
-   * @param {string} pattern
-   * @param {(matched: Term[]) => MatchRange | null} mapper
-   * @returns {void}
-   */
-  const collect = (pattern, mapper) => {
+  const collect = (pattern, kind, mapper) => {
     for (const matched of matchTermLists(doc.match(pattern), byKey)) {
       const span = mapper(matched)
-      if (span) found.push(span)
+      if (span) found.push({ ...span, kind })
     }
   }
-  collect('knuckles that? (turn|turned|turning|go|went|bleach|blanched) white', (matched) =>
+  collect('knuckles that? (turn|turned|turning|go|went|bleach|blanched) white', 'body', (matched) =>
     extendOverPossessive(text, terms, {
       start: /** @type {Term} */ (matched[0]).start,
       end: /** @type {Term} */ (matched[matched.length - 1]).end,
     }),
   )
-  collect('(mouth|lips|jaw) (that|#Adverb)* #Verb+', (matched) => {
+  collect('(mouth|lips|jaw) (that|#Adverb)* #Verb+', 'body', (matched) => {
     const span = goldfishRange(terms, matched)
     return span ? extendOverPossessive(text, terms, span) : null
   })
-  collect('you #Verb+', (matched) => indictmentRange(text, range, terms, matched))
+  collect('you #Verb+', 'legal', (matched) => indictmentRange(text, range, terms, matched))
   return found
 }
 
@@ -753,6 +748,10 @@ function tagsBySpanOf(terms) {
  * @returns {CachedSentence}
  */
 function analyzeSlice(nlp, slice, structural = true) {
+  if (!structural) {
+    const warm = cachedSlice(`s:${slice}`)
+    if (warm) return warm
+  }
   const key = structural ? `s:${slice}` : `p:${slice}`
   const hit = cachedSlice(key)
   if (hit) return hit
@@ -772,6 +771,37 @@ function analyzeSlice(nlp, slice, structural = true) {
 }
 
 /**
+ * Copy `from` span-keyed entries into `to`, shifted by `offset`.
+ * @template T
+ * @param {Map<string, T>} from
+ * @param {Map<string, T>} to
+ * @param {number} offset
+ * @returns {void}
+ */
+function rebaseSpans(from, to, offset) {
+  for (const [key, value] of from) {
+    const sep = key.indexOf(':')
+    const start = Number(key.slice(0, sep)) + offset
+    const end = Number(key.slice(sep + 1)) + offset
+    to.set(`${start}:${end}`, value)
+  }
+}
+
+/**
+ * Append cached structural spans rebased by `offset`, filtered by pack.
+ * @param {CachedSentence} cached
+ * @param {MatchRange[]} structural
+ * @param {{ legal?: boolean, body?: boolean }} packs
+ * @param {number} offset
+ * @returns {void}
+ */
+function pushStructural(cached, structural, packs, offset) {
+  for (const span of cached.structural) {
+    if (span.kind && packs[span.kind] === false) continue
+    structural.push({ start: span.start + offset, end: span.end + offset, kind: span.kind })
+  }
+}
+/**
  * Tags, lemmas, and structural spans for the given sentence ranges from
  * one compromise parse per sentence. Defaults to every Intl sentence in
  * the text. Blank text (or no ranges) returns empty maps without loading
@@ -779,7 +809,7 @@ function analyzeSlice(nlp, slice, structural = true) {
  * sentences holding a piece when they need only piece annotations.
  * @param {string} text
  * @param {{ start: number, end: number }[]} [ranges]
- * @param {{ structural?: boolean }} [options] `structural: false` skips trope spans for callers that discard them.
+ * @param {{ structural?: boolean, packs?: { legal?: boolean, body?: boolean } }} [options] `structural: false` skips trope spans for callers that discard them; `packs` filters spans by kind.
  * @returns {Promise<{ tagsBySpan: Map<string, string[]>, lemmasBySpan: Map<string, string>, structural: MatchRange[] }>}
  */
 async function analyzeSentences(text, ranges = sentences(text), options = {}) {
@@ -790,30 +820,17 @@ async function analyzeSentences(text, ranges = sentences(text), options = {}) {
   /** @type {MatchRange[]} */
   const structural = []
   if (ranges.length === 0 || !text.trim()) return { tagsBySpan, lemmasBySpan, structural }
+  const packs = options.packs ?? {}
+  const wantStructural =
+    options.structural !== false && (packs.legal !== false || packs.body !== false)
   const nlp = await nlpFactory()
   for (const range of ranges) {
     const slice = text.slice(range.start, range.end)
     if (!slice.trim()) continue
-    const cached = analyzeSlice(nlp, slice, options.structural ?? true)
-    /**
-     * @template T
-     * @param {Map<string, T>} from
-     * @param {Map<string, T>} to
-     * @returns {void}
-     */
-    const rebase = (from, to) => {
-      for (const [key, value] of from) {
-        const sep = key.indexOf(':')
-        const start = Number(key.slice(0, sep)) + range.start
-        const end = Number(key.slice(sep + 1)) + range.start
-        to.set(`${start}:${end}`, value)
-      }
-    }
-    rebase(cached.tagsBySpan, tagsBySpan)
-    rebase(cached.lemmasBySpan, lemmasBySpan)
-    for (const span of cached.structural) {
-      structural.push({ start: span.start + range.start, end: span.end + range.start })
-    }
+    const cached = analyzeSlice(nlp, slice, wantStructural)
+    rebaseSpans(cached.tagsBySpan, tagsBySpan, range.start)
+    rebaseSpans(cached.lemmasBySpan, lemmasBySpan, range.start)
+    if (options.structural !== false) pushStructural(cached, structural, packs, range.start)
   }
   return { tagsBySpan, lemmasBySpan, structural }
 }

@@ -14,11 +14,12 @@ const LEGAL_PLAIN_WORDS = [
   'canon',
   'rubric',
   'sued',
+  'load-bearing',
+  'load bearing',
+  'mental ledger',
 ]
-
 /** @type {string[]} */
 const WORD_PATTERNS = [
-  String.raw`/\byou\s+did\b(?!\s+(?:well|right|great|good|fine|best)\b)[^.!?\n…\u0022”»]{1,40},\s+in\b(?!\s+(?:fact|truth|reality|short|silence|surprise|relief|pain|vain)\b)[^.!?\n…\u0022”»]{1,40},\s+at\b(?!\s+(?:least|once|all|first|the|this|that|him|her|them)\b)[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bthat['‘’]s\s+(?:one|two|three|four|five|\d+)\s+times?\s+now\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bstrike\s+(?:one|two|three)\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bpoint\s+(?:one|two|three)\s*[:.—-]/iu`,
@@ -33,10 +34,14 @@ const WORD_PATTERNS = [
   // `i counted` bundles the subject with its verb, so a plain entry would
   // delete the verb and strand the subject (`every penny ...` left behind).
   // Consuming the rest of the clause forces the whole-sentence decision.
-  String.raw`/\bi\s+counted\b(?:\s*(?:—|:|,)?\s*(?:one|two|three|four|five|\d+)\b|\s+(?:every|all|them|down)\b|\s*[,—:])[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\bi\s+counted\b(?:\s*(?:—|:|,)?\s*(?:one|two|three|four|five|\d+)\b|\s+(?:every|all|them|down)\b|\s+the\s+(?:seconds|pennies)\b|\s*[,—:]|\s*(?=[.!?]))[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bfor\s+future\s+reference\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bmental\s+note\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bi\s+(?:just\s+made|(?:literally\s+)?(?:don['‘’]t|do\s+not)\s+make|do\s+make)\s+the\s+rules?\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\b(?:(?:new\s+)?rules?\s+(?:i|we)\s+just\s+(?:made|invented)|that['‘’]s\s+(?:a\s+)?new\s+rules?)\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\b(?:i|we)\s+just\s+(?:made|invented)\s+(?:it|that)(?=\s*[.!?,;]["”»']?\s*(?:$|\n)|[.!?]["”»']?\s*$)/iu`,
+  String.raw`/\b(?:in|into|going\s+in)\s+the\s+vault\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\badded\s+(?:it|that)\s+to\s+(?:my|the)\s+ledger\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\btak(?:e|es|ing)\s+notes\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\brule\s+(?:number\s+)?(?:one|two|three|1|2|3)\b\s*[:.—][^.!?\n…\u0022”»]*/iu`,
 ]
@@ -55,15 +60,21 @@ const AGGRESSIVE_PLAIN_WORDS = [
   'fee',
   'fees',
   'receipt',
+  'itinerary',
   'receipts',
 ]
 
 /** @type {string[]} */
 const QUOTE_PATTERNS = [
   String.raw`/\bmost\s+(?:people|men|women|guys|girls)\s+would\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\b(?:nobody|no\s+one)\s+has\s+ever\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\b(?:nobody|no\s+one)(?:\s+has|['‘’]s)\s+ever\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\banyone\s+else\s+would\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\b(okay|wait|stop|no|please|fine)(?:[.,!]\s+|\s+-\s+|\s+)\1(?:[.,!]\s+|\s+-\s+|\s+)\1\b[.!]?/iu`,
+  String.raw`/\b(okay|wait|stop|no|please|fine)(?:,\s+|\s+-\s+|\s+)\1(?:,\s+|\s+-\s+|\s+)\1\b[.!?]?/iu`,
+  String.raw`/\b(okay|wait|stop|no|please|fine)[.!]?\s+\1[.!]?\s+\1[.!]?(?=["”»]|\s|$)/iu`,
+  String.raw`/\byou\s+don['‘’]t\s+get\s+to\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\bthat['‘’]s\s+not\s+how\s+(?:this|it)\s+works\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\bthat['‘’]s\s+(?:the\s+)?whole\s+job\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\b(?:i['‘’]m|we['‘’]re)\s+keeping\s+it[.!]/iu`,
 ]
 
 /** @type {string[]} */
@@ -71,12 +82,12 @@ const BODY_PATTERNS = [
   String.raw`/\bbreath (?:hitches|hitched|hitching)\b/iu`,
   String.raw`/\bhitched breath\b/iu`,
   String.raw`/\bpupils (?:blown|blew|blow) wide\b/iu`,
-  String.raw`/\b(?:muscle(?: in (?:his|her|their) jaw)?|jaw) (?:feathers|feathered|jumps|jumped|ticks|ticked|twitches|twitched|clenches|clenched|tightens|tightened|sets|set|locks|locked)\b/iu`,
+  String.raw`/\b(?:muscle(?: in (?:his|her|their) jaw)?|jaw) (?:feathers|feathered|jumps|jumped|ticks|ticked|twitches|twitched|clenches|clenched|tightens|tightened|sets|set|locks|locked|worked|works|working)(?:\s+(?:once|twice))?\b/iu`,
   String.raw`/\bclenched jaw\b/iu`,
   String.raw`/\bwhite-knuckled\b/iu`,
   String.raw`/\bknuckles\s+(?:whiten|whitens|whitened|whitening)\b/iu`,
   String.raw`/\b(?:crescents|half-moons) into (?:his|her|their) palms\b/iu`,
-  String.raw`/\bthroat (?:bobs|bobbed|bobbing)\b/iu`,
+  String.raw`/\bthroat (?:bobs|bobbed|bobbing|worked|works|working)(?:\s+(?:once|twice))?\b/iu`,
   String.raw`/\bAdam['‘’]s apple (?:bobs|bobbed|bobbing)\b/iu`,
   String.raw`/\b(?:let(?:s|ting)?|letting) out a breath (?:he|she|they|i|you) didn['‘’]t know (?:he|she|they|i|you) (?:was|were) holding\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bspine (?:straightens|straightened|stiffens|stiffened)\b/iu`,
@@ -240,13 +251,16 @@ function builtinWords(settings = {}) {
 }
 
 /**
- * Whether structural tropes run: they follow the default-words master
- * switch and the body pack, like the other built-in packs in `builtinWords`.
+ * Structural trope packs: `legal` (courtroom indictment) follows the
+ * default-words master switch; `body` (knuckles, goldfish) also needs
+ * the body pack. `useDefaultWords !== false` matches `builtinWords`, so
+ * an unset switch (before DEFAULTS merge) still counts as on.
  * @param {{ useDefaultWords?: boolean, packBody?: boolean }} [settings]
- * @returns {boolean}
+ * @returns {{ legal: boolean, body: boolean }}
  */
-function hasStructuralPack(settings = {}) {
-  return Boolean(settings.useDefaultWords) && settings.packBody !== false
+function structuralPacks(settings = {}) {
+  const legal = settings.useDefaultWords !== false
+  return { legal, body: legal && settings.packBody !== false }
 }
 
 export {
@@ -260,7 +274,7 @@ export {
   WORD_PATTERNS,
   builtinWords,
   escapeLiteral,
-  hasStructuralPack,
+  structuralPacks,
   regexOf,
   splitList,
 }

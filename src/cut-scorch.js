@@ -24,7 +24,7 @@ import {
   lowercaseAfter,
   trailingQuote,
 } from './cut-text.js'
-import { builtinWords, escapeLiteral, hasStructuralPack, regexOf, splitList } from './lists.js'
+import { builtinWords, escapeLiteral, regexOf, splitList, structuralPacks } from './lists.js'
 import { parseMarkup } from './markup.js'
 import { analyzeSentences, entryLemmas } from './pos.js'
 import { isStopWord, mergeRanges, pieces, segmentWords, sentences, subtractRanges } from './text.js'
@@ -42,7 +42,14 @@ const CLAUSE_BOUNDARY = /[,.;:!?…]/u
 const CLOSING_QUOTE_COMMA = /[,;:]\s*["”’»]\s*$/u
 
 // Guard names in why-report order; the one encoding every consumer filters.
-const GUARD_ORDER = Object.freeze(['fraction', 'below', 'dangling', 'verb-stranded', 'comma-trim'])
+const GUARD_ORDER = Object.freeze([
+  'fraction',
+  'below',
+  'dangling',
+  'verb-stranded',
+  'hud-capped',
+  'comma-trim',
+])
 
 /**
  * Guard names in `picked`, in why-report order.
@@ -90,25 +97,7 @@ function insideRanges(ranges, start, end) {
  * @returns {boolean}
  */
 function hudCapped(context, start, end) {
-  const labelled = context.labels.some(
-    ([labelStart, labelEnd]) =>
-      insideRanges(context.opaqueRanges, labelStart, labelEnd) &&
-      labelEnd > start &&
-      labelStart < end,
-  )
-  if (labelled) return true
-  return context.opaqueRanges.some(([opaqueStart, opaqueEnd]) => {
-    const from = Math.max(start, opaqueStart)
-    const to = Math.min(end, opaqueEnd)
-    if (from >= to) return false
-    const segment = context.masked.slice(from, to)
-    if (segment.includes('|')) return true
-    const lineStart = context.masked.lastIndexOf('\n', from - 1) + 1
-    const lineEnd = context.masked.indexOf('\n', to)
-    const line = context.masked.slice(lineStart, lineEnd < 0 ? context.masked.length : lineEnd)
-    const trimmed = line.trimStart()
-    return trimmed.startsWith('- ') || trimmed.startsWith('|')
-  })
+  return context.cappedRanges.some(([rangeStart, rangeEnd]) => rangeStart < end && start < rangeEnd)
 }
 
 /**
@@ -211,7 +200,8 @@ function addMatches(labels, matches, candidates, source) {
 async function scorchContext(text, settings) {
   const custom = splitList(settings.customWords)
   const words = [...new Set([...builtinWords(settings), ...custom])]
-  const needStructural = hasStructuralPack(settings)
+  const packs = structuralPacks(settings)
+  const needStructural = packs.legal || packs.body
   if (words.length === 0 && !needStructural) return null
   const patterns = matchers(words)
 
@@ -256,7 +246,7 @@ async function scorchContext(text, settings) {
       return matches.some((match) => match.start < range.end && range.start < match.end)
     return true
   })
-  const analysis = await analyzeSentences(masked, ranges)
+  const analysis = await analyzeSentences(masked, ranges, { packs })
   // Tags and lemmas bind to their piece here, so no consumer reconstructs
   // them from a span or a parallel array.
   const tagged = found.map((piece) => ({
@@ -279,6 +269,7 @@ async function scorchContext(text, settings) {
     sentences: allSentences,
     labels,
     opaqueRanges: lane.opaqueRanges,
+    cappedRanges: lane.cappedRanges,
     quotes: lane.quotes,
     matches,
     found: tagged,
@@ -923,13 +914,14 @@ function partialVerdict(range, context, removed) {
  * @param {PartialVerdict} verdict
  * @returns {string[]}
  */
-function guardNames(verdict) {
+function guardNames(verdict, capped = false) {
   /** @type {Record<string, boolean>} */
   const flags = {
     fraction: verdict.counts.fractionHit,
-    below: verdict.below,
-    dangling: verdict.dangling,
-    'verb-stranded': verdict.verbStranded,
+    below: !capped && verdict.below,
+    dangling: !capped && verdict.dangling,
+    'verb-stranded': !capped && verdict.verbStranded,
+    'hud-capped': capped,
     'comma-trim': verdict.commaTrim,
   }
   return GUARD_ORDER.filter((guard) => flags[guard])
@@ -955,7 +947,7 @@ function scorchDecide(sentence, context) {
   if (fallenDecision) return fallenDecision
   const verdict = partialVerdict(sentence, context, inSentence)
   const { whole } = verdict
-  const wholeRanges = wholeSpan(sentence, context, whole, inSentence)
+  const wholeRanges = whole ? wholeSpan(sentence, context, true, inSentence) : []
   const wholeStart = wholeRanges[0]?.[0] ?? sentence.start
   const wholeEnd = wholeRanges.at(-1)?.[1] ?? sentence.end
   // A label overlapped by the fallback range goes with it; keeping it
@@ -967,7 +959,12 @@ function scorchDecide(sentence, context) {
   const ranges = effectiveWhole
     ? wholeCutRanges(context, wholeRanges, wholeStart, wholeEnd)
     : inSentence.map((match) => /** @type {Range} */ ([match.start, match.end]))
-  return { whole: effectiveWhole, ranges, matches: inSentence, guards: guardNames(verdict) }
+  return {
+    whole: effectiveWhole,
+    ranges,
+    matches: inSentence,
+    guards: guardNames(verdict, cappedWhole),
+  }
 }
 
 /**

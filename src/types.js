@@ -106,6 +106,7 @@
  * @property {Sentence[]} sentences
  * @property {ReadonlyArray<readonly [number, number]>} labels
  * @property {ReadonlyArray<readonly [number, number]>} opaqueRanges
+ * @property {ReadonlyArray<readonly [number, number]>} cappedRanges
  * @property {ReadonlyArray<readonly [number, number]>} quotes
  * @property {Match[]} matches
  * @property {ScorchPiece[]} found

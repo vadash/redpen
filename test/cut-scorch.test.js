@@ -707,16 +707,41 @@ test('adjacent quotes stay separate sentences in the scorch lane', async () => {
   assertSpanInvariant(original, cuts)
 })
 
-test('a match spanning two sentences is a hit on both cuts', async () => {
+test('a triple repeat does not cross into a clause with real content', async () => {
   const original = 'He nods there. Okay. Okay okay, hear yourself now. She waits there today now.'
-  const { cuts } = await scorch(original, { useDefaultWords: true, customWords: '' })
-  assert.equal(cuts.length, 2)
-  for (const cut of cuts)
-    assert.deepEqual(
-      cut.why?.hits.map((hit) => hit.text),
-      ['Okay. Okay okay'],
-    )
-  assertSpanInvariant(original, cuts)
+  const { text, cuts } = await scorch(original, { useDefaultWords: true, customWords: '' })
+  assert.equal(text, original)
+  assert.equal(cuts.length, 0)
+})
+
+test('packBody off keeps the indictment, default words off kills it', async () => {
+  const defaults = { useDefaultWords: true, customWords: '' }
+  const trope = 'He nods there. You left the key, on the counter, at noon. She sits down.'
+  assert.equal(
+    (await scorch(trope, { ...defaults, packBody: false })).text,
+    'He nods there. She sits down.',
+  )
+  assert.equal((await scorch(trope, { ...defaults, useDefaultWords: false })).text, trope)
+  const body = 'He nods there. Her knuckles turned white around the cup. She sits down.'
+  assert.equal((await scorch(body, { ...defaults, packBody: false })).text, body)
+})
+
+test('a HUD-capped cut reports hud-capped, not promotion guards', async () => {
+  const original =
+    'He nods there. <sola_board>Chat | E5 | queen | white | Holding the leak as canon, subs primed for the next drop. | from E5</sola_board> She waits there.'
+  const { cuts } = await scorch(original, {
+    useDefaultWords: true,
+    customWords: '',
+    opaqueTags: 'sola_board',
+  })
+  const partialGuards = cuts
+    .filter((cut) => cut.why?.verdict === 'partial')
+    .flatMap((cut) => cut.why?.guards ?? [])
+  assert.ok(!partialGuards.includes('dangling'), JSON.stringify(partialGuards))
+  assert.ok(
+    cuts.some((cut) => cut.why?.guards.includes('hud-capped')),
+    JSON.stringify(cuts),
+  )
 })
 
 test('a pipe row inside an opaque block caps the fallback to the matched word', async () => {

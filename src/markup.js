@@ -33,6 +33,7 @@
  * @typedef {Object} ScorchLane
  * @property {string} masked
  * @property {ReadonlyArray<readonly [number, number]>} labels
+ * @property {ReadonlyArray<readonly [number, number]>} cappedRanges
  * @property {ReadonlyArray<readonly [number, number]>} quotes
  * @property {ReadonlyArray<readonly [number, number]>} guarded
  * @property {ReadonlyArray<readonly [number, number]>} opaqueRanges
@@ -507,6 +508,40 @@ function labelRanges(text) {
 }
 
 /**
+ * HUD rows inside opaque ranges: labels there, plus lines that start
+ * with `- `, `•` or `|`, or contain `|` (a `sola_board` row has no colon
+ * label). A whole cut overlapping one caps to the matched words instead.
+ * @param {string} text
+ * @param {ReadonlyArray<ReadonlyRange>} opaqueRanges
+ * @param {ReadonlyArray<ReadonlyRange>} labels
+ * @returns {Range[]}
+ */
+function cappedRangesFor(text, opaqueRanges, labels) {
+  /** @type {Range[]} */
+  const found = []
+  for (const [labelStart, labelEnd] of labels) {
+    if (opaqueRanges.some(([s, e]) => labelStart >= s && labelEnd <= e))
+      found.push([labelStart, labelEnd])
+  }
+  eachLine(text, (line, lineStart) => {
+    const lineEnd = lineStart + line.length
+    const trimmed = line.trimStart()
+    const row =
+      trimmed.startsWith('- ') ||
+      trimmed.startsWith('•') ||
+      trimmed.startsWith('|') ||
+      line.includes('|')
+    if (!row) return
+    for (const [s, e] of opaqueRanges) {
+      const from = Math.max(lineStart, s)
+      const to = Math.min(lineEnd, e)
+      if (from < to) found.push([from, to])
+    }
+  })
+  return found
+}
+
+/**
  * @param {string} text
  * @param {number} at
  * @returns {boolean}
@@ -635,9 +670,11 @@ function scorchLane(scorchMasked, guarded, tokenRanges, opaqueRanges) {
   const statuses = statusRanges(scorchMasked)
   const breaks = adjacentQuoteBreaks(scorchMasked, quoteRanges(scorchMasked))
   const masked = blankRanges(scorchMasked, statuses, breaks)
+  const labels = labelRanges(masked)
   return Object.freeze({
     masked,
-    labels: frozenRanges(labelRanges(masked)),
+    labels: frozenRanges(labels),
+    cappedRanges: frozenRanges(cappedRangesFor(masked, opaqueRanges, labels)),
     quotes: frozenRanges(quoteRanges(masked)),
     guarded: frozenRanges([...guarded, ...statuses]),
     opaqueRanges: frozenRanges(opaqueRanges),
