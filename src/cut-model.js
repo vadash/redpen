@@ -707,15 +707,17 @@ async function batchedScore(text, score, settings, context) {
  * Tightly constrained: same line, a word-free gap, no guarded or token
  * range between the cut end and the fragment end (never crosses quotes,
  * statuses, or tags), the fragment is a single word ending in `.`, and no
- * other accepted cut already covers it. Mutates the cut range in place, so
- * the caller's budget cost includes the extension.
+ * other planned cut already covers it (a fragment with its own planned
+ * cut is cut separately, so the extension can never charge or report the
+ * same characters twice). Mutates the cut range in place, so the caller's
+ * budget cost includes the extension.
  * @param {ModelDecision} cut
  * @param {ModelContext} context
  * @param {Sentence[]} allSentences
- * @param {ModelDecision[]} accepted
+ * @param {ModelDecision[]} planned
  * @returns {void}
  */
-function extendSentenceOverFragment(cut, context, allSentences, accepted) {
+function extendSentenceOverFragment(cut, context, allSentences, planned) {
   if (cut.kind !== 'sentence') return
   const [range] = cut.ranges
   if (!range) return
@@ -730,7 +732,7 @@ function extendSentenceOverFragment(cut, context, allSentences, accepted) {
   const stops = [...context.guarded, ...context.tokenRanges]
   if (stops.some(([from, to]) => from < next.end && range[1] < to)) return
   if (!FRAGMENT_SENTENCE.test(context.narration.slice(next.start, next.end))) return
-  const covered = accepted.some(
+  const covered = planned.some(
     (other) =>
       other !== cut && other.ranges.some(([from, to]) => from < next.end && next.start < to),
   )
@@ -767,7 +769,7 @@ async function modelCuts(text, score, settings) {
   const accepted = []
   let spent = 0
   for (const cut of planned.sort((a, b) => b.score - a.score || a.ranges[0][0] - b.ranges[0][0])) {
-    extendSentenceOverFragment(cut, context, allSentences, accepted)
+    extendSentenceOverFragment(cut, context, allSentences, planned)
     const cost = cut.ranges.reduce(
       (total, [start, end]) => total + countChars(context.narration.slice(start, end)),
       0,

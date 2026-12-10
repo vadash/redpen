@@ -97,6 +97,12 @@ test('a fragment with its own planned cut is cut separately, not extended over',
   const { text, cuts } = await modelRun(original, ['Her mouth opens.', 'Closes.'], {}, 0.9989)
   assert.equal(text, 'Vanilla. She waits there today.')
   assert.equal(cuts.length, 2)
+  // Neither cut may swallow the other: overlapping spans would charge the
+  // fragment characters twice against the budget and report them twice.
+  assert.deepEqual(
+    cuts.map((cut) => cut.removed),
+    ['Her mouth opens.', 'Closes.'],
+  )
   assertSpanInvariant(original, cuts)
 })
 
