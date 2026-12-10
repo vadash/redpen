@@ -1,12 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { DEFAULTS, redpen } from '../src/cut.js'
-import { batchedScorer, run, scorer } from './scorer.js'
-
-function assertSpanInvariant(original, cuts) {
-  // biome-ignore lint/suspicious/noMisplacedAssertion: shared invariant, only called from test bodies
-  for (const cut of cuts) assert.equal(original.slice(cut.span[0], cut.span[1]).trim(), cut.removed)
-}
+import { assertSpanInvariant, batchedScorer, run, scorer } from './scorer.js'
 
 test('a flagged tail after a comma is cut and the sentence keeps its full stop', async () => {
   assert.equal(
@@ -411,6 +406,21 @@ test('a mapped scorch cut span slices the original', async () => {
   assertSpanInvariant(text, result.cuts)
   const scorchCut = result.cuts.find((cut) => cut.kind === 'scorch')
   assert.equal(text.slice(scorchCut.span[0], scorchCut.span[1]), 'legal')
+})
+
+test('a scorch cut on a capitalised head remainder slices the original', async () => {
+  const text = 'Jaw tightening, legal words moved slowly today now.'
+  const result = await redpen(text, scorer(['Jaw tightening']), {
+    ...DEFAULTS,
+    useDefaultWords: false,
+    customWords: 'legal',
+    maxCutFraction: 1,
+  })
+  assertSpanInvariant(text, result.cuts)
+  const scorchCut = result.cuts.find((cut) => cut.kind === 'scorch')
+  assert.deepEqual(scorchCut.span, [16, 21])
+  assert.equal(scorchCut.removed, 'legal')
+  assert.deepEqual(scorchCut.why.hits, [{ text: 'legal', source: 'word' }])
 })
 
 test('a clean reply reports no spans and no failure', async () => {

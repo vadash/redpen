@@ -97,6 +97,9 @@ const QUOTE_END_PUNCTUATION = /[.!?,…]/u
 const CLAUSE_BOUNDARY = /[,.;:!?…]/u
 const CLOSING_QUOTE_COMMA = /[,;:]\s*["”’»]\s*$/u
 
+// Guard names in why-report order; the one encoding every consumer filters.
+const GUARD_ORDER = Object.freeze(['fraction', 'below', 'dangling', 'verb-stranded', 'comma-trim'])
+
 /**
  * Whether [start, end) lies inside a label range. The end must stay
  * before the label end, so a match reaching the colon is not excluded.
@@ -613,9 +616,7 @@ function fallenQuoteDecision(sentence, context, inSentence) {
     if (remainder.below) picked.add('below')
     if (remainder.dangling) picked.add('dangling')
   }
-  const guards = ['fraction', 'below', 'dangling', 'verb-stranded', 'comma-trim'].filter((guard) =>
-    picked.has(guard),
-  )
+  const guards = GUARD_ORDER.filter((guard) => picked.has(guard))
   const matches = inSentence
   if (remainder.remainderFails) {
     const [wholeStart, wholeEnd] = wholeSpan(sentence, context, true)
@@ -821,14 +822,15 @@ function partialVerdict(range, context, removed) {
  * @returns {string[]}
  */
 function guardNames(verdict) {
-  /** @type {string[]} */
-  const guards = []
-  if (verdict.counts.fractionHit) guards.push('fraction')
-  if (verdict.below) guards.push('below')
-  if (verdict.dangling) guards.push('dangling')
-  if (verdict.verbStranded) guards.push('verb-stranded')
-  if (verdict.commaTrim) guards.push('comma-trim')
-  return guards
+  /** @type {Record<string, boolean>} */
+  const flags = {
+    fraction: verdict.counts.fractionHit,
+    below: verdict.below,
+    dangling: verdict.dangling,
+    'verb-stranded': verdict.verbStranded,
+    'comma-trim': verdict.commaTrim,
+  }
+  return GUARD_ORDER.filter((guard) => flags[guard])
 }
 
 /**
@@ -939,4 +941,4 @@ const scorchLane = {
   decide: scorchDecide,
 }
 
-export { isStopWord, scorchContext, scorchDecide, scorchLane, segmentWords }
+export { GUARD_ORDER, isStopWord, scorchContext, scorchDecide, scorchLane, segmentWords }

@@ -85,7 +85,7 @@
 
 import { capitaliseAttributions, capitaliseHeads, cleanup, mapSpans } from './cut-finish.js'
 import { modelCuts } from './cut-model.js'
-import { scorchLane } from './cut-scorch.js'
+import { GUARD_ORDER, scorchLane } from './cut-scorch.js'
 import { HAS_WORD, sentenceDecisions } from './cut-text.js'
 import { DEFAULT_OPAQUE, splitList } from './lists.js'
 import { removeRanges } from './markup.js'
@@ -100,9 +100,10 @@ import { mergeRanges } from './text.js'
  * @param {string} text
  * @param {number} start
  * @param {number} end
+ * @param {((start: number, end: number) => string)} [surface] Hit-text slicer in original coordinates; the lane text can differ in casing after a head cut.
  * @returns {ScorchWhy}
  */
-function whyFor(planned, text, start, end) {
+function whyFor(planned, text, start, end, surface = (from, to) => text.slice(from, to)) {
   const contributors = planned.filter((entry) =>
     entry.ranges.some(([rangeStart, rangeEnd]) => rangeStart < end && start < rangeEnd),
   )
@@ -123,14 +124,12 @@ function whyFor(planned, text, start, end) {
   const picked = new Set(contributors.flatMap((entry) => entry.guards))
   return {
     hits: inside.map((match) => ({
-      text: text.slice(match.start, match.end),
+      text: surface(match.start, match.end),
       source: match.source ?? 'word',
       ...(match.lemma ? { lemma: match.lemma } : {}),
     })),
     verdict: contributors.some((entry) => entry.whole) ? 'whole' : 'partial',
-    guards: ['fraction', 'below', 'dangling', 'verb-stranded', 'comma-trim'].filter((guard) =>
-      picked.has(guard),
-    ),
+    guards: GUARD_ORDER.filter((guard) => picked.has(guard)),
   }
 }
 
@@ -140,9 +139,10 @@ function whyFor(planned, text, start, end) {
  * spans map back through the model removal in that same place.
  * @param {string} text
  * @param {Settings} settings
+ * @param {((start: number, end: number) => string)} [surface] Slices lane-text ranges in original coordinates; defaults to the lane text itself.
  * @returns {Promise<{ cuts: Cut[], ranges: Range[] }>}
  */
-async function scorchPlan(text, settings) {
+async function scorchPlan(text, settings, surface) {
   const found = await sentenceDecisions(text, settings, /** @type {Lane} */ (scorchLane))
   if (!found) return { cuts: [], ranges: [] }
   const { context, planned } =
@@ -170,7 +170,7 @@ async function scorchPlan(text, settings) {
       kind: 'scorch',
       removed: text.slice(start, end).trim(),
       span: /** @type {Range} */ ([start, end]),
-      why: whyFor(planned, text, start, end),
+      why: whyFor(planned, text, start, end, surface),
     }))
     .filter((cut) => cut.removed)
   if (cuts.length === 0) return { cuts: [], ranges: [] }
@@ -198,7 +198,11 @@ async function applyCuts(text, model, settings) {
   )
   const removal = modelRanges.length > 0 ? removeRanges(text, modelRanges) : null
   const intermediate = removal ? capitaliseHeads(text, heads, modelRanges, removal) : text
-  const scorched = await scorchPlan(intermediate, settings)
+  const dropped = removal?.dropped ?? []
+  const scorched = await scorchPlan(intermediate, settings, (start, end) => {
+    const [mapped] = mapSpans(text, dropped, /** @type {Range[]} */ ([[start, end]]))
+    return mapped ? text.slice(mapped[0], mapped[1]) : ''
+  })
   const cutText =
     scorched.ranges.length > 0
       ? capitaliseAttributions(
@@ -226,11 +230,13 @@ async function applyCuts(text, model, settings) {
           ],
     ),
     // Scorch spans index the post-model text; map each back through the
-    // model removal so every cut span is in original coordinates.
-    ...scorched.cuts.map((cut) => ({
-      ...cut,
-      span: /** @type {Range} */ (mapSpans(text, removal?.dropped ?? [], [cut.span])[0]),
-    })),
+    // model removal so every cut span is in original coordinates, and
+    // recompute `removed` from the original so casing the head pass
+    // changed cannot break slice(span) === removed.
+    ...scorched.cuts.map((cut) => {
+      const span = /** @type {Range} */ (mapSpans(text, dropped, [cut.span])[0])
+      return { ...cut, span, removed: text.slice(span[0], span[1]).trim() }
+    }),
   ]
   if (cuts.length === 0) return { text, cuts: [], spans: [], failed: false }
 
@@ -239,10 +245,7 @@ async function applyCuts(text, model, settings) {
   if (!HAS_WORD.test(result) && HAS_WORD.test(text))
     return { text, cuts: [], spans: [], failed: false }
   if (result === text) return { text, cuts: [], spans: [], failed: false }
-  const spans = mergeRanges([
-    ...modelRanges,
-    ...mapSpans(text, removal?.dropped ?? [], scorched.ranges),
-  ])
+  const spans = mergeRanges([...modelRanges, ...mapSpans(text, dropped, scorched.ranges)])
   return { text: result, cuts, spans, failed: false }
 }
 

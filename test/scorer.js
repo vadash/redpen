@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict'
 import { DEFAULTS, redpen } from '../src/cut.js'
 import { pieces } from '../src/text.js'
 
@@ -55,4 +56,9 @@ const scorch = (text, settings = {}) =>
     ...settings,
   })
 
-export { batchedScorer, run, scorch, scorer }
+function assertSpanInvariant(original, cuts) {
+  // biome-ignore lint/suspicious/noMisplacedAssertion: shared invariant, only called from test bodies
+  for (const cut of cuts) assert.equal(original.slice(cut.span[0], cut.span[1]).trim(), cut.removed)
+}
+
+export { assertSpanInvariant, batchedScorer, run, scorch, scorer }

@@ -4,14 +4,9 @@ import { DEFAULTS, redpen } from '../src/cut.js'
 import { DEFAULT_WORDS, splitList } from '../src/lists.js'
 import { analyzeSentences, entryLemmas } from '../src/pos.js'
 import { pieces } from '../src/text.js'
-import { run, scorch } from './scorer.js'
+import { assertSpanInvariant, run, scorch } from './scorer.js'
 
 const SINGLE_WORD = /^[\p{L}\p{N}]+$/u
-
-function assertSpanInvariant(original, cuts) {
-  // biome-ignore lint/suspicious/noMisplacedAssertion: shared invariant, only called from test bodies
-  for (const cut of cuts) assert.equal(original.slice(cut.span[0], cut.span[1]).trim(), cut.removed)
-}
 
 test('the model lane runs before scorch', async () => {
   const text = 'He nods. That goes in my ledger.'

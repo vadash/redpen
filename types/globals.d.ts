@@ -1,7 +1,21 @@
+interface RedpenWhyHit {
+  text: string
+  source: string
+  lemma?: string
+}
+
+interface RedpenScorchWhy {
+  hits: RedpenWhyHit[]
+  verdict: 'partial' | 'whole'
+  guards: string[]
+}
+
 interface RedpenCut {
   kind: string
   score?: number
   removed: string
+  span?: [number, number]
+  why?: RedpenScorchWhy
 }
 
 interface RedpenHistoryRecord {
