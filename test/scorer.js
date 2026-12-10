@@ -1,3 +1,4 @@
+import { DEFAULTS, redpen } from '../src/cut.js'
 import { pieces } from '../src/text.js'
 
 const scorer =
@@ -30,4 +31,28 @@ const batchedScorer = (hot, prob = 0.999) => {
   return score
 }
 
-export { batchedScorer, scorer }
+// The model-lane tests turn scorch off so legal words in prose cannot interfere.
+// biome-ignore lint/style/useDefaultParameterLast: prob stays positional in existing calls while settings is usually omitted
+const run = async (text, hot, settings = {}, prob) =>
+  (
+    await redpen(text, scorer(hot, prob), {
+      ...DEFAULTS,
+      useDefaultWords: false,
+      customWords: '',
+      maxCutFraction: 1,
+      ...settings,
+    })
+  ).text
+
+// Scorch-lane tests use a cold model scorer so only the word list can cut.
+const scorch = (text, settings = {}) =>
+  redpen(text, scorer([]), {
+    ...DEFAULTS,
+    useDefaultWords: false,
+    customWords: [],
+    opaqueTags: [],
+    scorchFallback: 0.35,
+    ...settings,
+  })
+
+export { batchedScorer, run, scorch, scorer }

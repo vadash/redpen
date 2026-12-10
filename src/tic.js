@@ -44,7 +44,7 @@
  * @property {string} setKey
  */
 
-import { isStopWord, segmentWords } from './cut.js'
+import { isStopWord, segmentWords } from './cut-scorch.js'
 import { eligible } from './history.js'
 import { splitList } from './lists.js'
 import { parseMarkup } from './markup.js'
