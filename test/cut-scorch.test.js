@@ -922,6 +922,16 @@ test('a cut quote capitalises its orphaned lowercase attribution', async () => {
   )
 })
 
+test('a letter whose uppercase expands keeps its casing and offsets intact', async () => {
+  const original =
+    'He nods first. "That\'s illegal!" ßela snapped at him loudly. She waits there today.'
+  const result = await scorch(original, { customWords: "that's illegal" })
+  // ß uppercases to SS: splicing that in would shift later offsets, so the
+  // orphaned attribution keeps its lowercase letter instead.
+  assert.equal(result.text, 'He nods first. ßela snapped at him loudly. She waits there today.')
+  assertSpanInvariant(original, result.cuts)
+})
+
 test('a scorch cut at a sentence opening capitalises the orphaned lowercase letter', async () => {
   assert.equal(
     (await scorch('No no no, you moved the cup today now please.', { customWords: 'No no no' }))

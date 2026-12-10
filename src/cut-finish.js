@@ -17,7 +17,13 @@ import { shiftedIndex } from './spans.js'
  */
 function uppercaseShifted(out, dropped, letterAt) {
   const at = shiftedIndex(dropped, letterAt)
-  return out.slice(0, at) + out[at].toUpperCase() + out.slice(at + 1)
+  const upper = (out[at] ?? '').toUpperCase()
+  // Some letters uppercase to more than one character (ß -> SS, ﬁ -> FI).
+  // Splicing that in would grow `out` by a character and shift every later
+  // offset, breaking the coordinate invariant the span mapping relies on,
+  // so only a 1:1 uppercase is applied and the letter keeps its casing.
+  if (upper.length !== 1) return out
+  return out.slice(0, at) + upper + out.slice(at + 1)
 }
 
 /**
