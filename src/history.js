@@ -341,3 +341,5 @@ export function restorableCounts(messages) {
   }
   return counts
 }
+
+export { swipeIndex }

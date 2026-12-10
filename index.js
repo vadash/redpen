@@ -1,11 +1,14 @@
 import { DEFAULTS } from './src/cut.js'
+import { buildDebugExport, builtinListText } from './src/debug-export.js'
 import {
+  eligible,
   processAll,
   processMessage,
   recordOf,
   restoreMessage,
   restorableCounts,
   revertAll,
+  swipeIndex,
 } from './src/history.js'
 import { DEFAULT_WORDS, splitList } from './src/lists.js'
 import { loadScorer, modelCached } from './src/model.js'
@@ -65,6 +68,8 @@ let scorer
 let processButton = null
 /** @type {HTMLButtonElement | null} */
 let restoreButton = null
+/** @type {HTMLButtonElement | null} */
+let exportButton = null
 /** @type {HTMLElement | null} */
 let statusEl = null
 /** @type {HTMLElement | null} */
@@ -479,6 +484,7 @@ async function runBatch() {
   chatChanged = false
   const label = processButton?.textContent
   if (processButton) processButton.textContent = 'Cancel'
+  if (exportButton) exportButton.disabled = true
   try {
     let score
     try {
@@ -527,6 +533,45 @@ async function runBatch() {
   } finally {
     batchRunning = false
     if (processButton) processButton.textContent = label ?? 'Cut slop in this whole chat'
+    if (exportButton) exportButton.disabled = false
+  }
+}
+
+function exportDebug() {
+  try {
+    const { chat } = context()
+    const items = []
+    let messages = 0
+    for (let index = 0; index < chat.length; index++) {
+      const message = chat[index]
+      if (!eligible(message, index)) continue
+      messages++
+      const record = recordOf(message)
+      if (!record) continue
+      items.push({ messageIndex: index, swipeIndex: swipeIndex(message), record })
+    }
+    const exportedAt = new Date().toISOString()
+    const result = buildDebugExport({ items, settings: settings(), messages, exportedAt })
+    if (result.entries.length === 0) {
+      setStatus('No exportable cuts yet.')
+      return
+    }
+    const stamp = `${exportedAt.slice(0, 10).replaceAll('-', '')}-${exportedAt.slice(11, 19).replaceAll(':', '')}`
+    const url = URL.createObjectURL(
+      new Blob([JSON.stringify(result, null, 2)], { type: 'application/json' }),
+    )
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `redpen-debug-${stamp}.json`
+    link.click()
+    URL.revokeObjectURL(url)
+    setStatus(
+      `Exported debug report: ${result.summary.cuts} cuts from ${result.summary.cutMessages} messages.`,
+    )
+  } catch (error) {
+    // biome-ignore lint/suspicious/noConsole: a failed export must stay visible because the host gives no other error channel here
+    console.error('Redpen could not export the debug report:', error)
+    errorToast('Redpen could not export the debug report.')
   }
 }
 
@@ -618,14 +663,32 @@ async function mountSettings() {
   restoreButton = /** @type {HTMLButtonElement | null} */ (
     panel.querySelector('[data-redpen-restore]')
   )
+  exportButton = /** @type {HTMLButtonElement | null} */ (
+    panel.querySelector('[data-redpen-export]')
+  )
   statusEl = /** @type {HTMLElement | null} */ (panel.querySelector('[data-redpen-status]'))
   ticsEl = /** @type {HTMLElement | null} */ (panel.querySelector('[data-redpen-tics]'))
   wordsEl = /** @type {HTMLTextAreaElement | null} */ (panel.querySelector('#redpen_words'))
+  if (wordsEl) {
+    if (wordsEl.value && !wordsEl.value.endsWith('\n')) wordsEl.value += '\n'
+    wordsEl.setSelectionRange(wordsEl.value.length, wordsEl.value.length)
+  }
   processButton?.addEventListener('click', () => {
     if (batchRunning) batchCancelled = true
     else void runBatch()
   })
   restoreButton?.addEventListener('click', () => void runRevertAll())
+  exportButton?.addEventListener('click', () => exportDebug())
+  const viewListButton = panel.querySelector('[data-redpen-viewlist]')
+  const builtinsEl = /** @type {HTMLTextAreaElement | null} */ (
+    panel.querySelector('#redpen_builtins')
+  )
+  viewListButton?.addEventListener('click', () => {
+    if (!builtinsEl) return
+    builtinsEl.hidden = !builtinsEl.hidden
+    if (!builtinsEl.hidden && !builtinsEl.value) builtinsEl.value = builtinListText()
+    viewListButton?.setAttribute('aria-expanded', String(!builtinsEl.hidden))
+  })
   const drawerToggle = panel.querySelector('.inline-drawer-toggle')
   drawerToggle?.addEventListener('click', () => void refreshTics())
   refreshCounts()

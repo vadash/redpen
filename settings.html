@@ -6,39 +6,52 @@
     </div>
     <div class="inline-drawer-content">
       <div class="redpen-controls">
-        <button type="button" class="menu_button" data-redpen-process>Cut slop in this whole chat</button>
-        <button type="button" class="menu_button" data-redpen-restore>Restore all (0)</button>
-        <small>Cut replies keep their original text in this chat file. To see what was removed, or bring it back: open the ⋯ menu on a cut reply → Redpen cuts (N) → Restore original.</small>
-        <small>Whole-chat buttons act on the active swipe of every assistant reply. Messages you edited by hand are skipped by Restore all.</small>
-        <small data-redpen-status></small>
-        <label class="checkbox_label"><input type="checkbox" data-redpen="enabled"><span>Cut slop from model replies</span></label>
+        <div class="redpen-primary">
+          <label class="checkbox_label"><input type="checkbox" data-redpen="enabled"><span>Cut slop from model replies</span></label>
+          <div class="redpen-actions">
+            <button type="button" class="menu_button" data-redpen-process>Cut slop in this whole chat</button>
+            <button type="button" class="menu_button" data-redpen-restore>Restore all (0)</button>
+            <button type="button" class="menu_button" data-redpen-export>Export debug</button>
+          </div>
+          <small data-redpen-status></small>
+        </div>
 
-        <label for="redpen_threshold">Confidence needed to cut: <span data-redpen-value="threshold"></span></label>
-        <input id="redpen_threshold" type="range" min="0.7" max="0.999" step="0.001" data-redpen="threshold">
-        <small>Higher cuts less. At 0.95, 92% of what it flags is slop; at 0.99, 97% is.</small>
+        <fieldset class="redpen-group">
+          <legend>Model cutting <span class="redpen-gloss">narration only</span></legend>
+          <label class="redpen-slider-label" for="redpen_threshold" title="Higher cuts less. At 0.95, 92% of what it flags is slop; at 0.99, 97% is.">Confidence needed to cut: <span data-redpen-value="threshold"></span></label>
+          <input id="redpen_threshold" type="range" min="0.7" max="0.999" step="0.001" data-redpen="threshold">
 
-        <label for="redpen_budget">Most narration the model may remove: <span data-redpen-value="maxCutFraction"></span></label>
-        <input id="redpen_budget" type="range" min="5" max="60" step="5" data-redpen="maxCutFraction" data-unit="percent">
-        <small>Very short replies keep a small minimum allowance, or one slop sentence would always exceed the share.</small>
+          <label class="redpen-slider-label" for="redpen_budget" title="Very short replies keep a small minimum allowance, or one slop sentence would always exceed the share.">Most narration the model may remove: <span data-redpen-value="maxCutFraction"></span></label>
+          <input id="redpen_budget" type="range" min="5" max="60" step="5" data-redpen="maxCutFraction" data-unit="percent">
 
-        <label class="checkbox_label"><input type="checkbox" data-redpen="cutSentences"><span>Remove a sentence when most of it is slop</span></label>
-        <label class="checkbox_label"><input type="checkbox" data-redpen="cutTails"><span>Trim a slop tail that starts a new clause</span></label>
+          <label class="checkbox_label"><input type="checkbox" data-redpen="cutSentences"><span>Remove a sentence when most of it is slop</span></label>
+          <label class="checkbox_label"><input type="checkbox" data-redpen="cutTails"><span>Trim a slop tail that starts a new clause</span></label>
+        </fieldset>
 
-        <label for="redpen_scorch">Scorch fallback: <span data-redpen-value="scorchFallback"></span></label>
-        <input id="redpen_scorch" type="range" min="5" max="90" step="5" data-redpen="scorchFallback" data-unit="percent">
-        <small>When removing the listed words would take this share of a sentence, the whole sentence or quote goes instead.</small>
+        <fieldset class="redpen-group">
+          <legend>Scorch <span class="redpen-gloss">listed words &amp; tropes</span></legend>
+          <label class="redpen-slider-label" for="redpen_scorch">Scorch fallback: <span data-redpen-value="scorchFallback"></span></label>
+          <input id="redpen_scorch" type="range" min="5" max="90" step="5" data-redpen="scorchFallback" data-unit="percent">
+          <small>When removing the listed words would take this share of a sentence, the whole sentence or quote goes instead.</small>
 
-        <label class="checkbox_label"><input type="checkbox" data-redpen="useDefaultWords"><span>Use built-in legal/slop list</span></label>
+          <div class="redpen-builtin-row">
+            <label class="checkbox_label"><input type="checkbox" data-redpen="useDefaultWords"><span>Use built-in legal/slop list</span></label>
+            <button type="button" class="menu_button" data-redpen-viewlist aria-expanded="false">View list</button>
+          </div>
+          <textarea id="redpen_builtins" rows="10" hidden readonly aria-label="Built-in words and patterns"></textarea>
 
-        <label for="redpen_words">Custom words &amp; patterns</label>
-        <textarea id="redpen_words" rows="6" data-redpen="customWords" placeholder="one per line"></textarea>
-        <small>One per line, or separated by |. Matching is case-insensitive and whole-word. Wrap an entry in /…/flags (e.g. /strike one/iu) to match it as a regex instead.</small>
-        <div class="redpen-tics" data-redpen-tics hidden></div>
+          <label for="redpen_words">Custom words &amp; patterns</label>
+          <textarea id="redpen_words" rows="4" data-redpen="customWords" placeholder="one per line"></textarea>
+          <small>One per line, or separated by |. Matching is case-insensitive and whole-word. Wrap an entry in /…/flags (e.g. /strike one/iu) to match it as a regex instead.</small>
+          <div class="redpen-tics" data-redpen-tics hidden></div>
+        </fieldset>
 
-        <label for="redpen_opaque">Opaque tags</label>
-        <textarea id="redpen_opaque" rows="4" data-redpen="opaqueTags" placeholder="sola_hud | scene_header"></textarea>
-        <small>One per line, or separated by |. The model ignores their contents; scorch still removes listed words there. Empty ones are never pruned.</small>
-
+        <details class="redpen-advanced">
+          <summary>Advanced: opaque tags</summary>
+          <label for="redpen_opaque">Opaque tags</label>
+          <textarea id="redpen_opaque" rows="3" data-redpen="opaqueTags" placeholder="sola_hud | scene_header"></textarea>
+          <small>One per line, or separated by |. The model ignores their contents; scorch still removes listed words there. Empty ones are never pruned.</small>
+        </details>
       </div>
     </div>
   </div>

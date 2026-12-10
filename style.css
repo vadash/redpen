@@ -1,11 +1,88 @@
 .redpen-settings .redpen-controls {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 28px;
 }
 
 .redpen-settings .menu_button {
   width: 100%;
+}
+.redpen-settings .redpen-primary {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, currentColor 8%, transparent);
+}
+
+.redpen-settings .redpen-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.redpen-settings .redpen-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, currentColor 6%, transparent);
+}
+
+.redpen-settings .redpen-group legend {
+  font-weight: 700;
+  padding: 0 4px;
+}
+
+.redpen-settings .redpen-gloss {
+  font-size: 0.8em;
+  font-weight: 400;
+  margin-left: 0.5em;
+  opacity: 0.75;
+}
+
+.redpen-settings .redpen-slider-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.redpen-settings [data-redpen-value] {
+  min-width: 3.5em;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.redpen-settings .redpen-builtin-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.redpen-settings .redpen-advanced {
+  padding-top: 12px;
+  border-top: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+}
+
+.redpen-settings .redpen-advanced summary {
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.redpen-settings .redpen-advanced[open] > :not(summary) {
+  display: block;
+  margin-top: 8px;
 }
 
 .redpen-settings small {
@@ -56,5 +133,14 @@
 }
 
 .redpen-tic-footer .menu_button {
+  width: auto;
+}
+
+.redpen-settings .redpen-actions .menu_button {
+  flex: 1;
+  width: auto;
+}
+
+.redpen-settings .redpen-builtin-row .menu_button {
   width: auto;
 }
