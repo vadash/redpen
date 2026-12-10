@@ -7,47 +7,80 @@ const MAX_TOKENS = 128
 const MODEL = 'redpen-slop-11m'
 const WINDOWS_DRIVE_PREFIX = /^\/([A-Za-z]:)/u
 
+const WINDOW_OVERLAP = 16
+
 /**
- * Token ids and piece ownership for one text: `owner[token]` is the index
- * into `found` the token belongs to, or -1 for the boundary tokens.
+ * One window of token ids from piece `start`, filling up to `capacity`
+ * subwords between the boundary tokens. A piece longer than the room
+ * left contributes its first subwords and closes the window.
+ * @param {number[][]} subs
+ * @param {number} start
+ * @param {number} capacity
+ * @param {number} cls
+ * @param {number} sep
+ * @returns {{ ids: number[], owner: number[], end: number }}
+ */
+function windowSlice(subs, start, capacity, cls, sep) {
+  const ids = [cls]
+  const owner = [-1]
+  let end = start
+  while (end < subs.length) {
+    const sub = subs[end]
+    const take =
+      ids.length - 1 + sub.length > capacity ? sub.slice(0, capacity - (ids.length - 1)) : sub
+    if (take.length === 0) break
+    for (const id of take) {
+      ids.push(id)
+      owner.push(end)
+    }
+    end++
+    if (take.length < sub.length) break
+  }
+  ids.push(sep)
+  owner.push(-1)
+  return { ids, owner, end }
+}
+/**
+ * Token rows for one text. Sentences past `MAX_TOKENS` split into sliding
+ * windows with a 16-piece overlap so their tails still score; the caller
+ * merges per-piece probabilities with `Math.max` across windows.
  * @param {{ encode: (text: string, options?: object) => number[] }} tokenizer
  * @param {number} cls
  * @param {number} sep
  * @param {string} text
+ * @returns {{ found: import('./types.js').Piece[], rows: { ids: number[], owner: number[] }[] }}
  */
-function encodeRow(tokenizer, cls, sep, text) {
+
+function windowRows(tokenizer, cls, sep, text) {
   const found = pieces(text)
-  const ids = [cls]
-  const owner = [-1]
-  for (const [index, piece] of found.entries()) {
-    const sub = tokenizer.encode(piece.text, { add_special_tokens: false })
-    if (ids.length + sub.length > MAX_TOKENS - 1) break
-    for (const id of sub) {
-      ids.push(id)
-      owner.push(index)
-    }
+  const subs = found.map((piece) => tokenizer.encode(piece.text, { add_special_tokens: false }))
+  const capacity = MAX_TOKENS - 2
+  /** @type {{ ids: number[], owner: number[] }[]} */
+  const rows = []
+  let start = 0
+  while (start < found.length) {
+    const slice = windowSlice(subs, start, capacity, cls, sep)
+    rows.push({ ids: slice.ids, owner: slice.owner })
+    if (slice.end >= found.length) break
+    start = Math.max(start + 1, slice.end - WINDOW_OVERLAP)
   }
-  ids.push(sep)
-  owner.push(-1)
-  return { found, ids, owner }
+  if (rows.length === 0) rows.push({ ids: [cls, sep], owner: [-1, -1] })
+  return { found, rows }
 }
 
 /**
- * @param {import('./types.js').Piece[]} found
+ * @param {number[]} probs
  * @param {number[]} owner
  * @param {ArrayLike<number>} logits flat `[rows, tokens, 2]` data
  * @param {number} base offset of this row's first token pair in `logits`
- * @returns {import('./types.js').ScoredPiece[]}
  */
-function scoredRow(found, owner, logits, base) {
-  const probs = found.map(() => 0)
+function accumulateProbs(probs, owner, logits, base) {
   for (let token = 0; token < owner.length; token++) {
     if (owner[token] < 0) continue
     const clean = logits[base + token * 2]
     const slop = logits[base + token * 2 + 1]
     probs[owner[token]] = Math.max(probs[owner[token]], 1 / (1 + Math.exp(clean - slop)))
   }
-  return found.map((piece, index) => ({ ...piece, prob: probs[index] }))
 }
 
 /**
@@ -63,14 +96,15 @@ function scoredRow(found, owner, logits, base) {
  */
 async function batchRows(network, tensor, tokenizer, cls, sep, texts) {
   if (texts.length === 0) return []
-  const rows = texts.map((text) => encodeRow(tokenizer, cls, sep, text))
+  const encoded = texts.map((text) => windowRows(tokenizer, cls, sep, text))
+  const rows = encoded.flatMap((entry, text) => entry.rows.map((row) => ({ ...row, text })))
   const maxLen = Math.max(...rows.map((row) => row.ids.length))
   const pad = tokenizer.pad_token_id ?? 0
   const padRow = (row, fill) => row.concat(Array(maxLen - row.length).fill(fill))
   const { logits } = await network({
     input_ids: tensor(
       rows.flatMap((row) => padRow(row.ids, pad)),
-      [texts.length, maxLen],
+      [rows.length, maxLen],
     ),
     attention_mask: tensor(
       rows.flatMap((row) =>
@@ -79,7 +113,7 @@ async function batchRows(network, tensor, tokenizer, cls, sep, texts) {
           0,
         ),
       ),
-      [texts.length, maxLen],
+      [rows.length, maxLen],
     ),
     token_type_ids: tensor(
       rows.flatMap((row) =>
@@ -88,10 +122,16 @@ async function batchRows(network, tensor, tokenizer, cls, sep, texts) {
           0,
         ),
       ),
-      [texts.length, maxLen],
+      [rows.length, maxLen],
     ),
   })
-  return rows.map((row, at) => scoredRow(row.found, row.owner, logits.data, at * maxLen * 2))
+  const probs = encoded.map((entry) => entry.found.map(() => 0))
+  rows.forEach((row, at) => {
+    accumulateProbs(probs[row.text], row.owner, logits.data, at * maxLen * 2)
+  })
+  return encoded.map((entry, text) =>
+    entry.found.map((piece, index) => ({ ...piece, prob: probs[text][index] })),
+  )
 }
 
 /**
@@ -124,7 +164,7 @@ export async function loadScorer(transformers, { onProgress } = {}) {
   // selection): without this the web build points wasmPaths at jsDelivr
   // onnxruntime-web. Node ignores it (onnxruntime-node backend).
   const wasmRoot = `${localModelPath()}transformers-4.3.2/`
-  const wasm = transformers.env.backends.onnx.wasm
+  const { wasm } = transformers.env.backends.onnx
   if (wasm) {
     wasm.wasmPaths = {
       mjs: `${wasmRoot}ort-wasm-simd-threaded.asyncify.mjs`,

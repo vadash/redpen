@@ -300,7 +300,7 @@ const DEFAULT_WORDS = `${LEGAL_PLAIN_WORDS.join('|')}\n${[...WORD_PATTERNS, ...Q
 
 /** @type {string} */
 const DEFAULT_OPAQUE =
-  'style|script|svg|details|summary|div|section|article|header|footer|nav|aside|main|table|thead|tbody|tfoot|tr|td|th|ul|ol|li|dl|dt|dd|form|input|select|option|textarea|button|label|scene_header|sola_hud|sola_board|sola_easel|sola_text|chatterbox|bond|fengine|thought_engine|heart|char_matrix|monitor|internal_states'
+  'style|script|svg|pre|code|details|summary|div|section|article|header|footer|nav|aside|main|table|thead|tbody|tfoot|tr|td|th|ul|ol|li|dl|dt|dd|form|input|select|option|textarea|button|label|scene_header|sola_hud|sola_board|sola_easel|sola_text|chatterbox|bond|fengine|thought_engine|heart|char_matrix|monitor|internal_states'
 
 /**
  * Splits on newlines and `|`, except inside a `/.../flags` entry: regex

@@ -64,7 +64,7 @@
 import { HAS_WORD, blankRanges, mergeRanges, subtractRanges } from './text.js'
 import { splitList } from './lists.js'
 
-const RAW_TAGS = new Set(['style', 'script', 'svg'])
+const RAW_TAGS = new Set(['style', 'script', 'svg', 'pre'])
 const VOID_TAGS = new Set([
   'area',
   'base',
@@ -190,6 +190,43 @@ function dropRanges(text, ranges) {
   return parts.join('')
 }
 
+const FENCE_LINE = /^```[^\n]*$/gmu
+
+/**
+ * Fenced code blocks (```` ``` ```` at a line start): opening fence line,
+ * raw content, closing fence line. An unclosed fence runs to EOF.
+ * @param {string} text
+ * @returns {{ start: number, openEnd: number, closeStart: number, closeEnd: number, end: number }[]}
+ */
+function fenceRanges(text) {
+  /** @type {{ start: number, openEnd: number, closeStart: number, closeEnd: number, end: number }[]} */
+  const found = []
+  /** @type {{ start: number, openEnd: number, closeStart: number, closeEnd: number, end: number } | null} */
+  let open = null
+  for (const match of text.matchAll(FENCE_LINE)) {
+    const start = match.index
+    const lineEnd = start + match[0].length
+    const end = Math.min(text.length, lineEnd + 1)
+    if (!open) {
+      open = {
+        start,
+        openEnd: end,
+        closeStart: text.length,
+        closeEnd: text.length,
+        end: text.length,
+      }
+      continue
+    }
+    open.closeStart = start
+    open.closeEnd = lineEnd
+    open.end = end
+    found.push(open)
+    open = null
+  }
+  if (open) found.push(open)
+  return found
+}
+
 /**
  * @param {string} text
  * @param {MarkupOptions} [options]
@@ -209,9 +246,22 @@ function scanMarkup(text, { opaqueTags = [] } = {}) {
   const stack = []
   let at = 0
   let strayCloses = 0
+  const fences = fenceRanges(text)
+  let fenceAt = 0
 
   while (at < text.length) {
     const start = text.indexOf('<', at)
+
+    while (fenceAt < fences.length && fences[fenceAt].start < at) fenceAt++
+    const fence = fences[fenceAt]
+    if (fence && fence.start >= at && (start < 0 || start >= fence.start)) {
+      markupRanges.push([fence.start, fence.openEnd])
+      if (fence.closeStart > fence.openEnd) rawRanges.push([fence.openEnd, fence.closeStart])
+      if (fence.closeEnd > fence.closeStart) markupRanges.push([fence.closeStart, fence.closeEnd])
+      at = fence.end
+      fenceAt++
+      continue
+    }
     if (start < 0) break
 
     if (text.startsWith('<!--', start)) {
@@ -366,6 +416,11 @@ function parseMarkup(text, { opaqueTags = [], scorchOpaque = false } = {}) {
     breaks.push(tag.openEnd - 1)
     if (tag.closeEnd) breaks.push(tag.closeEnd - 1)
   }
+  // Raw blocks (style/script/svg/pre, fenced code) also end sentences.
+  for (const [rawStart, rawEnd] of rawRanges) {
+    if (rawStart > 0) breaks.push(rawStart - 1)
+    if (rawEnd < text.length) breaks.push(rawEnd)
+  }
   const modelMasked = blankRanges(
     text,
     [...markupRanges, ...rawRanges, ...unclosed, ...opaqueRanges],
@@ -468,9 +523,11 @@ function pruneEmptyTags(text, { opaqueTags = [] } = {}) {
 const DIGIT_CHAR = /\d/u
 const INCH_MEASURE = /\d['‘’]\d+$/u
 const STATUS_LINE = /^\s*\[[^\]]*\]\s*$/u
-const FIELD_LABEL = /^\s*(?:[-*•]\s*)?(?:\[[^\]]*\]\s*)?[A-Za-z][A-Za-z0-9 _'’;-]{0,40}:/u
+const FIELD_LABEL =
+  /^\s*(?:[-*•]\s*)?[*_]{0,2}\s*(?:\[[^\]]*\]\s*)?[*_]{0,2}\s*[A-Za-z][A-Za-z0-9 _'’;-]{0,40}(?:[*_]{0,2}\s*:|:[*_]{0,2})/u
 const OPENING_QUOTES = new Set(['“', '«'])
-const PIPE_LABEL = /\|\s*(?:\[[^\]]*\]\s*)?[A-Za-z][A-Za-z0-9 _'’;-]{0,40}:/gu
+const PIPE_LABEL =
+  /\|\s*[*_]{0,2}\s*(?:\[[^\]]*\]\s*)?[*_]{0,2}\s*[A-Za-z][A-Za-z0-9 _'’;-]{0,40}(?:[*_]{0,2}\s*:|:[*_]{0,2})/gu
 const CLOSING_QUOTES = new Set(['”', '»'])
 
 /**

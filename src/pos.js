@@ -155,29 +155,44 @@ function infinitivesOf(doc) {
 }
 
 /**
+ * Every typed lemma of one term: a `V:` reading, a `N:` reading, or both
+ * for zero-derived homographs (`audit`, `smirk`). Entry parses emit both;
+ * sentence parses keep only the first via {@link lemmaOf}.
+ * @param {Term} term
+ * @param {Map<string, string>} infinitives
+ * @param {Map<string, string>} singulars
+ * @returns {string[]}
+ */
+function lemmasOf(term, infinitives, singulars) {
+  /** @type {string[]} */
+  const found = []
+  if (term.tags.includes('Verb')) {
+    const infinitive = infinitives.get(term.key)
+    if (infinitive) found.push(`V:${infinitive.toLowerCase()}`)
+  }
+  if (term.tags.includes('Noun')) {
+    if (term.tags.includes('Plural')) {
+      const singular = singulars.get(term.key)
+      if (singular) found.push(`N:${singular.toLowerCase()}`)
+    } else found.push(`N:${term.text.toLowerCase()}`)
+  }
+  return found
+}
+
+/**
  * Typed lemma of one term: `V:` plus the verb infinitive for verbs,
  * `N:` plus the singular for nouns. The prefix keeps readings apart,
  * so a verb entry (`logged` -> `V:log`) never matches the noun `log`.
  * Returns null for other parts of speech and for terms whose
- * transform produced no entry.
+ * transform produced no entry. Sentence parses keep this strict
+ * first reading; entry parses use {@link lemmasOf} for both readings.
  * @param {Term} term
  * @param {Map<string, string>} infinitives
  * @param {Map<string, string>} singulars
  * @returns {string | null}
  */
 function lemmaOf(term, infinitives, singulars) {
-  if (term.tags.includes('Verb')) {
-    const infinitive = infinitives.get(term.key)
-    return infinitive ? `V:${infinitive.toLowerCase()}` : null
-  }
-  if (term.tags.includes('Noun')) {
-    if (term.tags.includes('Plural')) {
-      const singular = singulars.get(term.key)
-      return singular ? `N:${singular.toLowerCase()}` : null
-    }
-    return `N:${term.text.toLowerCase()}`
-  }
-  return null
+  return lemmasOf(term, infinitives, singulars)[0] ?? null
 }
 
 /**
@@ -251,11 +266,10 @@ async function computeEntryLemmas(words) {
     const { terms, infinitives, singulars } = parseLemmas(nlp, word)
     for (const term of terms) {
       if (!term.text) continue
-      const lemma = lemmaOf(term, infinitives, singulars)
-      if (lemma) {
-        lemmas.add(lemma)
-        break
-      }
+      const foundLemmas = lemmasOf(term, infinitives, singulars)
+      if (foundLemmas.length === 0) continue
+      for (const lemma of foundLemmas) lemmas.add(lemma)
+      break
     }
   }
   return lemmas
