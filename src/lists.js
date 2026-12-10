@@ -223,14 +223,10 @@ const AGGRESSIVE_PLAIN_WORDS = [
 /** @type {string[]} */
 const QUOTE_PATTERNS = [
   String.raw`/\bmost\s+(?:people|men|women|guys|girls)\s+would\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\b(?:nobody|no\s+one)(?:\s+has|['‘’]s)\s+ever\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\banyone\s+else\s+would\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(okay|wait|stop|no|please|fine)(?:,\s+|\s+-\s+|\s+)\1(?:,\s+|\s+-\s+|\s+)\1\b[.!?]?/iu`,
   String.raw`/\b(okay|wait|stop|no|please|fine)[.!]?\s+\1[.!]?\s+\1[.!]?(?=["”»]|\s|$)/iu`,
   String.raw`/\byou\s+don['‘’]t\s+get\s+to\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\bthat['‘’]s\s+not\s+how\s+(?:this|it)\s+works\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\bthat['‘’]s\s+(?:the\s+)?whole\s+job\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\b(?:i['‘’]m|we['‘’]re)\s+keeping\s+it[.!]/iu`,
 ]
 
 /** @type {string[]} */

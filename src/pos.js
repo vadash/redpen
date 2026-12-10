@@ -246,8 +246,14 @@ const TRAP_ENTRIES = new Set([
   'claim',
   'claims',
   'permit',
+  'judge',
+  'judges',
+  'appeal',
+  'appeals',
+  'witness',
+  'account',
+  'accounts',
 ])
-
 /**
  * Typed lemmas of whole words parsed on their own: each word is tagged
  * without sentence context, so a plural entry and its singular reply

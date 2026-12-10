@@ -26,6 +26,14 @@ test('built-in gerund nouns do not lemmatize to ordinary verbs', async () => {
   // not reach ordinary `sustain` prose; both keep exact matches only.
   assert.equal(lemmas.has('V:bank'), false)
   assert.equal(lemmas.has('V:sustain'), false)
+  // Dual-POS legal nouns must not leak everyday verb lemmas (`she judged
+  // the contest`, `account for the delay`, `witnessed the accident`):
+  // the listed forms keep their exact match only.
+  assert.equal(lemmas.has('V:judge'), false)
+  assert.equal(lemmas.has('V:appeal'), false)
+  assert.equal(lemmas.has('V:account'), false)
+  assert.equal(lemmas.has('V:witness'), false)
+  assert.equal(lemmas.has('N:witness'), false)
 })
 
 test('a plain analysis reuses the warm structural slice cache', async () => {
