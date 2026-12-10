@@ -1,15 +1,23 @@
 # Biome and tsc checkJs on plain JavaScript
 
-Redpen ships as plain JavaScript that SillyTavern loads in the browser, with no build step. The quality gate therefore runs on the shipped files in place: Biome for lint and format, `tsc --checkJs` for types, and committed git hooks with no extra dependencies.
+Redpen ships as plain ES modules that SillyTavern loads directly in the browser, with no build or bundle step. Quality checks therefore run against the shipped source files in place using Biome, `tsc --noEmit`, Node's built-in test runner, and zero-dependency git hooks.
 
-**Typecheck in place; no TypeScript migration.** Type safety comes from `tsc --checkJs`, JSDoc types, and ambient declarations for host globals, with strictness ratcheted per file. Migrating to TypeScript was rejected because the shipped files are loaded as-is by SillyTavern; a build step would force committed build output into a drop-in extension.
+**Typecheck plain JS in place; no TypeScript build.** `tsconfig.json` runs `tsc --noEmit` with `allowJs`, `checkJs`, and `strictNullChecks: true` across `index.js`, `src/`, `test/`, and `scripts/`, backed by JSDoc contracts in `src/types.js` and host ambient declarations in `types/globals.d.ts`. Vendored `3rdparty/` libraries stay outside `tsc`'s program via non-literal dynamic import paths (`pos.js`). Compiling TypeScript was rejected because SillyTavern loads extension files as-is, which would force generated build output into the repo.
 
-**Biome for lint and format, tsc for types.** One tool owns lint and format, with only correctness-class rules blocking. The ESLint plus Prettier plus tsc trio was rejected as dependency and config weight a repo this size does not need; it remains the fallback if a rule Biome lacks becomes necessary.
+**Biome for lint and format.** Biome owns both formatting and linting (`biome ci .`), blocking CI and commits on `correctness` and `suspicious` rules while keeping `complexity`, `performance`, and `style` rules at warning level. An ESLint plus Prettier setup was rejected as unnecessary config and dependency weight for a repo this size.
 
-**Zero-dependency committed hooks.** A committed hooks directory, installed by a fail-safe `prepare` script, auto-fixes and restages staged files, aborts on partially staged files, then runs the full check. husky plus lint-staged was rejected as extra dependencies. The `prepare` script must never break installation from a copied extension folder without a `.git` directory.
+**Zero-dependency test and lab tooling.** Tests run directly on Node's built-in runner (`node --test test/*.test.js`), and `scripts/lab.js` exercises the full pipeline against `.jsonl` chat exports to inspect cuts and verify tag balance without mocking a browser.
+
+**Zero-dependency committed git hooks.** `scripts/setup-hooks.js` (invoked by `prepare`) installs committed hooks that auto-fix and restage staged files, abort on partially staged files, and run `npm run check`. The script exits cleanly when no `.git` directory exists so installing the extension by folder copy or archive never fails. `husky` plus `lint-staged` was rejected to avoid extra dependencies.
 
 ## Considered Options
 
-- TypeScript migration with build: shipped JS is loaded directly; output would have to be committed.
-- ESLint plus Prettier plus tsc: standard, but three tools and configs where two suffice.
-- husky plus lint-staged: standard hook tooling, more dependencies than this gate needs.
+- TypeScript migration with a build step: requires committing compiled JS for SillyTavern.
+- ESLint + Prettier + tsc: three tools and configs where two suffice.
+- `husky` + `lint-staged` + third-party test frameworks: unnecessary npm dependencies.
+
+## Consequences
+
+- Type annotations live in JSDoc (`src/types.js` and module headers), which is slightly more verbose than `.ts` syntax in exchange for zero build tooling.
+- `3rdparty/` is excluded from Biome and typechecking; library wrappers (`pos.js`, `text.js`) carry the boundary types.
+- Pre-commit hooks enforce `npm run check` automatically in local clones while `npm install` stays safe in non-git installs.

@@ -1,107 +1,63 @@
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/banner-dark.png">
-  <img src="assets/banner-light.png" alt="Redpen, a linter for LLM prose. The sentence “He lets out a breath he didn't know he was holding.” is underlined in red and scored SLOP 1.00.">
-</picture>
-
 # Redpen
 
-Redpen reads every reply your model writes and cuts the slop out of it before you see it. It is a SillyTavern extension. *Her breath hitches.* is gone. *He sets the cup down, jaw tight.* becomes *He sets the cup down.*
+Redpen strips LLM slop from SillyTavern replies in place before it piles up in your chat history. It deletes bad sentences, clauses, and phrases directly from the reply - no rewriting, no second LLM call, no external API.
 
-It only cuts. It never rewrites a word, never calls a second LLM, and never touches your own messages.
+Once slop lines stay in chat history, models copy their own output and get worse with every reply. Redpen cuts them out automatically while keeping your HTML/HUD tags intact and storing the original text so you can undo anything.
 
-<img src="assets/demo.gif" width="640" alt="A SillyTavern chat showing the same reply twice. With Redpen off it reads “Her breath hitches. She crosses the room and stays there, chest heaving.” With Redpen on it reads “She crosses the room.” and the ⋯ menu on that reply offers Redpen cuts (2) to see or restore them.">
+## Install
 
-The model behind it is [Redpen Slop 11M](https://huggingface.co/dempfi/redpen-slop-11m), an 11M-parameter token classifier. It runs on your own machine, in the browser, so nothing you write goes to a third party.
+1. In SillyTavern, open **Extensions → Install extension**.
+2. Paste `https://github.com/vadash/redpen`.
+3. Configure under **Extensions → Redpen**.
 
-## SillyTavern
+On the first processed reply, Redpen downloads [Redpen Slop 11M](https://huggingface.co/dempfi/redpen-slop-11m) (44 MB) and caches it in your browser. Everything runs locally on your machine.
 
-1. In SillyTavern, open **Extensions** and choose **Install extension**.
-2. Paste `https://github.com/dempfi/redpen` and install.
-3. Open **Extensions → Redpen** to change the settings.
+## Why two passes
 
-The model (44 MB) downloads once, on the first reply after install, and is cached by the browser.
+One tool cannot handle both prose slop and dialogue cliches cleanly:
 
-## What it cuts
+- A small neural classifier is good at spotting generic purple-prose narration (*Her breath hitches*, *jaw tight*), but running it on dialogue or tracker blocks causes false positives on intense character voice.
+- Rule/word matching is terrible at general prose, but great at catching exact dialogue habits and "lawyermaxxing" slop (*ledger, noted down, arithmetic, "I counted", "There are rules"*) without touching normal speech.
 
-Redpen runs two lanes. Each is deterministic and local.
+So Redpen splits the job into two deterministic passes:
 
-**The model cuts narration only.** It scores the prose outside quotation marks, status lines, and opaque tags, then removes a sentence that is mostly slop or trims a slop tail that starts a new clause. It never cuts inside quotation marks, and it stays within a per-reply budget.
+### Pass 1 — Local ML model (narration only)
 
-| Cut | Before | After |
+Scores only prose outside quotation marks, bracketed status lines (`[Morning]`), and opaque/tracker tags (`<sola_hud>`, `<details>`, `<bond>`, etc.). Within a per-reply budget (default 30%), it removes:
+
+- Whole slop sentences (*"Her breath hitches."*)
+- Slop clauses at the start or end of an otherwise good sentence (*"She crosses the room, chest heaving."* → *"She crosses the room."*)
+
+### Pass 2 — Scorch (words, regexes & POS rules)
+
+Runs after the model across narration, dialogue, and (by default) inside opaque/tracker tags. Uses built-in packs, your custom word/regex list, and English POS lemmas/rules (`compromise` lib).
+
+- **In normal prose/dialogue:** If deleting matched words leaves a broken fragment (e.g. a stranded `"It's ."` or `"that's a  I just invented"`) or exceeds the fallback threshold (default 35% of the sentence), Scorch removes the whole sentence or quote instead.
+- **In tracker/HUD rows:** Deleting a slop word inside a labeled field, list item (`- `, `•`), or pipe-delimited row (`|`) caps to just the matched words so the row and its other values survive, even if the leftover text inside that field isn't pretty.
+
+| Input | Pass | Result |
 | --- | --- | --- |
-| A sentence that is mostly slop | He takes the chair by the window. Her breath hitches. He opens the book. | He takes the chair by the window. He opens the book. |
-| A slop tail that starts a new clause, after a comma or a word like “and”, “as” or “while” | She crosses the room and stays there, chest heaving. | She crosses the room. |
+| `She sets the cup down, jaw tight.` | Model | `She sets the cup down.` |
+| `"That's arithmetic. Stay here."` | Scorch (fallback) | `"Stay here."` |
+| `Mask: Showrunner billing it as protocol.` *(inside `<char_matrix>`)* | Scorch (HUD-capped) | `Mask: Showrunner  it as .` |
 
-**Scorch deletes the listed words and phrases.** It runs after the model, over every text node the tags allow, including dialogue and the values inside opaque tags. When deleting a word would take the fallback share of a sentence or leave fewer than three words, scorch removes the whole sentence or quote instead. It ignores the model's budget, so keep its list short.
+## Why English only
 
-| Before | List | After |
-| --- | --- | --- |
-| like a legal gray area | legal | like a gray area |
-| That goes in my ledger. | ledger | *(sentence removed)* |
-| Evidence: filed as proof. | filed | Evidence: as proof. |
+Every piece of the pipeline assumes English:
 
-## Tag safety
+- `redpen-slop-11m` was trained exclusively on English fiction and roleplay prose.
+- Sentence splitting uses `Intl.Segmenter('en')`, content-density floors use an English stopword list, and lemmatization/structural rules (`compromise`) only parse English grammar.
 
-Redpen cuts raw source spans, never a rendered DOM. A tag parser scans the stored reply, and every byte outside an accepted cut survives: tag names, attributes, comments, `<style>`, `<script>`, and `<svg>` contents.
+## Features & Settings
 
-- Content tags allow cuts in their inner text, and an empty content tag is removed.
-- Opaque tags are never cut and never removed. The model ignores their contents, but scorch still deletes listed words inside them. The default list covers common preset HUDs; add your own in settings.
-- A malformed or unclosed tag is treated as opaque.
-- Lines that are just a bracketed status, such as `[🕰️ Morning]`, are protected.
-
-## Settings
-
-| Setting | Default | What it does |
-| --- | --- | --- |
-| Cut slop from model replies | On | The master switch. |
-| Confidence needed to cut | 0.95 | How sure the model must be. Raise it to cut less. |
-| Most narration the model may remove | 30% | A cap on the model lane. Scorch is not counted against it. |
-| Remove a sentence when most of it is slop | On | The first kind of model cut. |
-| Trim a slop tail that starts a new clause | On | The second kind of model cut. |
-| Scorch fallback | 35% | When deleting the listed words would take this share of a sentence, remove the whole sentence or quote instead. |
-| Words and phrases scorch removes | A built-in legal and financial list | One per line, or separated by `\|`. Case-insensitive, whole-word. |
-| Opaque tags | A built-in preset HUD list | One per line, or separated by `\|`. The model ignores their contents; scorch still removes listed words there. Empty ones are never pruned. |
-| Repeated phrases in the last ten replies | — | The settings panel lists phrases repeated across your last ten replies. Add one to the list above and Redpen removes it from future replies, or dismiss it for this chat. |
-| Cut whole chat | — | A button that cuts every reply in the active chat at once, with a Cancel button while it runs. |
-| Restore | — | A button that restores every cut reply to its pre-Redpen text. Messages edited by hand are skipped. |
-
-Greetings and your own messages are never changed. A cut reply keeps its pre-Redpen text in the chat file: open the ⋯ menu on the reply and choose Redpen cuts (N) to see what was removed or restore it, or use Restore in the settings panel.
-
-## Limits
-
-- English only.
-- Needs a current browser with `Intl.Segmenter` (Chrome/Edge 87+, Safari 14.1+, Firefox 125+).
-- Trained on fiction and roleplay prose.
-- The model trims; it does not improve.
-- Scorch can leave broken grammar below the fallback, because it deletes words rather than rewriting around them.
-- Redpen never empties a message.
-
-## Development
-
-```sh
-npm install
-npm run check
-npm run fix
-npm test
-npm run repomix
-```
-
-`npm install` runs `prepare`, which installs the pre-commit hook when git and a repository are available. The hook auto-fixes staged files and restages the fixes, aborts on partially staged files, then blocks the commit if the full check finds errors. Use `git commit --no-verify` only in an emergency: it bypasses the hook, but CI still runs the same check.
-
-`REDPEN_MODELS=/path/to/models npm test` runs the scorer tests offline against a local copy of the model.
-
-To watch the two lanes on real replies, pass a SillyTavern chat export (JSONL) to the lab:
-
-```sh
-npm run lab -- chat.jsonl
-```
-
-It prints every cut, its kind, and the tag balance before and after each message. It writes nothing.
-
-`npm run repomix` packs the source, types, UI, and selected docs into `repomix-output.md` for AI tools. Tests are compressed to signatures only. The output file is git-ignored. See `repomix.config.json` for the exact file list.
-
-The tests cover the tag parser, the cutting rules, scorch, and check the scoring against the PyTorch checkpoint.
-
-## License
-
-The extension is AGPL-3.0, like SillyTavern. The model weights are CC BY-NC 4.0.
+- **Confidence & budget:** Control how strict the ML pass is (`0.95` default; `0.94–0.97` recommended) and the max share of narration it may cut (`30%` default, with a small character floor so short replies can still cut one sentence).
+- **Scorch packs:**
+  - **Built-in legal/slop list** (on): bookkeeping, legalese, and common LLM clichés (*ledger, filed, canon, load-bearing, "you can't just"*, courtroom indictment patterns).
+  - **Quote formulas** (on): contrastive quips and triple repeats (*"Most people would..."*, *"Okay. Okay okay"*).
+  - **Body tics** (on): *breath hitches*, *white knuckles*, *mouth opens and closes*, *jaw worked*.
+  - **Aggressive everyday legal** (off): common words with non-slop meanings (*court, rule, bill, fee, receipt, itinerary*).
+  - **Erotica slop** (off): *ozone, velvet, husky, wrecked*, etc.
+- **Custom words & patterns:** One per line or `|`-separated. Single words match by lemma as well as exact form; wrap an entry in `/.../flags` (e.g. `/strike one/iu`) for regex matching.
+- **Repeated phrases (Tics):** Scans your last 10 assistant replies for phrases repeating across replies. **Add to list** puts the phrase (or an aligned regex covering its variations) into custom words; **Dismiss** hides it for the current chat only.
+- **Opaque tags:** Tags listed here (pre-filled with common HTML layout and RP HUD tags) are hidden from the ML model and never pruned when empty. You can also turn off **Scorch inside opaque tags** to keep trackers untouched.
+- **Safety & undo:** Greetings and user messages are never touched. The pre-cut text is saved per swipe in the chat file. Click the scissors icon (**Redpen cuts (N)**) on any reply to inspect deleted spans or restore it, or use **Cut whole chat**, **Restore**, and **Export debug** in the settings panel.

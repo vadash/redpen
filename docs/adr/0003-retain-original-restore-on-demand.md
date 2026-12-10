@@ -1,21 +1,22 @@
 # Retain the pre-cut reply; inspect and restore on demand
 
-Redpen edits replies in place, so the pre-cut text would otherwise be destroyed at the moment of cutting. The pre-cut reply is therefore retained on the message itself and reviewed or undone from the message on demand, not broadcast.
+Redpen edits replies in place, so the pre-cut text would otherwise be lost at the moment of cutting. The pre-cut reply is retained per swipe on the message itself and inspected or restored on demand, never broadcast as a toast summary.
 
-**Store the full pre-cut reply per swipe, in the chat file.** The retention record lives on the message and its swipe slot, so it survives reload, swipe round-trips, and export. A cuts-only record was rejected: the cutting lanes mutate the result after deleting (whitespace, empty quotes, pruned tags), so anchors into the result go stale and reinsertion becomes guesswork. Storing nothing was rejected: it makes review and restore impossible — the previous toast-summary design.
+**Store the full pre-cut reply and cut metadata per swipe in the chat file.** Each processed reply writes `{ original, result, cuts, spans, fingerprint }` (`HistoryRecord` in `history.js`) to `message.extra.redpen` and into its active slot in `message.swipe_info[swipe_id].extra.redpen`. Storing `original` survives reloads, swipe switching, and exports, whereas storing only cut anchors breaks as soon as post-cut cleanup mutates whitespace, empty quotes, and pruned tags. Keeping top-level `extra.redpen` in sync while also checking slot ownership (`first !== index` when `mes !== record.result`) prevents SillyTavern's swipe-cloning behavior from treating an untouched swipe as already processed.
 
-**Review and restore are on demand, per message or per chat.** A cut reply shows its deleted spans from its own message menu, and restoring brings back the whole pre-cut reply. Whole-chat cutting and restoring are settings-panel actions over every assistant reply's active swipe. A toast listing removed text was rejected: it truncates, vanishes, and cannot be acted on.
-**Store each cut's span and reason at cut time.** The retained record also carries where each cut sat in the pre-cut reply and why its lane cut it. Reconstructing that at export time was rejected: settings drift after the cut, and model scores exist only at cut time. Records written before this metadata existed still restore from the retained reply but export excluding those cuts; no migration rewrites old chats.
+**Detect settings drift and continuations without silently overwriting user edits or cut replies.** Every record stores `fingerprintOf(settings)` across all `DEFAULTS`. Clean records (`cuts.length === 0`) automatically re-scan from `original` when settings change as long as `mes === result`; cut records never re-scan implicitly (restore first, then re-cut). On `continue` or `append` receipts that extend `record.result`, Redpen rebuilds `record.original + suffix` and re-cuts from scratch so sentences or quotes spanning the join are judged whole. After async scoring, `processMessage` and `onMessage` verify `chatEpoch`, message identity, `mes`, and active `swipe_id` before mutating state so swipes, edits, or chat switches during inference never corrupt the wrong slot.
+
+**Review, restore, and debug export are on demand.** Cut replies display a scissors button (`Redpen cuts (N)`) in `.extraMesButtons` to open a diff popup built from `record.spans` (`cutsBody`) with single-message restore; settings-panel buttons run batch **Cut whole chat**, **Restore**, and **Export debug**. Restoring checks `mes !== record.result` (`diverged`): single-message restore asks confirmation before discarding manual edits, while batch restore skips diverged replies and clears clean records. Debug export (`debug-export.js`) reads stored `span` and `why` fields (skipping legacy records without spans) and derives surrounding `before`/`target`/`after` context windows from `record.original` at export time.
 
 ## Considered Options
 
-- Cuts-only anchor record: anchors stale against post-cut mutation; reinsertion is guesswork.
-- Session-only record: lost on reload; review and restore die when the chat is reopened.
-- Store nothing, toast the cuts (previous design): review and restore impossible.
-- Per-span restore: needs insertion into the result text — the anchor problem again.
+- Cuts-only anchor record: offsets go stale under post-cut tag pruning and whitespace cleanup.
+- Toast summary of cuts: truncates, vanishes, and cannot restore text.
+- Recomputing `why` or `context` at export time without retained spans: breaks when settings change and loses model confidence scores.
+- Auto-re-cutting already cut replies on settings change: destroys manual edits and stacks cuts.
 
 ## Consequences
 
-- Chat files carry the pre-cut text of processed replies, including in exports.
-- Processed replies cost roughly double text storage; replies are small, accepted.
-- Decision metadata rides with the record, so debug export needs no stored context text; context windows derive from the retained reply at export.
+- Chat files retain pre-cut text for processed replies (roughly double text storage per processed reply).
+- `continue`/`append` and clean-record rescans stay exact without manual user intervention.
+- Legacy records lacking `span` metadata still restore safely, and are skipped cleanly by debug export.

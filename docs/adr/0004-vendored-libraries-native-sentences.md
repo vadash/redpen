@@ -1,25 +1,25 @@
 # Vendored single-file libraries; native sentence segmentation
 
-Redpen ships plain JavaScript with no build step (0002). Its sentence splitting and Dialogue ranges were hand-rolled, and POS-aware scorch matching needs a real tagger. Text libraries are therefore vendored as single files and sentences come from the browser, while Dialogue and tokenization stay hand-rolled where they carry load-bearing semantics.
+Redpen ships plain ES modules with no build step (0002). Text libraries are therefore vendored as pinned single files in `3rdparty/`, while sentence and word boundaries come from the browser's `Intl.Segmenter`, and quote/piece scanners stay hand-rolled where lane offsets and tokenizer alignment require exact semantics.
 
-**Vendor libraries in `3rdparty/`, loaded locally, never fetched at runtime.** compromise (the `three` tier — the only one with verb/noun selections) serves POS-normalized scorch now and later features by name; the English stopwords list ships as data and feeds scorch content-density counting. Builds are pinned by filename with upstream licenses retained; updating is a manual file swap. The compromise loading is lazy, only when the scorch list is non-empty, behind one wrapper module — the sole importer of the vendored build. The transformers library and model weights are the deliberate exception: they stay remote and browser-cached, because neither fits the single-file rule.
+**Vendor text libraries in `3rdparty/`, loaded locally.** `compromise` (`3rdparty/compromise-14.21.0.mjs`, `three` tier) provides POS tags, typed lemmas (`V:` infinitives and `N:` singulars), and match views; `3rdparty/stopwords-eng-3.1.5.js` supplies English stopwords (augmented in `text.js` with `she`, `hers`, `herself`, `its` and contraction handling for `won't`/`can't`/`shan't`/`ain't`). Updates are manual file swaps with upstream licenses kept. `@huggingface/transformers` and the `redpen-slop-11m` weights stay remote and browser-cached because neither fits a vendored single file.
 
-**`sentences()` is `Intl.Segmenter`, unguarded.** Fixed English locale, current trimmed-range contract. No abbreviation merge and no fallback engine: `Mr.` splits off as its own fragment, accepted. Old browsers without `Intl.Segmenter` fail per message through the existing error toast. The support floor and English-only boundary are stated in the README.
+**`sentences()` and `segmentWords()` use `Intl.Segmenter('en')`.** Sentence segmentation trims whitespace offsets without abbreviation-merging heuristics (`Mr.` splits as its own fragment, accepted). Word-density and Tic extraction use `Intl.Segmenter('en', { granularity: 'word' })` (`segmentWords`) so contractions (`That's`, `didn't`) count as one word, while `pieces()` splits punctuation and apostrophe tokens separately to match `model.js` token alignment and `adoptionEntry` piece alignment.
 
-**`quoteRanges()` and `pieces()` stay; POS annotates, never re-tokenizes.** quoteRanges carries the multiline-reopen and unpaired-quote semantics 0001 rests on. `pieces()` is the scorer alignment contract in `loadScorer`. Scorch matches on the union of exact form and lemma (verb infinitive, noun singular, plain single-word entries only; `/regex/` and phrase entries stay exact), joined to pieces by exact span, so normalization can only add matches.
+**`quoteRanges()` and `pieces()` keep custom semantics; POS annotates without shifting offsets.** `quoteRanges()` (`markup.js`) handles multiline paragraph-reopening quotes, inch marks (`6'2"`), and unclosed-quote EOF protection that `compromise` `.quotations()` lacks. Scorch binds POS annotations back onto `pieces()` spans by exact character offsets, so POS never shifts string indices. Single-word plain entries match on the union of exact surface form and typed lemma (`V:` vs `N:` prevents verb/noun cross-hits, and `TRAP_ENTRIES` excludes homographs like `fined`, `logged`, `noted`, `hearing`, `ruling`, and `permit` from lemmatizing onto common words); `/regex/` and multi-word entries stay exact.
 
-**`pos.js` stays the sole importer; tropes and guards consume its annotations (6.0).** The module split keeps the lazy loader, `termsOf`, lemma extraction, the slice caches, and `analyzeSentences` in `pos.js`; structural slop rules (indictment, white-knuckles, goldfish) live in `scorch-tropes.js` and locate candidates with compromise match views (`#Verb`, `#Copula`, `#Possessive`, …) before validating exact term spans — the indictment regex is gone, the compromise rule is its only owner. Remnant guards in `scorch-guards.js` read compromise tags on `pieces()`-aligned terms (copula fragments, determiner continuations, subject heads, contraction fragments kept whole), because camelized tags survive where surface regexes (`endsWith('s')`) misread. The slice cache is shared across structural and tic analysis (`s:` hits serve `p:` lookups).
+**`pos.js` is the sole importer of `compromise`; tropes and guards consume its outputs.** Keeping the dynamic `import(COMPROMISE_PATH)` non-literal in `pos.js` loads `compromise` lazily on first Scorch or Tic need and keeps `tsc` from pulling the 350 KB bundle into its program. Sentence parses are memoized in a bounded 256-entry LRU keyed by `s:` (with structural tropes) or `p:` (plain tags/lemmas for `tic.js`, reusing warm `s:` cache hits when present). `scorch-tropes.js` locates structural slop (`knuckles`, `goldfish`, `indictment`) via `compromise` match views and term validation; `scorch-guards.js` uses `compromise` tags on `pieces()`-aligned spans to catch stranded copulas, determiners, subject heads, and verbs.
 
 ## Considered Options
 
-- Runtime CDN imports: network dependency, breaks the air-gapped rule the model download already stretches.
-- npm dependencies plus a bundling step: generated output would have to be committed, against 0002.
-- sentence-splitter for sentences: probed merges across quotes and blank-line paragraphs poison the per-sentence fallback math; output offsets are good, boundaries are not.
-- compromise `.sentences()` / `.quotations()`: merges `U.S.` and ellipsis boundaries; quotations are length-capped and expose no character offsets.
-- Tagify for the list editors: comma-delimited pills shred `/…/flags` regex entries.
+- Runtime CDN imports for NLP/stopwords: adds network failure points for small static code.
+- npm dependencies with a bundler: requires committing generated build output (against 0002).
+- `sentence-splitter` library: merges across quotes and blank lines, breaking per-sentence fallback math.
+- `compromise` `.sentences()` / `.quotations()`: merges `U.S.`/ellipsis boundaries and caps quotation length without raw character offsets.
+- Tagify for list inputs: comma-delimited pills corrupt `/.../flags` regex entries.
 
 ## Consequences
 
-- The repo carries roughly 350 KB of vendored JS; version bumps are manual swaps.
-- Browsers without `Intl.Segmenter` are unsupported; the failure shows as a per-message error toast, not a silent no-op.
-- The stopwords file is a live scorch dependency; density counting is English-only like sentence segmentation.
+- The repo carries ~350 KB of vendored JS and requires `Intl.Segmenter` in the browser (documented in `README.md`).
+- Density counting, lemmatization, and structural tropes are strictly English-only.
+- Word-list lemmatization (`entryLemmaCache`) is memoized per unique list, and sentence parses (`sentenceCache`) stay bounded at 256 slices.
