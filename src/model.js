@@ -96,13 +96,17 @@ async function batchRows(network, tensor, tokenizer, cls, sep, texts) {
 
 /**
  * `3rdparty/` root transformers.js resolves `MODEL` against: a file-system
- * path under Node (`file:` URLs are not readable by its file loader), an
- * absolute URL in the browser (extension files are served next to `index.js`).
+ * path under Node (`file:` URLs are not readable by its file loader), or the
+ * URL path in the browser (extension files are served next to `index.js`).
+ * The path, not the full URL: its metadata probe treats an http(s) local
+ * path as a remote URL, skips the local check, and reports every file
+ * missing — the tokenizer file list then comes back empty and
+ * `AutoTokenizer` dies reading `tokenizer_class`.
  * @returns {string}
  */
 function localModelPath() {
   const root = new URL('../3rdparty/', import.meta.url)
-  if (root.protocol !== 'file:') return root.href
+  if (root.protocol !== 'file:') return root.pathname
   return decodeURIComponent(root.pathname).replace(WINDOWS_DRIVE_PREFIX, '$1')
 }
 
