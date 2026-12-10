@@ -416,7 +416,7 @@ test('a scorer failure leaves the message untouched, skips scorch, and logs', as
   assert.equal(logged.length, 2)
 })
 
-test('a tail with cold filler words and a with-opener is cut', async () => {
+test('a tail at a bare with-opener is kept, after clause punctuation is cut', async () => {
   const probs = {
     knuckles: 0.98,
     turn: 0.98,
@@ -429,11 +429,14 @@ test('a tail with cold filler words and a with-opener is cut', async () => {
   const byWord = (value) =>
     pieces(value).map((piece) => ({ ...piece, prob: probs[piece.text.toLowerCase()] ?? 0.01 }))
   const settings = { ...DEFAULTS, useDefaultWords: false, customWords: '', threshold: 0.9 }
-  for (const text of [
+  assert.equal(
+    (await redpen('He stood there with knuckles that turn white on demand.', byWord, settings))
+      .text,
     'He stood there with knuckles that turn white on demand.',
-    'He stood there, with knuckles that turn white on demand.',
-  ]) {
-    // biome-ignore lint/performance/noAwaitInLoops: tail variants run sequentially so a failure names its text
-    assert.equal((await redpen(text, byWord, settings)).text, 'He stood there.')
-  }
+  )
+  assert.equal(
+    (await redpen('He stood there, with knuckles that turn white on demand.', byWord, settings))
+      .text,
+    'He stood there.',
+  )
 })

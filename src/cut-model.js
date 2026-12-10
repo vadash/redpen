@@ -19,6 +19,7 @@
 
 import { parseMarkup } from './markup.js'
 import { HAS_WORD, mergeRanges, sentences } from './text.js'
+import { analyzeSentences } from './pos.js'
 import {
   MIN_WORDS_KEPT,
   core,
@@ -37,6 +38,9 @@ const STILL_SLOP = 0.7
 const BUDGET_FLOOR = 35
 const FRAGMENT_SENTENCE = /^[\p{L}\p{N}][\p{L}\p{N}'’_-]*\.$/u
 const TAIL_PUNCTUATION = new Set([',', ';', '—', '–'])
+const META_SENTENCE =
+  /^the sentence\s+(?:dies|never lands|never arrives|trails off|fades|stops)\.$/iu
+const INTERRUPTED_END = /[—–]\s*["”»]?\s*$/u
 const CLAUSE_OPENERS = new Set([
   'and',
   'but',
@@ -60,11 +64,11 @@ const CLAUSE_OPENERS = new Set([
   'unless',
   'whereas',
   'once',
-  'with',
 ])
-// Coordinators bare-opening a tail usually join noun phrases (`mouth and
-// nose`); a tail starting at one needs clause punctuation before it.
-const COORDINATORS = new Set(['and', 'but', 'or', 'nor', 'so', 'yet'])
+// `with` bare-opens a tight prepositional modifier (`a house with nobody
+// home`), not an independent clause, so it sits with the coordinators:
+// a tail starting at `with` needs clause punctuation before it.
+const COORDINATORS = new Set(['and', 'but', 'or', 'nor', 'so', 'yet', 'with'])
 // First kept word of a head remainder must be able to open a sentence:
 // pronoun, determiner, preposition, subordinator, or adverb. A bare verb
 // continuation (`…, dropped to a low rasp.`) is a fragment, not a head cut.
@@ -200,7 +204,7 @@ function tailOf(scored, keptCredit = 0) {
     return { start: first.start, end }
   const opener = words[w - 1]
   const openerWord = opener?.text.toLowerCase()
-  if (opener && openerWord && CLAUSE_OPENERS.has(openerWord)) {
+  if (opener && openerWord && (CLAUSE_OPENERS.has(openerWord) || openerWord === 'with')) {
     const beforeOpener = scored[scored.indexOf(opener) - 1]
     if (beforeOpener && TAIL_PUNCTUATION.has(beforeOpener.text))
       return { start: beforeOpener.start, end }
@@ -282,6 +286,34 @@ function headOf(scored) {
 }
 
 /**
+ * Whether the kept remainder after a head span carries a finite verb.
+ * An absolute noun phrase (`her lips right under your chin.`) opens with
+ * a HEAD_OPENER but has no verb; cutting the head in front of it strands
+ * a verbless fragment. Fails open when the parse is unavailable.
+ * @param {string} body
+ * @param {ScoredPiece[]} remainder
+ * @returns {Promise<boolean>}
+ */
+async function remainderHasVerb(body, remainder) {
+  const [first] = remainder
+  if (!first) return false
+  try {
+    const { tagsBySpan } = await analyzeSentences(
+      body,
+      [{ start: first.start, end: body.length }],
+      { structural: false },
+    )
+    return remainder.some((piece) =>
+      (tagsBySpan.get(`${piece.start}:${piece.end}`) ?? []).some((tag) =>
+        ['Verb', 'Auxiliary', 'Copula'].includes(tag),
+      ),
+    )
+  } catch {
+    return true
+  }
+}
+
+/**
  * Whether scored pieces read clean: no word piece reaches the slop floor.
  * A cached score answers without another scorer call.
  * @param {ScoredPiece[]} scored
@@ -350,9 +382,9 @@ async function modelHead(body, head, score, keptCredit, top) {
  * @param {ScoredPiece[]} scored
  * @param {Settings} settings
  * @param {number} keptCredit
- * @returns {{ top: number, wordCount: number, hotCount: number, tail: Span | null, head: Span | null, tailText: string | null, headText: string | null }}
+ * @returns {Promise<{ top: number, wordCount: number, hotCount: number, tail: Span | null, head: Span | null, tailText: string | null, headText: string | null }>}
  */
-function partialCuts(body, scored, settings, keptCredit) {
+async function partialCuts(body, scored, settings, keptCredit) {
   const words = wordPieces(scored)
   const hotWords = words.filter(hot)
   const top = hotWords.length > 0 ? Math.max(...hotWords.map((piece) => piece.prob)) : 0
@@ -362,7 +394,17 @@ function partialCuts(body, scored, settings, keptCredit) {
     top >= settings.threshold &&
     settings.cutTails
   const tail = partiallyHot ? tailOf(scored, keptCredit) : null
-  const head = partiallyHot ? headOf(scored) : null
+  let head = partiallyHot ? headOf(scored) : null
+  if (head) {
+    const candidate = head
+    if (
+      !(await remainderHasVerb(
+        body,
+        words.filter((w) => w.start >= candidate.end),
+      ))
+    )
+      head = null
+  }
   return {
     top,
     wordCount: words.length,
@@ -383,7 +425,7 @@ function partialCuts(body, scored, settings, keptCredit) {
  */
 async function modelSentence(body, score, settings, keptCredit = 0) {
   const scored = await score(body)
-  const partial = partialCuts(body, scored, settings, keptCredit)
+  const partial = await partialCuts(body, scored, settings, keptCredit)
   if (partial.hotCount === 0 || partial.top < settings.threshold) return null
   const whole = /** @type {SentenceDecision | null} */ (
     settings.cutSentences ? { kind: 'sentence', score: partial.top } : null
@@ -445,16 +487,45 @@ function modelBodies(context) {
 }
 
 /**
+ * Whether `sentence` follows interrupted speech: the previous sentence
+ * ends in a dash (optionally closing-quoted), a quote opening in it is
+ * still open past its end, or this sentence's own masked prefix (a quote
+ * the segmenter fused with the narration body) ends in a dash.
+ * @param {Sentence} sentence
+ * @param {ModelContext} context
+ * @param {Core} inner
+ * @returns {boolean}
+ */
+function afterInterruptedSpeech(sentence, context, inner) {
+  const at = context.sentences.indexOf(sentence)
+  const prev = at > 0 ? context.sentences[at - 1] : undefined
+  const prevText = prev ? context.masked.slice(prev.start, prev.end) : ''
+  const prefix = context.masked.slice(sentence.start, inner.start)
+  const interrupted =
+    INTERRUPTED_END.test(prevText) ||
+    INTERRUPTED_END.test(prefix) ||
+    (prev !== undefined &&
+      context.quotes.some(([from, to]) => from >= prev.start && from < prev.end && to > prev.end))
+  return interrupted && (prev !== undefined || prefix.trim() !== '')
+}
+
+/**
  * @param {Sentence} sentence
  * @param {ModelContext} context
  * @param {Settings} settings
  * @param {Score} score
  * @returns {Promise<ModelDecision | null>}
  */
+// biome-ignore lint/complexity/noExcessiveLinesPerFunction: one decision mapping body spans back through guarded ranges; extracting the range switch scatters the stops plumbing
 async function modelDecide(sentence, context, settings, score) {
   const held = modelBody(sentence, context)
   if (!held) return null
   const { inner, body } = held
+  // A meta sentence right after interrupted speech (`"I'm, I think —"`) is
+  // the speech's own tail, not a fresh slop sentence: cutting it orphans
+  // the dangling open quote before it.
+  if (META_SENTENCE.test(body.trim()) && afterInterruptedSpeech(sentence, context, inner))
+    return null
   const decision = await modelSentence(body, score, settings, held.keptCredit)
   if (!decision) return null
   const stops = mergeRanges([...context.guarded, ...context.tokenRanges])
@@ -542,15 +613,15 @@ async function batchedScore(text, score, settings, context) {
  * Tightly constrained: same line, a word-free gap, no guarded or token
  * range between the cut end and the fragment end (never crosses quotes,
  * statuses, or tags), the fragment is a single word ending in `.`, and no
- * other planned cut already covers it. Mutates the cut range in place, so
+ * other accepted cut already covers it. Mutates the cut range in place, so
  * the caller's budget cost includes the extension.
  * @param {ModelDecision} cut
  * @param {ModelContext} context
  * @param {Sentence[]} allSentences
- * @param {ModelDecision[]} planned
+ * @param {ModelDecision[]} accepted
  * @returns {void}
  */
-function extendSentenceOverFragment(cut, context, allSentences, planned) {
+function extendSentenceOverFragment(cut, context, allSentences, accepted) {
   if (cut.kind !== 'sentence') return
   const [range] = cut.ranges
   if (!range) return
@@ -565,7 +636,7 @@ function extendSentenceOverFragment(cut, context, allSentences, planned) {
   const stops = [...context.guarded, ...context.tokenRanges]
   if (stops.some(([from, to]) => from < next.end && range[1] < to)) return
   if (!FRAGMENT_SENTENCE.test(context.narration.slice(next.start, next.end))) return
-  const covered = planned.some(
+  const covered = accepted.some(
     (other) =>
       other !== cut && other.ranges.some(([from, to]) => from < next.end && next.start < to),
   )
@@ -602,7 +673,7 @@ async function modelCuts(text, score, settings) {
   const accepted = []
   let spent = 0
   for (const cut of planned.sort((a, b) => b.score - a.score || a.ranges[0][0] - b.ranges[0][0])) {
-    extendSentenceOverFragment(cut, context, allSentences, planned)
+    extendSentenceOverFragment(cut, context, allSentences, accepted)
     const cost = cut.ranges.reduce(
       (total, [start, end]) => total + countChars(context.narration.slice(start, end)),
       0,
