@@ -549,7 +549,7 @@ async function runBatch() {
     const snapshot = [...context().chat]
     const beforeTexts = snapshot.map((message) => message.mes)
     const counts = await processAll(snapshot, score, settings(), {
-      cancelled: () => batchCancelled,
+      cancelled: () => batchCancelled || chatChanged,
       onProgress: async (done, total) => {
         setStatus(`Cutting slop… ${done} of ${total}`)
         // One macrotask per message keeps scrolling smooth and the Cancel

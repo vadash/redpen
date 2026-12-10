@@ -35,7 +35,8 @@ const SPAN_FLOOR = 0.5
 const STILL_SLOP = 0.7
 // On a short reply the proportional budget is smaller than one typical
 // slop sentence and would block every cut; the floor keeps the allowance
-// at least a few words. It only binds while the percentage is below it.
+// at 35 counted characters (letters and digits only, as below), about one
+// typical slop sentence. It only binds while the percentage is below it.
 const BUDGET_FLOOR = 35
 const TAIL_PUNCTUATION = new Set([',', ';', '—', '–'])
 const CLAUSE_OPENERS = new Set([
@@ -553,15 +554,15 @@ async function modelCuts(text, score, settings) {
     found
   )
 
-  const countWords = (/** @type {string} */ value) => (value.match(/[\p{L}\p{N}]/gu) ?? []).length
-  const size = countWords(context.narration)
+  const countChars = (/** @type {string} */ value) => (value.match(/[\p{L}\p{N}]/gu) ?? []).length
+  const size = countChars(context.narration)
   const budget = Math.max(size * settings.maxCutFraction, BUDGET_FLOOR)
   /** @type {ModelDecision[]} */
   const accepted = []
   let spent = 0
   for (const cut of planned.sort((a, b) => b.score - a.score || a.ranges[0][0] - b.ranges[0][0])) {
     const cost = cut.ranges.reduce(
-      (total, [start, end]) => total + countWords(context.narration.slice(start, end)),
+      (total, [start, end]) => total + countChars(context.narration.slice(start, end)),
       0,
     )
     if (spent + cost > budget) continue

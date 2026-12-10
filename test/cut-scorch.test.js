@@ -335,6 +335,20 @@ test('a fallback inside an opaque block keeps its HUD label row', async () => {
   assert.ok(text.includes('Traits:') && text.includes('sharp') && !text.includes('currency'))
 })
 
+test('a fallen quote inside an opaque block keeps its HUD row when the remainder fails', async () => {
+  const original =
+    '<bond>\nNote: "Illegal." she said.\nMood: calm and steady today</bond> He nods first. She waits there.'
+  const { text, cuts } = await scorch(original, {
+    customWords: 'illegal',
+    opaqueTags: 'bond',
+  })
+  assert.equal(
+    text,
+    '<bond>\nNote:  She said.\nMood: calm and steady today</bond> He nods first. She waits there.',
+  )
+  assertSpanInvariant(original, cuts)
+})
+
 test('a pipe-delimited field label is never scorched', async () => {
   const text = '- Side: filed down | Progress: halted today\nHe nods there today.'
   assert.equal((await scorch(text, { customWords: 'progress' })).text, text)

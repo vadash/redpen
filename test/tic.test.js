@@ -287,6 +287,13 @@ test('hides a row whose adoption regex is already listed', async () => {
   assert.deepEqual(await findTics(workedMessages(), { listed: [entry] }), [])
 })
 
+test('hides a row a listed regex already catches, even when the entry differs', async () => {
+  for (const entry of ['/knuckles turning white/iu', String.raw`/knuckles\s+turn\w*\s+white/iu`]) {
+    // biome-ignore lint/performance/noAwaitInLoops: suppression cases run sequentially so a failure names its case
+    assert.deepEqual(await findTics(workedMessages(), { listed: [entry] }), [])
+  }
+})
+
 test('never forms a gram across a quote boundary', async () => {
   const closing = [
     { mes: 'Hello.' },

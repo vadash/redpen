@@ -43,7 +43,7 @@
  * @property {boolean} whole
  */
 
-import { isStopWord, segmentWords } from './cut-scorch.js'
+import { isStopWord, regexOf, segmentWords } from './cut-scorch.js'
 import { eligible } from './history.js'
 import { splitList } from './lists.js'
 import { parseMarkup } from './markup.js'
@@ -419,6 +419,14 @@ function rowsFrom(candidates, options) {
   const dismissed = new Set(options.dismissed ?? [])
   const adopted = new Set(options.adopted ?? [])
   const listed = new Set([...(options.listed ?? [])].map((entry) => entry.toLowerCase()))
+  // Listed regex entries (builtin patterns, adopted entries, user regexes)
+  // suppress by matching a surface form, not by string equality. The `g`
+  // flag `regexOf` adds would make `test` stateful, so it is dropped here.
+  /** @type {RegExp[]} */
+  const listedPatterns = [...(options.listed ?? [])].flatMap((entry) => {
+    const pattern = regexOf(entry)
+    return pattern ? [new RegExp(pattern.source, pattern.flags.replace('g', ''))] : []
+  })
   /** @type {TicRow[]} */
   const rows = candidates
     .filter((occurrence) => occurrence.length === longestBySet.get(occurrence.setKey))
@@ -427,6 +435,9 @@ function rowsFrom(candidates, options) {
         !dismissed.has(occurrence.key) &&
         !adopted.has(occurrence.key) &&
         !listed.has(occurrence.phrase.toLowerCase()) &&
+        !listedPatterns.some((pattern) =>
+          [occurrence.phrase, ...occurrence.surfaceForms].some((form) => pattern.test(form)),
+        ) &&
         !listed.has(adoptionEntry(occurrence.surfaceForms).toLowerCase()),
     )
     .map((occurrence) => ({

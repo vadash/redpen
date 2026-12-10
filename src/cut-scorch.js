@@ -713,22 +713,35 @@ function fallenQuoteDecision(sentence, context, inSentence) {
   const quoteGuards = fallen.map((range) => fallenQuoteGuards(context, inSentence, range))
   const matches = inSentence
   if (remainder.remainderFails) {
-    /** @type {Set<string>} */
-    const picked = new Set(quoteGuards.flat())
-    if (remainder.below) picked.add('below')
-    if (remainder.dangling) picked.add('dangling')
-    const guards = guardsOf(picked)
     const wholeRanges = wholeSpan(sentence, context, true)
     const wholeStart = wholeRanges[0]?.[0] ?? sentence.start
     const wholeEnd = wholeRanges.at(-1)?.[1] ?? sentence.end
-    const wholeLabels = context.labels.filter(
+    // Mirror `scorchDecide`: a label inside an opaque block is a HUD field
+    // key, so the row and its other values survive instead of the whole
+    // fallback. Falling through keeps the fallen-quote decisions below
+    // (quote gone, attribution kept) rather than a partial word cut that
+    // would leave empty quotes inside the block.
+    const cappedWhole = context.labels.some(
       ([labelStart, labelEnd]) =>
-        labelEnd <= wholeStart ||
-        labelStart >= wholeEnd ||
-        insideRanges(context.opaqueRanges, labelStart, labelEnd),
+        insideRanges(context.opaqueRanges, labelStart, labelEnd) &&
+        labelEnd > wholeStart &&
+        labelStart < wholeEnd,
     )
-    const ranges = subtractRanges(wholeRanges, mergeRanges([...wholeLabels, ...context.guarded]))
-    return [{ whole: true, ranges, matches, guards }]
+    if (!cappedWhole) {
+      /** @type {Set<string>} */
+      const picked = new Set(quoteGuards.flat())
+      if (remainder.below) picked.add('below')
+      if (remainder.dangling) picked.add('dangling')
+      const guards = guardsOf(picked)
+      const wholeLabels = context.labels.filter(
+        ([labelStart, labelEnd]) =>
+          labelEnd <= wholeStart ||
+          labelStart >= wholeEnd ||
+          insideRanges(context.opaqueRanges, labelStart, labelEnd),
+      )
+      const ranges = subtractRanges(wholeRanges, mergeRanges([...wholeLabels, ...context.guarded]))
+      return [{ whole: true, ranges, matches, guards }]
+    }
   }
   const keptLabels = context.labels.filter(
     ([labelStart, labelEnd]) =>
@@ -1121,4 +1134,4 @@ const scorchLane = {
   decide: scorchDecide,
 }
 
-export { GUARD_ORDER, guardsOf, isStopWord, scorchLane, segmentWords }
+export { GUARD_ORDER, guardsOf, isStopWord, regexOf, scorchLane, segmentWords }
