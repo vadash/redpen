@@ -130,3 +130,24 @@ test('sentences stop at block tag edges in the masked view', () => {
     ['Head', 'Body text follows here.'],
   )
 })
+
+test('markdown emphasis labels are HUD labels', () => {
+  const text = '**Mood:** calm\n_Goal:_ rest\n- **Truth:** bent\nPlain: yes'
+  const labels = parseMarkup(text).scorch.labels.map(([a, b]) => text.slice(a, b))
+  assert.deepEqual(labels, ['**Mood:**', '_Goal:_', '- **Truth:**', 'Plain:'])
+})
+
+test('pre contents are raw and fenced blocks are guarded in both lanes', async () => {
+  const pre = '<pre>Her breath hitches. noted</pre> She waits there today.'
+  assert.equal(await run(pre, ['Her breath hitches']), pre)
+  const fenced = 'She waits.\n```\nHer breath hitches. noted\n```\nHe stands there today.'
+  assert.equal(await run(fenced, ['Her breath hitches']), fenced)
+  const parsed = parseMarkup(fenced)
+  assert.ok(parsed.modelGuarded.some(([a, b]) => fenced.slice(a, b).includes('breath hitches')))
+  assert.ok(parsed.scorchGuarded.some(([a, b]) => fenced.slice(a, b).includes('breath hitches')))
+})
+
+test('code contents are opaque by default for the model lane', async () => {
+  const text = 'She waits <code>Her breath hitches</code> there today now.'
+  assert.equal(await run(text, ['Her breath hitches']), text)
+})
