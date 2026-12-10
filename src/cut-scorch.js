@@ -32,6 +32,9 @@
  * @typedef {Object} ScorchDecision
  * @property {boolean} whole
  * @property {Range[]} ranges
+ * @property {Match[]} matches Contributing matches in registration order.
+ * @property {string[]} guards Guard names the decision verdicts raised.
+ * @typedef {'word' | 'lemma' | 'regex' | 'structural'} MatchSource
  * @typedef {Object} Remnant
  * @property {number} removedPieces
  * @property {number} keptPieces
@@ -49,6 +52,8 @@
  * @typedef {Object} Match
  * @property {number} start
  * @property {number} end
+ * @property {MatchSource} [source] How the match was found; unset on range-only stand-ins built inside verdicts.
+ * @property {string} [lemma] Typed piece lemma, present only on lemma matches.
  * @typedef {Object} ScorchContext
  * @property {string} masked
  * @property {ReadonlyArray<readonly [number, number]>} labels
@@ -127,18 +132,27 @@ function regexOf(entry) {
 }
 
 /**
+ * @typedef {Object} Matcher
+ * @property {RegExp} pattern
+ * @property {MatchSource} source
+ */
+
+/**
+ * Regex entries keep their own pattern first; every plain entry shares
+ * one combined pattern last, so registration order decides which source
+ * wins a span collision.
  * @param {string[]} words
- * @returns {RegExp[]}
+ * @returns {Matcher[]}
  */
 function matchers(words) {
   const unique = [...new Set(words)].sort((a, b) => b.length - a.length)
-  /** @type {RegExp[]} */
+  /** @type {Matcher[]} */
   const found = []
   /** @type {string[]} */
   const plain = []
   for (const word of unique) {
     const pattern = regexOf(word)
-    if (pattern) found.push(pattern)
+    if (pattern) found.push({ pattern, source: 'regex' })
     else plain.push(word)
   }
   if (plain.length > 0) {
@@ -147,7 +161,10 @@ function matchers(words) {
     // lookarounds keep custom entries starting or ending with punctuation
     // matchable too.
     const parts = plain.map((word) => word.replace(ESCAPE, '\\$&').replace(/['‘’]/gu, "['‘’]"))
-    found.push(new RegExp(`(?<![\\p{L}\\p{N}_])(?:${parts.join('|')})(?![\\p{L}\\p{N}_])`, 'giu'))
+    found.push({
+      pattern: new RegExp(`(?<![\\p{L}\\p{N}_])(?:${parts.join('|')})(?![\\p{L}\\p{N}_])`, 'giu'),
+      source: 'word',
+    })
   }
   return found
 }
@@ -185,7 +202,7 @@ function applyLemmaMatches(labels, matches, found, entry) {
     if (seen.has(key)) continue
     if (insideLabel(labels, piece.start, piece.end)) continue
     seen.add(key)
-    matches.push({ start: piece.start, end: piece.end })
+    matches.push({ start: piece.start, end: piece.end, source: 'lemma', lemma: piece.lemma })
   }
 }
 
@@ -202,7 +219,7 @@ function applyStructuralMatches(labels, matches, structural) {
     const key = `${match.start}:${match.end}`
     if (seen.has(key) || insideLabel(labels, match.start, match.end)) continue
     seen.add(key)
-    matches.push(match)
+    matches.push({ start: match.start, end: match.end, source: 'structural' })
   }
 }
 
@@ -227,11 +244,13 @@ async function scorchContext(text, settings) {
   // A label alone (up to its colon) is protected; a match that reaches the
   // colon or runs past it, e.g. `Count: three`, is an intentional pattern.
   const matches = patterns
-    .flatMap((pattern) => [...masked.matchAll(pattern)])
-    .map((match) => ({
-      start: match.index,
-      end: match.index + match[0].length,
-    }))
+    .flatMap((matcher) =>
+      [...masked.matchAll(matcher.pattern)].map((match) => ({
+        start: match.index,
+        end: match.index + match[0].length,
+        source: matcher.source,
+      })),
+    )
     .filter((match) => match.end > match.start && !insideLabel(labels, match.start, match.end))
   const found = pieces(masked).filter((piece) => piece.word)
   const entry = await lemmaEntrySet(masked, words, found)
@@ -577,7 +596,28 @@ function fallenQuoteDecision(sentence, context, inSentence) {
   if (fallen.length === 0) return null
   /** @type {Match[]} */
   const removedMatches = [...fallen.map(([start, end]) => ({ start, end })), ...outside]
-  if (partialVerdict(sentence, context, removedMatches).remainderFails) {
+  const remainder = partialVerdict(sentence, context, removedMatches)
+  // A quote carries only the checks that made it fall (removed share,
+  // floors, dangling); the remainder carries only its floors. The verb
+  // and comma-trim checks do not apply to either scope.
+  /** @type {Set<string>} */
+  const picked = new Set()
+  for (const [start, end] of fallen) {
+    const inside = inSentence.filter((match) => match.start >= start && match.end <= end)
+    const verdict = partialVerdict({ start, end }, context, inside)
+    if (verdict.counts.fractionHit) picked.add('fraction')
+    if (verdict.below) picked.add('below')
+    if (verdict.dangling) picked.add('dangling')
+  }
+  if (remainder.remainderFails) {
+    if (remainder.below) picked.add('below')
+    if (remainder.dangling) picked.add('dangling')
+  }
+  const guards = ['fraction', 'below', 'dangling', 'verb-stranded', 'comma-trim'].filter((guard) =>
+    picked.has(guard),
+  )
+  const matches = inSentence
+  if (remainder.remainderFails) {
     const [wholeStart, wholeEnd] = wholeSpan(sentence, context, true)
     const wholeLabels = context.labels.filter(
       ([labelStart, labelEnd]) => labelEnd <= wholeStart || labelStart >= wholeEnd,
@@ -586,7 +626,7 @@ function fallenQuoteDecision(sentence, context, inSentence) {
       [[wholeStart, wholeEnd]],
       mergeRanges([...wholeLabels, ...context.guarded]),
     )
-    return { whole: true, ranges }
+    return { whole: true, ranges, matches, guards }
   }
   const keptLabels = context.labels.filter(([labelStart, labelEnd]) =>
     fallen.every(([start, end]) => labelEnd <= start || labelStart >= end),
@@ -598,7 +638,7 @@ function fallenQuoteDecision(sentence, context, inSentence) {
     ]),
     mergeRanges([...keptLabels, ...context.guarded]),
   )
-  return { whole: true, ranges }
+  return { whole: true, ranges, matches, guards }
 }
 
 /**
@@ -775,6 +815,23 @@ function partialVerdict(range, context, removed) {
 }
 
 /**
+ * Guard names a sentence verdict raised, in why-report order. The
+ * derived verdicts (`falls`, `remainderFails`, `whole`) are not guards.
+ * @param {PartialVerdict} verdict
+ * @returns {string[]}
+ */
+function guardNames(verdict) {
+  /** @type {string[]} */
+  const guards = []
+  if (verdict.counts.fractionHit) guards.push('fraction')
+  if (verdict.below) guards.push('below')
+  if (verdict.dangling) guards.push('dangling')
+  if (verdict.verbStranded) guards.push('verb-stranded')
+  if (verdict.commaTrim) guards.push('comma-trim')
+  return guards
+}
+
+/**
  * @param {Sentence} sentence
  * @param {ScorchContext} context
  * @returns {ScorchDecision | null}
@@ -792,7 +849,8 @@ function scorchDecide(sentence, context) {
   // A falling quote goes whole before the mixed-sentence checks.
   const fallenDecision = fallenQuoteDecision(sentence, context, inSentence)
   if (fallenDecision) return fallenDecision
-  const { whole } = partialVerdict(sentence, context, inSentence)
+  const verdict = partialVerdict(sentence, context, inSentence)
+  const { whole } = verdict
   const [wholeStart, wholeEnd] = wholeSpan(sentence, context, whole)
   // A label overlapped by the fallback range goes with it; keeping it
   // would leave an empty `Evidence:` header behind.
@@ -802,7 +860,7 @@ function scorchDecide(sentence, context) {
   const ranges = whole
     ? subtractRanges([[wholeStart, wholeEnd]], mergeRanges([...keptLabels, ...context.guarded]))
     : inSentence.map((match) => /** @type {Range} */ ([match.start, match.end]))
-  return { whole, ranges }
+  return { whole, ranges, matches: inSentence, guards: guardNames(verdict) }
 }
 
 /**

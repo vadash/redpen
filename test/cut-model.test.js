@@ -3,6 +3,11 @@ import { test } from 'node:test'
 import { DEFAULTS, redpen } from '../src/cut.js'
 import { batchedScorer, run, scorer } from './scorer.js'
 
+function assertSpanInvariant(original, cuts) {
+  // biome-ignore lint/suspicious/noMisplacedAssertion: shared invariant, only called from test bodies
+  for (const cut of cuts) assert.equal(original.slice(cut.span[0], cut.span[1]).trim(), cut.removed)
+}
+
 test('a flagged tail after a comma is cut and the sentence keeps its full stop', async () => {
   assert.equal(
     await run('He sets the cup down, jaw tight.', ['jaw tight']),
@@ -351,6 +356,61 @@ test('spans map scorch ranges in post-model coordinates back to the original', a
     result.spans.map(([start, end]) => text.slice(start, end)),
     ['Her breath hitches. ', 'legal', ', jaw tight'],
   )
+})
+
+test('cut spans slice the original for model sentence and head cuts', async () => {
+  const settings = { ...DEFAULTS, useDefaultWords: false, customWords: '', maxCutFraction: 1 }
+  const sentenceText = 'She crosses the room. Her breath hitches. He sets the cup down, jaw tight.'
+  const sentenceResult = await redpen(
+    sentenceText,
+    scorer(['Her breath hitches', 'jaw tight']),
+    settings,
+  )
+  assert.deepEqual(
+    sentenceResult.cuts.map((cut) => cut.kind),
+    ['sentence', 'tail'],
+  )
+  assertSpanInvariant(sentenceText, sentenceResult.cuts)
+  for (const cut of sentenceResult.cuts) assert.equal('why' in cut, false)
+  const headText = 'Jaw tightening, she walked out.'
+  const headResult = await redpen(headText, scorer(['Jaw tightening']), settings)
+  assert.deepEqual(
+    headResult.cuts.map((cut) => cut.kind),
+    ['head'],
+  )
+  assertSpanInvariant(headText, headResult.cuts)
+})
+
+test('cut spans slice the original for each part of a both cut', async () => {
+  const text =
+    "Heart hammering against her ribs, she locked the door, letting out a breath she didn't know she was holding."
+  const { cuts } = await redpen(
+    text,
+    scorer([
+      'Heart hammering against her ribs',
+      "letting out a breath she didn't know she was holding",
+    ]),
+    { ...DEFAULTS, useDefaultWords: false, customWords: '', maxCutFraction: 1 },
+  )
+  assert.deepEqual(
+    cuts.map((cut) => cut.kind),
+    ['head', 'tail'],
+  )
+  assertSpanInvariant(text, cuts)
+})
+
+test('a mapped scorch cut span slices the original', async () => {
+  const text = 'She crosses the room. Her breath hitches. He sets the legal cup down, jaw tight.'
+  const result = await redpen(text, scorer(['Her breath hitches', 'jaw tight']), {
+    ...DEFAULTS,
+    useDefaultWords: false,
+    customWords: 'legal',
+    maxCutFraction: 1,
+  })
+  assert.equal(result.text, 'She crosses the room. He sets the cup down.')
+  assertSpanInvariant(text, result.cuts)
+  const scorchCut = result.cuts.find((cut) => cut.kind === 'scorch')
+  assert.equal(text.slice(scorchCut.span[0], scorchCut.span[1]), 'legal')
 })
 
 test('a clean reply reports no spans and no failure', async () => {

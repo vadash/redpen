@@ -8,6 +8,11 @@ import { run, scorch } from './scorer.js'
 
 const SINGLE_WORD = /^[\p{L}\p{N}]+$/u
 
+function assertSpanInvariant(original, cuts) {
+  // biome-ignore lint/suspicious/noMisplacedAssertion: shared invariant, only called from test bodies
+  for (const cut of cuts) assert.equal(original.slice(cut.span[0], cut.span[1]).trim(), cut.removed)
+}
+
 test('the model lane runs before scorch', async () => {
   const text = 'He nods. That goes in my ledger.'
   const cold = async (value) => pieces(value).map((p) => ({ ...p, prob: 0.01 }))
@@ -33,6 +38,74 @@ test('a listed word is deleted and the spacing closes up', async () => {
     cuts.map((c) => [c.kind, c.removed]),
     [['scorch', 'legal']],
   )
+})
+
+test('scorch why records a partial word hit with no guards', async () => {
+  const original = 'like a legal gray area'
+  const { text, cuts } = await scorch(original, { customWords: 'legal' })
+  assert.equal(text, 'like a gray area')
+  assert.deepEqual(cuts, [
+    {
+      kind: 'scorch',
+      removed: 'legal',
+      span: [7, 12],
+      why: { hits: [{ text: 'legal', source: 'word' }], verdict: 'partial', guards: [] },
+    },
+  ])
+  assertSpanInvariant(original, cuts)
+})
+
+test('scorch why records a promoted whole sentence with the fraction guard', async () => {
+  const original = 'He nods. Her legal claim stands firm.'
+  const { text, cuts } = await scorch(original, { customWords: 'legal claim' })
+  assert.equal(text, 'He nods.')
+  assert.equal(cuts.length, 1)
+  assert.equal(cuts[0].why.verdict, 'whole')
+  assert.ok(cuts[0].why.guards.includes('fraction'))
+  assert.deepEqual(cuts[0].why.hits, [{ text: 'legal claim', source: 'word' }])
+  assertSpanInvariant(original, cuts)
+})
+
+test('scorch why records a fallen quote as a whole verdict', async () => {
+  const original = 'He nods first. "That is illegal." she said slowly today now. She waits there.'
+  const { text, cuts } = await scorch(original, { customWords: 'illegal' })
+  assert.equal(text, 'He nods first. She said slowly today now. She waits there.')
+  assert.equal(cuts.length, 1)
+  assert.equal(cuts[0].why.verdict, 'whole')
+  assert.deepEqual(cuts[0].why.guards, ['below'])
+  assert.deepEqual(cuts[0].why.hits, [{ text: 'illegal', source: 'word' }])
+  assertSpanInvariant(original, cuts)
+})
+
+test('scorch why records a lemma hit with its lemma', async () => {
+  const original = 'He smelled of ozone today now.'
+  const { text, cuts } = await scorch(original, { customWords: 'smell' })
+  assert.equal(text, 'He of ozone today now.')
+  assert.deepEqual(cuts[0].why.hits, [{ text: 'smelled', source: 'lemma', lemma: 'V:smell' }])
+  assert.equal(cuts[0].why.verdict, 'partial')
+  assert.deepEqual(cuts[0].why.guards, [])
+  assertSpanInvariant(original, cuts)
+})
+
+test('scorch why records a regex hit', async () => {
+  const original = 'He smelled of ozone today now.'
+  const { text, cuts } = await scorch(original, { customWords: '/smelled/' })
+  assert.equal(text, 'He of ozone today now.')
+  assert.deepEqual(cuts[0].why.hits, [{ text: 'smelled', source: 'regex' }])
+  assert.equal(cuts[0].why.verdict, 'partial')
+  assert.deepEqual(cuts[0].why.guards, [])
+  assertSpanInvariant(original, cuts)
+})
+
+test('scorch why records a structural hit', async () => {
+  const original = 'He nods there. His knuckles turned white around the cup. She sits down.'
+  const { text, cuts } = await scorch(original, { useDefaultWords: true, customWords: '' })
+  assert.equal(text, 'He nods there. She sits down.')
+  assert.equal(cuts.length, 1)
+  assert.deepEqual(cuts[0].why.hits, [{ text: 'His knuckles turned white', source: 'structural' }])
+  assert.equal(cuts[0].why.verdict, 'whole')
+  assert.ok(cuts[0].why.guards.includes('fraction'))
+  assertSpanInvariant(original, cuts)
 })
 
 test('scorch deletes a verb whose infinitive is listed', async () => {

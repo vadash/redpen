@@ -153,7 +153,7 @@ test('recordOf returns the recorded original from either slot, else null', () =>
   const record = {
     original: worked,
     result: workedResult,
-    cuts: [{ kind: 'sentence', removed: 'Her breath hitches.' }],
+    cuts: [{ kind: 'sentence', removed: 'Her breath hitches.', span: [22, 41] }],
     spans: [],
   }
   assert.equal(recordOf({ mes: workedResult, extra: { redpen: record } })?.original, worked)
@@ -286,7 +286,7 @@ test('eligibility takes precedence over a recorded greeting', async () => {
   writeRecord(greeting, {
     original: text,
     result: text,
-    cuts: [{ kind: 'sentence', score: 0.9, removed: 'Recorded greeting' }],
+    cuts: [{ kind: 'sentence', score: 0.9, removed: 'Recorded greeting', span: [0, 17] }],
     spans: [[0, 8]],
   })
   const calls = []
@@ -551,7 +551,9 @@ test('processAll buckets cut, clean, failed, and recorded over eligible messages
   writeRecord(recorded, {
     original: recordedText,
     result: recordedText,
-    cuts: [{ kind: 'sentence', score: 0.9, removed: 'Recorded unique phrase remains.' }],
+    cuts: [
+      { kind: 'sentence', score: 0.9, removed: 'Recorded unique phrase remains.', span: [0, 31] },
+    ],
     spans: [[0, 10]],
   })
   const cleanText = 'He sets the cup down on the table.'

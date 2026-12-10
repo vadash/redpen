@@ -41,14 +41,28 @@
  * @typedef {Object} ScorchDecision
  * @property {boolean} whole
  * @property {Range[]} ranges
+ * @property {Match[]} matches
+ * @property {string[]} guards
  * @typedef {ModelDecision | ScorchDecision} Decision
+ * @typedef {Object} WhyHit
+ * @property {string} text
+ * @property {string} source
+ * @property {string} [lemma]
+ * @typedef {Object} ScorchWhy
+ * @property {WhyHit[]} hits
+ * @property {'partial' | 'whole'} verdict
+ * @property {string[]} guards
  * @typedef {Object} Cut
  * @property {string} kind
  * @property {number} [score]
  * @property {string} removed
+ * @property {Range} span
+ * @property {ScorchWhy} [why]
  * @typedef {Object} Match
  * @property {number} start
  * @property {number} end
+ * @property {string} [source]
+ * @property {string} [lemma]
  * @typedef {Object} ModelContext
  * @property {string} masked
  * @property {ReadonlyArray<readonly [number, number]>} statuses
@@ -76,6 +90,49 @@ import { HAS_WORD, sentenceDecisions } from './cut-text.js'
 import { DEFAULT_OPAQUE, splitList } from './lists.js'
 import { removeRanges } from './markup.js'
 import { mergeRanges } from './text.js'
+
+/**
+ * Why payload for one merged scorch range: the contributing decisions
+ * are those whose ranges overlap it, their matches inside it dedupe by
+ * span (first registration wins) and read in span order, and the guards
+ * union in report order.
+ * @param {ScorchDecision[]} planned
+ * @param {string} text
+ * @param {number} start
+ * @param {number} end
+ * @returns {ScorchWhy}
+ */
+function whyFor(planned, text, start, end) {
+  const contributors = planned.filter((entry) =>
+    entry.ranges.some(([rangeStart, rangeEnd]) => rangeStart < end && start < rangeEnd),
+  )
+  /** @type {Match[]} */
+  const inside = []
+  /** @type {Set<string>} */
+  const seen = new Set()
+  for (const entry of contributors) {
+    for (const match of entry.matches) {
+      if (match.start < start || match.end > end) continue
+      const key = `${match.start}:${match.end}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      inside.push(match)
+    }
+  }
+  inside.sort((a, b) => a.start - b.start || a.end - b.end)
+  const picked = new Set(contributors.flatMap((entry) => entry.guards))
+  return {
+    hits: inside.map((match) => ({
+      text: text.slice(match.start, match.end),
+      source: match.source ?? 'word',
+      ...(match.lemma ? { lemma: match.lemma } : {}),
+    })),
+    verdict: contributors.some((entry) => entry.whole) ? 'whole' : 'partial',
+    guards: ['fraction', 'below', 'dangling', 'verb-stranded', 'comma-trim'].filter((guard) =>
+      picked.has(guard),
+    ),
+  }
+}
 
 /**
  * Scorch ranges and cuts for `text`. Planning stays apart from the
@@ -109,7 +166,12 @@ async function scorchPlan(text, settings) {
 
   const ranges = mergeRanges(removals)
   const cuts = ranges
-    .map(([start, end]) => ({ kind: 'scorch', removed: text.slice(start, end).trim() }))
+    .map(([start, end]) => ({
+      kind: 'scorch',
+      removed: text.slice(start, end).trim(),
+      span: /** @type {Range} */ ([start, end]),
+      why: whyFor(planned, text, start, end),
+    }))
     .filter((cut) => cut.removed)
   if (cuts.length === 0) return { cuts: [], ranges: [] }
   return { cuts, ranges }
@@ -152,16 +214,23 @@ async function applyCuts(text, model, settings) {
             kind: at === 0 ? 'head' : 'tail',
             score: cut.score,
             removed: text.slice(start, end).trim(),
+            span: /** @type {Range} */ ([start, end]),
           }))
         : [
             {
               kind: cut.kind,
               score: cut.score,
               removed: text.slice(cut.ranges[0][0], cut.ranges[0][1]).trim(),
+              span: /** @type {Range} */ ([cut.ranges[0][0], cut.ranges[0][1]]),
             },
           ],
     ),
-    ...scorched.cuts,
+    // Scorch spans index the post-model text; map each back through the
+    // model removal so every cut span is in original coordinates.
+    ...scorched.cuts.map((cut) => ({
+      ...cut,
+      span: /** @type {Range} */ (mapSpans(text, removal?.dropped ?? [], [cut.span])[0]),
+    })),
   ]
   if (cuts.length === 0) return { text, cuts: [], spans: [], failed: false }
 

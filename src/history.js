@@ -2,10 +2,20 @@
 
 /**
  * @typedef {[number, number]} Range
+ * @typedef {Object} WhyHit
+ * @property {string} text
+ * @property {string} source
+ * @property {string} [lemma]
+ * @typedef {Object} ScorchWhy
+ * @property {WhyHit[]} hits
+ * @property {'partial' | 'whole'} verdict
+ * @property {string[]} guards
  * @typedef {Object} Cut
  * @property {string} kind
  * @property {number} [score]
  * @property {string} removed
+ * @property {Range} span
+ * @property {ScorchWhy} [why]
  * @typedef {Object} HistoryRecord
  * @property {string} original
  * @property {string} result
