@@ -147,7 +147,30 @@ test('pre contents are raw and fenced blocks are guarded in both lanes', async (
   assert.ok(parsed.scorchGuarded.some(([a, b]) => fenced.slice(a, b).includes('breath hitches')))
 })
 
-test('code contents are opaque by default for the model lane', async () => {
+test('code contents are raw in both lanes, whatever the scorch opaque setting', async () => {
   const text = 'She waits <code>Her breath hitches</code> there today now.'
   assert.equal(await run(text, ['Her breath hitches']), text)
+  assert.equal(await run(text, ['Her breath hitches'], { scorchOpaque: true }), text)
+})
+
+test('form control contents are never scorched, whatever the opaque settings', async () => {
+  const texts = [
+    'She waits <textarea>Her breath hitches</textarea> there today now.',
+    'She waits <select><option>Her breath hitches</option></select> there today now.',
+    'She waits <button>Her breath hitches</button> there today now.',
+  ]
+  const results = await Promise.all(
+    texts.map((text) => run(text, ['Her breath hitches'], { scorchOpaque: true, opaqueTags: '' })),
+  )
+  results.forEach((result, at) => {
+    assert.equal(result, texts[at])
+  })
+})
+
+test('a fence line inside a style block does not shift later fence pairing', async () => {
+  const text =
+    '<style>\n```\n</style>\nShe waits.\n```\nHer breath hitches. noted\n```\nHe stands there today.'
+  assert.equal(await run(text, ['Her breath hitches']), text)
+  const parsed = parseMarkup(text)
+  assert.ok(parsed.scorchGuarded.some(([a, b]) => text.slice(a, b).includes('breath hitches')))
 })

@@ -64,7 +64,10 @@
 import { HAS_WORD, blankRanges, mergeRanges, subtractRanges } from './text.js'
 import { splitList } from './lists.js'
 
-const RAW_TAGS = new Set(['style', 'script', 'svg', 'pre'])
+const RAW_TAGS = new Set(['style', 'script', 'svg', 'pre', 'code'])
+// Form controls are never prose: their content stays out of the scorch
+// lane even when `scorchOpaque` unblanks ordinary opaque tags.
+const TECHNICAL_TAGS = new Set(['textarea', 'input', 'select', 'option', 'button'])
 const VOID_TAGS = new Set([
   'area',
   'base',
@@ -193,37 +196,19 @@ function dropRanges(text, ranges) {
 const FENCE_LINE = /^```[^\n]*$/gmu
 
 /**
- * Fenced code blocks (```` ``` ```` at a line start): opening fence line,
- * raw content, closing fence line. An unclosed fence runs to EOF.
+ * Fence lines (```` ``` ```` at a line start) as bare lines, unpaired:
+ * pairing happens in `scanMarkup` when the scan actually reaches a
+ * fence outside a comment/raw block, so a ```` ``` ```` inside
+ * `<!-- -->`, `<style>` or `<pre>` cannot shift every later pairing.
  * @param {string} text
- * @returns {{ start: number, openEnd: number, closeStart: number, closeEnd: number, end: number }[]}
+ * @returns {{ start: number, lineEnd: number }[]}
  */
-function fenceRanges(text) {
-  /** @type {{ start: number, openEnd: number, closeStart: number, closeEnd: number, end: number }[]} */
+function fenceLines(text) {
+  /** @type {{ start: number, lineEnd: number }[]} */
   const found = []
-  /** @type {{ start: number, openEnd: number, closeStart: number, closeEnd: number, end: number } | null} */
-  let open = null
   for (const match of text.matchAll(FENCE_LINE)) {
-    const start = match.index
-    const lineEnd = start + match[0].length
-    const end = Math.min(text.length, lineEnd + 1)
-    if (!open) {
-      open = {
-        start,
-        openEnd: end,
-        closeStart: text.length,
-        closeEnd: text.length,
-        end: text.length,
-      }
-      continue
-    }
-    open.closeStart = start
-    open.closeEnd = lineEnd
-    open.end = end
-    found.push(open)
-    open = null
+    found.push({ start: match.index, lineEnd: match.index + match[0].length })
   }
-  if (open) found.push(open)
   return found
 }
 
@@ -246,7 +231,7 @@ function scanMarkup(text, { opaqueTags = [] } = {}) {
   const stack = []
   let at = 0
   let strayCloses = 0
-  const fences = fenceRanges(text)
+  const fences = fenceLines(text)
   let fenceAt = 0
 
   while (at < text.length) {
@@ -255,11 +240,15 @@ function scanMarkup(text, { opaqueTags = [] } = {}) {
     while (fenceAt < fences.length && fences[fenceAt].start < at) fenceAt++
     const fence = fences[fenceAt]
     if (fence && fence.start >= at && (start < 0 || start >= fence.start)) {
-      markupRanges.push([fence.start, fence.openEnd])
-      if (fence.closeStart > fence.openEnd) rawRanges.push([fence.openEnd, fence.closeStart])
-      if (fence.closeEnd > fence.closeStart) markupRanges.push([fence.closeStart, fence.closeEnd])
-      at = fence.end
-      fenceAt++
+      const openEnd = Math.min(text.length, fence.lineEnd + 1)
+      const closing = fences[fenceAt + 1]
+      const closeStart = closing ? closing.start : text.length
+      const closeEnd = closing ? closing.lineEnd : text.length
+      markupRanges.push([fence.start, openEnd])
+      if (closeStart > openEnd) rawRanges.push([openEnd, closeStart])
+      if (closeEnd > closeStart) markupRanges.push([closeStart, closeEnd])
+      at = closing ? Math.min(text.length, closeEnd + 1) : text.length
+      fenceAt += closing ? 2 : 1
       continue
     }
     if (start < 0) break
@@ -416,11 +405,16 @@ function parseMarkup(text, { opaqueTags = [], scorchOpaque = false } = {}) {
     breaks.push(tag.openEnd - 1)
     if (tag.closeEnd) breaks.push(tag.closeEnd - 1)
   }
-  // Raw blocks (style/script/svg/pre, fenced code) also end sentences.
+  // Raw blocks (style/script/svg/pre/code, fenced code) also end sentences.
   for (const [rawStart, rawEnd] of rawRanges) {
     if (rawStart > 0) breaks.push(rawStart - 1)
     if (rawEnd < text.length) breaks.push(rawEnd)
   }
+  // Technical tags keep their content out of the scorch lane always.
+  /** @type {Range[]} */
+  const technicalRanges = tags
+    .filter((tag) => TECHNICAL_TAGS.has(tag.name))
+    .map((tag) => /** @type {Range} */ ([tag.openEnd, tag.closeStart ?? tag.end]))
   const modelMasked = blankRanges(
     text,
     [...markupRanges, ...rawRanges, ...unclosed, ...opaqueRanges],
@@ -428,13 +422,20 @@ function parseMarkup(text, { opaqueTags = [], scorchOpaque = false } = {}) {
   )
   const scorchMasked = blankRanges(
     text,
-    [...markupRanges, ...rawRanges, ...unclosed, ...(scorchOpaque ? [] : opaqueRanges)],
+    [
+      ...markupRanges,
+      ...rawRanges,
+      ...unclosed,
+      ...technicalRanges,
+      ...(scorchOpaque ? [] : opaqueRanges),
+    ],
     breaks,
   )
   const modelGuarded = frozenRanges([...opaqueRanges, ...rawRanges, ...unclosed])
   const scorchGuarded = frozenRanges([
     ...rawRanges,
     ...unclosed,
+    ...technicalRanges,
     ...(scorchOpaque ? [] : opaqueRanges),
   ])
   const tokenRanges = frozenRanges([...markupRanges, ...rawRanges])
