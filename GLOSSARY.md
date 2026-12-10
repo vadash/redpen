@@ -5,7 +5,7 @@ Redpen cuts slop from model-written roleplay prose without rewriting it.
 ## Language
 
 **Scorch**:
-The deterministic pass that deletes listed legal words and phrases from a reply, then removes the containing sentence or quote when the deletion would leave a fragment.
+The deterministic pass that deletes listed words and phrases from a reply, then removes the containing sentence or quote when the deletion would leave a fragment.
 _Avoid_: word filter, second bot, second pass
 
 **Dialogue**:
