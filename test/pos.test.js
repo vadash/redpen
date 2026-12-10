@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { DEFAULT_WORDS, splitList } from '../src/lists.js'
-import { entryLemmas } from '../src/pos.js'
+import { analyzeSentences, entryLemmas } from '../src/pos.js'
 
 const SINGLE_WORD = /^[\p{L}\p{N}]+$/u
 
@@ -22,4 +22,16 @@ test('built-in gerund nouns do not lemmatize to ordinary verbs', async () => {
   assert.equal(lemmas.has('V:hear'), false)
   assert.equal(lemmas.has('V:file'), false)
   assert.equal(lemmas.has('V:bind'), false)
+})
+
+test('a plain analysis reuses the warm structural slice cache', async () => {
+  const text = 'Cacheprobe zqxw sentence parses here now.'
+  const structural = await analyzeSentences(text)
+  const plain = await analyzeSentences(text, undefined, { structural: false })
+  const [key] = structural.tagsBySpan.keys()
+  assert.ok(key)
+  // Same array instance proves the second call read the `s:` entry
+  // instead of re-parsing into a `p:` entry.
+  assert.equal(plain.tagsBySpan.get(key), structural.tagsBySpan.get(key))
+  assert.deepEqual(plain.structural, [])
 })
