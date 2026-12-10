@@ -903,6 +903,30 @@ test('a cut quote capitalises its orphaned lowercase attribution', async () => {
   )
 })
 
+test('a scorch cut at a sentence opening capitalises the orphaned lowercase letter', async () => {
+  assert.equal(
+    (await scorch('No no no, you moved the cup today now please.', { customWords: 'No no no' }))
+      .text,
+    'You moved the cup today now please.',
+  )
+  assert.equal(
+    (
+      await scorch('For the record, she left the room today now.', {
+        customWords: 'For the record',
+      })
+    ).text,
+    'She left the room today now.',
+  )
+  assert.equal(
+    (
+      await scorch('She moved the cup, no no no, today now please.', {
+        customWords: 'no no no',
+      })
+    ).text,
+    'She moved the cup, today now please.',
+  )
+})
+
 test('fallen quotes take the condemned quote whole and spare viable remainders', async () => {
   const cases = [
     [

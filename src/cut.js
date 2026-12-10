@@ -16,7 +16,13 @@
 /** @typedef {import('./types.js').ModelContext} ModelContext */
 /** @typedef {import('./types.js').ScorchContext} ScorchContext */
 
-import { capitaliseAttributions, capitaliseHeads, cleanup, mapSpans } from './cut-finish.js'
+import {
+  capitaliseAttributions,
+  capitaliseHeads,
+  capitaliseScorchHeads,
+  cleanup,
+  mapSpans,
+} from './cut-finish.js'
 import { modelCuts } from './cut-model.js'
 import { scorchDecide } from './cut-scorch.js'
 import { overlapsGuarded } from './cut-text.js'
@@ -231,14 +237,15 @@ async function applyCuts(text, model, settings) {
     const [mapped] = mapSpans(text, dropped, /** @type {Range[]} */ ([[start, end]]))
     return mapped ? text.slice(mapped[0], mapped[1]) : ''
   })
-  const cutText =
-    scorched.ranges.length > 0
-      ? capitaliseAttributions(
-          intermediate,
-          scorched.ranges,
-          removeRanges(intermediate, scorched.ranges),
-        )
-      : intermediate
+  let cutText = intermediate
+  if (scorched.ranges.length > 0) {
+    const scorchRemoval = removeRanges(intermediate, scorched.ranges)
+    const attributed = capitaliseAttributions(intermediate, scorched.ranges, scorchRemoval)
+    cutText = capitaliseScorchHeads(intermediate, scorched.ranges, {
+      text: attributed,
+      dropped: scorchRemoval.dropped,
+    })
+  }
   const cuts = reportCuts(text, model, scorched.cuts, dropped)
   if (cuts.length === 0) return { text, cuts: [], spans: [], failed: false }
 
