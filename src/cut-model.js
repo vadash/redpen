@@ -40,7 +40,7 @@ const FRAGMENT_SENTENCE = /^[\p{L}\p{N}][\p{L}\p{N}'’_-]*\.$/u
 const TAIL_PUNCTUATION = new Set([',', ';', '—', '–'])
 const META_SENTENCE =
   /^the sentence\s+(?:dies|never lands|never arrives|trails off|fades|stops)\.$/iu
-const INTERRUPTED_END = /[—–]\s*["”»]?\s*$/u
+const INTERRUPTED_END = /(?:[—–-]|…|\.\.\.|[^.!?…\s]\s+)["”»]?\s*$/u
 const CLAUSE_OPENERS = new Set([
   'and',
   'but',
@@ -185,13 +185,15 @@ function isHotRun(run) {
 }
 
 /**
+ * Tail span starting at word index `w`, or null when the suffix after `w`
+ * is not a hot run behind a clause boundary (punctuation, a clause
+ * opener, or an opener right after punctuation).
  * @param {ScoredPiece[]} scored
+ * @param {ScoredPiece[]} words
+ * @param {number} w
  * @returns {{ start: number, end: number } | null}
  */
-function tailOf(scored, keptCredit = 0) {
-  const words = wordPieces(scored)
-  const w = words.findIndex(hot)
-  if (w + keptCredit < MIN_WORDS_KEPT) return null
+function tailSpanAt(scored, words, w) {
   const tail = words.slice(w)
   const last = /** @type {ScoredPiece} */ (tail.at(-1))
   if (!hot(last) || !isHotRun(tail)) return null
@@ -211,6 +213,45 @@ function tailOf(scored, keptCredit = 0) {
     if (!COORDINATORS.has(openerWord)) return { start: opener.start, end }
   }
   return null
+}
+
+/**
+ * @param {ScoredPiece[]} scored
+ * @returns {{ start: number, end: number } | null}
+ */
+function tailOf(scored, keptCredit = 0) {
+  const words = wordPieces(scored)
+  const w = words.findIndex(hot)
+  if (w < 0 || w + keptCredit < MIN_WORDS_KEPT) return null
+  return tailSpanAt(scored, words, w)
+}
+
+/**
+ * Every clause-boundary tail candidate, primary first. A hot word early
+ * in a clean action clause can be context bleed from a slop tail; the
+ * later clause splits here let `readsClean` judge the isolated prefix
+ * instead of losing the whole sentence to the first hot index.
+ * @param {ScoredPiece[]} scored
+ * @returns {{ start: number, end: number }[]}
+ */
+function tailCandidates(scored, keptCredit = 0) {
+  const words = wordPieces(scored)
+  /** @type {{ start: number, end: number }[]} */
+  const found = []
+  /** @type {Set<number>} */
+  const seen = new Set()
+  const primary = tailOf(scored, keptCredit)
+  if (primary) {
+    found.push(primary)
+    seen.add(primary.start)
+  }
+  for (let w = Math.max(1, MIN_WORDS_KEPT - keptCredit); w < words.length; w++) {
+    const span = tailSpanAt(scored, words, w)
+    if (!span || seen.has(span.start)) continue
+    seen.add(span.start)
+    found.push(span)
+  }
+  return found
 }
 
 /**
@@ -283,6 +324,35 @@ function headOf(scored) {
   const remainder = words[last + 1]
   if (!remainder || !opensSentence(remainder)) return null
   return { start: first.start, end: after.end }
+}
+
+/**
+ * Every leading-clause head candidate, primary first: each clause
+ * punctuation position whose leading words read hot and whose remainder
+ * can open a sentence. `modelHead` commits one only when the isolated
+ * remainder (or its core after a tail strip) reads clean.
+ * @param {ScoredPiece[]} scored
+ * @returns {{ start: number, end: number }[]}
+ */
+function headCandidates(scored) {
+  const words = wordPieces(scored)
+  const [first] = words
+  if (!first || !hot(first)) return []
+  const atWord = new Map(scored.map((piece, index) => [piece, index]))
+  const primary = headOf(scored)
+  /** @type {{ start: number, end: number }[]} */
+  const found = primary ? [primary] : []
+  /** @type {Set<number>} */
+  const seen = new Set(found.map((span) => span.end))
+  for (let last = 0; last + 1 + MIN_WORDS_KEPT <= words.length; last++) {
+    if (!hot(words[last]) || !isHotRun(words.slice(0, last + 1))) continue
+    const after = scored[/** @type {number} */ (atWord.get(words[last])) + 1]
+    if (!after || !TAIL_PUNCTUATION.has(after.text) || seen.has(after.end)) continue
+    if (!opensSentence(words[last + 1])) continue
+    seen.add(after.end)
+    found.push({ start: first.start, end: after.end })
+  }
+  return found
 }
 
 /**
@@ -377,12 +447,14 @@ async function modelHead(body, head, score, keptCredit, top) {
 }
 
 /**
- * Hot stats of a scored body plus its partial-cut spans and the remainder texts each validates against. Spans stay null unless the body is partially hot at or over threshold with tail cuts on.
+ * Hot stats of a scored body plus its partial-cut candidates. Spans stay
+ * empty unless the body is partially hot at or over threshold with tail
+ * cuts on. Each candidate validates against its own isolated remainder.
  * @param {string} body
  * @param {ScoredPiece[]} scored
  * @param {Settings} settings
  * @param {number} keptCredit
- * @returns {Promise<{ top: number, wordCount: number, hotCount: number, tail: Span | null, head: Span | null, tailText: string | null, headText: string | null }>}
+ * @returns {Promise<{ top: number, wordCount: number, hotCount: number, tails: Span[], heads: Span[] }>}
  */
 async function partialCuts(body, scored, settings, keptCredit) {
   const words = wordPieces(scored)
@@ -393,27 +465,21 @@ async function partialCuts(body, scored, settings, keptCredit) {
     hotWords.length < words.length &&
     top >= settings.threshold &&
     settings.cutTails
-  const tail = partiallyHot ? tailOf(scored, keptCredit) : null
-  let head = partiallyHot ? headOf(scored) : null
-  if (head) {
-    const candidate = head
-    if (
-      !(await remainderHasVerb(
-        body,
-        words.filter((w) => w.start >= candidate.end),
-      ))
+  const tails = partiallyHot ? tailCandidates(scored, keptCredit) : []
+  const headSpans = partiallyHot ? headCandidates(scored) : []
+  const heads = (
+    await Promise.all(
+      headSpans.map(async (span) =>
+        (await remainderHasVerb(
+          body,
+          words.filter((w) => w.start >= span.end),
+        ))
+          ? span
+          : null,
+      ),
     )
-      head = null
-  }
-  return {
-    top,
-    wordCount: words.length,
-    hotCount: hotWords.length,
-    tail,
-    head,
-    tailText: tail ? body.slice(0, tail.start) + body.slice(tail.end) : null,
-    headText: head ? body.slice(0, head.start) + body.slice(head.end) : null,
-  }
+  ).flatMap((span) => (span ? [span] : []))
+  return { top, wordCount: words.length, hotCount: hotWords.length, tails, heads }
 }
 
 /**
@@ -431,10 +497,12 @@ async function modelSentence(body, score, settings, keptCredit = 0) {
     settings.cutSentences ? { kind: 'sentence', score: partial.top } : null
   )
   if (partial.hotCount === partial.wordCount) return whole
-  if (partial.tail && partial.tailText && (await readsClean(partial.tailText, score)))
-    return { kind: 'tail', score: partial.top, ...partial.tail }
-  if (partial.head) {
-    const headed = await modelHead(body, partial.head, score, keptCredit, partial.top)
+  for (const tail of partial.tails) {
+    const tailText = body.slice(0, tail.start) + body.slice(tail.end)
+    if (await readsClean(tailText, score)) return { kind: 'tail', score: partial.top, ...tail }
+  }
+  for (const head of partial.heads) {
+    const headed = await modelHead(body, head, score, keptCredit, partial.top)
     if (headed) return headed
   }
   return partial.hotCount * 2 > partial.wordCount ? whole : null

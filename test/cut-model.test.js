@@ -440,3 +440,36 @@ test('a tail at a bare with-opener is kept, after clause punctuation is cut', as
     'He stood there.',
   )
 })
+
+test('a clause tail is rescued when an early hot word is context bleed', async () => {
+  // `grabs` reads hot only while the slop tail is in context; scored alone
+  // the action prefix is clean, so the tail (not the whole sentence) goes.
+  const byContext = (value) => {
+    const bleeding = value.includes('sentence dies')
+    const hotWords = new Set(
+      bleeding
+        ? ['grabs', 'the', 'sentence', 'dies', 'in', 'middle']
+        : ['the', 'sentence', 'dies', 'in', 'middle'],
+    )
+    return pieces(value).map((piece) => ({
+      ...piece,
+      prob: hotWords.has(piece.text.toLowerCase()) ? 0.99 : 0.01,
+    }))
+  }
+  const settings = { ...DEFAULTS, useDefaultWords: false, customWords: '', threshold: 0.9 }
+  const { text } = await redpen(
+    'She grabs his sleeve firmly, and the sentence dies in the middle.',
+    byContext,
+    settings,
+  )
+  assert.equal(text, 'She grabs his sleeve firmly.')
+})
+
+test('a meta sentence after ellipsis- or hyphen-interrupted speech is spared', async () => {
+  const settings = { threshold: 0.5 }
+  for (const opener of ['"I think..."', '"I think-"', '"I think…', '"I think ']) {
+    const text = `${opener} The sentence dies.`
+    // biome-ignore lint/performance/noAwaitInLoops: sequential variants share one scorer
+    assert.equal(await run(text, ['The sentence dies'], settings), text)
+  }
+})
