@@ -1,14 +1,14 @@
-import { readFile, readdir, stat } from 'node:fs/promises'
+import { readFile, readdir, stat, writeFile } from 'node:fs/promises'
 import { glob } from 'node:fs/promises'
 import { join } from 'node:path'
 import { DEFAULTS, redpen } from '../src/cut.js'
 import { recordOf } from '../src/history.js'
 import { scanMarkup } from '../src/markup.js'
+import { buildDebugExport } from '../src/debug-export.js'
 import { loadScorer } from '../src/model.js'
 import process from 'node:process'
-
 const USAGE =
-  'Usage: node scripts/lab.js <chat.jsonl|dir|glob> [...] [--threshold=N] [--scorch-opaque] [--aggressive] [--erotica] [--summary-only]'
+  'Usage: node scripts/lab.js <chat.jsonl|dir|glob> [...] [--threshold=N] [--scorch-opaque] [--aggressive] [--erotica] [--summary-only] [--debug-out=path]'
 const SNIPPET = 120
 const KINDS = ['sentence', 'tail', 'head', 'both', 'scorch']
 const GLOB_CHARS = /[*?{[]/u
@@ -19,6 +19,8 @@ const args = process.argv.slice(2)
 const flags = args.filter((arg) => arg.startsWith('--'))
 const inputs = args.filter((arg) => !arg.startsWith('--'))
 const thresholdFlag = flags.find((flag) => flag.startsWith('--threshold='))
+const debugOutFlag = flags.find((flag) => flag.startsWith('--debug-out='))
+const debugOut = debugOutFlag ? debugOutFlag.slice('--debug-out='.length) : null
 const settings = {
   ...DEFAULTS,
   ...(thresholdFlag ? { threshold: Number(thresholdFlag.slice('--threshold='.length)) } : {}),
@@ -33,6 +35,7 @@ if (
   flags.some(
     (flag) =>
       !flag.startsWith('--threshold=') &&
+      !flag.startsWith('--debug-out=') &&
       !['--scorch-opaque', '--aggressive', '--erotica', '--summary-only'].includes(flag),
   )
 ) {
@@ -110,6 +113,8 @@ let files = 0
 let messages = 0
 let changed = 0
 let unbalanced = 0
+/** @type {{ messageIndex: number, swipeIndex: number, record: { original: string, result: string, cuts: unknown[], spans: unknown[] } }[]} */
+const debugItems = []
 let skippedTotal = 0
 let whole = 0
 let partial = 0
@@ -133,6 +138,13 @@ try {
         const balance = tagBalance(after)
         if (after !== text) changed++
         if (!balance.balanced) unbalanced++
+        if (debugOut) {
+          debugItems.push({
+            messageIndex: messages - 1,
+            swipeIndex: 0,
+            record: { original: text, result: after, cuts, spans: [] },
+          })
+        }
         for (const cut of cuts) {
           byKind.set(cut.kind, (byKind.get(cut.kind) ?? 0) + 1)
           if (cut.kind === 'sentence' || cut.why?.verdict === 'whole') whole++
@@ -154,6 +166,24 @@ try {
         for (const cut of cuts) console.log(`  ${cut.kind}: ${snippet(cut.removed ?? '')}`)
       }
     }
+  }
+  if (debugOut) {
+    const out = buildDebugExport({
+      items: /** @type {Parameters<typeof buildDebugExport>[0]['items']} */ (debugItems),
+      settings,
+      messages,
+      exportedAt: new Date().toISOString(),
+    })
+    // Token-lean for LLM import: compact JSON, and no builtinListText (the
+    // multi-KB word-list dump the plugin export carries; each cut's why.hits
+    // already name the matched entries).
+    const lean = JSON.stringify(out, (key, value) =>
+      key === 'builtinListText' ? undefined : value,
+    )
+    await writeFile(debugOut, `${lean}\n`, 'utf8')
+    console.log(
+      `debug export: ${debugOut} (${out.summary.cuts} cuts in ${out.summary.cutMessages} messages)`,
+    )
   }
 } catch (error) {
   console.error('Lab failed:', error)
