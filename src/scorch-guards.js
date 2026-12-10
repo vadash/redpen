@@ -22,7 +22,10 @@ const DANGLING_TAGS = new Set(['Determiner', 'Possessive', 'Preposition'])
 const DANGLING_WORDS = new Set(['the', 'a', 'an', 'my', 'his', 'their', 'of', 'on', 'no', 'like'])
 const GAP_PUNCTUATION = /[^\s\p{L}\p{N}]/u
 const CLAUSE_BOUNDARY = /[,.;:!?…]/u
-const CLOSING_QUOTE_COMMA = /[,;:]\s*["”’»]\s*$/u
+const CLAUSE_BOUNDARY_OR_DASH = /[,.;:!?…—]/gu
+const ALL_BLANK = /^\s*$/u
+const SMART_CLOSING_QUOTE_COMMA = /[,;:]\s*[”’»]\s*$/u
+const STRAIGHT_CLOSING_QUOTE_COMMA = /[,;:]\s*"\s*$/u
 // Guard names in why-report order; the one encoding every consumer filters.
 const GUARD_ORDER = Object.freeze([
   'fraction',
@@ -187,9 +190,18 @@ function strandsSubject(sentence, context, inSentence, match) {
       candidate.tags.some((tag) => tag === 'Noun' || tag === 'Pronoun'),
   )
   if (!removedNoun) return false
+  // Scope the before-scan to the current clause: a verb in an earlier
+  // clause (`You drive, obviously, and the concessions [budget] is ...`)
+  // must not suppress the subject guard on this clause.
+  const prefix = context.masked.slice(sentence.start, match.start)
+  const boundary = Math.max(
+    -1,
+    ...[...prefix.matchAll(CLAUSE_BOUNDARY_OR_DASH)].map((m) => /** @type {number} */ (m.index)),
+  )
+  const clauseStart = sentence.start + boundary + 1
   const before = found.filter(
     (candidate) =>
-      candidate.start >= sentence.start &&
+      candidate.start >= clauseStart &&
       candidate.end <= match.start &&
       !removedBy(candidate, inSentence),
   )
@@ -200,9 +212,12 @@ function strandsSubject(sentence, context, inSentence, match) {
 }
 
 /**
- * Kept head word before a match, walking left over kept adjectives and
- * adverbs: `a sterile [procedure],` strands the `a`, not the adjacent
- * `sterile`.
+ * Kept head word before a match, walking left over kept adjectives,
+ * adverbs, and noun adjuncts that sit inside a noun phrase (preceded
+ * by a determiner, possessive, adjective, or adverb with no clause
+ * boundary between): `the concessions [budget]`, `the read [receipt]`,
+ * `her own nail [rule]` strand the determiner/possessive, not the
+ * adjacent adjunct noun. `a sterile [procedure],` strands the `a`.
  * @param {Sentence} sentence
  * @param {ScorchContext} context
  * @param {Match[]} inSentence
@@ -212,10 +227,8 @@ function strandsSubject(sentence, context, inSentence, match) {
  */
 function danglingHead(sentence, context, inSentence, match, piece) {
   let head = piece
-  while (
-    head.tags.some((tag) => tag === 'Adjective' || tag === 'Adverb') &&
-    !CLAUSE_BOUNDARY.test(context.masked.slice(head.end, match.start))
-  ) {
+  const npTags = ['Determiner', 'Possessive', 'Adjective', 'Adverb', 'Ordinal', 'Value']
+  while (!CLAUSE_BOUNDARY.test(context.masked.slice(head.end, match.start))) {
     const prev = keptBefore(
       context.found,
       sentence,
@@ -223,11 +236,16 @@ function danglingHead(sentence, context, inSentence, match, piece) {
       inSentence,
     )
     if (!prev) break
+    const isModifier =
+      head.tags.some((tag) => tag === 'Adjective' || tag === 'Adverb') ||
+      (head.tags.includes('Noun') &&
+        prev.tags.some((tag) => npTags.includes(tag)) &&
+        !CLAUSE_BOUNDARY.test(context.masked.slice(prev.end, head.start)))
+    if (!isModifier) break
     head = prev
   }
   return head
 }
-
 /**
  * Whether the kept head word before a match is stranded by what follows
  * the span: nothing, punctuation, or (for a determiner-like head) a verb,
@@ -278,6 +296,101 @@ function strandsFollowing(sentence, context, inSentence, match, piece, head) {
   )
 }
 
+const COORDINATOR_WORDS = new Set(['and', 'or', 'but', 'nor', 'so', 'yet'])
+const COMPLEMENT_VERBS = new Set([
+  'keep',
+  'keeps',
+  'kept',
+  'make',
+  'makes',
+  'made',
+  'find',
+  'finds',
+  'found',
+  'call',
+  'calls',
+  'called',
+  'leave',
+  'leaves',
+  'left',
+  'consider',
+  'considers',
+  'considered',
+])
+const PRONOUN_OBJECTS = new Set(['it', 'that', 'them'])
+
+/**
+ * Whether a match deletes the second conjunct after a kept coordinator:
+ * `Powerful and [wrecked], both` leaves `Powerful and , both`.
+ * @param {Sentence} sentence
+ * @param {ScorchContext} context
+ * @param {Match[]} inSentence
+ * @param {Match} match
+ * @param {ScorchPiece} piece
+ * @returns {boolean}
+ */
+function strandsCoordinator(sentence, context, inSentence, match, piece) {
+  if (!COORDINATOR_WORDS.has(piece.text.toLowerCase())) return false
+  const after = keptAfter(context.found, sentence, match, inSentence, piece)
+  if (!after) return true
+  return GAP_PUNCTUATION.test(context.masked.slice(match.end, after.start))
+}
+
+/**
+ * Whether a match deletes a transitive verb's object or an object
+ * complement, stranding the kept verb/pronoun: `She does [the math] out
+ * loud`, `she counts [terms] on her fingers`, `keep it [professional].`
+ * @param {Sentence} sentence
+ * @param {ScorchContext} context
+ * @param {Match[]} inSentence
+ * @param {Match} match
+ * @param {ScorchPiece} piece
+ * @returns {boolean}
+ */
+function strandsComplement(sentence, context, inSentence, match, piece) {
+  const { found } = context
+  const after = keptAfter(found, sentence, match, inSentence, piece)
+  const gap = after ? context.masked.slice(match.end, after.start) : ''
+  const noComplement =
+    !after ||
+    GAP_PUNCTUATION.test(gap) ||
+    after.tags.some((tag) => tag === 'Preposition' || tag === 'Conjunction')
+  if (!noComplement) return false
+  const removedTags = found.filter(
+    (candidate) => candidate.start >= match.start && candidate.end <= match.end,
+  )
+  if (
+    PRONOUN_OBJECTS.has(piece.text.toLowerCase()) &&
+    piece.tags.includes('Pronoun') &&
+    removedTags.some((candidate) =>
+      candidate.tags.some((tag) => tag === 'Adjective' || tag === 'Noun'),
+    )
+  ) {
+    const verb = keptBefore(found, sentence, { start: piece.start, end: piece.start }, inSentence)
+    if (verb && COMPLEMENT_VERBS.has(verb.text.toLowerCase())) return true
+  }
+  if (
+    !piece.tags.includes('Verb') ||
+    isCopulaPiece(piece) ||
+    piece.tags.includes('Auxiliary') ||
+    !removedTags.some((candidate) => candidate.tags.includes('Noun'))
+  )
+    return false
+  const prefix = context.masked.slice(sentence.start, piece.start)
+  const boundary = Math.max(
+    -1,
+    ...[...prefix.matchAll(CLAUSE_BOUNDARY_OR_DASH)].map((m) => /** @type {number} */ (m.index)),
+  )
+  const clauseStart = sentence.start + boundary + 1
+  return found.some(
+    (candidate) =>
+      candidate.start >= clauseStart &&
+      candidate.end <= piece.start &&
+      !removedBy(candidate, inSentence) &&
+      candidate.tags.some((tag) => tag === 'Noun' || tag === 'Pronoun'),
+  )
+}
+
 /**
  * Whether a partial cut strands a determiner, possessive, or preposition:
  * the kept word before the span is such a function word and what follows
@@ -307,6 +420,8 @@ function leavesDangling(sentence, context, inSentence) {
     if (strandsSubject(sentence, context, inSentence, match)) return true
     const piece = keptBefore(found, sentence, match, inSentence)
     if (!piece) continue
+    if (strandsCoordinator(sentence, context, inSentence, match, piece)) return true
+    if (strandsComplement(sentence, context, inSentence, match, piece)) return true
     const head = danglingHead(sentence, context, inSentence, match, piece)
     if (strandsFollowing(sentence, context, inSentence, match, piece, head)) return true
   }
@@ -372,6 +487,27 @@ function belowFloors(counts) {
   return counts.keptPieces < MIN_WORDS_KEPT || counts.keptContent < MIN_CONTENT_WORDS_KEPT
 }
 /**
+ * Whether the text before `match` ends in `,"`: a comma then a *closing*
+ * quote. Smart closing quotes qualify outright; a straight quote only
+ * when it ends a known quote range at `match.start` — never a `, "`
+ * opening dialogue (`she narrates, "canon shade"`).
+ * @param {Sentence} sentence
+ * @param {ScorchContext} context
+ * @param {Match} match
+ * @returns {boolean}
+ */
+function closingQuoteComma(sentence, context, match) {
+  const before = context.masked.slice(sentence.start, match.start)
+  if (SMART_CLOSING_QUOTE_COMMA.test(before)) return true
+  if (!STRAIGHT_CLOSING_QUOTE_COMMA.test(before)) return false
+  return context.quotes.some(
+    ([quoteStart, quoteEnd]) =>
+      quoteEnd <= match.start &&
+      quoteStart < quoteEnd &&
+      ALL_BLANK.test(context.masked.slice(quoteEnd, match.start)),
+  )
+}
+/**
  * Whether a match trims a comma-led clause (`She set the mug down,
  * her knuckles turning white.`): the match starts at the comma
  * (structural spans extended over their possessive), or right after a
@@ -389,11 +525,7 @@ function belowFloors(counts) {
  */
 function trimsCommaClause(sentence, context, inSentence) {
   for (const match of inSentence) {
-    if (
-      !isCommaLed(context, match) &&
-      !CLOSING_QUOTE_COMMA.test(context.masked.slice(sentence.start, match.start))
-    )
-      continue
+    if (!isCommaLed(context, match) && !closingQuoteComma(sentence, context, match)) continue
     const before = segmentsIn(context, sentence.start, match.start).filter(
       (segment) => !removedBy(segment, inSentence),
     )
