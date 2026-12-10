@@ -131,5 +131,7 @@ interface ToastrHost {
   error: (message: string, title?: string) => void
 }
 
-declare var SillyTavern: SillyTavernHost
-declare var toastr: ToastrHost | undefined
+interface GlobalThis {
+  SillyTavern: SillyTavernHost
+  toastr: ToastrHost | undefined
+}
