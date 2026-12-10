@@ -65,7 +65,16 @@ test('worked example: scorch cut exports why, span and ±2 context', () => {
   )
   assert.equal(out.exportedAt, '20261210-120000')
   assert.deepEqual(out.settings, SETTINGS)
-  assert.deepEqual(out.summary, { messages: 7, cutMessages: 1, cuts: 1 })
+  assert.deepEqual(out.summary, {
+    messages: 7,
+    cutMessages: 1,
+    cuts: 1,
+    breakdown: {
+      byKind: { scorch: 1 },
+      verdicts: { whole: 1, partial: 0 },
+      guards: { fraction: 1 },
+    },
+  })
   assert.equal(out.entries.length, 1)
   assert.equal(out.entries[0].messageIndex, 3)
   assert.equal(out.entries[0].swipeIndex, 1)
@@ -181,7 +190,12 @@ test('eligibility: legacy-only records yield no entries, scanned count preserved
   )
 
   assert.deepEqual(out.entries, [])
-  assert.deepEqual(out.summary, { messages: 5, cutMessages: 0, cuts: 0 })
+  assert.deepEqual(out.summary, {
+    messages: 5,
+    cutMessages: 0,
+    cuts: 0,
+    breakdown: { byKind: {}, verdicts: { whole: 0, partial: 0 }, guards: {} },
+  })
 })
 
 test('eligibility: mixed records export spanned cuts only, in input order, model cuts without why', () => {
@@ -217,7 +231,16 @@ test('eligibility: mixed records export spanned cuts only, in input order, model
     9,
   )
 
-  assert.deepEqual(out.summary, { messages: 9, cutMessages: 2, cuts: 2 })
+  assert.deepEqual(out.summary, {
+    messages: 9,
+    cutMessages: 2,
+    cuts: 2,
+    breakdown: {
+      byKind: { sentence: 1, scorch: 1 },
+      verdicts: { whole: 1, partial: 0 },
+      guards: {},
+    },
+  })
   assert.deepEqual(
     out.entries.map((entry) => entry.messageIndex),
     [4, 2],

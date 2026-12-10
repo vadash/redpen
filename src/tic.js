@@ -413,6 +413,15 @@ function rowsFrom(candidates, options) {
     const pattern = regexOf(entry, false)
     return pattern ? [pattern] : []
   })
+  // Plain listed entries suppress by whole-word match inside a surface
+  // form: scorch already cuts them, so a containing phrase is not new.
+  /** @type {RegExp[]} */
+  const plainPatterns = [...(options.listed ?? [])].flatMap((entry) => {
+    if (regexOf(entry, false)) return []
+    const literal = entry.trim()
+    if (!literal) return []
+    return [new RegExp(`(?<![\\p{L}\\p{N}])${escapeLiteral(literal)}(?![\\p{L}\\p{N}])`, 'iu')]
+  })
   /** @type {TicRow[]} */
   const rows = candidates
     .filter((occurrence) => occurrence.length === longestBySet.get(occurrence.setKey))
@@ -421,6 +430,11 @@ function rowsFrom(candidates, options) {
         !dismissed.has(occurrence.key) &&
         !adopted.has(occurrence.key) &&
         !listed.has(occurrence.phrase.toLowerCase()) &&
+        !plainPatterns.some((pattern) =>
+          [occurrence.phrase, ...occurrence.surfaceForms].some((form) =>
+            pattern.test(form.replace(WHITESPACE_RUN, ' ')),
+          ),
+        ) &&
         !listedPatterns.some((pattern) =>
           [occurrence.phrase, ...occurrence.surfaceForms].some((form) => pattern.test(form)),
         ) &&

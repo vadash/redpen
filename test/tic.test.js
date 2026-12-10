@@ -294,6 +294,11 @@ test('hides a row a listed regex already catches, even when the entry differs', 
   }
 })
 
+test('hides a row a plain listed entry already covers inside its forms', async () => {
+  assert.deepEqual(await findTics(workedMessages(), { listed: ['knuckles'] }), [])
+  assert.deepEqual(await findTics(workedMessages(), { listed: ['turning white'] }), [])
+})
+
 test('never forms a gram across a quote boundary', async () => {
   const closing = [
     { mes: 'Hello.' },

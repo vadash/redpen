@@ -55,6 +55,7 @@ import { sentences } from './text.js'
  * @property {number} messages
  * @property {number} cutMessages
  * @property {number} cuts
+ * @property {{ byKind: Record<string, number>, verdicts: { whole: number, partial: number }, guards: Record<string, number> }} breakdown Counts by cut kind, scorch verdict (model cuts carry no verdict), and guard name.
  * @typedef {Object} DebugExport
  * @property {string} version
  * @property {string} exportedAt
@@ -92,6 +93,28 @@ function contextOf(original, found, span) {
     target: slice(first, last),
     after: last + 1 < found.length ? slice(last + 1, Math.min(found.length - 1, last + 2)) : '',
   }
+}
+/**
+ * Summary breakdown over exported entries: counts by cut kind, scorch
+ * verdict (model cuts carry no verdict), and guard name.
+ * @param {DebugEntry[]} entries
+ * @returns {{ byKind: Record<string, number>, verdicts: { whole: number, partial: number }, guards: Record<string, number> }}
+ */
+function breakdownOf(entries) {
+  /** @type {Record<string, number>} */
+  const byKind = {}
+  const verdicts = { whole: 0, partial: 0 }
+  /** @type {Record<string, number>} */
+  const guards = {}
+  for (const entry of entries) {
+    for (const cut of entry.cuts) {
+      byKind[cut.kind] = (byKind[cut.kind] ?? 0) + 1
+      if (!cut.why) continue
+      verdicts[cut.why.verdict]++
+      for (const guard of cut.why.guards) guards[guard] = (guards[guard] ?? 0) + 1
+    }
+  }
+  return { byKind, verdicts, guards }
 }
 
 /**
@@ -139,7 +162,12 @@ export function buildDebugExport(input) {
     version: '6.0.0', // Keep in sync with manifest.json.
     exportedAt: input.exportedAt,
     settings: input.settings,
-    summary: { messages: input.messages, cutMessages: entries.length, cuts: cutCount },
+    summary: {
+      messages: input.messages,
+      cutMessages: entries.length,
+      cuts: cutCount,
+      breakdown: breakdownOf(entries),
+    },
     entries,
   }
 }

@@ -1,56 +1,75 @@
-import { readFile } from 'node:fs/promises'
+import { readFile, readdir, stat } from 'node:fs/promises'
+import { glob } from 'node:fs/promises'
+import { join } from 'node:path'
 import { DEFAULTS, redpen } from '../src/cut.js'
 import { recordOf } from '../src/history.js'
 import { scanMarkup } from '../src/markup.js'
 import { loadScorer } from '../src/model.js'
 import process from 'node:process'
 
-const USAGE = 'Usage: node scripts/lab.js <chat.jsonl>'
+const USAGE =
+  'Usage: node scripts/lab.js <chat.jsonl|dir|glob> [...] [--threshold=N] [--scorch-opaque] [--aggressive] [--erotica] [--summary-only]'
 const SNIPPET = 120
-const KINDS = ['sentence', 'tail', 'head', 'scorch']
+const KINDS = ['sentence', 'tail', 'head', 'both', 'scorch']
+const GLOB_CHARS = /[*?{[]/u
+const LINE_SPLIT = /\r?\n/u
+const WHITESPACE_RUN = /\s+/gu
 
-const [, , path] = process.argv
-if (!path) {
+const args = process.argv.slice(2)
+const flags = args.filter((arg) => arg.startsWith('--'))
+const inputs = args.filter((arg) => !arg.startsWith('--'))
+const thresholdFlag = flags.find((flag) => flag.startsWith('--threshold='))
+const settings = {
+  ...DEFAULTS,
+  ...(thresholdFlag ? { threshold: Number(thresholdFlag.slice('--threshold='.length)) } : {}),
+  ...(flags.includes('--scorch-opaque') ? { scorchOpaque: true } : {}),
+  ...(flags.includes('--aggressive') ? { packAggressive: true } : {}),
+  ...(flags.includes('--erotica') ? { packErotica: true } : {}),
+}
+const summaryOnly = flags.includes('--summary-only')
+
+if (
+  inputs.length === 0 ||
+  flags.some(
+    (flag) =>
+      !flag.startsWith('--threshold=') &&
+      !['--scorch-opaque', '--aggressive', '--erotica', '--summary-only'].includes(flag),
+  )
+) {
+  console.error(USAGE)
+  process.exit(1)
+}
+if (thresholdFlag && !Number.isFinite(settings.threshold)) {
   console.error(USAGE)
   process.exit(1)
 }
 
-let source
-try {
-  source = await readFile(path, 'utf8')
-} catch (error) {
-  console.error(`Cannot read ${path}: ${error.message}`)
-  console.error(USAGE)
-  process.exit(1)
-}
-
-const texts = []
-let skipped = 0
-for (const line of source.split(/\r?\n/u)) {
-  if (!line.trim()) continue
-  try {
-    const message = JSON.parse(line)
-    const text = message ? (recordOf(message)?.original ?? message.mes) : undefined
-    if (!message || message.is_user || message.is_system || typeof text !== 'string' || !text) {
-      skipped++
-      continue
-    }
-    texts.push(text)
-  } catch {
-    skipped++
+/**
+ * Files named by one input: a `.jsonl` file, a directory of them, or a glob.
+ * @param {string} input
+ * @returns {Promise<string[]>}
+ */
+async function filesOf(input) {
+  if (GLOB_CHARS.test(input)) {
+    const found = []
+    for await (const path of glob(input)) found.push(path)
+    return found.sort()
   }
+  const info = await stat(input)
+  if (!info.isDirectory()) return [input]
+  const names = (await readdir(input)).filter((name) => name.endsWith('.jsonl')).sort()
+  return names.map((name) => join(input, name))
 }
 
 const snippet = (text) => {
-  const flat = text.replace(/\s+/gu, ' ').trim()
+  const flat = text.replace(WHITESPACE_RUN, ' ').trim()
   return flat.length > SNIPPET ? `${flat.slice(0, SNIPPET - 1)}…` : flat
 }
 
 /**
  * Open/close tag counts from the markup scanner: an open counts unless
  * void or self-closing; a close counts when it closed its tag, plus
- * stray closes matching no open tag. The old lab-local scanner counted
- * the same events; deriving them here keeps one tag scanner.
+ * stray closes matching no open tag.
  * @param {string} text
  * @returns {{ open: number, close: number, balanced: boolean }}
  */
@@ -61,45 +80,103 @@ function tagBalance(text) {
   return { open, close, balanced: open === close }
 }
 
-const counts = new Map()
+/**
+ * @param {string} source one `.jsonl` chat export
+ * @returns {{ texts: string[], skipped: number }}
+ */
+function textsOf(source) {
+  const texts = []
+  let skipped = 0
+  for (const line of source.split(LINE_SPLIT)) {
+    if (!line.trim()) continue
+    try {
+      const message = JSON.parse(line)
+      const text = message ? (recordOf(message)?.original ?? message.mes) : undefined
+      if (!message || message.is_user || message.is_system || typeof text !== 'string' || !text) {
+        skipped++
+        continue
+      }
+      texts.push(text)
+    } catch {
+      skipped++
+    }
+  }
+  return { texts, skipped }
+}
+
+const byKind = new Map()
+const guards = new Map()
+let files = 0
+let messages = 0
 let changed = 0
 let unbalanced = 0
+let unbalancedBefore = 0
+let skippedTotal = 0
+let whole = 0
+let partial = 0
 
 try {
   const score = await loadScorer(await import('@huggingface/transformers'))
-
-  for (const [index, text] of texts.entries()) {
-    const before = tagBalance(text)
-    // biome-ignore lint/performance/noAwaitInLoops: messages score sequentially against one model and print in order
-    const { text: after, cuts } = await redpen(text, score, DEFAULTS)
-    const balance = tagBalance(after)
-    if (after !== text) changed++
-    if (!balance.balanced) unbalanced++
-
-    const kinds = KINDS.map((kind) => [
-      kind,
-      cuts.filter((cut) => cut.kind === kind).length,
-    ]).filter(([, count]) => count)
-    for (const cut of cuts) counts.set(cut.kind, (counts.get(cut.kind) ?? 0) + 1)
-
-    const detail =
-      kinds.length > 0 ? ` (${kinds.map(([kind, count]) => `${kind} ${count}`).join(', ')})` : ''
-    console.log(
-      `\n#${index + 1}  ${cuts.length} cuts${detail}  tags ${before.open}/${before.close} -> ${balance.open}/${balance.close}`,
-    )
-    for (const cut of cuts) console.log(`  ${cut.kind}: ${snippet(cut.removed ?? '')}`)
+  for (const input of inputs) {
+    // biome-ignore lint/performance/noAwaitInLoops: inputs resolve in argv order for stable reports
+    const paths = await filesOf(input)
+    for (const path of paths) {
+      files++
+      // biome-ignore lint/performance/noAwaitInLoops: files read in order; one chat at a time bounds memory
+      const { texts, skipped } = textsOf(await readFile(path, 'utf8'))
+      skippedTotal += skipped
+      if (!summaryOnly && paths.length > 1) console.log(`\n== ${path} (${texts.length} messages)`)
+      for (const [index, text] of texts.entries()) {
+        messages++
+        const before = tagBalance(text)
+        if (!before.balanced) unbalancedBefore++
+        // biome-ignore lint/performance/noAwaitInLoops: messages score sequentially against one model and print in order
+        const { text: after, cuts } = await redpen(text, score, settings)
+        const balance = tagBalance(after)
+        if (after !== text) changed++
+        if (!balance.balanced) unbalanced++
+        for (const cut of cuts) {
+          byKind.set(cut.kind, (byKind.get(cut.kind) ?? 0) + 1)
+          if (cut.kind === 'sentence' || cut.why?.verdict === 'whole') whole++
+          else partial++
+          for (const guard of cut.why?.guards ?? []) guards.set(guard, (guards.get(guard) ?? 0) + 1)
+        }
+        if (summaryOnly) continue
+        const kinds = KINDS.map((kind) => [
+          kind,
+          cuts.filter((cut) => cut.kind === kind).length,
+        ]).filter(([, count]) => count)
+        const detail =
+          kinds.length > 0
+            ? ` (${kinds.map(([kind, count]) => `${kind} ${count}`).join(', ')})`
+            : ''
+        console.log(
+          `\n#${index + 1}  ${cuts.length} cuts${detail}  tags ${before.open}/${before.close} -> ${balance.open}/${balance.close}`,
+        )
+        for (const cut of cuts) console.log(`  ${cut.kind}: ${snippet(cut.removed ?? '')}`)
+      }
+    }
   }
 } catch (error) {
   console.error('Lab failed:', error)
   process.exit(1)
 }
 
-const total = [...counts.values()].reduce((sum, count) => sum + count, 0)
-const detail = KINDS.map((kind) => [kind, counts.get(kind) ?? 0])
-  .filter(([, count]) => count)
-  .map(([kind, count]) => `${kind} ${count}`)
-  .join(', ')
+const bump = (/** @type {Map<string, number>} */ map) =>
+  [...map.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .map(([key, count]) => `${key} ${count}`)
+    .join(', ')
+const total = [...byKind.values()].reduce((sum, count) => sum + count, 0)
+const modelCuts = total - (byKind.get('scorch') ?? 0)
+const rate = messages > 0 ? `${Math.round((changed / messages) * 1000) / 10}%` : '0%'
 
 console.log(
-  `\n${texts.length} assistant messages, ${changed} changed, ${total} cuts${detail ? ` (${detail})` : ''}, ${unbalanced} unbalanced after, ${skipped} lines skipped`,
+  `\n${files} files, ${messages} assistant messages, ${changed} changed (${rate} cut rate), ${total} cuts`,
+)
+console.log(
+  `  kinds: ${bump(byKind) || 'none'} | model ${modelCuts} vs scorch ${byKind.get('scorch') ?? 0} | whole ${whole} vs partial ${partial}`,
+)
+console.log(
+  `  ${unbalancedBefore} unbalanced before -> ${unbalanced} after, ${skippedTotal} lines skipped`,
 )
