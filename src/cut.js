@@ -984,7 +984,7 @@ function fallingQuotes(sentence, context, inSentence) {
   for (const [quoteStart, quoteEnd] of context.quotes) {
     if (quoteStart < sentence.start || quoteEnd >= sentence.end) continue
     if (!quoteEndsPunctuation(context.masked, quoteStart, quoteEnd)) continue
-    const attribution = spacedLowercase(context.masked, quoteEnd)
+    const attribution = lowercaseAfter(context.masked, quoteEnd, { spaced: true })
     if (attribution < 0 || attribution >= sentence.end) continue
     const quoteMatches = inSentence.filter(
       (match) => match.start >= quoteStart && match.end <= quoteEnd,
@@ -1491,19 +1491,25 @@ function trailingQuote(text, start, end) {
 }
 
 /**
- * Index of the first lowercase letter at or after `from`, skipping spaces,
- * emphasis markers and HTML tags, or -1 when no space precedes it.
+ * Advance past spaces, emphasis markers and HTML tags starting at
+ * `from`, reporting whether a space or tab occurred in the gap.
+ * Line breaks count as gap only when `newline` holds.
  * @param {string} text
  * @param {number} from
- * @returns {number}
+ * @param {boolean} newline
+ * @returns {{ at: number, spaced: boolean }}
  */
-function spacedLowercase(text, from) {
+function skipGap(text, from, newline) {
   let at = from
   let spaced = false
   while (at < text.length) {
     const char = text[at]
     if (char === ' ' || char === '\t') {
       spaced = true
+      at++
+      continue
+    }
+    if (newline && char === '\n') {
       at++
       continue
     }
@@ -1516,8 +1522,26 @@ function spacedLowercase(text, from) {
     if (after < 0) break
     at = after
   }
-  if (!spaced) return -1
-  return LOWERCASE_LETTER.test(text[at] ?? '') ? at : -1
+  return { at, spaced }
+}
+
+/**
+ * Index of the first lowercase letter at or after `from`, skipping
+ * spaces, emphasis markers and HTML tags, or -1 when the next kept
+ * character is anything else. `spaced` also requires a space or tab
+ * somewhere in the gap; `newline` skips line breaks as well. A letter
+ * inside one of `ranges` is removed text, not kept text, so it never
+ * counts.
+ * @param {string} text
+ * @param {number} from
+ * @param {{ spaced?: boolean, newline?: boolean, ranges?: Range[] }} [options]
+ * @returns {number}
+ */
+function lowercaseAfter(text, from, { spaced = false, newline = false, ranges = [] } = {}) {
+  const { at, spaced: seenSpace } = skipGap(text, from, newline)
+  if (spaced && !seenSpace) return -1
+  if (!LOWERCASE_LETTER.test(text[at] ?? '')) return -1
+  return ranges.some(([start, end]) => at >= start && at < end) ? -1 : at
 }
 
 /**
@@ -1535,9 +1559,23 @@ function spacedLowercase(text, from) {
 function attributionLetter(text, ranges, start, end) {
   const quote = trailingQuote(text, start, end)
   if (quote < 0) return -1
-  const at = spacedLowercase(text, quote + 1)
-  if (at < 0) return -1
-  return ranges.some(([from, to]) => at >= from && at < to) ? -1 : at
+  return lowercaseAfter(text, quote + 1, { spaced: true, ranges })
+}
+
+/**
+ * `out` with the letter at original index `letterAt` uppercased.
+ * Removal keeps markup bytes inside a range, so only the dropped
+ * ranges before the letter shift its index in `out`.
+ * @param {string} out
+ * @param {Range[]} dropped
+ * @param {number} letterAt
+ * @returns {string}
+ */
+function uppercaseShifted(out, dropped, letterAt) {
+  let shift = 0
+  for (const [from, to] of dropped) if (to <= letterAt) shift += to - from
+  const at = letterAt - shift
+  return out.slice(0, at) + out[at].toUpperCase() + out.slice(at + 1)
 }
 
 /**
@@ -1555,10 +1593,7 @@ function capitaliseAttributions(text, ranges, removal) {
   for (const [start, end] of [...ranges].reverse()) {
     const letterAt = attributionLetter(text, ranges, start, end)
     if (letterAt < 0) continue
-    let shift = 0
-    for (const [from, to] of removal.dropped) if (to <= letterAt) shift += to - from
-    const at = letterAt - shift
-    out = out.slice(0, at) + out[at].toUpperCase() + out.slice(at + 1)
+    out = uppercaseShifted(out, removal.dropped, letterAt)
   }
   return out
 }
@@ -1573,20 +1608,7 @@ function capitaliseAttributions(text, ranges, removal) {
  * @returns {number}
  */
 function headStartLetter(text, ranges, end) {
-  let at = end
-  while (at < text.length) {
-    const char = text[at]
-    if (char === ' ' || char === '\t' || char === '\n' || char === '*' || char === '_') {
-      at++
-      continue
-    }
-    if (char !== '<') break
-    const after = tagTokenEnd(text, at)
-    if (after < 0) break
-    at = after
-  }
-  if (!LOWERCASE_LETTER.test(text[at] ?? '')) return -1
-  return ranges.some(([from, to]) => at >= from && at < to) ? -1 : at
+  return lowercaseAfter(text, end, { newline: true, ranges })
 }
 
 /**
@@ -1606,22 +1628,22 @@ function capitaliseHeads(text, heads, ranges, removal) {
   for (const [, end] of [...heads].reverse()) {
     const letterAt = headStartLetter(text, ranges, end)
     if (letterAt < 0) continue
-    let shift = 0
-    for (const [from, to] of removal.dropped) if (to <= letterAt) shift += to - from
-    const at = letterAt - shift
-    out = out.slice(0, at) + out[at].toUpperCase() + out.slice(at + 1)
+    out = uppercaseShifted(out, removal.dropped, letterAt)
   }
   return out
 }
 
 /**
+ * Scorch ranges and cuts for `text`. Planning stays apart from the
+ * removal step so both lanes apply in one owned sequence and scorch
+ * spans map back through the model removal in that same place.
  * @param {string} text
  * @param {Settings} settings
- * @returns {Promise<{ text: string, cuts: Cut[], ranges: Range[] }>}
+ * @returns {Promise<{ cuts: Cut[], ranges: Range[] }>}
  */
-async function scorchCuts(text, settings) {
+async function scorchPlan(text, settings) {
   const found = await sentenceDecisions(text, settings, /** @type {Lane} */ (scorchLane))
-  if (!found) return { text, cuts: [], ranges: [] }
+  if (!found) return { cuts: [], ranges: [] }
   const { context, planned } =
     /** @type {{ context: ScorchContext, planned: ScorchDecision[] }} */ (found)
 
@@ -1639,19 +1661,14 @@ async function scorchCuts(text, settings) {
   }
 
   const removals = planned.flatMap((entry) => entry.ranges)
-  if (removals.length === 0) return { text, cuts: [], ranges: [] }
+  if (removals.length === 0) return { cuts: [], ranges: [] }
 
   const ranges = mergeRanges(removals)
   const cuts = ranges
     .map(([start, end]) => ({ kind: 'scorch', removed: text.slice(start, end).trim() }))
     .filter((cut) => cut.removed)
-  if (cuts.length === 0) return { text, cuts: [], ranges: [] }
-  const removed = capitaliseAttributions(text, ranges, removeRanges(text, ranges))
-  return {
-    text: clean(pruneEmptyTags(removed, { opaqueTags: settings.opaqueTags }), settings.opaqueTags),
-    cuts,
-    ranges,
-  }
+  if (cuts.length === 0) return { cuts: [], ranges: [] }
+  return { cuts, ranges }
 }
 
 /**
@@ -1712,30 +1729,49 @@ function mapSpans(text, dropped, intermediateRanges) {
 }
 
 /**
+ * The one cleanup order every cut remnant passes through: prune the
+ * tags the cuts emptied, scrub quotes and spacing, prune again in
+ * case scrubbing emptied a tag, then tidy line ends. Both lanes feed
+ * this sequence once, so neither lane leaves its own spacing behind.
  * @param {string} text
- * @param {Score} score
- * @param {Partial<Settings>} [settings]
+ * @param {string | string[]} opaqueTags
+ * @returns {string}
+ */
+function cleanup(text, opaqueTags) {
+  const pruned = pruneEmptyTags(text, { opaqueTags })
+  return tidy(pruneEmptyTags(clean(pruned, opaqueTags), { opaqueTags }))
+}
+
+/**
+ * The whole post-cut sequence in one place: remove the model ranges,
+ * capitalise what a head cut orphaned, plan the scorch ranges on the
+ * remaining text, remove those, capitalise what a fallen quote
+ * orphaned, run the one cleanup order on the remnant, and map the
+ * scorch spans back through the model removal. Callers receive final
+ * text, cuts, and spans in original coordinates and keep no
+ * coordinate bookkeeping of their own. A remnant that empties the
+ * reply, loses every word, or changes nothing reverts to `text`.
+ * @param {string} text
+ * @param {ModelDecision[]} model
+ * @param {Settings} settings
  * @returns {Promise<{ text: string, cuts: Cut[], spans: Range[], failed: boolean }>}
  */
-export async function redpen(text, score, settings = DEFAULTS) {
-  const config = { ...DEFAULTS, ...settings }
-  /** @type {ModelDecision[]} */
-  let model
-  try {
-    model = await modelCuts(text, score, config)
-  } catch (error) {
-    // biome-ignore lint/suspicious/noConsole: a scorer failure must stay visible to the host user because the host gives no other error channel here
-    console.error('redpen: scorer failed', error)
-    return { text, cuts: [], spans: [], failed: true }
-  }
-
+async function applyCuts(text, model, settings) {
   const modelRanges = model.flatMap((cut) => cut.ranges)
   const heads = model.flatMap((cut) =>
     cut.kind === 'head' || cut.kind === 'both' ? [cut.ranges[0]] : [],
   )
   const removal = modelRanges.length > 0 ? removeRanges(text, modelRanges) : null
   const intermediate = removal ? capitaliseHeads(text, heads, modelRanges, removal) : text
-  const scorched = await scorchCuts(intermediate, config)
+  const scorched = await scorchPlan(intermediate, settings)
+  const cutText =
+    scorched.ranges.length > 0
+      ? capitaliseAttributions(
+          intermediate,
+          scorched.ranges,
+          removeRanges(intermediate, scorched.ranges),
+        )
+      : intermediate
   const cuts = [
     ...model.flatMap((cut) =>
       cut.kind === 'both'
@@ -1756,9 +1792,7 @@ export async function redpen(text, score, settings = DEFAULTS) {
   ]
   if (cuts.length === 0) return { text, cuts: [], spans: [], failed: false }
 
-  const result = tidy(
-    pruneEmptyTags(clean(scorched.text, config.opaqueTags), { opaqueTags: config.opaqueTags }),
-  )
+  const result = cleanup(cutText, settings.opaqueTags)
   if (!result) return { text, cuts: [], spans: [], failed: false }
   if (!HAS_WORD.test(result) && HAS_WORD.test(text))
     return { text, cuts: [], spans: [], failed: false }
@@ -1768,6 +1802,26 @@ export async function redpen(text, score, settings = DEFAULTS) {
     ...mapSpans(text, removal?.dropped ?? [], scorched.ranges),
   ])
   return { text: result, cuts, spans, failed: false }
+}
+
+/**
+ * @param {string} text
+ * @param {Score} score
+ * @param {Partial<Settings>} [settings]
+ * @returns {Promise<{ text: string, cuts: Cut[], spans: Range[], failed: boolean }>}
+ */
+export async function redpen(text, score, settings = DEFAULTS) {
+  const config = { ...DEFAULTS, ...settings }
+  /** @type {ModelDecision[]} */
+  let model
+  try {
+    model = await modelCuts(text, score, config)
+  } catch (error) {
+    // biome-ignore lint/suspicious/noConsole: a scorer failure must stay visible to the host user because the host gives no other error channel here
+    console.error('redpen: scorer failed', error)
+    return { text, cuts: [], spans: [], failed: true }
+  }
+  return applyCuts(text, model, config)
 }
 
 /** @type {Readonly<Settings>} */
