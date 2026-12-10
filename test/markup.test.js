@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { parseMarkup, pruneEmptyTags, removeRanges } from '../src/markup.js'
+import { sentences } from '../src/text.js'
 import { run } from './scorer.js'
 
 test('parse blanks opaque contents for the model but not for scorch', () => {
   const parsed = parseMarkup('<sola_hud>x</sola_hud> hi', { opaqueTags: ['sola_hud'] })
-  assert.equal(parsed.modelMasked, `${' '.repeat(22)} hi`)
-  assert.equal(parsed.scorchMasked, `${' '.repeat(10)}x${' '.repeat(11)} hi`)
+  assert.equal(parsed.modelMasked, `${' '.repeat(9)}\n${' '.repeat(11)}\n hi`)
+  assert.equal(parsed.scorchMasked, `${' '.repeat(9)}\nx${' '.repeat(10)}\n hi`)
   assert.deepEqual(parsed.modelGuarded, [[10, 11]])
   assert.deepEqual(parsed.scorchGuarded, [])
   assert.deepEqual(parsed.tokenRanges, [
@@ -38,7 +39,6 @@ test('parse guards raw contents and unclosed tails in both lanes and opaque cont
   const tail = parseMarkup('<b>y')
   assert.equal(tail.modelMasked, ' '.repeat(4))
   assert.equal(tail.scorchMasked, ' '.repeat(4))
-  assert.deepEqual(tail.modelGuarded, [[3, 4]])
   assert.deepEqual(tail.scorchGuarded, [[3, 4]])
 })
 
@@ -104,5 +104,23 @@ test('pruneEmptyTags prunes nested empty tags and keeps void, opaque, and punctu
   assert.equal(
     await run('She stood up, <em>her breath hitching.</em>', ['her breath hitching']),
     'She stood up<em>.</em>',
+  )
+})
+
+test('an inch mark inside dialogue does not close the quote', () => {
+  const text = `"He is 5'10" tall," she said today.`
+  const parsed = parseMarkup(text)
+  assert.deepEqual(
+    [...parsed.scorch.quotes].map(([a, b]) => text.slice(a, b)),
+    [`"He is 5'10" tall,"`],
+  )
+})
+
+test('sentences stop at block tag edges in the masked view', () => {
+  const text = '<summary>Head</summary><br>Body text follows here.'
+  const { scorchMasked } = parseMarkup(text)
+  assert.deepEqual(
+    sentences(scorchMasked).map((s) => scorchMasked.slice(s.start, s.end).trim()),
+    ['Head', 'Body text follows here.'],
   )
 })

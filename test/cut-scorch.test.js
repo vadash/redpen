@@ -302,6 +302,25 @@ test('a contraction remnant with no content words removes the whole sentence', a
   )
 })
 
+test('a verb right after a contraction still strands its subject', async () => {
+  assert.equal(
+    (
+      await scorch("He nods there. And I'm billing you for that session. She waits.", {
+        customWords: 'billing',
+      })
+    ).text,
+    'He nods there. She waits.',
+  )
+  assert.equal(
+    (
+      await scorch("He nods there. He's billing the client twice today. She waits.", {
+        customWords: 'billing',
+      })
+    ).text,
+    'He nods there. She waits.',
+  )
+})
+
 test('a remnant with one content word removes the whole sentence', async () => {
   assert.equal(
     (await scorch('He nods. She lost her balance.', { customWords: 'balance' })).text,
@@ -352,6 +371,15 @@ test('a fallen quote inside an opaque block keeps its HUD row when the remainder
 test('a pipe-delimited field label is never scorched', async () => {
   const text = '- Side: filed down | Progress: halted today\nHe nods there today.'
   assert.equal((await scorch(text, { customWords: 'progress' })).text, text)
+})
+
+test('a field label with a semicolon or apostrophe still caps an opaque fallback', async () => {
+  const original =
+    '<bond>- [T] Vaginal finale crit-locked; her new rule: every early ask pushes it further today\nHe nods there today.</bond> She waits there now.'
+  const { text } = await scorch(original, { customWords: 'new rule', opaqueTags: 'bond' })
+  assert.ok(text.includes('her new rule: every early ask pushes it further'), text)
+  const labelled = "Kennedi's mood: filed down today\nHe nods there today."
+  assert.equal((await scorch(labelled, { customWords: 'mood' })).text, labelled)
 })
 
 test('regex entries cut structural templates plain words miss', async () => {
@@ -607,6 +635,8 @@ test('clause-opener tropes take their whole sentence, not a fragment', async () 
     'That goes in my ledger because she wrote every single detail down by hand.',
     "It's arithmetic that even a child could work out without help today.",
     'That’s illegal in every county around here and no one argues otherwise.',
+    "You can't just deploy titles, pookie, titles get earned around here today!",
+    "You can't just.",
   ]
   const results = await Promise.all(
     tropes.map((trope) => scorch(`He nods there. ${trope} She sits down.`, defaults)),
@@ -802,6 +832,36 @@ test('a triple repeat match includes its final punctuation', async () => {
     customWords: '',
   })
   assert.equal(cuts[0].why?.hits[0].text, 'Okay. Okay. Okay.')
+})
+
+test('a space-separated triple repeat matches without punctuation', async () => {
+  const defaults = { useDefaultWords: true, customWords: '' }
+  const cases = [
+    ['He nods there. Okay okay okay then she said it again today. She waits.', 'Okay okay okay'],
+    ['He nods there. Fine fine fine she said and turned away today. She waits.', 'Fine fine fine'],
+  ]
+  for (const [text, hit] of cases) {
+    const { cuts } = await scorch(text, defaults)
+    assert.equal(cuts[0].why?.hits[0].text, hit, text)
+  }
+})
+
+test('canon, rubric, sued and spine tropes match by default', async () => {
+  const defaults = { useDefaultWords: true, customWords: '' }
+  const cases = [
+    ["Chat, log it, that's canon, we have a guest in the driveway today.", 'canon'],
+    ['She will grade the whole rubric before she trusts your hands today.', 'rubric'],
+    ["You're a doctor, sued, she said and slammed the door loudly today.", 'sued'],
+    ['Then her spine straightens like a switch in the quiet room today.', 'spine straightens'],
+  ]
+  for (const [sentence, hit] of cases) {
+    const { cuts } = await scorch(`He nods there. ${sentence} She waits there.`, defaults)
+    const hits = cuts.flatMap((cut) => cut.why?.hits.map((entry) => entry.text) ?? [])
+    assert.ok(
+      hits.some((text) => text.toLowerCase().includes(hit)),
+      `${hit}: ${hits.join(', ')}`,
+    )
+  }
 })
 
 test('a mid-sentence cut does not leave doubled commas', async () => {

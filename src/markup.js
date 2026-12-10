@@ -78,6 +78,49 @@ const VOID_TAGS = new Set([
   'track',
   'wbr',
 ])
+// Tags whose edges are sentence boundaries in masked views. Inline tags
+// stay plain spaces so emphasis inside a sentence does not split it.
+const BLOCK_TAGS = new Set([
+  'address',
+  'article',
+  'aside',
+  'blockquote',
+  'br',
+  'dd',
+  'details',
+  'div',
+  'dl',
+  'dt',
+  'fieldset',
+  'figcaption',
+  'figure',
+  'footer',
+  'form',
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'h5',
+  'h6',
+  'header',
+  'hr',
+  'li',
+  'main',
+  'nav',
+  'ol',
+  'p',
+  'pre',
+  'section',
+  'summary',
+  'table',
+  'tbody',
+  'td',
+  'tfoot',
+  'th',
+  'thead',
+  'tr',
+  'ul',
+])
 const HAS_CONTENT = /\S/u
 const OPEN_TAG = /<([A-Za-z][A-Za-z0-9:_-]*)/uy
 const CLOSE_TAG = /<\/([A-Za-z][A-Za-z0-9:_-]*)\s*>/uy
@@ -306,18 +349,26 @@ function parseMarkup(text, { opaqueTags = [], scorchOpaque = true } = {}) {
   const unclosed = tags
     .filter((tag) => tag.unclosed)
     .map((tag) => /** @type {Range} */ ([tag.openEnd, Math.max(tag.end, tag.openEnd)]))
-  const modelMasked = blankRanges(text, [
-    ...markupRanges,
-    ...rawRanges,
-    ...unclosed,
-    ...opaqueRanges,
-  ])
-  const scorchMasked = blankRanges(text, [
-    ...markupRanges,
-    ...rawRanges,
-    ...unclosed,
-    ...(scorchOpaque ? [] : opaqueRanges),
-  ])
+  // Block-level and opaque tags end sentences in both masked views: without
+  // a break the segmenter runs the text on either side of the tag together
+  // and a whole cut can swallow the neighbouring block.
+  /** @type {number[]} */
+  const breaks = []
+  for (const tag of tags) {
+    if (!BLOCK_TAGS.has(tag.name) && !(tag.opaque && !tag.unclosed)) continue
+    breaks.push(tag.openEnd - 1)
+    if (tag.closeEnd) breaks.push(tag.closeEnd - 1)
+  }
+  const modelMasked = blankRanges(
+    text,
+    [...markupRanges, ...rawRanges, ...unclosed, ...opaqueRanges],
+    breaks,
+  )
+  const scorchMasked = blankRanges(
+    text,
+    [...markupRanges, ...rawRanges, ...unclosed, ...(scorchOpaque ? [] : opaqueRanges)],
+    breaks,
+  )
   const modelGuarded = frozenRanges([...opaqueRanges, ...rawRanges, ...unclosed])
   const scorchGuarded = frozenRanges([
     ...rawRanges,
@@ -402,9 +453,9 @@ function pruneEmptyTags(text, { opaqueTags = [] } = {}) {
 }
 const DIGIT_CHAR = /\d/u
 const STATUS_LINE = /^\s*\[[^\]]*\]\s*$/u
-const FIELD_LABEL = /^\s*(?:[-*•]\s*)?(?:\[[^\]]*\]\s*)?[A-Za-z][A-Za-z0-9 _-]{0,40}:/u
+const FIELD_LABEL = /^\s*(?:[-*•]\s*)?(?:\[[^\]]*\]\s*)?[A-Za-z][A-Za-z0-9 _'’;-]{0,40}:/u
 const OPENING_QUOTES = new Set(['“', '«'])
-const PIPE_LABEL = /\|\s*(?:\[[^\]]*\]\s*)?[A-Za-z][A-Za-z0-9 _-]{0,40}:/gu
+const PIPE_LABEL = /\|\s*(?:\[[^\]]*\]\s*)?[A-Za-z][A-Za-z0-9 _'’;-]{0,40}:/gu
 const CLOSING_QUOTES = new Set(['”', '»'])
 
 /**
@@ -485,8 +536,11 @@ function quoteStep(text, at, open, found) {
   if (char === '"') {
     // An inch mark after a digit (`6'2" tall`) is not an opening quote;
     // only skip it while no quote is open, so a closing quote after a
-    // digit inside dialogue still closes.
-    if (open < 0 && DIGIT_CHAR.test(text[at - 1] ?? '')) return open
+    // digit inside dialogue still closes. A feet/inches measure inside
+    // dialogue (`5'10"`) ends digit-apostrophe-digit before the mark and
+    // is skipped even while a quote is open.
+    const inch = /\d['‘’]\d+$/u.test(text.slice(Math.max(0, at - 16), at))
+    if (DIGIT_CHAR.test(text[at - 1] ?? '') && (open < 0 || inch)) return open
     if (open >= 0 && atLineStart(text, at) && quoteReopens(text, at)) {
       found.push([open, at])
       return at

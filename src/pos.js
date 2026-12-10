@@ -1,6 +1,6 @@
 // @ts-strict
 
-import { sentences } from './text.js'
+import { pieces, sentences } from './text.js'
 
 /**
  * @typedef {Object} Term
@@ -692,6 +692,14 @@ function analyzeSlice(nlp, slice) {
     const terms = termsOf(doc)
     for (const term of terms) {
       found.tagsBySpan.set(`${term.start}:${term.end}`, term.tags)
+      // pieces() splits contractions and hyphenated words inside one term
+      // (`I'm` -> `I` + `m`); register each word fragment under the term's
+      // tags so consumers binding by piece span still see them. Lemmas
+      // stay on the whole term span only.
+      for (const piece of pieces(term.text)) {
+        if (!piece.word) continue
+        found.tagsBySpan.set(`${term.start + piece.start}:${term.start + piece.end}`, term.tags)
+      }
     }
     found.lemmasBySpan = lemmasBySpanOf(doc, terms)
     if (STRUCTURAL_HINT.test(slice)) {

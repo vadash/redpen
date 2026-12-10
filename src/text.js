@@ -47,9 +47,10 @@ export function mergeRanges(ranges) {
 /**
  * @param {string} text
  * @param {ReadonlyArray<ReadonlyRange>} ranges
+ * @param {ReadonlyArray<number>} [breaks] Offsets whose blanked byte becomes a newline, so the sentence segmenter stops there.
  * @returns {string}
  */
-export function blankRanges(text, ranges) {
+export function blankRanges(text, ranges, breaks = []) {
   /** @type {string[]} */
   const parts = []
   let at = 0
@@ -59,7 +60,11 @@ export function blankRanges(text, ranges) {
     at = end
   }
   parts.push(text.slice(at))
-  return parts.join('')
+  let joined = parts.join('')
+  for (const point of breaks) {
+    if (joined[point] === ' ') joined = `${joined.slice(0, point)}\n${joined.slice(point + 1)}`
+  }
+  return joined
 }
 
 /**

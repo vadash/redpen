@@ -13,7 +13,7 @@ const WORD_PATTERNS = [
   String.raw`/\bpoint\s+(?:one|two|three)\s*[:.—-]/iu`,
   String.raw`/\b[Ee]xhibit\s+[A-Z]\b(?![a-z])[^.!?\n…\u0022”»]*/u`,
   String.raw`/\bcount:\s*(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\byou\s+can['‘’]t\s+just\s+(?:say|do)\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\byou\s+can['‘’]t\s+just\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bthere\s+are\s+(?:rules|laws)\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bthat['‘’]s\s+the\s+law\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bthat\s+goes\s+in\s+my\s+ledger\b[^.!?\n…\u0022”»]*/iu`,
@@ -54,6 +54,9 @@ const LEGAL_PLAIN_WORDS = [
     (word) => !AGGRESSIVE_PLAIN_WORDS.includes(word) && word !== 'conditions',
   ),
   'terms and conditions',
+  'canon',
+  'rubric',
+  'sued',
 ]
 
 /** @type {string[]} */
@@ -61,7 +64,7 @@ const QUOTE_PATTERNS = [
   String.raw`/\bmost\s+(?:people|men|women|guys|girls)\s+would\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(?:nobody|no\s+one)\s+has\s+ever\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\banyone\s+else\s+would\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\b(okay|wait|stop|no|please)(?:[.,!]\s+|\s+-\s+)\1(?:[.,!]\s+|\s+-\s+)\1\b[.!]?/iu`,
+  String.raw`/\b(okay|wait|stop|no|please|fine)(?:[.,!]\s+|\s+-\s+|\s+)\1(?:[.,!]\s+|\s+-\s+|\s+)\1\b[.!]?/iu`,
 ]
 
 /** @type {string[]} */
@@ -74,6 +77,7 @@ const BODY_PATTERNS = [
   String.raw`/\bthroat (?:bobs|bobbed|bobbing)\b/iu`,
   String.raw`/\bAdam['‘’]s apple (?:bobs|bobbed|bobbing)\b/iu`,
   String.raw`/\b(?:let(?:s|ting)?|letting) out a breath (?:he|she|they|i|you) didn['‘’]t know (?:he|she|they|i|you) (?:was|were) holding\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\bspine (?:straightens|straightened|stiffens|stiffened)\b/iu`,
 ]
 
 /** @type {string[]} */
