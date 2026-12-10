@@ -11,10 +11,8 @@
  */
 
 import { clean, lowercaseAfter, tidy, trailingQuote } from './cut-text.js'
-import { openTagEnd, pruneEmptyTags } from './markup.js'
+import { pruneEmptyTags } from './markup.js'
 import { mergeRanges } from './text.js'
-const TAG_TOKEN = /^<\/?[A-Za-z]/u
-const LOWERCASE_LETTER = /^\p{Ll}/u
 
 /**
  * `out` with the letter at original index `letterAt` uppercased. Removal keeps markup bytes inside a range, so only the dropped ranges before the letter shift its index in `out`.
@@ -69,22 +67,9 @@ function capitaliseAttributions(text, ranges, removal) {
  * @returns {string}
  */
 function capitaliseHeads(text, heads, ranges, removal) {
-  if (heads.length === 0) return removal.text
   return capitalise(heads, removal, (_start, end) =>
     lowercaseAfter(text, end, { newline: true, ranges }),
   )
-}
-/**
- * End of the HTML tag token starting at `at`, or -1.
- * @param {string} text
- * @param {number} at
- * @returns {number}
- */
-function tagEndAt(text, at) {
-  if (text[at] !== '<') return -1
-  const end = openTagEnd(text, at + 1)
-  if (end < 0 || !TAG_TOKEN.test(text.slice(at, end))) return -1
-  return end
 }
 
 /**
@@ -129,46 +114,6 @@ function isSentenceOpening(text, start) {
 }
 
 /**
- * Index of the first lowercase letter at or after `from`, skipping the
- * punctuation and markup a head cut leaves behind (`, you…`, `"she…`),
- * or -1 when the next kept character is anything else.
- * @param {string} text
- * @param {number} from
- * @param {Range[]} ranges
- * @returns {number}
- */
-function leadingLowercase(text, from, ranges) {
-  let i = from
-  while (i < text.length) {
-    const char = text[i]
-    if (
-      char === ' ' ||
-      char === '\t' ||
-      char === '\n' ||
-      char === '\r' ||
-      char === ',' ||
-      char === ';' ||
-      char === ':' ||
-      char === '*' ||
-      char === '_'
-    ) {
-      i++
-      continue
-    }
-    if (char === '<') {
-      const end = tagEndAt(text, i)
-      if (end > 0) {
-        i = end
-        continue
-      }
-    }
-    break
-  }
-  if (i >= text.length || !LOWERCASE_LETTER.test(text[i] ?? '')) return -1
-  return ranges.some(([start, end]) => i >= start && i < end) ? -1 : i
-}
-
-/**
  * A scorch cut at a sentence or quote opening can orphan its lowercase
  * opener (`"No no no, you…"` keeps `"you…"` after cleanup strips the
  * comma): capitalise that letter, mirroring `capitaliseHeads`.
@@ -180,7 +125,14 @@ function leadingLowercase(text, from, ranges) {
  */
 function capitaliseScorchHeads(text, ranges, removal) {
   return capitalise(ranges, removal, (start, end) =>
-    isSentenceOpening(text, start) ? leadingLowercase(text, end, ranges) : -1,
+    isSentenceOpening(text, start)
+      ? lowercaseAfter(text, end, {
+          newline: true,
+          carriageReturn: true,
+          punctuation: true,
+          ranges,
+        })
+      : -1,
   )
 }
 

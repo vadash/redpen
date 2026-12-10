@@ -314,15 +314,38 @@ function trailingQuote(text, start, end) {
 }
 
 /**
+ * Whether `char` counts as gap only under an option: a line feed
+ * under `newline`, a carriage return under `carriageReturn`, or a
+ * clause separator punctuation under `punctuation`.
+ * @param {string} char
+ * @param {boolean} newline
+ * @param {boolean} punctuation
+ * @param {boolean} carriageReturn
+ * @returns {boolean}
+ */
+function optionalGapChar(char, newline, punctuation, carriageReturn) {
+  return (
+    (newline && char === '\n') ||
+    (carriageReturn && char === '\r') ||
+    (punctuation && (char === ',' || char === ';' || char === ':'))
+  )
+}
+
+/**
  * Advance past spaces, emphasis markers and HTML tags starting at
  * `from`, reporting whether a space or tab occurred in the gap.
- * Line breaks count as gap only when `newline` holds.
+ * A line feed counts as gap only when `newline` holds, a carriage
+ * return only when `carriageReturn` holds. Separator punctuation
+ * (`, `;`, `:`) counts only when `punctuation` holds, for the
+ * clause separators a head cut leaves behind.
  * @param {string} text
  * @param {number} from
  * @param {boolean} newline
+ * @param {boolean} punctuation
+ * @param {boolean} carriageReturn
  * @returns {{ at: number, spaced: boolean }}
  */
-function skipGap(text, from, newline) {
+function skipGap(text, from, newline, punctuation, carriageReturn) {
   let at = from
   let spaced = false
   while (at < text.length) {
@@ -332,7 +355,7 @@ function skipGap(text, from, newline) {
       at++
       continue
     }
-    if (newline && char === '\n') {
+    if (optionalGapChar(char, newline, punctuation, carriageReturn)) {
       at++
       continue
     }
@@ -352,16 +375,28 @@ function skipGap(text, from, newline) {
  * Index of the first lowercase letter at or after `from`, skipping
  * spaces, emphasis markers and HTML tags, or -1 when the next kept
  * character is anything else. `spaced` also requires a space or tab
- * somewhere in the gap; `newline` skips line breaks as well. A letter
- * inside one of `ranges` is removed text, not kept text, so it never
+ * somewhere in the gap; `newline` skips line feeds as well;
+ * `carriageReturn` skips carriage returns; `punctuation` skips
+ * separator punctuation (`, `;`, `:`) in the gap. A letter inside
+ * one of `ranges` is removed text, not kept text, so it never
  * counts.
  * @param {string} text
  * @param {number} from
- * @param {{ spaced?: boolean, newline?: boolean, ranges?: Range[] }} [options]
+ * @param {{ spaced?: boolean, newline?: boolean, punctuation?: boolean, carriageReturn?: boolean, ranges?: Range[] }} [options]
  * @returns {number}
  */
-function lowercaseAfter(text, from, { spaced = false, newline = false, ranges = [] } = {}) {
-  const { at, spaced: seenSpace } = skipGap(text, from, newline)
+function lowercaseAfter(
+  text,
+  from,
+  {
+    spaced = false,
+    newline = false,
+    punctuation = false,
+    carriageReturn = false,
+    ranges = [],
+  } = {},
+) {
+  const { at, spaced: seenSpace } = skipGap(text, from, newline, punctuation, carriageReturn)
   if (spaced && !seenSpace) return -1
   if (!LOWERCASE_LETTER.test(text[at] ?? '')) return -1
   return ranges.some(([start, end]) => at >= start && at < end) ? -1 : at
