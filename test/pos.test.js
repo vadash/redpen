@@ -22,6 +22,10 @@ test('built-in gerund nouns do not lemmatize to ordinary verbs', async () => {
   assert.equal(lemmas.has('V:hear'), false)
   assert.equal(lemmas.has('V:file'), false)
   assert.equal(lemmas.has('V:bind'), false)
+  // `banked` must not reach `bank` (aggressive-only) and `sustained` must
+  // not reach ordinary `sustain` prose; both keep exact matches only.
+  assert.equal(lemmas.has('V:bank'), false)
+  assert.equal(lemmas.has('V:sustain'), false)
 })
 
 test('a plain analysis reuses the warm structural slice cache', async () => {

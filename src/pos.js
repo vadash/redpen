@@ -223,6 +223,8 @@ const TRAP_ENTRIES = new Set([
   'filed',
   'billing',
   'banking',
+  'banked',
+  'sustained',
   'accounting',
   'financing',
   'balance',
