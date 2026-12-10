@@ -570,7 +570,7 @@ function exportDebug() {
     }
     const stamp = `${exportedAt.slice(0, 10).replaceAll('-', '')}-${exportedAt.slice(11, 19).replaceAll(':', '')}`
     const url = URL.createObjectURL(
-      new Blob([JSON.stringify(result, null, 2)], { type: 'application/json' }),
+      new Blob([JSON.stringify(result)], { type: 'application/json' }),
     )
     const link = document.createElement('a')
     link.href = url
