@@ -1037,6 +1037,42 @@ test('a compound subject head cut takes the whole sentence', async () => {
   })
 })
 
+test('a verb-tagged noun adjunct strands its subject head', async () => {
+  const kept = 'He nods there. She waits there.'
+  const text = await scorch(
+    'He nods there. Read receipt deployed itself onto the desk today now. She waits there.',
+    { customWords: 'receipt' },
+  )
+  assert.equal(text.text, kept)
+})
+
+test('a deleted head in a verbless prepositional clause takes the whole sentence', async () => {
+  const text = await scorch(
+    'He nods there. She smiled today, velvet touch on her skin warm now. She waits there.',
+    { customWords: 'touch' },
+  )
+  assert.equal(text.text, 'He nods there. She waits there.')
+})
+
+test('a one-word verbless interior clause fragment takes the whole sentence', async () => {
+  const text = await scorch(
+    'He nods there. He came in today, drop noted, and left the room now. She waits there.',
+    { customWords: 'noted' },
+  )
+  assert.equal(text.text, 'He nods there. She waits there.')
+})
+
+test('a comma before the match blocks coordinator and complement stranding', async () => {
+  const coordinator = await scorch('She stood powerful and, canon, she left the room today now.', {
+    customWords: 'canon',
+  })
+  assert.ok(coordinator.text.includes('she left the room'), coordinator.text)
+  const complement = await scorch('She counts, terms, on her fingers today now and then.', {
+    customWords: 'terms',
+  })
+  assert.ok(complement.text.includes('on her fingers'), complement.text)
+})
+
 test('a triple repeat match includes its final punctuation', async () => {
   const { cuts } = await scorch('He nods there. "Okay. Okay. Okay." she said slowly today now.', {
     useDefaultWords: true,

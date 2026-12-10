@@ -103,6 +103,72 @@ function isCommaLed(context, match) {
   return context.masked[match.start] === ','
 }
 
+/**
+ * Bounds of the sub-clause around `[from, to]` inside `sentence`, cut at
+ * clause boundaries (commas, sentence punctuation, dashes).
+ * @param {ScorchContext} context
+ * @param {Sentence} sentence
+ * @param {number} from
+ * @param {number} to
+ * @returns {[number, number]}
+ */
+function clauseBounds(context, sentence, from, to) {
+  const prefix = context.masked.slice(sentence.start, from)
+  const before = Math.max(
+    -1,
+    ...[...prefix.matchAll(CLAUSE_BOUNDARY_OR_DASH)].map((m) => /** @type {number} */ (m.index)),
+  )
+  const suffix = context.masked.slice(to, sentence.end)
+  const afterMatch = /[,.;:!?…—]/u.exec(suffix)
+  return [sentence.start + before + 1, afterMatch ? to + afterMatch.index : sentence.end]
+}
+
+/**
+ * Whether any piece carries a finite verb reading: a verb, auxiliary, or
+ * copula that is neither a gerund nor an `to`-infinitive.
+ * @param {ScorchPiece[]} pieces
+ * @returns {boolean}
+ */
+function hasFiniteVerb(pieces) {
+  return pieces.some(
+    (piece) =>
+      piece.tags.some((tag) => tag === 'Verb' || tag === 'Auxiliary' || tag === 'Copula') &&
+      !piece.tags.includes('Gerund') &&
+      !piece.tags.includes('Infinitive'),
+  )
+}
+
+/**
+ * Whether a non-comma-led match leaves its own sub-clause as a verbless
+ * one-word fragment (`He came in, drop [noted], and left.`): sentence-wide
+ * floors hide the damage when sibling clauses stay long, so the clause
+ * itself must survive with a finite verb. Label pieces do not count.
+ * @param {Sentence} sentence
+ * @param {ScorchContext} context
+ * @param {Match[]} inSentence
+ * @param {Match} match
+ * @returns {boolean}
+ */
+function strandsClauseFragment(sentence, context, inSentence, match) {
+  const [clauseStart, clauseEnd] = clauseBounds(context, sentence, match.start, match.end)
+  // Only interior clauses: initial/final fragments are the floors' job.
+  if (clauseStart <= sentence.start || clauseEnd >= sentence.end) return false
+  const inside = context.found.filter(
+    (piece) =>
+      piece.start >= clauseStart &&
+      piece.end <= clauseEnd &&
+      piece.start >= sentence.start &&
+      piece.end <= sentence.end,
+  )
+  if (inside.length < 2) return false
+  const kept = inside.filter(
+    (piece) =>
+      !removedBy(piece, inSentence) &&
+      !context.labels.some(([s, e]) => piece.start >= s && piece.end <= e),
+  )
+  return kept.length === 1 && !hasFiniteVerb(kept)
+}
+
 const COPULA_WORDS = new Set(['is', 'are', 'was', 'were', 'be', 'been', 'being', 'am'])
 const COPULA_PREFIX = /^(?:seem|feel|look|sound)/u
 const CONTRACTION_FRAGMENTS = new Set(['s', 're', 'm'])
@@ -179,7 +245,7 @@ function strandsSubject(sentence, context, inSentence, match) {
       candidate.end <= sentence.end &&
       !removedBy(candidate, inSentence),
   )
-  if (!after?.tags.some((tag) => tag === 'Verb' || tag === 'Auxiliary')) return false
+  if (!after) return false
   if (CLAUSE_BOUNDARY.test(context.masked.slice(match.end, after.start))) return false
   const removedNoun = found.some(
     (candidate) =>
@@ -190,25 +256,54 @@ function strandsSubject(sentence, context, inSentence, match) {
       candidate.tags.some((tag) => tag === 'Noun' || tag === 'Pronoun'),
   )
   if (!removedNoun) return false
-  // Scope the before-scan to the current clause: a verb in an earlier
-  // clause (`You drive, obviously, and the concessions [budget] is ...`)
-  // must not suppress the subject guard on this clause.
-  const prefix = context.masked.slice(sentence.start, match.start)
-  const boundary = Math.max(
-    -1,
-    ...[...prefix.matchAll(CLAUSE_BOUNDARY_OR_DASH)].map((m) => /** @type {number} */ (m.index)),
-  )
-  const clauseStart = sentence.start + boundary + 1
+  const [clauseStart, clauseEnd] = clauseBounds(context, sentence, match.start, match.end)
   const before = found.filter(
     (candidate) =>
       candidate.start >= clauseStart &&
       candidate.end <= match.start &&
       !removedBy(candidate, inSentence),
   )
-  if (before.some((candidate) => candidate.tags.includes('Verb'))) return false
-  return !before.some(
+  const subjectBefore = before.some(
     (candidate) => candidate.tags.includes('Pronoun') && !candidate.tags.includes('Possessive'),
   )
+  // Verbless clause: an undetermined modifier/noun before the deleted
+  // head, a preposition after it, and no verb anywhere in the clause
+  // (`..., velvet [touch] on her skin, ...` strands `velvet on her skin`).
+  const clausePieces = found.filter(
+    (candidate) =>
+      candidate.start >= clauseStart &&
+      candidate.end <= clauseEnd &&
+      candidate.start >= sentence.start &&
+      candidate.end <= sentence.end,
+  )
+  if (!hasFiniteVerb(clausePieces) && after.tags.includes('Preposition')) {
+    const undetermined = before.some(
+      (candidate) => candidate.tags.includes('Adjective') || candidate.tags.includes('Noun'),
+    )
+    const determined = before.some(
+      (candidate) => candidate.tags.includes('Determiner') || candidate.tags.includes('Possessive'),
+    )
+    if (undetermined && !determined) return true
+  }
+  if (!after.tags.some((tag) => tag === 'Verb' || tag === 'Auxiliary')) return false
+  const finiteAfter = !after.tags.includes('Gerund') && !after.tags.includes('Infinitive')
+  // Zero-derivation adjunct: a lone `Verb`-tagged word with no noun or
+  // subject pronoun before it, facing another finite verb across the
+  // deleted noun, is a mis-tagged noun modifier (`read [receipt]
+  // deployed …`), not a clause verb.
+  const verbsBefore = before.filter((candidate) => candidate.tags.includes('Verb'))
+  const homographAdjunct =
+    finiteAfter &&
+    verbsBefore.length === 1 &&
+    !before.some(
+      (candidate) =>
+        candidate !== verbsBefore[0] &&
+        (candidate.tags.includes('Noun') ||
+          (candidate.tags.includes('Pronoun') && !candidate.tags.includes('Possessive'))),
+    )
+  if (homographAdjunct) return true
+  if (before.some((candidate) => candidate.tags.includes('Verb'))) return false
+  return !subjectBefore
 }
 
 /**
@@ -331,6 +426,7 @@ const PRONOUN_OBJECTS = new Set(['it', 'that', 'them'])
  */
 function strandsCoordinator(sentence, context, inSentence, match, piece) {
   if (!COORDINATOR_WORDS.has(piece.text.toLowerCase())) return false
+  if (CLAUSE_BOUNDARY.test(context.masked.slice(piece.end, match.start))) return false
   const after = keptAfter(context.found, sentence, match, inSentence, piece)
   if (!after) return true
   return GAP_PUNCTUATION.test(context.masked.slice(match.end, after.start))
@@ -349,6 +445,7 @@ function strandsCoordinator(sentence, context, inSentence, match, piece) {
  */
 function strandsComplement(sentence, context, inSentence, match, piece) {
   const { found } = context
+  if (CLAUSE_BOUNDARY.test(context.masked.slice(piece.end, match.start))) return false
   const after = keptAfter(found, sentence, match, inSentence, piece)
   const gap = after ? context.masked.slice(match.end, after.start) : ''
   const noComplement =
@@ -418,6 +515,7 @@ function leavesDangling(sentence, context, inSentence) {
     if (isCommaLed(context, match)) continue
     if (strandsCopula(sentence, context, inSentence, match)) return true
     if (strandsSubject(sentence, context, inSentence, match)) return true
+    if (strandsClauseFragment(sentence, context, inSentence, match)) return true
     const piece = keptBefore(found, sentence, match, inSentence)
     if (!piece) continue
     if (strandsCoordinator(sentence, context, inSentence, match, piece)) return true
