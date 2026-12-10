@@ -79,6 +79,31 @@ test('parse leaves a bare < as prose', () => {
   assert.equal(parsed.lane(LANES.scorch).masked, 'a < b')
 })
 
+test('prose angle brackets do not open an unclosed tag over the rest', async () => {
+  const prose = 'Wait <left and then she >. Her breath hitches badly today. He nods.'
+  assert.equal(parseMarkup(prose).lane(LANES.scorch).masked, prose)
+  assert.equal(await run(prose, ['Her breath hitches']), 'Wait <left and then she >. He nods.')
+  const dotted = 'She looked <away. He waited there > for her breath hitches today.'
+  assert.equal(parseMarkup(dotted).lane(LANES.model).masked, dotted)
+  assert.equal(
+    await run('x <b and c> then. Her breath hitches. He nods.', ['Her breath hitches']),
+    'x <b and c> then. He nods.',
+  )
+})
+
+test('genuine tag opens still parse, boolean attributes included', () => {
+  const parsed = parseMarkup('<details open>note</details> <span title="a > b">x</span>')
+  assert.deepEqual(
+    parsed
+      .lane(LANES.model)
+      .tokenRanges.map(([a, b]) =>
+        '<details open>note</details> <span title="a > b">x</span>'.slice(a, b),
+      ),
+    ['<details open>', '</details>', '<span title="a > b">', '</span>'],
+  )
+  assert.equal(parseMarkup('<b>y').lane(LANES.scorch).masked, ' '.repeat(4))
+})
+
 test('parse treats an unclosed comment as markup to the end', () => {
   const parsed = parseMarkup('a<!-- b')
   assert.deepEqual(parsed.lane(LANES.model).tokenRanges, [[1, 7]])

@@ -292,8 +292,11 @@ function clean(text, opaqueTags = []) {
 function tagTokenEnd(text, from) {
   if (text[from] !== '<') return -1
   // The markup scanner's attribute-aware end: a `>` inside a quoted
-  // attribute value does not close the tag.
-  const end = openTagEnd(text, from + 1)
+  // attribute value does not close the tag. `openTagEnd` starts just
+  // after the tag name, so measure the name first.
+  const name = /^<\/?[A-Za-z][A-Za-z0-9:_-]*/u.exec(text.slice(from))
+  if (!name) return -1
+  const end = openTagEnd(text, from + name[0].length)
   if (end < 0 || !TAG_START.test(text.slice(from, end))) return -1
   return end
 }

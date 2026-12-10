@@ -120,8 +120,31 @@ const BLOCK_TAGS = new Set([
 ])
 const HAS_CONTENT = /\S/u
 const ALL_WHITESPACE = /^\s*$/u
-const OPEN_TAG = /<([A-Za-z][A-Za-z0-9:_-]*)/uy
+const OPEN_TAG = /<([A-Za-z][A-Za-z0-9:_-]*)(?=[\s/>])/uy
 const CLOSE_TAG = /<\/([A-Za-z][A-Za-z0-9:_-]*)\s*>/uy
+// Boolean attributes carry no value; any other bare word in a tag open
+// is prose, not markup (see `tagAttrsRead`).
+const BOOLEAN_ATTRS = new Set([
+  'async',
+  'autofocus',
+  'autoplay',
+  'checked',
+  'controls',
+  'default',
+  'defer',
+  'disabled',
+  'hidden',
+  'loop',
+  'multiple',
+  'muted',
+  'open',
+  'playsinline',
+  'readonly',
+  'required',
+  'reversed',
+  'selected',
+])
+const ATTR_TOKEN = /^([A-Za-z_][A-Za-z0-9_:.-]*?)(?:=("[^"]*"|'[^']*'|[^\s"'=<>`]+))?\/?$/u
 
 /**
  * @param {string | string[] | null | undefined} value
@@ -132,8 +155,54 @@ function tagNames(value) {
 }
 
 /**
+ * Whether the text between a tag name and its `>` reads as attributes.
+ * Prose angle brackets (`<left and then she >`, comparisons and arrows
+ * whose `>` sits sentences later) otherwise open an unclosed tag that
+ * guards the rest of the reply from every cut. Tokens split on
+ * unquoted whitespace; each must be a `name`, `name=value` (quoted or
+ * bare value), or the self-closing `/`. More than one bare word that is
+ * not a known boolean attribute is prose, not an attribute list.
+ * @param {string} inner text after the tag name, before `>`
+ * @returns {boolean}
+ */
+function tagAttrsRead(inner) {
+  /** @type {string[]} */
+  const tokens = []
+  let token = ''
+  let quote = ''
+  for (const char of inner) {
+    if (quote) {
+      token += char
+      if (char === quote) quote = ''
+    } else if (char === '"' || char === "'") {
+      quote = char
+      token += char
+    } else if (/\s/u.test(char)) {
+      if (token) tokens.push(token)
+      token = ''
+    } else token += char
+  }
+  if (token) tokens.push(token)
+  let bare = 0
+  for (const entry of tokens) {
+    if (entry === '/') continue
+    const match = ATTR_TOKEN.exec(entry)
+    if (!match) return false
+    const [, name, value] = match
+    if (value !== undefined) continue
+    if (!name || !/[A-Za-z0-9_-]$/u.test(name)) return false
+    if (BOOLEAN_ATTRS.has(name.toLowerCase())) continue
+    bare++
+    if (bare > 1) return false
+  }
+  return true
+}
+
+/**
+ * Index just past the `>` closing a tag open whose name ends at `from`,
+ * or -1 when no such close reads as markup before another `<` or EOF.
  * @param {string} text
- * @param {number} from
+ * @param {number} from index just after the tag name
  * @returns {number}
  */
 function openTagEnd(text, from) {
@@ -145,7 +214,7 @@ function openTagEnd(text, from) {
     } else if (char === '"' || char === "'") {
       quote = char
     } else if (char === '>') {
-      return at + 1
+      return tagAttrsRead(text.slice(from, at)) ? at + 1 : -1
     } else if (char === '<') {
       return -1
     }
