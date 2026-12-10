@@ -1,2 +1,3 @@
 * text=auto eol=lf
 3rdparty/redpen-slop-11m/onnx/model.onnx binary
+3rdparty/transformers-4.3.2/*.wasm binary

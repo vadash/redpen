@@ -120,6 +120,17 @@ export async function loadScorer(transformers, { onProgress } = {}) {
   transformers.env.allowLocalModels = true
   transformers.env.allowRemoteModels = false
   transformers.env.localModelPath = localModelPath()
+  // Vendored ONNX Runtime WASM (asyncify pair, the transformers.js default
+  // selection): without this the web build points wasmPaths at jsDelivr
+  // onnxruntime-web. Node ignores it (onnxruntime-node backend).
+  const wasmRoot = `${localModelPath()}transformers-4.3.2/`
+  const wasm = transformers.env.backends.onnx.wasm
+  if (wasm) {
+    wasm.wasmPaths = {
+      mjs: `${wasmRoot}ort-wasm-simd-threaded.asyncify.mjs`,
+      wasm: `${wasmRoot}ort-wasm-simd-threaded.asyncify.wasm`,
+    }
+  }
   const { AutoTokenizer, AutoModelForTokenClassification, Tensor } = transformers
   const tokenizer = await AutoTokenizer.from_pretrained(MODEL)
   const network = await AutoModelForTokenClassification.from_pretrained(MODEL, {

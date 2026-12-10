@@ -22,7 +22,7 @@ import {
 } from './src/ui-helpers.js'
 
 const KEY = 'redpen'
-const TRANSFORMERS = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2'
+const TRANSFORMERS = './3rdparty/transformers-4.3.2/transformers.js'
 const INITIAL = Object.freeze({ enabled: true, ...DEFAULTS })
 const LEGACY = ['keepOriginal', 'skipDialogue', 'notify']
 const context = () => globalThis.SillyTavern.getContext()

@@ -25,7 +25,7 @@ Pipeline order in `src/cut.js` (`redpen()`):
 
 1. **Markup scan (`src/markup.js`):** Single source of truth for tag balance, `opaqueRanges`, `rawRanges`, unclosed tags, `quoteRanges`, `statusRanges`, `labelRanges`, and `cappedRanges` (opaque HUD rows).
    - **Coordinate invariant:** Masking (`blankRanges` in `src/text.js`) replaces masked characters with `' '` (preserving string length; `adjacentQuoteBreaks` turns `' '` → `'\n'` so `Intl.Segmenter` splits adjacent quotes). All spans stay in exact character offsets.
-2. **Model lane (`src/cut-model.js`, `src/model.js`):** Scores `model.narration` via `redpen-slop-11m` (vendored in `3rdparty/redpen-slop-11m/`, loaded locally with remote models disabled; batched per sentence). Plans `sentence`, `tail`, `head`, and `both` cuts up to `maxCutFraction` (with `BUDGET_FLOOR`).
+2. **Model lane (`src/cut-model.js`, `src/model.js`):** Scores `model.narration` via `redpen-slop-11m` (vendored in `3rdparty/redpen-slop-11m/`, loaded locally with remote models disabled; batched per sentence). `transformers.js` and its ONNX Runtime WASM are also vendored (`3rdparty/transformers-4.3.2/`, imported locally in `index.js`, `wasmPaths` set in `loadScorer`) — no CDN. Plans `sentence`, `tail`, `head`, and `both` cuts up to `maxCutFraction` (with `BUDGET_FLOOR`).
 3. **Apply model cuts + head capitalisation (`src/cut-finish.js`, `removeRanges`):** `removeRanges` keeps HTML tag bytes inside deleted spans so tags don't break; `dropped` records what was actually removed.
 4. **Scorch lane (`src/scorch-match.js` → `src/cut-scorch.js`):**
    - `src/lists.js`: built-in packs, regex compiler (`regexOf`, `escapeLiteral`), list parser (`splitList`).

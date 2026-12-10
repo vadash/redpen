@@ -61,7 +61,12 @@ if (!(existsSync(biomeBin) && existsSync(tscBin))) {
 }
 
 const fixable = staged.filter(
-  (file) => file !== 'test/reference.json' && EXTENSIONS.some((ext) => file.endsWith(ext)),
+  (file) =>
+    // `3rdparty/` is ignored by Biome (biome.json); passing only ignored
+    // paths makes `biome check` fail with "No files were processed".
+    !file.startsWith('3rdparty/') &&
+    file !== 'test/reference.json' &&
+    EXTENSIONS.some((ext) => file.endsWith(ext)),
 )
 if (fixable.length > 0) {
   const status = runNode(biomeBin, ['check', '--write', ...fixable])
