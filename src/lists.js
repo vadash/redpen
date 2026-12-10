@@ -196,6 +196,16 @@ function builtinWords(settings = {}) {
   ]
 }
 
+/**
+ * Whether structural tropes run: they follow the default-words master
+ * switch and the body pack, like the other built-in packs in `builtinWords`.
+ * @param {{ useDefaultWords?: boolean, packBody?: boolean }} [settings]
+ * @returns {boolean}
+ */
+function hasStructuralPack(settings = {}) {
+  return Boolean(settings.useDefaultWords) && settings.packBody !== false
+}
+
 export {
   AGGRESSIVE_PLAIN_WORDS,
   BODY_PATTERNS,
@@ -206,5 +216,6 @@ export {
   QUOTE_PATTERNS,
   WORD_PATTERNS,
   builtinWords,
+  hasStructuralPack,
   splitList,
 }

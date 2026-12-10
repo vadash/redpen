@@ -29,9 +29,9 @@ test('scorch why records a partial word hit with no guards', async () => {
   assert.equal(cuts.length, 1)
   assert.equal(cuts[0].kind, 'scorch')
   assert.equal(cuts[0].removed, 'legal')
-  assert.deepEqual(cuts[0].why.hits, [{ text: 'legal', source: 'word' }])
-  assert.equal(cuts[0].why.verdict, 'partial')
-  assert.deepEqual(cuts[0].why.guards, [])
+  assert.deepEqual(cuts[0].why?.hits, [{ text: 'legal', source: 'word' }])
+  assert.equal(cuts[0].why?.verdict, 'partial')
+  assert.deepEqual(cuts[0].why?.guards, [])
   assertSpanInvariant(original, cuts)
 })
 
@@ -40,9 +40,9 @@ test('scorch why records a promoted whole sentence with the fraction guard', asy
   const { text, cuts } = await scorch(original, { customWords: 'legal claim' })
   assert.equal(text, 'He nods.')
   assert.equal(cuts.length, 1)
-  assert.equal(cuts[0].why.verdict, 'whole')
-  assert.ok(cuts[0].why.guards.includes('fraction'))
-  assert.deepEqual(cuts[0].why.hits, [{ text: 'legal claim', source: 'word' }])
+  assert.equal(cuts[0].why?.verdict, 'whole')
+  assert.ok(cuts[0].why?.guards.includes('fraction'))
+  assert.deepEqual(cuts[0].why?.hits, [{ text: 'legal claim', source: 'word' }])
   assertSpanInvariant(original, cuts)
 })
 
@@ -51,9 +51,9 @@ test('scorch why records a fallen quote as a whole verdict', async () => {
   const { text, cuts } = await scorch(original, { customWords: 'illegal' })
   assert.equal(text, 'He nods first. She said slowly today now. She waits there.')
   assert.equal(cuts.length, 1)
-  assert.equal(cuts[0].why.verdict, 'whole')
-  assert.ok(cuts[0].why.guards.includes('below'))
-  assert.deepEqual(cuts[0].why.hits, [{ text: 'illegal', source: 'word' }])
+  assert.equal(cuts[0].why?.verdict, 'whole')
+  assert.ok(cuts[0].why?.guards.includes('below'))
+  assert.deepEqual(cuts[0].why?.hits, [{ text: 'illegal', source: 'word' }])
   assertSpanInvariant(original, cuts)
 })
 
@@ -63,11 +63,11 @@ test('scorch why keeps fallen quote guards off a surviving outside match', async
   const { text, cuts } = await scorch(original, { customWords: 'illegal|ledger' })
   assert.equal(text, 'He nods first. She said slowly checking today now. She waits there.')
   assert.equal(cuts.length, 2)
-  assert.equal(cuts[0].why.verdict, 'whole')
-  assert.ok(cuts[0].why.guards.includes('below'))
-  assert.deepEqual(cuts[0].why.hits, [{ text: 'illegal', source: 'word' }])
-  assert.equal(cuts[1].why.verdict, 'partial')
-  assert.deepEqual(cuts[1].why.hits, [{ text: 'ledger', source: 'word' }])
+  assert.equal(cuts[0].why?.verdict, 'whole')
+  assert.ok(cuts[0].why?.guards.includes('below'))
+  assert.deepEqual(cuts[0].why?.hits, [{ text: 'illegal', source: 'word' }])
+  assert.equal(cuts[1].why?.verdict, 'partial')
+  assert.deepEqual(cuts[1].why?.hits, [{ text: 'ledger', source: 'word' }])
   assertSpanInvariant(original, cuts)
 })
 
@@ -75,8 +75,8 @@ test('scorch why records a lemma hit with its lemma', async () => {
   const original = 'He smelled of ozone today now.'
   const { text, cuts } = await scorch(original, { customWords: 'smell' })
   assert.equal(text, 'He of ozone today now.')
-  assert.deepEqual(cuts[0].why.hits, [{ text: 'smelled', source: 'lemma', lemma: 'V:smell' }])
-  assert.equal(cuts[0].why.verdict, 'partial')
+  assert.deepEqual(cuts[0].why?.hits, [{ text: 'smelled', source: 'lemma', lemma: 'V:smell' }])
+  assert.equal(cuts[0].why?.verdict, 'partial')
   assertSpanInvariant(original, cuts)
 })
 
@@ -84,8 +84,8 @@ test('scorch why records a regex hit', async () => {
   const original = 'He smelled of ozone today now.'
   const { text, cuts } = await scorch(original, { customWords: '/smelled/' })
   assert.equal(text, 'He of ozone today now.')
-  assert.deepEqual(cuts[0].why.hits, [{ text: 'smelled', source: 'regex' }])
-  assert.equal(cuts[0].why.verdict, 'partial')
+  assert.deepEqual(cuts[0].why?.hits, [{ text: 'smelled', source: 'regex' }])
+  assert.equal(cuts[0].why?.verdict, 'partial')
   assertSpanInvariant(original, cuts)
 })
 
@@ -94,9 +94,9 @@ test('scorch why records a structural hit', async () => {
   const { text, cuts } = await scorch(original, { useDefaultWords: true, customWords: '' })
   assert.equal(text, 'He nods there. She sits down.')
   assert.equal(cuts.length, 1)
-  assert.deepEqual(cuts[0].why.hits, [{ text: 'His knuckles turned white', source: 'structural' }])
-  assert.equal(cuts[0].why.verdict, 'whole')
-  assert.ok(cuts[0].why.guards.includes('fraction'))
+  assert.deepEqual(cuts[0].why?.hits, [{ text: 'His knuckles turned white', source: 'structural' }])
+  assert.equal(cuts[0].why?.verdict, 'whole')
+  assert.ok(cuts[0].why?.guards.includes('fraction'))
   assertSpanInvariant(original, cuts)
 })
 
@@ -787,7 +787,7 @@ test('a triple repeat match includes its final punctuation', async () => {
     useDefaultWords: true,
     customWords: '',
   })
-  assert.equal(cuts[0].why.hits[0].text, 'Okay. Okay. Okay.')
+  assert.equal(cuts[0].why?.hits[0].text, 'Okay. Okay. Okay.')
 })
 
 test('a mid-sentence cut does not leave doubled commas', async () => {

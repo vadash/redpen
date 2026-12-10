@@ -17,6 +17,7 @@ const scorer =
 // Call logs let batch tests prove the prefetch path served a text instead of falling through to a lone call.
 const batchedScorer = (hot, prob = 0.999) => {
   const lone = scorer(hot, prob)
+  /** @type {{ lone: string[], batch: string[][] }} */
   const calls = { lone: [], batch: [] }
   const score = (text) => {
     calls.lone.push(text)

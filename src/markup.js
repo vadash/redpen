@@ -232,6 +232,7 @@ function scanMarkup(text, { opaqueTags = [] } = {}) {
         .trimEnd()
         .endsWith('/')
     const raw = RAW_TAGS.has(name)
+    /** @type {Tag} */
     const tag = {
       name,
       rawName,

@@ -64,6 +64,7 @@ test('processMessage cuts the active swipe and records the original in both plac
   assert.equal(message.mes, workedResult)
   assert.equal(message.swipes[0], workedResult)
   const record = recordOf(message)
+  assert.ok(record)
   assert.equal(record.original, worked)
   assert.equal(record.result, workedResult)
   assert.deepEqual(

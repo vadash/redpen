@@ -25,7 +25,7 @@ import {
   lowercaseAfter,
   trailingQuote,
 } from './cut-text.js'
-import { builtinWords, splitList } from './lists.js'
+import { builtinWords, hasStructuralPack, splitList } from './lists.js'
 import { parseMarkup } from './markup.js'
 import { analyzeSentences, entryLemmas } from './pos.js'
 import { mergeRanges, pieces, sentences, subtractRanges } from './text.js'
@@ -185,7 +185,8 @@ function addMatches(labels, matches, candidates, source) {
 async function scorchContext(text, settings) {
   const custom = splitList(settings.customWords)
   const words = [...new Set([...builtinWords(settings), ...custom])]
-  if (words.length === 0) return null
+  const needStructural = hasStructuralPack(settings)
+  if (words.length === 0 && !needStructural) return null
   const patterns = matchers(words)
 
   const lane = parseMarkup(text, {
@@ -195,7 +196,7 @@ async function scorchContext(text, settings) {
   const { masked, labels } = lane
   // A label alone (up to its colon) is protected; a match that reaches the
   // colon or runs past it, e.g. `Count: three`, is an intentional pattern.
-  const matches = patterns
+  const foundMatches = patterns
     .flatMap((matcher) =>
       [...masked.matchAll(matcher.pattern)].map((match) => ({
         start: match.index,
@@ -204,13 +205,20 @@ async function scorchContext(text, settings) {
       })),
     )
     .filter((match) => match.end > match.start && !insideLabel(labels, match.start, match.end))
+  /** @type {Set<string>} */
+  const seenSpans = new Set()
+  const matches = foundMatches.filter((match) => {
+    const key = `${match.start}:${match.end}`
+    if (seenSpans.has(key)) return false
+    seenSpans.add(key)
+    return true
+  })
   const found = pieces(masked).filter((piece) => piece.word)
   const entry = await lemmaEntrySet(masked, words, found)
   // Structural trope patterns are built-ins like WORD_PATTERNS, so they
-  // follow useDefaultWords; the piece tags guard every partial cut below.
+  // follow the structural pack settings; the piece tags guard every partial cut below.
   // Lemmas, structural spans, and tags share one compromise parse per
   // sentence through the sentence cache.
-  const needStructural = settings.useDefaultWords && settings.packBody !== false
   if (entry.size === 0 && !needStructural && matches.length === 0) return null
   const analysis = await analyzeSentences(masked)
   // Tags and lemmas bind to their piece here, so no consumer reconstructs

@@ -168,6 +168,9 @@ function ticLists() {
   }
 }
 
+/**
+ * @returns {{ dismissed: string[], adopted: string[] }}
+ */
 function ensureTicLists() {
   const host = context()
   host.chatMetadata ??= {}
@@ -175,7 +178,7 @@ function ensureTicLists() {
   const stored = (host.chatMetadata.redpen ??= {})
   if (!Array.isArray(stored.dismissed)) stored.dismissed = []
   if (!Array.isArray(stored.adopted)) stored.adopted = []
-  return stored
+  return /** @type {{ dismissed: string[], adopted: string[] }} */ (stored)
 }
 
 /**
@@ -474,7 +477,7 @@ async function openCuts(id) {
   const message = chat[id]
   if (!message) return
   const record = recordOf(message)
-  if (!(record?.cuts.length > 0)) return
+  if (!record || record.cuts.length === 0) return
   const html =
     `<h3>Redpen cut ${record.cuts.length} from this message</h3>` +
     `<div class="redpen-cuts-text">${cutsBody(record)}</div>`
@@ -499,6 +502,7 @@ async function openCuts(id) {
     if (confirm !== POPUP_RESULT.AFFIRMATIVE) return
     restored = restoreMessage(current, true)
   }
+  if (restored === 'none') return
   await finalize({
     render: () => renderMessage(id, current),
     sweepId: id,
@@ -681,6 +685,7 @@ async function mountSettings() {
     panel.querySelectorAll('[data-redpen]')
   )) {
     const name = input.dataset.redpen
+    if (name === undefined) continue
     const percent = input.dataset.unit === 'percent'
     const show = () => {
       const label = panel.querySelector(`[data-redpen-value="${name}"]`)

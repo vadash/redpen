@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { readFileSync } from 'node:fs'
 import { buildDebugExport, builtinListText } from '../src/debug-export.js'
 
 const SETTINGS = {
@@ -35,6 +36,15 @@ function record(original, cuts) {
 const item = (messageIndex, swipeIndex, rec) => ({ messageIndex, swipeIndex, record: rec })
 const exportWith = (items, messages = 1) =>
   buildDebugExport({ items, settings: SETTINGS, messages, exportedAt: '20261210-120000' })
+
+test('export version matches the manifest and package versions', () => {
+  const readJson = (name) =>
+    JSON.parse(readFileSync(new URL(`../${name}`, import.meta.url), 'utf8'))
+  const manifest = readJson('manifest.json')
+  const pkg = readJson('package.json')
+  assert.equal(manifest.version, pkg.version)
+  assert.equal(exportWith([]).version, pkg.version)
+})
 
 test('worked example: scorch cut exports why, span and ±2 context', () => {
   const original =
@@ -220,7 +230,7 @@ test('eligibility: mixed records export spanned cuts only, in input order, model
   assert.equal(model.kind, 'sentence')
   assert.equal(model.score, 0.95)
   assert.equal('why' in model, false)
-  assert.equal(out.entries[1].cuts[0].why.verdict, 'whole')
+  assert.equal(out.entries[1].cuts[0].why?.verdict, 'whole')
 })
 
 test('size: post-cut result text is not exported per entry', () => {

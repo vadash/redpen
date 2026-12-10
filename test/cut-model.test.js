@@ -329,9 +329,9 @@ test('a scorch cut on a capitalised head remainder slices the original', async (
   const result = await modelRun(text, ['Jaw tightening'], { customWords: 'legal' })
   assertSpanInvariant(text, result.cuts)
   const scorchCut = result.cuts.find((cut) => cut.kind === 'scorch')
-  assert.deepEqual(scorchCut.span, [16, 21])
-  assert.equal(scorchCut.removed, 'legal')
-  assert.deepEqual(scorchCut.why.hits, [{ text: 'legal', source: 'word' }])
+  assert.deepEqual(scorchCut?.span, [16, 21])
+  assert.equal(scorchCut?.removed, 'legal')
+  assert.deepEqual(scorchCut?.why?.hits, [{ text: 'legal', source: 'word' }])
 })
 
 test('a clean reply reports no spans and no failure', async () => {

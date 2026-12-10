@@ -58,6 +58,11 @@ interface RedpenExtensionSettings {
   /** Legacy single-wall list; migrated once by the settings loader. */
   words?: string
   opaqueTags?: string
+  scorchOpaque?: boolean
+  packQuotes?: boolean
+  packBody?: boolean
+  packErotica?: boolean
+  packAggressive?: boolean
   [key: string]: unknown
 }
 
