@@ -29,6 +29,7 @@ import {
   sentenceRange,
   tailRange,
 } from './cut-text.js'
+import { offsetSpan, restoreSpan } from './spans.js'
 
 const SPAN_FLOOR = 0.5
 const STILL_SLOP = 0.7
@@ -454,13 +455,8 @@ function headCore(body, head, rescored, keptCredit) {
   const tailAfterHead = tailOf(rescored, keptCredit)
   if (!tailAfterHead) return null
   const coreText = remainder.slice(0, tailAfterHead.start) + remainder.slice(tailAfterHead.end)
-  const split = head.start
-  const gap = head.end - head.start
-  const toBody = (at) => (at < split ? at : at + gap)
-  // A tail straddling the head joint would swallow the head itself.
-  const straddles = tailAfterHead.start < split && tailAfterHead.end > split
-  const tail = { start: toBody(tailAfterHead.start), end: toBody(tailAfterHead.end) }
-  if (straddles || tail.start < head.end || tail.end <= tail.start) return null
+  const tail = restoreSpan(tailAfterHead, head.start, head.end)
+  if (!tail) return null
   return { coreText, tail }
 }
 
@@ -625,7 +621,6 @@ function afterInterruptedSpeech(sentence, context, inner) {
  * @param {Score} score
  * @returns {Promise<ModelDecision | null>}
  */
-// biome-ignore lint/complexity/noExcessiveLinesPerFunction: one decision mapping body spans back through guarded ranges; extracting the range switch scatters the stops plumbing
 async function modelDecide(sentence, context, settings, score) {
   const held = modelBody(sentence, context)
   if (!held) return null
@@ -639,18 +634,10 @@ async function modelDecide(sentence, context, settings, score) {
   if (!decision) return null
   const stops = mergeRanges([...context.guarded, ...context.tokenRanges])
   if (decision.kind === 'both') {
-    const head = headRange(
-      context.narration,
-      inner.start + decision.head.start,
-      inner.start + decision.head.end,
-      stops,
-    )
-    const tail = tailRange(
-      context.narration,
-      inner.start + decision.tail.start,
-      inner.start + decision.tail.end,
-      stops,
-    )
+    const headAt = offsetSpan(decision.head, inner.start)
+    const head = headRange(context.narration, headAt.start, headAt.end, stops)
+    const tailAt = offsetSpan(decision.tail, inner.start)
+    const tail = tailRange(context.narration, tailAt.start, tailAt.end, stops)
     if (head.end <= head.start || tail.end <= tail.start) return null
     return {
       kind: decision.kind,
@@ -661,22 +648,20 @@ async function modelDecide(sentence, context, settings, score) {
       ]),
     }
   }
+  if (decision.kind === 'sentence') {
+    const range = sentenceRange(context.narration, sentence, inner, stops)
+    if (range.end <= range.start) return null
+    return {
+      kind: decision.kind,
+      score: decision.score,
+      ranges: /** @type {Range[]} */ ([[range.start, range.end]]),
+    }
+  }
+  const at = offsetSpan(decision, inner.start)
   const range =
-    decision.kind === 'sentence'
-      ? sentenceRange(context.narration, sentence, inner, stops)
-      : decision.kind === 'tail'
-        ? tailRange(
-            context.narration,
-            inner.start + decision.start,
-            inner.start + decision.end,
-            stops,
-          )
-        : headRange(
-            context.narration,
-            inner.start + decision.start,
-            inner.start + decision.end,
-            stops,
-          )
+    decision.kind === 'tail'
+      ? tailRange(context.narration, at.start, at.end, stops)
+      : headRange(context.narration, at.start, at.end, stops)
   if (range.end <= range.start) return null
   return {
     kind: decision.kind,

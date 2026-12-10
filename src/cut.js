@@ -11,12 +11,12 @@ import {
   capitaliseHeads,
   capitaliseScorchHeads,
   cleanup,
-  mapSpans,
 } from './cut-finish.js'
 import { modelCuts } from './cut-model.js'
 import { plan } from './cut-scorch.js'
 import { effectiveOpaqueTags, splitList } from './lists.js'
 import { removeRanges } from './markup.js'
+import { mapSpans, originalSurface } from './spans.js'
 import { HAS_WORD, mergeRanges } from './text.js'
 /**
  * One report entry for `span`: `removed` is the trimmed original slice, so slice(span) reconciles with `removed` up to surrounding whitespace.
@@ -99,10 +99,7 @@ async function applyCuts(text, model, settings) {
   const removal = modelRanges.length > 0 ? removeRanges(text, modelRanges) : null
   const intermediate = removal ? capitaliseHeads(text, heads, modelRanges, removal) : text
   const dropped = removal?.dropped ?? []
-  const planned = await plan(intermediate, settings, (start, end) => {
-    const [mapped] = mapSpans(text, dropped, /** @type {Range[]} */ ([[start, end]]))
-    return mapped ? text.slice(mapped[0], mapped[1]) : ''
-  })
+  const planned = await plan(intermediate, settings, originalSurface(text, dropped))
   const scorchCuts = planned.ranges
     .map((range, at) => ({ ...cutOf(intermediate, 'scorch', range), why: planned.whys[at] }))
     .filter((cut) => cut.removed)
