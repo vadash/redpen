@@ -44,6 +44,19 @@ test('a head cut leaving a verb-phrase fragment is left alone, a quantified subj
   )
 })
 
+test('a head cut leaving a participial first clause is left alone', async () => {
+  const participial =
+    'She waits there. Her breath hitches badly, slowly dropping her voice until she spoke again today. She sits down.'
+  assert.equal(await run(participial, ['Her breath hitches badly']), participial)
+  assert.equal(
+    await run(
+      'She waits there. Her breath hitches badly, she slowly drops her voice until she speaks again today. She sits down.',
+      ['Her breath hitches badly'],
+    ),
+    'She waits there. She slowly drops her voice until she speaks again today. She sits down.',
+  )
+})
+
 test('a flagged sentence before inline dialogue is cut', async () => {
   assert.equal(
     await run('Her breath hitches. "Wait," he said.', ['Her breath hitches']),

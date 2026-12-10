@@ -41,6 +41,25 @@ const TAIL_PUNCTUATION = new Set([',', ';', '—', '–'])
 const META_SENTENCE =
   /^the sentence\s+(?:dies|never lands|never arrives|trails off|fades|stops)\.$/iu
 const INTERRUPTED_END = /(?:[—–-]|…|\.\.\.|[^.!?…\s]\s+)["”»]?\s*$/u
+const CLAUSE_GAP = /[,;:—–]/u
+// Subordinators opening a later clause: a finite verb under one of these
+// (`dropping her voice until she said …`) does not save the first clause.
+const SUBORDINATORS = new Set([
+  'until',
+  'while',
+  'as',
+  'when',
+  'whenever',
+  'before',
+  'after',
+  'because',
+  'since',
+  'if',
+  'unless',
+  'although',
+  'though',
+  'once',
+])
 const CLAUSE_OPENERS = new Set([
   'and',
   'but',
@@ -356,10 +375,12 @@ function headCandidates(scored) {
 }
 
 /**
- * Whether the kept remainder after a head span carries a finite verb.
- * An absolute noun phrase (`her lips right under your chin.`) opens with
- * a HEAD_OPENER but has no verb; cutting the head in front of it strands
- * a verbless fragment. Fails open when the parse is unavailable.
+ * Whether the kept remainder after a head span carries a finite verb in
+ * its FIRST clause. An absolute noun phrase (`her lips right under your
+ * chin.`) opens with a HEAD_OPENER but has no verb; a participial opener
+ * (`dropping her voice until she said …`) has only a gerund, and the
+ * finite verb under `until` belongs to a later clause — neither saves
+ * the head cut. Fails open when the parse is unavailable.
  * @param {string} body
  * @param {ScoredPiece[]} remainder
  * @returns {Promise<boolean>}
@@ -373,11 +394,28 @@ async function remainderHasVerb(body, remainder) {
       [{ start: first.start, end: body.length }],
       { structural: false },
     )
-    return remainder.some((piece) =>
-      (tagsBySpan.get(`${piece.start}:${piece.end}`) ?? []).some((tag) =>
-        ['Verb', 'Auxiliary', 'Copula'].includes(tag),
-      ),
-    )
+    // First clause only: stop at clause punctuation in the gap, or at a
+    // subordinator opening a later clause. Gerunds and infinitives are
+    // not finite verbs.
+    /** @type {ScoredPiece | undefined} */
+    let prevPiece
+    for (const piece of remainder) {
+      if (
+        prevPiece &&
+        (CLAUSE_GAP.test(body.slice(prevPiece.end, piece.start)) ||
+          SUBORDINATORS.has(piece.text.toLowerCase()))
+      )
+        break
+      const tags = tagsBySpan.get(`${piece.start}:${piece.end}`) ?? []
+      if (
+        tags.some((tag) => tag === 'Verb' || tag === 'Auxiliary' || tag === 'Copula') &&
+        !tags.includes('Gerund') &&
+        !tags.includes('Infinitive')
+      )
+        return true
+      prevPiece = piece
+    }
+    return false
   } catch {
     return true
   }
