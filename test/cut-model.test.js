@@ -51,6 +51,51 @@ test('a flagged sentence before inline dialogue is cut', async () => {
   )
 })
 
+test('a whole-sentence cut extends over a stranded one-word fragment', async () => {
+  const original = 'Vanilla. Her mouth opens. Closes.'
+  const { text, cuts } = await modelRun(original, ['Her mouth opens.'], {}, 0.9989)
+  assert.equal(text, 'Vanilla.')
+  assert.equal(cuts.length, 1)
+  assert.equal(cuts[0].removed, 'Her mouth opens. Closes.')
+  assertSpanInvariant(original, cuts)
+})
+
+test('a whole-sentence cut spares multi-word, question, new-line, and quoted fragments', async () => {
+  assert.equal(
+    await run('Vanilla. Her mouth opens today. She closes it slowly.', ['Her mouth opens today']),
+    'Vanilla. She closes it slowly.',
+  )
+  assert.equal(
+    await run('Vanilla. Her mouth opens today. Closes?', ['Her mouth opens today']),
+    'Vanilla. Closes?',
+  )
+  assert.equal(
+    await run('Vanilla. Her mouth opens today.\nCloses.', ['Her mouth opens today']),
+    'Vanilla.\nCloses.',
+  )
+  assert.equal(
+    await run('Vanilla. Her mouth opens today. "Closes." she said.', ['Her mouth opens today']),
+    'Vanilla. "Closes." she said.',
+  )
+})
+
+test('a fragment with its own planned cut is cut separately, not extended over', async () => {
+  const original = 'Vanilla. Her mouth opens. Closes. She waits there today.'
+  const { text, cuts } = await modelRun(original, ['Her mouth opens.', 'Closes.'], {}, 0.9989)
+  assert.equal(text, 'Vanilla. She waits there today.')
+  assert.equal(cuts.length, 2)
+  assertSpanInvariant(original, cuts)
+})
+
+test('the extended fragment counts toward the cut budget', async () => {
+  const text = 'Vanilla. Her mouth opens wide again today now. Tightens.'
+  assert.equal(await run(text, ['Her mouth opens wide again today now.']), 'Vanilla.')
+  assert.equal(
+    await run(text, ['Her mouth opens wide again today now.'], { maxCutFraction: 0.3 }),
+    text,
+  )
+})
+
 test('a fully flagged sentence is removed with its spacing', async () => {
   const text =
     'He takes the chair by the window. Her breath hitches. He opens the book on the table.'

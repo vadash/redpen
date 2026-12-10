@@ -38,6 +38,7 @@ const STILL_SLOP = 0.7
 // at 35 counted characters (letters and digits only, as below), about one
 // typical slop sentence. It only binds while the percentage is below it.
 const BUDGET_FLOOR = 35
+const FRAGMENT_SENTENCE = /^[\p{L}\p{N}][\p{L}\p{N}'’_-]*\.$/u
 const TAIL_PUNCTUATION = new Set([',', ';', '—', '–'])
 const CLAUSE_OPENERS = new Set([
   'and',
@@ -536,6 +537,44 @@ const modelLane = (score) => ({
 })
 
 /**
+ * Extend a whole-sentence cut over the next sentence when that sentence is
+ * a stranded one-word fragment (`Her mouth opens. Closes.`): the fragment
+ * is the condemned sentence's other half, and leaving it strands a verb.
+ * Tightly constrained: same line, a word-free gap, no guarded or token
+ * range between the cut end and the fragment end (never crosses quotes,
+ * statuses, or tags), the fragment is a single word ending in `.`, and no
+ * other planned cut already covers it. Mutates the cut range in place, so
+ * the caller's budget cost includes the extension.
+ * @param {ModelDecision} cut
+ * @param {ModelContext} context
+ * @param {Sentence[]} allSentences
+ * @param {ModelDecision[]} planned
+ * @returns {void}
+ */
+function extendSentenceOverFragment(cut, context, allSentences, planned) {
+  if (cut.kind !== 'sentence') return
+  const [range] = cut.ranges
+  if (!range) return
+  const at = allSentences.findIndex(
+    (sentence) => range[0] < sentence.end && sentence.start < range[1],
+  )
+  if (at < 0) return
+  const next = allSentences[at + 1]
+  if (!next || range[1] > next.start) return
+  const gap = context.narration.slice(range[1], next.start)
+  if (gap.includes('\n') || HAS_WORD.test(gap)) return
+  const stops = [...context.guarded, ...context.tokenRanges]
+  if (stops.some(([from, to]) => from < next.end && range[1] < to)) return
+  if (!FRAGMENT_SENTENCE.test(context.narration.slice(next.start, next.end))) return
+  const covered = planned.some(
+    (other) =>
+      other !== cut && other.ranges.some(([from, to]) => from < next.end && next.start < to),
+  )
+  if (covered) return
+  range[1] = next.end
+}
+
+/**
  * @param {string} text
  * @param {Score} score
  * @param {Settings} settings
@@ -553,6 +592,7 @@ async function modelCuts(text, score, settings) {
   const { context, planned } = /** @type {{ context: ModelContext, planned: ModelDecision[] }} */ (
     found
   )
+  const allSentences = sentences(context.masked)
 
   const countChars = (/** @type {string} */ value) => (value.match(/[\p{L}\p{N}]/gu) ?? []).length
   const size = countChars(context.narration)
@@ -561,6 +601,7 @@ async function modelCuts(text, score, settings) {
   const accepted = []
   let spent = 0
   for (const cut of planned.sort((a, b) => b.score - a.score || a.ranges[0][0] - b.ranges[0][0])) {
+    extendSentenceOverFragment(cut, context, allSentences, planned)
     const cost = cut.ranges.reduce(
       (total, [start, end]) => total + countChars(context.narration.slice(start, end)),
       0,
