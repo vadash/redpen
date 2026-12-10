@@ -708,7 +708,7 @@ test('a fallback crossing out of a multi-sentence quote spares the clean quote h
 
 test('adjacent quotes stay separate sentences in the scorch lane', async () => {
   const original =
-    'He leans in close now. "Hnnh, you\'d leave a deposit, don\'t think I don\'t " "Five stars." She pulls back slowly there today.'
+    'He leans in close now. "Hnnh, you\'d leave a ledger, don\'t think I don\'t " "Five stars." She pulls back slowly there today.'
   const { text, cuts } = await scorch(original, { useDefaultWords: true, customWords: '' })
   assert.equal(text, 'He leans in close now. "Five stars." She pulls back slowly there today.')
   assertSpanInvariant(original, cuts)
@@ -741,6 +741,7 @@ test('a HUD-capped cut reports hud-capped, not promotion guards', async () => {
     customWords: '',
     opaqueTags: 'sola_board',
     scorchOpaque: true,
+    packAggressive: true,
   })
   const partialGuards = cuts
     .filter((cut) => cut.why?.verdict === 'partial')
@@ -760,6 +761,7 @@ test('a pipe row inside an opaque block caps the fallback to the matched word', 
     customWords: '',
     opaqueTags: 'sola_board',
     scorchOpaque: true,
+    packAggressive: true,
   })
   assert.ok(text.includes('Chat | E5 | queen | white |'), text)
   assert.ok(text.includes('subs primed for the next drop.'), text)
@@ -770,7 +772,6 @@ test('internal_states counts as opaque by default', async () => {
   const { text } = await scorch('<internal_states>traits: legal</internal_states> He nods there.', {
     useDefaultWords: true,
     customWords: '',
-    opaqueTags: DEFAULTS.opaqueTags,
     scorchOpaque: true,
   })
   assert.ok(text.includes('traits:'), text)
@@ -787,9 +788,8 @@ test('counted, rules variants, and standalone legal words match by default', asy
     ['It is arithmetic today now, she said slowly.', 'arithmetic'],
     ['The scoreboard ticks up today now, she said.', 'scoreboard'],
     ['That part is non-negotiable today now, she said.', 'non-negotiable'],
-    ['She did it two times today now, she said.', 'two times'],
-    ['She did it four times today now, she said.', 'four times'],
-    ['She did it five times today now, she said.', 'five times'],
+    ["That's two times now, she said slowly.", 'two times'],
+    ["That's four times now, she said slowly.", 'four times'],
     ['Take notes on this today now, she said slowly.', 'Take notes'],
     ['Taking notes quietly today now, she said slowly.', 'Taking notes'],
   ]
@@ -809,6 +809,7 @@ test('counted, rules variants, and standalone legal words match by default', asy
   const sparedTexts = [
     'I counted on him today now, she said slowly.',
     'I counted to ten just now today, she said slowly.',
+    'She did it four times today now, she said slowly.',
   ].map((spared) => `He nods there. ${spared} She waits there today.`)
   const sparedResults = await Promise.all(sparedTexts.map((text) => scorch(text, defaults)))
   sparedResults.forEach((result, at) => {
@@ -972,7 +973,7 @@ test('a determiner before an ambiguous plural noun leaves no fragment', async ()
 test('a copula predicate cut takes the whole sentence, a kept complement stays partial', async () => {
   const defaults = { useDefaultWords: true, customWords: '' }
   const kept = 'He nods there. She waits there.'
-  const tropes = ["It's canon.", 'The shirt is canon, she said today now.']
+  const tropes = ["It's legal.", 'The shirt is legal, she said today now.']
   const results = await Promise.all(
     tropes.map((trope) => scorch(`He nods there. ${trope} She waits there.`, defaults)),
   )
@@ -1038,10 +1039,10 @@ test('a space-separated triple repeat matches without punctuation', async () => 
   })
 })
 
-test('canon, rubric, sued and spine tropes match by default', async () => {
+test('legal, rubric, sued and spine tropes match by default', async () => {
   const defaults = { useDefaultWords: true, customWords: '' }
   const cases = [
-    ["Chat, log it, that's canon, we have a guest in the driveway today.", 'canon'],
+    ["Chat, log it, that's legal, we have a guest in the driveway today.", 'legal'],
     ['She will grade the whole rubric before she trusts your hands today.', 'rubric'],
     ["You're a doctor, sued, she said and slammed the door loudly today.", 'sued'],
     ['Then her spine straightens like a switch in the quiet room today.', 'spine straightens'],

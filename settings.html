@@ -53,8 +53,10 @@
 
         <details class="redpen-advanced">
           <summary>Advanced: opaque tags</summary>
-          <textarea id="redpen_opaque" rows="3" aria-label="Opaque tags" data-redpen="opaqueTags" placeholder="sola_hud | scene_header"></textarea>
-          <small>One per line, or separated by |. The model ignores their contents; scorch removes listed words there unless turned off below. Empty ones are never pruned.</small>
+          <label class="checkbox_label"><input type="checkbox" data-redpen="useDefaultOpaqueTags"><span>Use built-in opaque tags</span></label>
+          <label for="redpen_opaque">Custom opaque tags</label>
+          <textarea id="redpen_opaque" rows="3" aria-label="Custom opaque tags" data-redpen="customOpaqueTags" placeholder="sola_hud | scene_header"></textarea>
+          <small>One per line, or separated by |. The model ignores their contents; scorch leaves them alone unless turned on below. Empty opaque tags are kept (empty div bubbles are pruned).</small>
           <label class="checkbox_label"><input type="checkbox" data-redpen="scorchOpaque"><span>Scorch inside opaque tags</span></label>
         </details>
       </div>

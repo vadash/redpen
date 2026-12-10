@@ -41,7 +41,9 @@
  * @property {number} scorchFallback
  * @property {boolean} useDefaultWords
  * @property {string | string[]} customWords
- * @property {string | string[]} opaqueTags
+ * @property {string | string[]} [opaqueTags] Explicit effective list (direct API); stored settings use the two fields below instead.
+ * @property {boolean} [useDefaultOpaqueTags]
+ * @property {string | string[]} [customOpaqueTags]
  * @property {boolean} [scorchOpaque]
  * @property {boolean} [packQuotes]
  * @property {boolean} [packBody]

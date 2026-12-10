@@ -21,7 +21,7 @@ import { scorchDecide } from './cut-scorch.js'
 import { overlapsGuarded } from './cut-text.js'
 import { guardsOf } from './scorch-guards.js'
 import { scorchContext } from './scorch-match.js'
-import { DEFAULT_OPAQUE, splitList } from './lists.js'
+import { effectiveOpaqueTags, splitList } from './lists.js'
 import { removeRanges } from './markup.js'
 import { HAS_WORD, mergeRanges } from './text.js'
 /**
@@ -58,7 +58,7 @@ function insideSpan(span, outer) {
  * @returns {Settings}
  */
 function configOf(settings) {
-  return { ...DEFAULTS, ...settings }
+  return { ...DEFAULTS, ...settings, opaqueTags: effectiveOpaqueTags(settings ?? {}) }
 }
 
 /**
@@ -212,7 +212,7 @@ async function applyCuts(text, model, settings) {
   const cuts = reportCuts(text, model, scorched.cuts, dropped)
   if (cuts.length === 0) return { text, cuts: [], spans: [], failed: false }
 
-  const result = cleanup(cutText, settings.opaqueTags)
+  const result = cleanup(cutText, settings.opaqueTags ?? [])
   if (!result) return { text, cuts: [], spans: [], failed: false }
   if (!HAS_WORD.test(result) && HAS_WORD.test(text))
     return { text, cuts: [], spans: [], failed: false }
@@ -250,8 +250,9 @@ export const DEFAULTS = Object.freeze({
   scorchFallback: 0.35,
   useDefaultWords: true,
   customWords: '',
-  opaqueTags: DEFAULT_OPAQUE,
-  scorchOpaque: true,
+  useDefaultOpaqueTags: true,
+  customOpaqueTags: '',
+  scorchOpaque: false,
   packQuotes: true,
   packBody: true,
   packErotica: false,
@@ -259,17 +260,18 @@ export const DEFAULTS = Object.freeze({
 })
 
 /**
- * Fingerprint over every DEFAULTS field, so a new setting joins clean-record
- * rescans without a second list to update. String and array settings are
- * lists; they normalize through `splitList`, so spellings of one list
- * fingerprint alike.
+ * Fingerprint over every DEFAULTS field plus the derived effective
+ * opaque list, so a new setting joins clean-record rescans without a
+ * second list to update. String and array settings are lists; they
+ * normalize through `splitList`, so spellings of one list fingerprint
+ * alike.
  * @param {Partial<Settings>} [settings]
  * @returns {string}
  */
 export function fingerprintOf(settings) {
   const config = configOf(settings)
   return JSON.stringify(
-    Object.keys(DEFAULTS).map((name) => {
+    [...Object.keys(DEFAULTS), 'opaqueTags'].map((name) => {
       const value = config[/** @type {keyof Settings} */ (name)]
       return typeof value === 'string' || Array.isArray(value) ? splitList(value) : value
     }),

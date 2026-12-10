@@ -7,7 +7,9 @@ import {
   LEGAL_PLAIN_WORDS,
   QUOTE_PATTERNS,
   WORD_PATTERNS,
+  effectiveOpaqueTags,
 } from './lists.js'
+import { parseMarkup } from './markup.js'
 import { STRUCTURAL_DESCRIPTIONS } from './scorch-tropes.js'
 import { sentences } from './text.js'
 
@@ -105,7 +107,17 @@ export function buildDebugExport(input) {
   for (const item of input.items) {
     const eligible = item.record.cuts.filter((cut) => Array.isArray(cut.span))
     if (eligible.length === 0) continue
-    const found = sentences(item.record.original)
+    const settings =
+      input.settings !== null && typeof input.settings === 'object'
+        ? /** @type {{ opaqueTags?: string | string[], useDefaultOpaqueTags?: boolean, customOpaqueTags?: string | string[], scorchOpaque?: boolean }} */ (
+            input.settings
+          )
+        : {}
+    const { masked } = parseMarkup(item.record.original, {
+      opaqueTags: effectiveOpaqueTags(settings),
+      scorchOpaque: settings.scorchOpaque,
+    }).scorch
+    const found = sentences(masked)
     /** @type {ExportedCut[]} */
     const cuts = eligible.map((cut) => {
       const span = /** @type {Range} */ (cut.span)

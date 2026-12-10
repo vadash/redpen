@@ -2,16 +2,153 @@
 
 const FLAG_CHAR = /[a-z]/iu
 // Default legal pack, disjoint from the aggressive pack below: everyday
-// words with a legal reading (`court`, `bill`, everyday `fee`) live only
-// there, and bare `conditions` stays out entirely (the lemma pass reached
-// `medical condition`); the compound `terms and conditions` stays.
+// words with a legal reading (`court`, `bill`, everyday `fee`, `tax`,
+// `proof`, `terms`, `canon`) live only there, and bare `conditions`
+// stays out entirely (the lemma pass reached `medical condition`); the
+// compound `terms and conditions` stays. Bare `two times`/`four times`
+// stay out entirely: the `that's four times now` regex below covers the
+// slop shape without deleting ordinary actions.
 /** @type {string[]} */
 const LEGAL_PLAIN_WORDS = [
-  ...'law|legal|legally|ruling|tax|taxed|taxes|invoice|invoices|bank|banked|banking|deposit|deposits|account|accounts|accounting|audit|audits|ledger|ledgers|filing|filed|contract|contracts|binding|clause|clauses|statute|statutes|judge|judges|lawyer|lawyers|attorney|precedent|appeal|appeals|policy|jurisdiction|constitutional|license|lease|economy|economic|currency|financing|finance|financial|transaction|transactions|fined|penalty|permit|protocol|protocols|procedure|procedures|regulation|regulations|compliance|evidence|proof|witness|testimony|verdict|verdicts|claim|claims|dispute|debt|debts|owed|owes|payment|payments|balance|budget|retail|subscription|professional|unprofessional|misconduct|malpractice|reportable|forensic|inspection|inspector|appraisal|assessment|evaluation|quarterly|fiscal|revenue|asset|liability|equity|collateral|escrow|notarized|terms|arbitration|indemnity|waiver|disclaimer|statutory|municipal|federal|felony|misdemeanor|prosecution|defendant|plaintiff|tribunal|hearing|docket|subpoena|bail|parole|probation|for the record|logged|noted|noted down|the ledger|the math|three times|new rule|new ruling|infraction|violation|objection|sustained|overruled|motion denied|case closed|rest my case|verbatim|tally|keeping score|on the books|off the books|fine print|stipulation|bylaw|paper trail|audit trail|for the minutes|on the record|off the record|itemized|illegal|illegally|arithmetic|scoreboard|non-negotiable|two times|four times|five times'.split(
-    '|',
-  ),
+  'law',
+  'legal',
+  'legally',
+  'ruling',
+  'invoice',
+  'invoices',
+  'banked',
+  'banking',
+  'account',
+  'accounts',
+  'accounting',
+  'audit',
+  'audits',
+  'ledger',
+  'ledgers',
+  'filing',
+  'filed',
+  'contract',
+  'contracts',
+  'binding',
+  'clause',
+  'clauses',
+  'statute',
+  'statutes',
+  'judge',
+  'judges',
+  'lawyer',
+  'lawyers',
+  'attorney',
+  'precedent',
+  'appeal',
+  'appeals',
+  'policy',
+  'jurisdiction',
+  'constitutional',
+  'lease',
+  'economy',
+  'economic',
+  'currency',
+  'financing',
+  'finance',
+  'financial',
+  'transaction',
+  'transactions',
+  'fined',
+  'penalty',
+  'permit',
+  'protocol',
+  'protocols',
+  'procedure',
+  'procedures',
+  'regulation',
+  'regulations',
+  'compliance',
+  'evidence',
+  'witness',
+  'testimony',
+  'verdict',
+  'verdicts',
+  'dispute',
+  'debt',
+  'debts',
+  'payment',
+  'payments',
+  'subscription',
+  'unprofessional',
+  'misconduct',
+  'malpractice',
+  'reportable',
+  'forensic',
+  'inspection',
+  'inspector',
+  'appraisal',
+  'assessment',
+  'evaluation',
+  'quarterly',
+  'fiscal',
+  'revenue',
+  'asset',
+  'liability',
+  'equity',
+  'collateral',
+  'escrow',
+  'notarized',
+  'arbitration',
+  'indemnity',
+  'waiver',
+  'disclaimer',
+  'statutory',
+  'municipal',
+  'federal',
+  'felony',
+  'misdemeanor',
+  'prosecution',
+  'defendant',
+  'plaintiff',
+  'tribunal',
+  'hearing',
+  'docket',
+  'subpoena',
+  'bail',
+  'parole',
+  'probation',
+  'for the record',
+  'logged',
+  'noted',
+  'noted down',
+  'the ledger',
+  'the math',
+  'new rule',
+  'new ruling',
+  'infraction',
+  'violation',
+  'objection',
+  'sustained',
+  'overruled',
+  'motion denied',
+  'case closed',
+  'rest my case',
+  'verbatim',
+  'tally',
+  'keeping score',
+  'on the books',
+  'off the books',
+  'fine print',
+  'stipulation',
+  'bylaw',
+  'paper trail',
+  'audit trail',
+  'for the minutes',
+  'on the record',
+  'off the record',
+  'itemized',
+  'illegal',
+  'illegally',
+  'arithmetic',
+  'scoreboard',
+  'non-negotiable',
   'terms and conditions',
-  'canon',
   'rubric',
   'sued',
   'load-bearing',
@@ -46,8 +183,9 @@ const WORD_PATTERNS = [
   String.raw`/\brule\s+(?:number\s+)?(?:one|two|three|1|2|3)\b\s*[:.—][^.!?\n…\u0022”»]*/iu`,
 ]
 
-// Everyday words with a legal reading (`court`, `bill`, everyday `fee`):
-// held out of the default legal pack for the opt-in aggressive pack.
+// Everyday words with a legal reading (`court`, `bill`, everyday `fee`,
+// `tax`, `proof`, `terms`, `canon`, `professional`): held out of the
+// default legal pack for the opt-in aggressive pack.
 /** @type {string[]} */
 const AGGRESSIVE_PLAIN_WORDS = [
   'court',
@@ -62,6 +200,24 @@ const AGGRESSIVE_PLAIN_WORDS = [
   'receipt',
   'itinerary',
   'receipts',
+  'tax',
+  'taxed',
+  'taxes',
+  'bank',
+  'deposit',
+  'deposits',
+  'license',
+  'proof',
+  'terms',
+  'claim',
+  'claims',
+  'owed',
+  'owes',
+  'balance',
+  'budget',
+  'retail',
+  'professional',
+  'canon',
 ]
 
 /** @type {string[]} */
@@ -263,6 +419,24 @@ function structuralPacks(settings = {}) {
   return { legal, body: legal && settings.packBody !== false }
 }
 
+/**
+ * Effective opaque tags for a settings object. An explicit `opaqueTags`
+ * (direct API callers and tests) wins verbatim; otherwise the shipped
+ * default pack (when `useDefaultOpaqueTags` is on; absent counts as on)
+ * plus `customOpaqueTags`. Stored settings migrate their legacy
+ * `opaqueTags` wall into the two fields (see ui-helpers), so newly
+ * shipped defaults reach existing installs without a stale saved list.
+ * @param {{ opaqueTags?: string | string[], useDefaultOpaqueTags?: boolean, customOpaqueTags?: string | string[] }} [settings]
+ * @returns {string[]}
+ */
+function effectiveOpaqueTags(settings = {}) {
+  if (settings.opaqueTags !== undefined) return splitList(settings.opaqueTags)
+  return [
+    ...(settings.useDefaultOpaqueTags === false ? [] : splitList(DEFAULT_OPAQUE)),
+    ...splitList(settings.customOpaqueTags),
+  ]
+}
+
 export {
   AGGRESSIVE_PLAIN_WORDS,
   BODY_PATTERNS,
@@ -274,6 +448,7 @@ export {
   WORD_PATTERNS,
   builtinWords,
   escapeLiteral,
+  effectiveOpaqueTags,
   structuralPacks,
   regexOf,
   splitList,

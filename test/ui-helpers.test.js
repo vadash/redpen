@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { applySettings, cutsBody, ensureTicListsOf, ticListsOf } from '../src/ui-helpers.js'
-import { DEFAULT_WORDS, splitList } from '../src/lists.js'
+import { DEFAULT_OPAQUE, DEFAULT_WORDS, effectiveOpaqueTags, splitList } from '../src/lists.js'
 
 const INITIAL = { enabled: true, threshold: 0.95, useDefaultWords: true, customWords: '' }
 const LEGACY = ['keepOriginal', 'skipDialogue', 'notify']
@@ -37,6 +37,22 @@ test('applySettings leaves a clean stored object unmigrated', () => {
   assert.equal(migrated, false)
   assert.equal(merged.customWords, 'y')
   assert.equal(merged.enabled, true)
+})
+
+test('applySettings splits a stored opaqueTags wall and effectiveOpaqueTags resolves packs', () => {
+  const initial = { ...INITIAL, useDefaultOpaqueTags: true, customOpaqueTags: '' }
+  const wall = [...splitList(DEFAULT_OPAQUE), 'my_hud'].join('\n')
+  const { merged, migrated } = applySettings({ opaqueTags: wall }, { ...initial }, LEGACY)
+  assert.equal(migrated, true)
+  assert.equal(merged.opaqueTags, undefined)
+  assert.equal(merged.useDefaultOpaqueTags, true)
+  assert.equal(merged.customOpaqueTags, 'my_hud')
+  assert.ok(effectiveOpaqueTags(merged).includes('internal_states'))
+  assert.ok(effectiveOpaqueTags(merged).includes('my_hud'))
+  assert.deepEqual(effectiveOpaqueTags({ opaqueTags: 'bond' }), ['bond'])
+  assert.deepEqual(effectiveOpaqueTags({ useDefaultOpaqueTags: false, customOpaqueTags: 'bond' }), [
+    'bond',
+  ])
 })
 
 test('cutsBody wraps spans, escapes markup, and clamps overlaps', () => {

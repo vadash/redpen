@@ -10,7 +10,7 @@ import {
   revertAll,
   swipeIndex,
 } from './src/history.js'
-import { builtinWords, splitList } from './src/lists.js'
+import { builtinWords, effectiveOpaqueTags, splitList } from './src/lists.js'
 import { loadScorer, modelCached } from './src/model.js'
 import { adoptionEntry, clearTicCache, findTics } from './src/tic.js'
 import {
@@ -239,7 +239,7 @@ async function refreshTics() {
     let rows
     try {
       rows = await findTics(context().chat, {
-        opaqueTags: options.opaqueTags,
+        opaqueTags: effectiveOpaqueTags(options),
         dismissed: lists.dismissed,
         adopted: lists.adopted,
         listed: [...builtinWords(options), ...splitList(options.customWords)],
@@ -417,6 +417,7 @@ async function onMessage(id, type) {
 }
 
 async function openCuts(id) {
+  const epoch = chatEpoch
   const { chat, callGenericPopup, POPUP_TYPE, POPUP_RESULT } = context()
   const message = chat[id]
   if (!message) return
@@ -432,7 +433,7 @@ async function openCuts(id) {
     okButton: 'Close',
     customButtons: [{ text: 'Restore original', result: POPUP_RESULT.CUSTOM1 }],
   })
-  if (result !== POPUP_RESULT.CUSTOM1) return
+  if (result !== POPUP_RESULT.CUSTOM1 || epoch !== chatEpoch) return
   const current = context().chat[id]
   if (!current) return
   let restored = restoreMessage(current)
@@ -443,10 +444,13 @@ async function openCuts(id) {
       '',
       { okButton: 'Restore original', cancelButton: 'Cancel' },
     )
-    if (confirm !== POPUP_RESULT.AFFIRMATIVE) return
-    restored = restoreMessage(current, true)
+    if (confirm !== POPUP_RESULT.AFFIRMATIVE || epoch !== chatEpoch) return
+    const latest = context().chat[id]
+    if (!latest) return
+    restored = restoreMessage(latest, true)
   }
   if (restored === 'none') return
+  if (epoch !== chatEpoch) return
   await finalize({
     render: () => renderMessage(id, current),
     sweepId: id,
@@ -570,6 +574,7 @@ function exportDebug() {
 }
 
 async function runRevertAll() {
+  const epoch = chatEpoch
   const { callGenericPopup, POPUP_TYPE, POPUP_RESULT } = context()
   const before = restorableCounts(context().chat)
   if (!before.restorable) {
@@ -582,7 +587,7 @@ async function runRevertAll() {
     okButton: 'Restore all',
     cancelButton: 'Cancel',
   })
-  if (result !== POPUP_RESULT.AFFIRMATIVE) return
+  if (result !== POPUP_RESULT.AFFIRMATIVE || epoch !== chatEpoch) return
   const { chat } = context()
   const restoredIds = []
   const counts = revertAll(chat, (index) => restoredIds.push(index))
@@ -618,7 +623,8 @@ async function mountSettings() {
   const ticSettings = new Set([
     'enabled',
     'customWords',
-    'opaqueTags',
+    'customOpaqueTags',
+    'useDefaultOpaqueTags',
     'useDefaultWords',
     'packQuotes',
     'packBody',
@@ -653,6 +659,16 @@ async function mountSettings() {
       if (ticSettings.has(name)) void refreshTics()
     })
   }
+  const packInputs = ['packQuotes', 'packBody', 'packErotica', 'packAggressive'].map((name) =>
+    panel.querySelector(/** @type {string} */ (`[data-redpen="${name}"]`)),
+  )
+  const syncPacks = () => {
+    for (const input of packInputs) {
+      if (input instanceof HTMLInputElement) input.disabled = !options.useDefaultWords
+    }
+  }
+  syncPacks()
+  panel.querySelector('[data-redpen="useDefaultWords"]')?.addEventListener('input', syncPacks)
   processButton = /** @type {HTMLButtonElement | null} */ (
     panel.querySelector('[data-redpen-process]')
   )

@@ -5,7 +5,7 @@
 
 /** @typedef {import('./types.js').Range} Range */
 
-import { DEFAULT_WORDS, splitList } from './lists.js'
+import { DEFAULT_OPAQUE, DEFAULT_WORDS, splitList } from './lists.js'
 
 /**
  * Migrate a stored settings object in place and merge it over
@@ -36,6 +36,27 @@ function applySettings(current, initial, legacyKeys) {
     }
     // biome-ignore lint/performance/noDelete: migration must remove the legacy key so it is not saved again
     delete current.words
+    migrated = true
+  }
+  // One-time split of a stored `opaqueTags` wall (the full default list
+  // saved verbatim by older versions): entries beyond the shipped
+  // defaults are the user's additions; newly shipped defaults then
+  // reach the install on upgrade instead of staying missing forever.
+  const opaque = /** @type {string | string[] | undefined} */ (current.opaqueTags)
+  if (opaque !== undefined && 'useDefaultOpaqueTags' in initial) {
+    const stored = splitList(opaque)
+    const defaults = splitList(DEFAULT_OPAQUE)
+    const known = new Set(defaults.map((name) => name.toLowerCase()))
+    const extra = stored.filter((name) => !known.has(name.toLowerCase()))
+    if (stored.length >= defaults.length / 2) {
+      current.useDefaultOpaqueTags ??= true
+      current.customOpaqueTags ??= extra.join('\n')
+    } else {
+      current.useDefaultOpaqueTags ??= false
+      current.customOpaqueTags ??= stored.join('\n')
+    }
+    // biome-ignore lint/performance/noDelete: migration must remove the legacy key so it is not saved again
+    delete current.opaqueTags
     migrated = true
   }
   for (const key of legacyKeys) {
