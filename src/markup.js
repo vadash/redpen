@@ -479,7 +479,7 @@ function parseMarkup(text, { opaqueTags = [], scorchOpaque = false } = {}) {
       policy.adjacentQuoteBreaks ? adjacentQuoteBreaks(baseMasked, quoteRanges(baseMasked)) : [],
     )
     const quotes = quoteRanges(masked)
-    const labels = policy.labels ? labelRanges(masked) : []
+    const labels = policy.labels ? labelRanges(masked, opaqueRanges) : []
     view = Object.freeze({
       masked,
       narration: policy.narration ? blankRanges(masked, [...statuses, ...quotes]) : masked,
@@ -593,16 +593,59 @@ function statusRanges(text) {
   return found
 }
 
+// Connectors allowed lowercase inside a Title-Case field name.
+const SMALL_LABEL_WORDS = new Set(['of', 'the', 'and', 'for', 'at', 'in', 'on', 'a', 'an', 'de'])
+
+/**
+ * Whether a `FIELD_LABEL` match is a field label rather than prose that
+ * merely opens a line with a colon (`First rule: don't move.`): inside an
+ * opaque block any line-start colon shape is a HUD key, and outside one
+ * only structural or HUD-shaped names count — a bullet, a bracket
+ * prefix, emphasis markers hugging the name, a single-word name, a
+ * possessive name, or a Title-Case name. A sentence-case opener is
+ * narration, so slop words before its colon stay scorchable.
+ * @param {string} raw matched label text
+ * @param {number} start offset of `raw` in the masked text
+ * @param {number} end offset just past `raw`
+ * @param {ReadonlyArray<ReadonlyRange>} opaqueRanges
+ * @returns {boolean}
+ */
+function isFieldLabel(raw, start, end, opaqueRanges) {
+  if (opaqueRanges.some(([from, to]) => start >= from && end <= to)) return true
+  if (/^\s*[-*•]\s/u.test(raw) || raw.includes('[')) return true
+  const firstLetter = raw.search(/[A-Za-z]/u)
+  if (firstLetter < 0) return false
+  // `*` never occurs inside a label name, and a `_` before the first
+  // letter is an emphasis opener; both mark a HUD-style label.
+  if (raw.includes('*') || raw.slice(0, firstLetter).includes('_')) return true
+  let lastLetter = raw.length - 1
+  while (lastLetter > firstLetter && !/[A-Za-z0-9]/u.test(raw[lastLetter])) lastLetter--
+  const tokens = raw
+    .slice(firstLetter, lastLetter + 1)
+    .split(/\s+/u)
+    .filter(Boolean)
+  if (tokens.length <= 1) return true
+  // A possessive field name (`Kennedi's mood:`) or a Title-Case name
+  // (`Current Mood:`, `Time of Day:`) reads as a HUD key, while a
+  // sentence-case opener (`First rule:`, `The truth:`) is narration.
+  if (tokens.some((token) => /['’]s$/iu.test(token))) return true
+  return tokens.every(
+    (token) => /^\p{Lu}/u.test(token) || SMALL_LABEL_WORDS.has(token.toLowerCase()),
+  )
+}
+
 /**
  * @param {string} text
+ * @param {ReadonlyArray<ReadonlyRange>} [opaqueRanges]
  * @returns {Range[]}
  */
-function labelRanges(text) {
+function labelRanges(text, opaqueRanges = []) {
   /** @type {Range[]} */
   const found = []
   eachLine(text, (line, lineStart) => {
     const match = line.match(FIELD_LABEL)
-    if (match) found.push([lineStart, lineStart + match[0].length])
+    if (match && isFieldLabel(match[0], lineStart, lineStart + match[0].length, opaqueRanges))
+      found.push([lineStart, lineStart + match[0].length])
     for (const pipe of line.matchAll(PIPE_LABEL))
       found.push([lineStart + pipe.index, lineStart + pipe.index + pipe[0].length])
   })

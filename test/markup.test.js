@@ -141,6 +141,25 @@ test('markdown emphasis labels are HUD labels', () => {
   assert.deepEqual(labels, ['**Mood:**', '_Goal:_', '- **Truth:**', 'Plain:'])
 })
 
+test('plain multi-word prose openers are not HUD labels, opaque ones are', () => {
+  const labelsOf = (text, options) =>
+    parseMarkup(text, options)
+      .lane(LANES.scorch)
+      .labels.map(([a, b]) => text.slice(a, b))
+  assert.deepEqual(labelsOf("First rule: don't move now\nThe truth: it was filed\nPlain: yes"), [
+    'Plain:',
+  ])
+  assert.deepEqual(labelsOf('**Current Mood:** calm\n- Physical Health: 80'), [
+    '**Current Mood:**',
+    '- Physical Health:',
+  ])
+  const hud = '<sola_hud>Current Mood: calm\nPhysical Health: 80</sola_hud>'
+  assert.deepEqual(labelsOf(hud, { opaqueTags: ['sola_hud'], scorchOpaque: true }), [
+    'Current Mood:',
+    'Physical Health:',
+  ])
+})
+
 test('pre contents are raw and fenced blocks are guarded in both lanes', async () => {
   const pre = '<pre>Her breath hitches. noted</pre> She waits there today.'
   assert.equal(await run(pre, ['Her breath hitches']), pre)

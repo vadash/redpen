@@ -536,6 +536,17 @@ test('scorch inside opaque tags can be turned off, and bulleted labels are prote
   assert.equal((await scorch(labelled, { customWords: 'side' })).text, labelled)
 })
 
+test('a slop word before a prose colon is cut, a HUD label word is not', async () => {
+  assert.equal(
+    (await scorch('First filed rule: he waits there now today.', { customWords: 'filed' })).text,
+    'First rule: he waits there now today.',
+  )
+  assert.equal(
+    (await scorch('Filed: he waits there now today.', { customWords: 'filed' })).text,
+    'Filed: he waits there now today.',
+  )
+})
+
 test('scorch packs gate their entries independently', async () => {
   const defaults = { useDefaultWords: true, customWords: '' }
   const billed = 'He nods there. He paid the bill at the counter today.'
