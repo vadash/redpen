@@ -25,7 +25,7 @@ The old layout stacked every control full-width at host-default sizes, so the dr
 
 - **Sections** (`.rp-section`): 1px `var(--rp-border)`, `var(--rp-radius)` (8px), `var(--rp-surface)` background, 7px padding. Sections are the only cards; toggle rows inside them are cards too because Summaryception's toggle rows are, and the pinned series brief wins over the generic no-nested-cards instinct.
 - **Section header**: icon + bold `0.84em` title + optional gloss (`narration only`, `listed words & tropes`, `left alone`) in `0.76em` at 0.68 opacity. Right-aligned actions (View list) sit in `.rp-field-header`.
-- **Grids**: toggle groups use `repeat(auto-fit, minmax(min(210px, 100%), 1fr))` with 5px gaps — two columns at drawer width, one when narrow. This is what makes the five Scorch pack toggles cost three rows instead of five.
+- **Grids**: toggle groups use `repeat(auto-fit, minmax(min(210px, 100%), 1fr))` with 5px gaps — two columns at drawer width, one when narrow. This is what makes the eight Scorch pack toggles (master plus seven family packs) cost four rows instead of eight.
 - **Responsive**: at `max-width: 520px` (Summaryception's breakpoint) grids collapse to one column, tab buttons stack icon over label at `min-height: 30px` / `0.7em`, and the action row is allowed to wrap. No horizontal scrolling at any width; labels wrap, values do not clip.
 - **Tabs**: sticky (`top: 0`, opaque `color-mix(--rp-field 88%, black)` background so content scrolls under it), `role=tablist/tab/tabpanel`, buttons native `<button>`s so Enter/Space and focus order come free. Panels toggle via the `.active` class (`display: none` when inactive, which also removes their controls from the tab order). `aria-selected` is kept in sync by the one click handler in `mountSettings`.
 
@@ -55,7 +55,7 @@ Font Awesome solid (`fa-solid`) only, accent-coloured, `aria-hidden` — icons d
 | Tabs | `fa-brain` (Model), `fa-fire` (Scorch), `fa-sliders` (Advanced) |
 | Section titles | `fa-microchip`, `fa-fire`, `fa-tags` |
 | Pack sub-header | `fa-list` |
-| Toggles | sentences `fa-scissors`, tail `fa-arrow-right`, built-in `fa-book-open`, quotes `fa-quote-left`, body `fa-person`, aggressive `fa-gavel`, erotica `fa-heart`, opaque tags `fa-shield-halved`, scorch-in-opaque `fa-fire` |
+| Toggles | sentences `fa-scissors`, tail `fa-arrow-right`, built-in `fa-book-open`, clerical `fa-file-lines`, legal `fa-gavel`, counting `fa-list-ol`, quips `fa-quote-left`, melodrama `fa-masks-theater`, body `fa-person`, erotica `fa-heart`, opaque tags `fa-shield-halved`, scorch-in-opaque `fa-fire` |
 
 Action buttons (Cut whole chat / Restore / Export debug) deliberately carry **no icons**: `index.js` rewrites their labels (`Restore (n)`, `Cancel` while a batch runs), so an icon span would be destroyed by `textContent` writes or stuck showing a bolt over "Cancel". Their compact text-only row still matches the series button metrics.
 
@@ -77,7 +77,7 @@ Title + at most one hint sentence per control; the hint carries the fact the tit
 
 `settings.html` is a fetched template; `mountSettings` in `index.js` binds by hook, and a rename silently unbinds a control:
 
-- `data-redpen="<settings key>"` on every input (`enabled`, `threshold`, `maxCutFraction`, `cutSentences`, `cutTails`, `scorchFallback`, `useDefaultWords`, `packQuotes`, `packBody`, `packAggressive`, `packErotica`, `customWords`, `useDefaultOpaqueTags`, `customOpaqueTags`, `scorchOpaque`), with `data-unit="percent"` on the two percent sliders.
+- `data-redpen="<settings key>"` on every input (`enabled`, `threshold`, `maxCutFraction`, `cutSentences`, `cutTails`, `scorchFallback`, `useDefaultWords`, `packClerical`, `packLegal`, `packCounting`, `packQuips`, `packMelodrama`, `packBody`, `packErotica`, `customWords`, `useDefaultOpaqueTags`, `customOpaqueTags`, `scorchOpaque`), with `data-unit="percent"` on the two percent sliders.
 - `data-redpen-value="<key>"` spans for slider readouts; ids `redpen_threshold`, `redpen_budget`, `redpen_scorch`, `redpen_words`, `redpen_opaque` for the `label for=` pairs.
 - `data-redpen-process`, `data-redpen-restore`, `data-redpen-export`, `data-redpen-status`, `data-redpen-tics`, `data-redpen-viewlist`.
 - Tabs: `data-rp-tab="<panel id>"` on tab buttons, `rp-panel-model|scorch|advanced` ids, `.active` as the visibility class.

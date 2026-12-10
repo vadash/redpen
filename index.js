@@ -24,6 +24,15 @@ const KEY = 'redpen'
 const TRANSFORMERS = './3rdparty/transformers-4.3.2/transformers.js'
 const INITIAL = Object.freeze({ enabled: true, ...DEFAULTS })
 const LEGACY = ['keepOriginal', 'skipDialogue', 'notify']
+const PACK_KEYS = [
+  'packClerical',
+  'packLegal',
+  'packCounting',
+  'packQuips',
+  'packMelodrama',
+  'packBody',
+  'packErotica',
+]
 const context = () => globalThis.SillyTavern.getContext()
 
 function settings() {
@@ -635,10 +644,7 @@ async function mountSettings() {
     'customOpaqueTags',
     'useDefaultOpaqueTags',
     'useDefaultWords',
-    'packQuotes',
-    'packBody',
-    'packErotica',
-    'packAggressive',
+    ...PACK_KEYS,
   ])
   for (const input of /** @type {NodeListOf<HTMLInputElement>} */ (
     panel.querySelectorAll('[data-redpen]')
@@ -668,7 +674,7 @@ async function mountSettings() {
       if (ticSettings.has(name)) void refreshTics()
     })
   }
-  const packInputs = ['packQuotes', 'packBody', 'packErotica', 'packAggressive'].map((name) =>
+  const packInputs = PACK_KEYS.map((name) =>
     panel.querySelector(/** @type {string} */ (`[data-redpen="${name}"]`)),
   )
   const syncPacks = () => {

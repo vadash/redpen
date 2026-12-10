@@ -157,10 +157,13 @@ export const DEFAULTS = Object.freeze({
   useDefaultOpaqueTags: true,
   customOpaqueTags: '',
   scorchOpaque: false,
-  packQuotes: true,
+  packClerical: true,
+  packLegal: true,
+  packCounting: true,
+  packQuips: true,
+  packMelodrama: true,
   packBody: true,
-  packErotica: false,
-  packAggressive: false,
+  packErotica: true,
 })
 
 /**

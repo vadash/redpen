@@ -481,15 +481,19 @@ test('i counted only cuts the counting-off cadence, not ordinary counting', asyn
   )
 })
 
-test('everyday inflections of balance, claim and condition are spared by default', async () => {
+test('everyday balance and claim are cut by default, condition spared', async () => {
   const defaults = { useDefaultWords: true, customWords: '' }
   for (const text of [
-    'She balanced on the railing with both arms out wide.',
-    'She is claiming credit for the work done here today.',
-    'Her medical condition kept her home today now.',
+    'She lost her balance on the railing with both arms out wide today.',
+    'She made her claim for the credit on the work today now.',
   ]) {
-    assert.equal((await scorch(`He nods there. ${text}`, defaults)).text, `He nods there. ${text}`)
+    assert.equal((await scorch(`He nods there. ${text}`, defaults)).text, 'He nods there.')
   }
+  const condition = 'Her medical condition kept her home today now.'
+  assert.equal(
+    (await scorch(`He nods there. ${condition}`, defaults)).text,
+    `He nods there. ${condition}`,
+  )
 })
 
 test('broken remnants promote to whole instead of stranding function words', async () => {
@@ -548,20 +552,26 @@ test('a slop word before a prose colon is cut, a HUD label word is not', async (
 test('scorch packs gate their entries independently', async () => {
   const defaults = { useDefaultWords: true, customWords: '' }
   const billed = 'He nods there. He paid the bill at the counter today.'
-  assert.equal((await scorch(billed, defaults)).text, billed)
-  assert.equal((await scorch(billed, { ...defaults, packAggressive: true })).text, 'He nods there.')
+  assert.equal((await scorch(billed, defaults)).text, 'He nods there.')
+  assert.equal((await scorch(billed, { ...defaults, packClerical: false })).text, billed)
   const velvet = 'He nods there. She spoke in a velvet voice today now.'
-  assert.equal((await scorch(velvet, defaults)).text, velvet)
   assert.equal(
-    (await scorch(velvet, { ...defaults, packErotica: true })).text,
+    (await scorch(velvet, defaults)).text,
     'He nods there. She spoke in a voice today now.',
   )
+  assert.equal((await scorch(velvet, { ...defaults, packErotica: false })).text, velvet)
   const breath = 'He nods there. Her breath hitches in her chest today.'
   assert.equal((await scorch(breath, { ...defaults, packBody: false })).text, breath)
   assert.equal((await scorch(breath, defaults)).text, 'He nods there.')
   const quip = 'He nods there. Most people would just accept that now.'
-  assert.equal((await scorch(quip, { ...defaults, packQuotes: false })).text, quip)
+  assert.equal((await scorch(quip, { ...defaults, packQuips: false })).text, quip)
   assert.equal((await scorch(quip, defaults)).text, 'He nods there.')
+  const strike = 'He nods there. Strike one, he cried out tonight now. She sits down.'
+  assert.equal((await scorch(strike, defaults)).text, 'He nods there. She sits down.')
+  assert.equal((await scorch(strike, { ...defaults, packCounting: false })).text, strike)
+  const repeat = 'He nods there. Wait, wait, wait! She sits down.'
+  assert.equal((await scorch(repeat, defaults)).text, 'He nods there. She sits down.')
+  assert.equal((await scorch(repeat, { ...defaults, packMelodrama: false })).text, repeat)
 })
 
 test('structural patterns cut goldfish-mouth and white-knuckles sentences', async () => {
@@ -593,6 +603,17 @@ test('structural patterns cut goldfish-mouth and white-knuckles sentences', asyn
   sparedResults.forEach((result, at) => {
     assert.equal(result.text, spared[at])
   })
+})
+
+test('structural tropes follow the legal and body pack gates', async () => {
+  const defaults = { useDefaultWords: true, customWords: '' }
+  const indictment =
+    'He nods there. You left the key, on the counter, before noon, at dawn. She sits down.'
+  assert.equal((await scorch(indictment, { ...defaults, packLegal: false })).text, indictment)
+  assert.equal((await scorch(indictment, defaults)).text, 'He nods there. She sits down.')
+  const knuckles = 'He nods there. His knuckles turned white around the cup. She sits down.'
+  assert.equal((await scorch(knuckles, { ...defaults, packBody: false })).text, knuckles)
+  assert.equal((await scorch(knuckles, defaults)).text, 'He nods there. She sits down.')
 })
 
 test('structural indictment cuts every verb, spare praise and uncommaed prose', async () => {
@@ -794,7 +815,6 @@ test('a HUD-capped cut reports hud-capped, not promotion guards', async () => {
     customWords: '',
     opaqueTags: 'sola_board',
     scorchOpaque: true,
-    packAggressive: true,
   })
   const partialGuards = cuts
     .filter((cut) => cut.why?.verdict === 'partial')
@@ -814,7 +834,6 @@ test('a pipe row inside an opaque block caps the fallback to the matched word', 
     customWords: '',
     opaqueTags: 'sola_board',
     scorchOpaque: true,
-    packAggressive: true,
   })
   assert.ok(text.includes('Chat | E5 | queen | white |'), text)
   assert.ok(text.includes('subs primed for the next drop.'), text)

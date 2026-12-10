@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { splitList } from '../src/lists.js'
+import { builtinWords, splitList, structuralPacks } from '../src/lists.js'
 
 test('splitList accepts pipes, newlines, or arrays, then trims and dedupes', () => {
   assert.deepEqual(splitList('law | legal\nlegal\n\nrules'), ['law', 'legal', 'rules'])
@@ -18,4 +18,67 @@ test('splitList keeps regex entries whole across pipes and slashes', () => {
 
 test('splitList does not let an unclosed regex swallow following lines', () => {
   assert.deepEqual(splitList('/typo\nlegal'), ['/typo', 'legal'])
+})
+
+test('default pool includes dissolved aggressive words and erotica by default', () => {
+  const pool = builtinWords({})
+  for (const entry of ['balance', 'receipt', 'velvet', 'filed', 'clause']) {
+    assert.ok(pool.includes(entry), entry)
+  }
+  assert.equal(new Set(pool).size, pool.length)
+})
+
+test('master switch empties the pool', () => {
+  assert.deepEqual(builtinWords({ useDefaultWords: false }), [])
+})
+
+test('legal and clerical packs gate independently', () => {
+  const noLegal = builtinWords({ packLegal: false })
+  assert.ok(!noLegal.includes('clause'))
+  assert.ok(!noLegal.includes('illegal'))
+  assert.ok(!noLegal.some((entry) => entry.includes('xhibit')))
+  assert.ok(noLegal.includes('filed'))
+  assert.ok(noLegal.includes('balance'))
+  const noClerical = builtinWords({ packClerical: false })
+  assert.ok(!noClerical.includes('filed'))
+  assert.ok(!noClerical.includes('balance'))
+  assert.ok(!noClerical.includes('receipt'))
+  assert.ok(noClerical.includes('clause'))
+})
+
+test('each family pack gates its own entries', () => {
+  const cases = [
+    ['packCounting', 'strike'],
+    ['packQuips', 'people|men'],
+    ['packMelodrama', '(okay|wait|stop'],
+    ['packBody', 'hitches'],
+    ['packErotica', 'velvet'],
+  ]
+  for (const [key, marker] of cases) {
+    assert.ok(
+      builtinWords({}).some((entry) => entry.includes(marker)),
+      key,
+    )
+    assert.ok(!builtinWords({ [key]: false }).some((entry) => entry.includes(marker)), key)
+  }
+})
+
+test('removed pack keys are inert', () => {
+  assert.ok(builtinWords(/** @type {any} */ ({ packAggressive: false })).includes('balance'))
+  assert.ok(
+    builtinWords(/** @type {any} */ ({ packQuotes: false })).some((entry) =>
+      entry.includes('people|men'),
+    ),
+  )
+})
+
+test('structural packs follow master, legal and body gates', () => {
+  assert.deepEqual(structuralPacks({}), { legal: true, body: true })
+  assert.deepEqual(structuralPacks({ packLegal: false }), { legal: false, body: true })
+  assert.deepEqual(structuralPacks({ packBody: false }), { legal: true, body: false })
+  assert.deepEqual(structuralPacks({ useDefaultWords: false }), { legal: false, body: false })
+  assert.deepEqual(structuralPacks({ useDefaultWords: false, packLegal: true }), {
+    legal: false,
+    body: false,
+  })
 })

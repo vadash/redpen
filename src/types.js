@@ -46,10 +46,13 @@
  * @property {boolean} [useDefaultOpaqueTags]
  * @property {string | string[]} [customOpaqueTags]
  * @property {boolean} [scorchOpaque]
- * @property {boolean} [packQuotes]
+ * @property {boolean} [packClerical]
+ * @property {boolean} [packLegal]
+ * @property {boolean} [packCounting]
+ * @property {boolean} [packQuips]
+ * @property {boolean} [packMelodrama]
  * @property {boolean} [packBody]
  * @property {boolean} [packErotica]
- * @property {boolean} [packAggressive]
  * @typedef {Object} ModelDecision
  * @property {'sentence' | 'tail' | 'head' | 'both'} kind
  * @property {number} score
