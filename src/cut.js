@@ -185,6 +185,50 @@ async function scorchPlan(text, settings, surface) {
 }
 
 /**
+ * Report entries in original coordinates: model entries (a `both` cut
+ * reports head and tail separately) minus any a scorch `whole` span
+ * encloses, then scorch entries mapped back through the model removal
+ * with `removed` recomputed from the original so casing the head pass
+ * changed cannot break slice(span) === removed.
+ * @param {string} text
+ * @param {ModelDecision[]} model
+ * @param {Cut[]} scorchCuts
+ * @param {Range[]} dropped
+ * @returns {Cut[]}
+ */
+function reportCuts(text, model, scorchCuts, dropped) {
+  const modelReport = model.flatMap((cut) =>
+    cut.kind === 'both'
+      ? cut.ranges.map(([start, end], at) => ({
+          kind: at === 0 ? 'head' : 'tail',
+          score: cut.score,
+          removed: text.slice(start, end).trim(),
+          span: /** @type {Range} */ ([start, end]),
+        }))
+      : [
+          {
+            kind: cut.kind,
+            score: cut.score,
+            removed: text.slice(cut.ranges[0][0], cut.ranges[0][1]).trim(),
+            span: /** @type {Range} */ ([cut.ranges[0][0], cut.ranges[0][1]]),
+          },
+        ],
+  )
+  const scorchReport = scorchCuts.map((cut) => {
+    const span = /** @type {Range} */ (mapSpans(text, dropped, [cut.span])[0])
+    return { ...cut, span, removed: text.slice(span[0], span[1]).trim() }
+  })
+  const wholeSpans = scorchReport
+    .filter((cut) => cut.why?.verdict === 'whole')
+    .map((cut) => cut.span)
+  return [
+    ...modelReport.filter(
+      (cut) => !wholeSpans.some(([start, end]) => cut.span[0] >= start && cut.span[1] <= end),
+    ),
+    ...scorchReport,
+  ]
+}
+/**
  * The whole post-cut sequence in one place: remove the model ranges,
  * capitalise what a head cut orphaned, plan the scorch ranges on the
  * remaining text, remove those, capitalise what a fallen quote
@@ -220,40 +264,7 @@ async function applyCuts(text, model, settings) {
           removeRanges(intermediate, scorched.ranges),
         )
       : intermediate
-  const modelCutsReport = model.flatMap((cut) =>
-    cut.kind === 'both'
-      ? cut.ranges.map(([start, end], at) => ({
-          kind: at === 0 ? 'head' : 'tail',
-          score: cut.score,
-          removed: text.slice(start, end).trim(),
-          span: /** @type {Range} */ ([start, end]),
-        }))
-      : [
-          {
-            kind: cut.kind,
-            score: cut.score,
-            removed: text.slice(cut.ranges[0][0], cut.ranges[0][1]).trim(),
-            span: /** @type {Range} */ ([cut.ranges[0][0], cut.ranges[0][1]]),
-          },
-        ],
-  )
-  // Scorch spans index the post-model text; map each back through the
-  // model removal so every cut span is in original coordinates, and
-  // recompute `removed` from the original so casing the head pass
-  // changed cannot break slice(span) === removed.
-  const scorchCutsReport = scorched.cuts.map((cut) => {
-    const span = /** @type {Range} */ (mapSpans(text, dropped, [cut.span])[0])
-    return { ...cut, span, removed: text.slice(span[0], span[1]).trim() }
-  })
-  const wholeSpans = scorchCutsReport
-    .filter((cut) => cut.why?.verdict === 'whole')
-    .map((cut) => cut.span)
-  const cuts = [
-    ...modelCutsReport.filter(
-      (cut) => !wholeSpans.some(([start, end]) => cut.span[0] >= start && cut.span[1] <= end),
-    ),
-    ...scorchCutsReport,
-  ]
+  const cuts = reportCuts(text, model, scorched.cuts, dropped)
   if (cuts.length === 0) return { text, cuts: [], spans: [], failed: false }
 
   const result = cleanup(cutText, settings.opaqueTags)

@@ -395,6 +395,100 @@ function isCommaLed(context, match) {
 }
 
 /**
+ * Whether a match opening the sentence deletes its subject noun phrase
+ * directly before a finite verb (`The ledger applies …` would leave a
+ * subjectless predicate).
+ * @param {Sentence} sentence
+ * @param {ScorchContext} context
+ * @param {Match[]} inSentence
+ * @param {Match} match
+ * @returns {boolean}
+ */
+function strandsSubject(sentence, context, inSentence, match) {
+  const { found } = context
+  const after = found.find(
+    (candidate) =>
+      candidate.start >= match.end &&
+      candidate.end <= sentence.end &&
+      !removedBy(candidate, inSentence),
+  )
+  const subjectNoun = found.some(
+    (candidate) =>
+      candidate.start >= match.start &&
+      candidate.end <= match.end &&
+      candidate.start >= sentence.start &&
+      candidate.end <= sentence.end &&
+      candidate.tags.some((tag) => tag === 'Noun' || tag === 'Pronoun'),
+  )
+  return Boolean(
+    after &&
+      subjectNoun &&
+      after.tags.some((tag) => tag === 'Verb' || tag === 'Auxiliary') &&
+      !CLAUSE_BOUNDARY.test(context.masked.slice(match.end, after.start)),
+  )
+}
+
+/**
+ * Kept head word before a match, walking left over kept adjectives and
+ * adverbs: `a sterile [procedure],` strands the `a`, not the adjacent
+ * `sterile`.
+ * @param {Sentence} sentence
+ * @param {ScorchContext} context
+ * @param {Match[]} inSentence
+ * @param {Match} match
+ * @param {ScorchPiece} piece
+ * @returns {ScorchPiece}
+ */
+function danglingHead(sentence, context, inSentence, match, piece) {
+  let head = piece
+  while (
+    head.tags.some((tag) => tag === 'Adjective' || tag === 'Adverb') &&
+    !CLAUSE_BOUNDARY.test(context.masked.slice(head.end, match.start))
+  ) {
+    const prev = keptBefore(
+      context.found,
+      sentence,
+      { start: head.start, end: head.start },
+      inSentence,
+    )
+    if (!prev) break
+    head = prev
+  }
+  return head
+}
+
+/**
+ * Whether the kept head word before a match is stranded by what follows
+ * the span: nothing, punctuation, or (for a determiner-like head) a verb,
+ * auxiliary, or preposition heading the kept remainder.
+ * @param {Sentence} sentence
+ * @param {ScorchContext} context
+ * @param {Match[]} inSentence
+ * @param {Match} match
+ * @param {ScorchPiece} piece
+ * @param {ScorchPiece} head
+ * @returns {boolean}
+ */
+function strandsFollowing(sentence, context, inSentence, match, piece, head) {
+  const detLike =
+    head.tags.some((tag) => tag === 'Determiner' || tag === 'Possessive') ||
+    head.text.toLowerCase() === 'no'
+  if (
+    !head.tags.some((tag) => DANGLING_TAGS.has(tag)) &&
+    !DANGLING_WORDS.has(head.text.toLowerCase())
+  )
+    return false
+  const after = keptAfter(context.found, sentence, match, inSentence, piece)
+  if (!after) return true
+  const gap = context.masked.slice(match.end, after.start)
+  if (GAP_PUNCTUATION.test(gap)) return true
+  return (
+    detLike &&
+    after.tags.some((tag) => tag === 'Verb' || tag === 'Auxiliary' || tag === 'Preposition')
+  )
+}
+
+/**
  * Whether a partial cut strands a determiner, possessive, or preposition:
  * the kept word before the span is such a function word and what follows
  * the span is punctuation or the end of the sentence (`She lost her.`).
@@ -420,57 +514,11 @@ function leavesDangling(sentence, context, inSentence) {
     if (isCommaLed(context, match)) continue
     const piece = keptBefore(found, sentence, match, inSentence)
     if (!piece) {
-      const after = found.find(
-        (candidate) =>
-          candidate.start >= match.end &&
-          candidate.end <= sentence.end &&
-          !removedBy(candidate, inSentence),
-      )
-      const subjectNoun = found.some(
-        (candidate) =>
-          candidate.start >= match.start &&
-          candidate.end <= match.end &&
-          candidate.start >= sentence.start &&
-          candidate.end <= sentence.end &&
-          candidate.tags.some((tag) => tag === 'Noun' || tag === 'Pronoun'),
-      )
-      if (
-        after &&
-        subjectNoun &&
-        after.tags.some((tag) => tag === 'Verb' || tag === 'Auxiliary') &&
-        !CLAUSE_BOUNDARY.test(context.masked.slice(match.end, after.start))
-      )
-        return true
+      if (strandsSubject(sentence, context, inSentence, match)) return true
       continue
     }
-    // Walk left over kept adjectives/adverbs: `a sterile [procedure],`
-    // strands the `a`, not the adjacent `sterile`.
-    let head = piece
-    while (
-      head.tags.some((tag) => tag === 'Adjective' || tag === 'Adverb') &&
-      !CLAUSE_BOUNDARY.test(context.masked.slice(head.end, match.start))
-    ) {
-      const prev = keptBefore(found, sentence, { start: head.start, end: head.start }, inSentence)
-      if (!prev) break
-      head = prev
-    }
-    const detLike =
-      head.tags.some((tag) => tag === 'Determiner' || tag === 'Possessive') ||
-      head.text.toLowerCase() === 'no'
-    if (
-      !head.tags.some((tag) => DANGLING_TAGS.has(tag)) &&
-      !DANGLING_WORDS.has(head.text.toLowerCase())
-    )
-      continue
-    const after = keptAfter(found, sentence, match, inSentence, piece)
-    if (!after) return true
-    const gap = context.masked.slice(match.end, after.start)
-    if (GAP_PUNCTUATION.test(gap)) return true
-    if (
-      detLike &&
-      after.tags.some((tag) => tag === 'Verb' || tag === 'Auxiliary' || tag === 'Preposition')
-    )
-      return true
+    const head = danglingHead(sentence, context, inSentence, match, piece)
+    if (strandsFollowing(sentence, context, inSentence, match, piece, head)) return true
   }
   return false
 }
@@ -960,6 +1008,22 @@ function markerRun(text, from, marker, step) {
 }
 
 /**
+ * Quote range widened over balanced emphasis hugging it (`*"..."*`), or
+ * the kept text inherits a dangling star on each side.
+ * @param {string} text
+ * @param {number} start
+ * @param {number} end
+ * @returns {Range}
+ */
+function emphasisedQuote(text, start, end) {
+  const marker = text[start - 1]
+  if (marker !== '*' && marker !== '_') return [start, end]
+  const openRun = markerRun(text, start - 1, marker, -1)
+  const closeRun = markerRun(text, end, marker, 1)
+  return openRun > 0 && openRun === closeRun ? [start - openRun, end + closeRun] : [start, end]
+}
+
+/**
  * @param {string} text
  * @param {Sentence} sentence
  * @param {ReadonlyArray<ReadonlyRange>} quotes
@@ -980,19 +1044,7 @@ function expandToQuote(text, sentence, quotes, span) {
       if (wholeEnd >= quoteEnd) wholeEnd = quoteEnd - 1
       continue
     }
-    let start = quoteStart
-    let end = quoteEnd
-    // Balanced emphasis hugging the quote (`*"..."*`) goes with it, or
-    // the kept text inherits a dangling star on each side.
-    const marker = text[start - 1]
-    if (marker === '*' || marker === '_') {
-      const openRun = markerRun(text, start - 1, marker, -1)
-      const closeRun = markerRun(text, end, marker, 1)
-      if (openRun > 0 && openRun === closeRun) {
-        start -= openRun
-        end += closeRun
-      }
-    }
+    const [start, end] = emphasisedQuote(text, quoteStart, quoteEnd)
     wholeStart = Math.min(wholeStart, start)
     wholeEnd = Math.max(wholeEnd, end)
   }

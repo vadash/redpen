@@ -98,25 +98,6 @@ const EROTICA_PLAIN_WORDS = [
   'velvet-wrapped steel',
 ]
 
-/**
- * Built-in entries for the pack settings: legal pack always (unless the
- * master switch is off), quote and body packs default on, aggressive and
- * erotica packs opt-in.
- * @param {{ useDefaultWords?: boolean, packQuotes?: boolean, packBody?: boolean, packErotica?: boolean, packAggressive?: boolean }} [settings]
- * @returns {string[]}
- */
-export function builtinWords(settings = {}) {
-  if (settings.useDefaultWords === false) return []
-  return [
-    ...LEGAL_PLAIN_WORDS,
-    ...WORD_PATTERNS,
-    ...(settings.packQuotes === false ? [] : QUOTE_PATTERNS),
-    ...(settings.packBody === false ? [] : BODY_PATTERNS),
-    ...(settings.packAggressive ? AGGRESSIVE_PLAIN_WORDS : []),
-    ...(settings.packErotica ? EROTICA_PLAIN_WORDS : []),
-  ]
-}
-
 /** @type {string[]} */
 const DEFAULT_PLAIN_WORDS = LEGAL_PLAIN_WORDS
 
@@ -148,10 +129,10 @@ function regexEntryEnd(text, at) {
 }
 
 /** @type {string} */
-export const DEFAULT_WORDS = `${LEGAL_PLAIN_WORDS.join('|')}\n${[...WORD_PATTERNS, ...QUOTE_PATTERNS, ...BODY_PATTERNS].join('\n')}`
+const DEFAULT_WORDS = `${LEGAL_PLAIN_WORDS.join('|')}\n${[...WORD_PATTERNS, ...QUOTE_PATTERNS, ...BODY_PATTERNS].join('\n')}`
 
 /** @type {string} */
-export const DEFAULT_OPAQUE =
+const DEFAULT_OPAQUE =
   'style|script|svg|details|summary|div|section|article|header|footer|nav|aside|main|table|thead|tbody|tfoot|tr|td|th|ul|ol|li|dl|dt|dd|form|input|select|option|textarea|button|label|scene_header|sola_hud|sola_board|sola_easel|sola_text|chatterbox|bond|fengine|thought_engine|heart|char_matrix|monitor'
 
 /**
@@ -161,7 +142,7 @@ export const DEFAULT_OPAQUE =
  * @param {string | string[] | null | undefined} value
  * @returns {string[]}
  */
-export function splitList(value) {
+function splitList(value) {
   if (value === undefined || value === null) return []
   /** @type {Set<string>} */
   const seen = new Set()
@@ -202,11 +183,34 @@ export function splitList(value) {
   return found
 }
 
+/**
+ * Built-in entries for the pack settings: legal pack always (unless the
+ * master switch is off), quote and body packs default on, aggressive and
+ * erotica packs opt-in.
+ * @param {{ useDefaultWords?: boolean, packQuotes?: boolean, packBody?: boolean, packErotica?: boolean, packAggressive?: boolean }} [settings]
+ * @returns {string[]}
+ */
+function builtinWords(settings = {}) {
+  if (settings.useDefaultWords === false) return []
+  return [
+    ...LEGAL_PLAIN_WORDS,
+    ...WORD_PATTERNS,
+    ...(settings.packQuotes === false ? [] : QUOTE_PATTERNS),
+    ...(settings.packBody === false ? [] : BODY_PATTERNS),
+    ...(settings.packAggressive ? AGGRESSIVE_PLAIN_WORDS : []),
+    ...(settings.packErotica ? EROTICA_PLAIN_WORDS : []),
+  ]
+}
+
 export {
   AGGRESSIVE_PLAIN_WORDS,
   BODY_PATTERNS,
   DEFAULT_PLAIN_WORDS,
   DEFAULT_PATTERNS,
+  DEFAULT_OPAQUE,
+  DEFAULT_WORDS,
   EROTICA_PLAIN_WORDS,
   QUOTE_PATTERNS,
+  builtinWords,
+  splitList,
 }

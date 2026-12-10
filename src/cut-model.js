@@ -178,6 +178,7 @@ const HEAD_OPENERS = new Set([
   'until',
   'since',
 ])
+const UPPER_FIRST = /^\p{Lu}/u
 // Filler words may score cold inside an otherwise hot tail; content words may not.
 const TAIL_FILLER = new Set([
   'a',
@@ -254,6 +255,37 @@ function crossesClause(scored, atWord, prev, next) {
 }
 
 /**
+ * Whether a kept first word can open the remainder sentence: a proper
+ * noun, a pronoun/determiner/preposition/subordinator opener, or an
+ * `-ly` adverb. A bare verb continuation is a fragment.
+ * @param {ScoredPiece} piece
+ * @returns {boolean}
+ */
+function opensSentence(piece) {
+  const word = piece.text.toLowerCase()
+  return UPPER_FIRST.test(piece.text) || HEAD_OPENERS.has(word) || word.endsWith('ly')
+}
+
+/**
+ * Index of the last hot-or-filler word of the leading clause, stopping at
+ * a clause boundary or the first cold content word.
+ * @param {ScoredPiece[]} scored
+ * @param {ScoredPiece[]} words
+ * @param {Map<ScoredPiece, number>} atWord
+ * @returns {number}
+ */
+function headEnd(scored, words, atWord) {
+  let last = -1
+  for (let at = 0; at < words.length; at++) {
+    if (at > 0 && crossesClause(scored, atWord, words[at - 1], words[at])) break
+    const piece = words[at]
+    if (!hot(piece) && !TAIL_FILLER.has(piece.text.toLowerCase())) break
+    last = at
+  }
+  return last
+}
+
+/**
  * Mirror of tailOf for a leading clause: hot-or-filler words from the
  * sentence start, cut at the clause punctuation that follows them. The
  * kept remainder still has to pass readsClean in modelSentence.
@@ -265,13 +297,7 @@ function headOf(scored) {
   const [first] = words
   if (!first || !hot(first)) return null
   const atWord = new Map(scored.map((piece, index) => [piece, index]))
-  let last = -1
-  for (let at = 0; at < words.length; at++) {
-    if (at > 0 && crossesClause(scored, atWord, words[at - 1], words[at])) break
-    const piece = words[at]
-    if (!hot(piece) && !TAIL_FILLER.has(piece.text.toLowerCase())) break
-    last = at
-  }
+  const last = headEnd(scored, words, atWord)
   if (last < 0 || !hot(words[last])) return null
   if (words.length - last - 1 < MIN_WORDS_KEPT) return null
   const head = words.slice(0, last + 1)
@@ -279,10 +305,7 @@ function headOf(scored) {
   const after = scored[/** @type {number} */ (atWord.get(words[last])) + 1]
   if (!after || !TAIL_PUNCTUATION.has(after.text)) return null
   const remainder = words[last + 1]
-  if (!remainder) return null
-  const remainderWord = remainder.text.toLowerCase()
-  const properNoun = /^\p{Lu}/u.test(remainder.text)
-  if (!properNoun && !HEAD_OPENERS.has(remainderWord) && !remainderWord.endsWith('ly')) return null
+  if (!remainder || !opensSentence(remainder)) return null
   return { start: first.start, end: after.end }
 }
 
