@@ -31,3 +31,11 @@ test('the real model leaves a clean reply untouched', async () => {
     'He sets the cup down and opens the window. She hands you the keys and gets in on the passenger side.'
   assert.equal((await redpen(reply, score, DEFAULTS)).text, reply)
 })
+
+test('a run-on sentence past the token limit still scores its tail', async () => {
+  const lead = Array(28).fill('she walks to the market and buys warm bread,').join(' ')
+  const text = `${lead} her breath hitches badly in her chest.`
+  const scored = await score(text)
+  const tail = scored.slice(-8)
+  assert.ok(Math.max(...tail.map((piece) => piece.prob)) > 0.5)
+})
