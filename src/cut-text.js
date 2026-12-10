@@ -8,9 +8,10 @@
 /** @typedef {import('./types.js').Core} Core */
 /** @typedef {import('./types.js').ScorchPiece} ScorchPiece */
 /** @typedef {import('./types.js').Match} Match */
+/** @typedef {import('./types.js').ReadonlyRange} ReadonlyRange */
 
 import { CLOSING_QUOTES, OPENING_QUOTES, openTagEnd, parseMarkup, quoteRanges } from './markup.js'
-import { overlaps } from './text.js'
+import { blankRanges, overlaps, subtractRanges } from './text.js'
 
 const MIN_WORDS_KEPT = 3
 const MIN_CONTENT_WORDS_KEPT = 2
@@ -191,15 +192,29 @@ function closeQuoteSpaces(fragment, start, closingStraight) {
 /**
  * Safe spacing inside opaque content: a cut there can leave double
  * spaces and spaced punctuation (`she assumed  from`, `standing, , x`).
- * Tags, raw blocks, and unclosed regions stay verbatim.
+ * Callers pass only non-token ranges (tags, raw blocks, and unclosed
+ * regions stay verbatim), and the collapse never touches indentation
+ * at a line start.
  * @param {string} fragment
  * @returns {string}
  */
 function opaqueScrub(fragment) {
   return fragment
-    .replace(/[ \t]{2,}/gu, ' ')
+    .replace(/(?<=[^\s\n])[ \t]{2,}/gu, ' ')
     .replace(/,(\s*,)+/gu, ',')
     .replace(/[ \t]+([,.;:!?…])/gu, '$1')
+}
+
+/**
+ * Indexes of straight closing quotes, paired on token-masked text so a
+ * quote inside a tag attribute, comment, or raw block cannot flip quote
+ * parity for the whole reply.
+ * @param {string} text
+ * @param {ReadonlyArray<ReadonlyRange>} tokenRanges
+ * @returns {Set<number>}
+ */
+function closingStraightOf(text, tokenRanges) {
+  return new Set(quoteRanges(blankRanges(text, tokenRanges)).map(([, end]) => end - 1))
 }
 
 /**
@@ -210,8 +225,9 @@ function opaqueScrub(fragment) {
 function clean(text, opaqueTags = []) {
   const parsed = parseMarkup(text, { opaqueTags })
   const skip = parsed.skipRanges
-  const opaque = parsed.opaqueRanges
-  const closingStraight = new Set(quoteRanges(text).map(([, end]) => end - 1))
+  // Token ranges stay verbatim: scrubbing them would rewrite nested markup and raw blocks inside an opaque element.
+  const opaque = subtractRanges(parsed.opaqueRanges, parsed.tokenRanges)
+  const closingStraight = closingStraightOf(text, parsed.tokenRanges)
   /** @type {(value: string) => string} */
   const stripEmptyQuotes = (value) =>
     value

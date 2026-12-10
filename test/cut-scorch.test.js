@@ -1218,6 +1218,22 @@ test('cleanup never rewrites empty or punctuated attributes', async () => {
   )
 })
 
+test('cleanup leaves nested markup, raw blocks, and indentation inside opaque untouched', async () => {
+  const original =
+    'Ledger noted. She smiled at him warmly.\n<details>\n  <summary>Notes</summary>\n    - <b>bold</b> item here\n<style>.x{content:"a  b"}</style>\n</details>'
+  const { text } = await redpen(original, async () => [], DEFAULTS)
+  assert.equal(
+    text,
+    'She smiled at him warmly.\n<details>\n  <summary>Notes</summary>\n    - <b>bold</b> item here\n<style>.x{content:"a  b"}</style>\n</details>',
+  )
+})
+
+test('a quote inside a comment does not flip closing-quote spacing for the reply', async () => {
+  const original = '<!-- a " comment --> She said "hello ." Ledger noted. He smiled warmly at her.'
+  const { text } = await redpen(original, async () => [], DEFAULTS)
+  assert.equal(text, '<!-- a " comment --> She said "hello." He smiled warmly at her.')
+})
+
 test('an empty word list is a no-op', async () => {
   assert.deepEqual(await scorch('Legal stuff.', { customWords: '' }), {
     text: 'Legal stuff.',
