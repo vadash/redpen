@@ -34,6 +34,7 @@
  * @property {ReadonlyArray<readonly [number, number]>} labels
  * @property {ReadonlyArray<readonly [number, number]>} quotes
  * @property {ReadonlyArray<readonly [number, number]>} guarded
+ * @property {ReadonlyArray<readonly [number, number]>} opaqueRanges
  * @property {ReadonlyArray<readonly [number, number]>} tokenRanges
  * @typedef {Object} TicLane
  * @property {string} masked
@@ -365,7 +366,7 @@ function parseMarkup(text, { opaqueTags = [], scorchOpaque = true } = {}) {
       return model
     },
     get scorch() {
-      scorch ??= scorchLane(scorchMasked, scorchGuarded, tokenRanges)
+      scorch ??= scorchLane(scorchMasked, scorchGuarded, tokenRanges, opaqueRanges)
       return scorch
     },
     get tic() {
@@ -428,6 +429,7 @@ const DIGIT_CHAR = /\d/u
 const STATUS_LINE = /^\s*\[[^\]]*\]\s*$/u
 const FIELD_LABEL = /^\s*(?:[-*•]\s*)?(?:\[[^\]]*\]\s*)?[A-Za-z][A-Za-z0-9 _-]{0,40}:/u
 const OPENING_QUOTES = new Set(['“', '«'])
+const PIPE_LABEL = /\|\s*(?:\[[^\]]*\]\s*)?[A-Za-z][A-Za-z0-9 _-]{0,40}:/gu
 const CLOSING_QUOTES = new Set(['”', '»'])
 
 /**
@@ -456,6 +458,8 @@ function labelRanges(text) {
   for (const line of text.split('\n')) {
     const match = line.match(FIELD_LABEL)
     if (match) found.push([lineStart, lineStart + match[0].length])
+    for (const pipe of line.matchAll(PIPE_LABEL))
+      found.push([lineStart + pipe.index, lineStart + pipe.index + pipe[0].length])
     lineStart += line.length + 1
   }
   return found
@@ -571,7 +575,7 @@ function modelLane(masked, guarded, tokenRanges) {
  * @param {ReadonlyArray<ReadonlyRange>} guarded
  * @returns {ScorchLane}
  */
-function scorchLane(scorchMasked, guarded, tokenRanges) {
+function scorchLane(scorchMasked, guarded, tokenRanges, opaqueRanges) {
   const statuses = statusRanges(scorchMasked)
   const masked = blankRanges(scorchMasked, statuses)
   return Object.freeze({
@@ -579,6 +583,7 @@ function scorchLane(scorchMasked, guarded, tokenRanges) {
     labels: frozenCopy(labelRanges(masked)),
     quotes: frozenCopy(quoteRanges(masked)),
     guarded: frozenRanges([...guarded, ...statuses]),
+    opaqueRanges: frozenCopy(opaqueRanges),
     tokenRanges,
   })
 }

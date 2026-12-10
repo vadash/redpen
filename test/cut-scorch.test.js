@@ -406,6 +406,19 @@ test('a fallback that empties a labelled line removes the label too', async () =
   )
 })
 
+test('a fallback inside an opaque block keeps its HUD label row', async () => {
+  const { text } = await scorch('<bond>Traits: currency sharp</bond> He nods there today now.', {
+    customWords: 'currency',
+    opaqueTags: 'bond',
+  })
+  assert.ok(text.includes('Traits:') && text.includes('sharp') && !text.includes('currency'))
+})
+
+test('a pipe-delimited field label is never scorched', async () => {
+  const text = '- Side: filed down | Progress: halted today\nHe nods there today.'
+  assert.equal((await scorch(text, { customWords: 'progress' })).text, text)
+})
+
 test('regex entries cut structural templates plain words miss', async () => {
   const patterns =
     String.raw`/\byou\s+did\b[^.!?]{1,40},\s+in\b[^.!?]{1,40},\s+at\b[^.!?]*/iu` +
@@ -724,6 +737,15 @@ test('a fallback inside a multi-sentence quote cuts only the condemned sentence'
   )
 })
 
+test('a fallback crossing out of a multi-sentence quote cuts past the closing mark', async () => {
+  const original =
+    'She watches. "Well then. Learn from ME—" The recording takes everything now, the mug set down careful like evidence. She waits there.'
+  const { text, cuts } = await scorch(original, { customWords: 'evidence' })
+  assert.equal(text, 'She watches. "Well then. " She waits there.')
+  assert.ok(cuts.some((cut) => cut.removed.includes('evidence')))
+  assertSpanInvariant(original, cuts)
+})
+
 test('a cut quote capitalises its orphaned lowercase attribution', async () => {
   assert.equal(
     (
@@ -873,6 +895,15 @@ test('a comma-led knuckles clause trims instead of taking the main clause', asyn
     ).text,
     'He nods there. She set the mug down, and smiled at him today. She sits down.',
   )
+  assert.equal(
+    (
+      await scorch(
+        'Her voice comes out strangled, low, furious, and her knuckles go white on the sofa fabric.',
+        defaults,
+      )
+    ).text,
+    'Her voice comes out strangled, low, furious.',
+  )
 })
 
 test('a knuckles clause after a closing quote keeps the quote mark', async () => {
@@ -880,6 +911,56 @@ test('a knuckles clause after a closing quote keeps the quote mark', async () =>
   assert.equal(
     (await scorch('"Put that down right now," her knuckles turned white.', defaults)).text,
     '"Put that down right now".',
+  )
+})
+
+test('a determiner before an ambiguous plural noun leaves no fragment', async () => {
+  assert.equal(
+    (
+      await scorch(
+        'He nods there. Before the receipt finishes printing you grab her wrist and walk away quickly. She waits there.',
+        { customWords: 'receipt' },
+      )
+    ).text,
+    'He nods there. She waits there.',
+  )
+})
+
+test('a triple repeat match includes its final punctuation', async () => {
+  const { cuts } = await scorch('He nods there. "Okay. Okay. Okay." she said slowly today now.', {
+    useDefaultWords: true,
+    customWords: '',
+  })
+  assert.equal(cuts[0].why.hits[0].text, 'Okay. Okay. Okay.')
+})
+
+test('a mid-sentence cut does not leave doubled commas', async () => {
+  assert.equal(
+    (await scorch('Vova standing, wrecked, two steps away today.', { customWords: 'wrecked' }))
+      .text,
+    'Vova standing, two steps away today.',
+  )
+})
+
+test('body patterns cover past tense forms', async () => {
+  const defaults = { useDefaultWords: true, customWords: '' }
+  assert.equal(
+    (
+      await scorch(
+        'He nods there. His breath hitched in his chest today now. She waits there.',
+        defaults,
+      )
+    ).text,
+    'He nods there. She waits there.',
+  )
+  assert.equal(
+    (
+      await scorch(
+        'He nods there. The muscle in his jaw twitched once there today. She waits there.',
+        defaults,
+      )
+    ).text,
+    'He nods there. She waits there.',
   )
 })
 

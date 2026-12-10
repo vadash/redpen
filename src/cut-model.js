@@ -177,6 +177,20 @@ const HEAD_OPENERS = new Set([
   'whereas',
   'until',
   'since',
+  'no',
+  'none',
+  'some',
+  'all',
+  'both',
+  'each',
+  'every',
+  'nothing',
+  'nobody',
+  'someone',
+  'something',
+  'everyone',
+  'never',
+  'always',
 ])
 const UPPER_FIRST = /^\p{Lu}/u
 // Filler words may score cold inside an otherwise hot tail; content words may not.

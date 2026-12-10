@@ -61,19 +61,19 @@ const QUOTE_PATTERNS = [
   String.raw`/\bmost\s+(?:people|men|women|guys|girls)\s+would\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(?:nobody|no\s+one)\s+has\s+ever\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\banyone\s+else\s+would\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\b(okay|wait|stop|no|please)(?:[.,!]\s+|\s+-\s+)\1(?:[.,!]\s+|\s+-\s+)\1[.!]?\b/iu`,
+  String.raw`/\b(okay|wait|stop|no|please)(?:[.,!]\s+|\s+-\s+)\1(?:[.,!]\s+|\s+-\s+)\1\b[.!]?/iu`,
 ]
 
 /** @type {string[]} */
 const BODY_PATTERNS = [
-  String.raw`/\bbreath hitches\b/iu`,
+  String.raw`/\bbreath (?:hitches|hitched|hitching)\b/iu`,
   String.raw`/\bhitched breath\b/iu`,
-  String.raw`/\bpupils blown wide\b/iu`,
-  String.raw`/\b(?:muscle|jaw) (?:feathers|jumps|ticks|twitches|clenches|clenched|tightens|tightened)\b/iu`,
+  String.raw`/\bpupils (?:blown|blew|blow) wide\b/iu`,
+  String.raw`/\b(?:muscle(?: in (?:his|her|their) jaw)?|jaw) (?:feathers|feathered|jumps|jumped|ticks|ticked|twitches|twitched|clenches|clenched|tightens|tightened)\b/iu`,
   String.raw`/\b(?:crescents|half-moons) into (?:his|her|their) palms\b/iu`,
-  String.raw`/\bthroat bobs\b/iu`,
-  String.raw`/\bAdam['‘’]s apple bobs\b/iu`,
-  String.raw`/\blet(?:s)? out a breath (?:he|she|they|i) didn['‘’]t know (?:he|she|they|i) (?:was|were) holding\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\bthroat (?:bobs|bobbed|bobbing)\b/iu`,
+  String.raw`/\bAdam['‘’]s apple (?:bobs|bobbed|bobbing)\b/iu`,
+  String.raw`/\b(?:let(?:s|ting)?|letting) out a breath (?:he|she|they|i|you) didn['‘’]t know (?:he|she|they|i|you) (?:was|were) holding\b[^.!?\n…\u0022”»]*/iu`,
 ]
 
 /** @type {string[]} */

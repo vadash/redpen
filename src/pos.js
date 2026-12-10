@@ -66,6 +66,8 @@ const CLOSE_FORM = /^clos(?:e|es|ed|ing)$/u
 const FIRST_LOCATIVE = new Set(['in', 'on', 'at'])
 const SECOND_LOCATIVE = new Set(['at', 'on', 'before', 'after'])
 const PRAISE_AFTER_DID = new Set(['well', 'right', 'great', 'good', 'fine', 'best'])
+const TROPE_LOCATIONS = new Set(['on', 'in', 'at', 'around', 'against', 'into', 'onto'])
+const CLAUSE_BOUNDARY = /[,.;:!?…]/u
 const DISCARD_AFTER_IN = new Set([
   'fact',
   'truth',
@@ -276,11 +278,90 @@ function indictmentRange(text, range, terms, matched) {
 }
 
 /**
+ * Span end extended over a directly following prepositional phrase
+ * (`go white on the sofa fabric`), or the span end when none follows.
+ * @param {string} text
+ * @param {Term[]} terms
+ * @param {MatchRange} span
+ * @returns {number}
+ */
+function locativeEnd(text, terms, span) {
+  const lastAt = terms.findIndex((term) => term.end === span.end)
+  const next = terms[lastAt + 1]
+  if (
+    lastAt < 0 ||
+    !next ||
+    !TROPE_LOCATIONS.has(next.text.toLowerCase()) ||
+    NON_SPACE.test(text.slice(span.end, next.start))
+  )
+    return span.end
+  let { end } = next
+  for (let index = lastAt + 2; index < terms.length; index++) {
+    const term = /** @type {Term} */ (terms[index])
+    const prev = /** @type {Term} */ (terms[index - 1])
+    if (CLAUSE_BOUNDARY.test(text.slice(prev.end, term.start))) break
+    if (
+      !term.tags.some(
+        (tag) =>
+          tag === 'Determiner' ||
+          tag === 'Possessive' ||
+          tag === 'Adjective' ||
+          tag === 'Noun' ||
+          tag === 'Pronoun',
+      )
+    )
+      break
+    ;({ end } = term)
+  }
+  return end
+}
+
+/**
+ * Comma-joined start of a possessive-led trope span: a comma alone
+ * before the possessive (`down, her knuckles …`), or a comma before
+ * a coordinating `and` there (`furious, and her knuckles …`), joins
+ * the span; a comma inside a closing quote (`now," her knuckles …`)
+ * stays behind. Otherwise the possessive start stands alone.
+ * @param {string} text
+ * @param {Term[]} terms
+ * @param {number} at
+ * @param {Term} possessive
+ * @returns {{ start: number, commaLed: boolean }}
+ */
+function commaJoin(text, terms, at, possessive) {
+  let { start } = possessive
+  let commaLed = false
+  const before = terms[at - 2]
+  if (!before) return { start, commaLed }
+  const between = text.slice(before.end, possessive.start)
+  const comma = between.lastIndexOf(',')
+  if (comma >= 0 && !NON_SPACE.test(between.slice(comma + 1))) {
+    start = before.end + comma
+    commaLed = true
+  } else if (before.text.toLowerCase() === 'and') {
+    const grand = terms[at - 3]
+    if (grand) {
+      const gap = text.slice(grand.end, before.start)
+      const atComma = gap.lastIndexOf(',')
+      if (atComma >= 0 && !NON_SPACE.test(gap.slice(atComma + 1))) {
+        start = grand.end + atComma
+        commaLed = true
+      }
+    }
+  }
+  return { start, commaLed }
+}
+
+/**
  * Extend a knuckles/goldfish span left over an immediately preceding
  * possessive (`her knuckles`, `his mouth`), including a comma before
- * the possessive when one is there (`down, her knuckles …`). Without
- * this the possessive is kept text heading a deleted phrase, which
- * the dangling check promotes to a whole-sentence cut.
+ * the possessive when one is there (`down, her knuckles …`), and a
+ * comma-led `and` before that (`furious, and her knuckles …`).
+ * Without this the possessive is kept text heading a deleted phrase,
+ * which the dangling check promotes to a whole-sentence cut. For a
+ * comma-led clause the span also takes a directly following
+ * prepositional phrase (`go white on the sofa fabric`): kept, it
+ * would strand on the preceding clause (`…, and on the sofa …`).
  * @param {string} text
  * @param {Term[]} terms
  * @param {MatchRange} span
@@ -291,16 +372,10 @@ function extendOverPossessive(text, terms, span) {
   if (at < 1) return span
   const possessive = /** @type {Term} */ (terms[at - 1])
   if (!POSSESSIVE_WORDS.has(possessive.text.toLowerCase())) return span
-  let { start } = possessive
-  const before = terms[at - 2]
-  if (before) {
-    const between = text.slice(before.end, possessive.start)
-    const comma = between.lastIndexOf(',')
-    // Only a comma alone between the terms joins the span: a comma
-    // inside a closing quote (`now," her knuckles …`) stays behind.
-    if (comma >= 0 && !NON_SPACE.test(between.slice(comma + 1))) start = before.end + comma
-  }
-  return { start, end: span.end }
+  const { start, commaLed } = commaJoin(text, terms, at, possessive)
+  let { end } = span
+  if (commaLed) end = locativeEnd(text, terms, span)
+  return { start, end }
 }
 
 /** @type {string[]} */

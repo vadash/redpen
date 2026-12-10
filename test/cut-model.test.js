@@ -36,6 +36,13 @@ test('a head cut leaving a verb-phrase fragment is left alone', async () => {
   assert.equal(await run(text, ['Her voice lost its edge']), text)
 })
 
+test('a head cut leaving a quantified subject is cut', async () => {
+  assert.equal(
+    await run('Her voice drops, nothing comes out today.', ['Her voice drops']),
+    'Nothing comes out today.',
+  )
+})
+
 test('a flagged sentence before inline dialogue is cut', async () => {
   assert.equal(
     await run('Her breath hitches. "Wait," he said.', ['Her breath hitches']),

@@ -226,6 +226,7 @@ function clean(text, opaqueTags = []) {
       .replace(/“[ \t]*”/gu, '')
       .replace(/«[ \t]*»/gu, '')
       .replace(/[ \t]{2,}/gu, ' ')
+      .replace(/,(\s*,)+/gu, ',')
       .replace(/[ \t]+([,.;:!?…])/gu, '$1')
       .replace(/([,;:])\s*([.!?])/gu, '$2')
       // A trimmed clause after a quote can leave `,".` behind.

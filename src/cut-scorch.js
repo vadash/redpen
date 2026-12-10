@@ -62,6 +62,7 @@
  * @typedef {Object} ScorchContext
  * @property {string} masked
  * @property {ReadonlyArray<readonly [number, number]>} labels
+ * @property {ReadonlyArray<readonly [number, number]>} opaqueRanges
  * @property {ReadonlyArray<readonly [number, number]>} quotes
  * @property {Match[]} matches
  * @property {ScorchPiece[]} found
@@ -119,6 +120,17 @@ function insideLabel(labels, start, end) {
     ([labelStart, labelEnd]) =>
       start >= labelStart && end < labelEnd && start < labelEnd && labelStart < end,
   )
+}
+
+/**
+ * Whether [start, end) lies wholly inside one of `ranges`.
+ * @param {ReadonlyArray<ReadonlyRange>} ranges
+ * @param {number} start
+ * @param {number} end
+ * @returns {boolean}
+ */
+function insideRanges(ranges, start, end) {
+  return ranges.some(([rangeStart, rangeEnd]) => start >= rangeStart && end <= rangeEnd)
 }
 
 /**
@@ -284,6 +296,7 @@ async function scorchContext(text, settings) {
   return {
     masked,
     labels,
+    opaqueRanges: lane.opaqueRanges,
     quotes: lane.quotes,
     matches,
     found: tagged,
@@ -482,9 +495,29 @@ function strandsFollowing(sentence, context, inSentence, match, piece, head) {
   if (!after) return true
   const gap = context.masked.slice(match.end, after.start)
   if (GAP_PUNCTUATION.test(gap)) return true
-  return (
+  if (
     detLike &&
     after.tags.some((tag) => tag === 'Verb' || tag === 'Auxiliary' || tag === 'Preposition')
+  )
+    return true
+  // A plural noun/verb ambiguous word tagged as a noun (`the receipt
+  // finishes printing` tags `finishes` as a noun compound) hides the
+  // verb: the remainder has no finite verb before a kept gerund.
+  const word = after.text.toLowerCase()
+  if (!detLike || !after.tags.includes('Noun') || !word.endsWith('s') || word.endsWith('ss'))
+    return false
+  const next = keptAfter(
+    context.found,
+    sentence,
+    { start: after.end, end: after.end },
+    inSentence,
+    after,
+  )
+  if (!next) return false
+  return (
+    next.tags.includes('Verb') &&
+    next.text.toLowerCase().endsWith('ing') &&
+    !GAP_PUNCTUATION.test(context.masked.slice(after.end, next.start))
   )
 }
 
@@ -635,7 +668,7 @@ function fallingQuotes(sentence, context, inSentence) {
     if (quoteMatches.length === 0) continue
     if (partialVerdict({ start: quoteStart, end: quoteEnd }, context, quoteMatches).falls)
       fallen.push(
-        expandToQuote(context.masked, { start: quoteStart, end: quoteEnd }, context.quotes, [
+        ...expandToQuote(context.masked, { start: quoteStart, end: quoteEnd }, context.quotes, [
           quoteStart,
           quoteEnd,
         ]),
@@ -670,7 +703,7 @@ function moreFallenQuotes(sentence, context, fallen, outside) {
     if (quoteMatches.length === 0) continue
     if (!partialVerdict({ start: quoteStart, end: quoteEnd }, context, quoteMatches).falls) continue
     fallen.push(
-      expandToQuote(context.masked, { start: quoteStart, end: quoteEnd }, context.quotes, [
+      ...expandToQuote(context.masked, { start: quoteStart, end: quoteEnd }, context.quotes, [
         quoteStart,
         quoteEnd,
       ]),
@@ -716,6 +749,7 @@ function fallenQuoteGuards(context, inSentence, range) {
  * @param {Match[]} inSentence
  * @returns {ScorchDecision[] | null}
  */
+// biome-ignore lint/complexity/noExcessiveLinesPerFunction: fallen-quote, remainder-fallback, and outside-partial decisions share the kept-label state; splitting scatters it
 function fallenQuoteDecision(sentence, context, inSentence) {
   const fallen = fallingQuotes(sentence, context, inSentence)
   /** @type {Match[]} */
@@ -737,18 +771,22 @@ function fallenQuoteDecision(sentence, context, inSentence) {
     if (remainder.below) picked.add('below')
     if (remainder.dangling) picked.add('dangling')
     const guards = GUARD_ORDER.filter((guard) => picked.has(guard))
-    const [wholeStart, wholeEnd] = wholeSpan(sentence, context, true)
+    const wholeRanges = wholeSpan(sentence, context, true)
+    const wholeStart = wholeRanges[0]?.[0] ?? sentence.start
+    const wholeEnd = wholeRanges.at(-1)?.[1] ?? sentence.end
     const wholeLabels = context.labels.filter(
-      ([labelStart, labelEnd]) => labelEnd <= wholeStart || labelStart >= wholeEnd,
+      ([labelStart, labelEnd]) =>
+        labelEnd <= wholeStart ||
+        labelStart >= wholeEnd ||
+        insideRanges(context.opaqueRanges, labelStart, labelEnd),
     )
-    const ranges = subtractRanges(
-      [[wholeStart, wholeEnd]],
-      mergeRanges([...wholeLabels, ...context.guarded]),
-    )
+    const ranges = subtractRanges(wholeRanges, mergeRanges([...wholeLabels, ...context.guarded]))
     return [{ whole: true, ranges, matches, guards }]
   }
-  const keptLabels = context.labels.filter(([labelStart, labelEnd]) =>
-    fallen.every(([start, end]) => labelEnd <= start || labelStart >= end),
+  const keptLabels = context.labels.filter(
+    ([labelStart, labelEnd]) =>
+      fallen.every(([start, end]) => labelEnd <= start || labelStart >= end) ||
+      insideRanges(context.opaqueRanges, labelStart, labelEnd),
   )
   const cutLabels = mergeRanges([...keptLabels, ...context.guarded])
   const decisions = fallen.map(([start, end], index) => ({
@@ -982,16 +1020,29 @@ function scorchDecide(sentence, context) {
   if (fallenDecision) return fallenDecision
   const verdict = partialVerdict(sentence, context, inSentence)
   const { whole } = verdict
-  const [wholeStart, wholeEnd] = wholeSpan(sentence, context, whole)
+  const wholeRanges = wholeSpan(sentence, context, whole)
+  const wholeStart = wholeRanges[0]?.[0] ?? sentence.start
+  const wholeEnd = wholeRanges.at(-1)?.[1] ?? sentence.end
   // A label overlapped by the fallback range goes with it; keeping it
-  // would leave an empty `Evidence:` header behind.
+  // would leave an empty `Evidence:` header behind. Inside an opaque
+  // block the label is a HUD field key instead: cap the cut to the
+  // matched words so the row and its other values survive.
+  const cappedWhole =
+    whole &&
+    labels.some(
+      ([labelStart, labelEnd]) =>
+        insideRanges(context.opaqueRanges, labelStart, labelEnd) &&
+        labelEnd > wholeStart &&
+        labelStart < wholeEnd,
+    )
+  const effectiveWhole = whole && !cappedWhole
   const keptLabels = labels.filter(
-    ([labelStart, labelEnd]) => !whole || labelEnd <= wholeStart || labelStart >= wholeEnd,
+    ([labelStart, labelEnd]) => !effectiveWhole || labelEnd <= wholeStart || labelStart >= wholeEnd,
   )
-  const ranges = whole
-    ? subtractRanges([[wholeStart, wholeEnd]], mergeRanges([...keptLabels, ...context.guarded]))
+  const ranges = effectiveWhole
+    ? subtractRanges(wholeRanges, mergeRanges([...keptLabels, ...context.guarded]))
     : inSentence.map((match) => /** @type {Range} */ ([match.start, match.end]))
-  return { whole, ranges, matches: inSentence, guards: guardNames(verdict) }
+  return { whole: effectiveWhole, ranges, matches: inSentence, guards: guardNames(verdict) }
 }
 
 /**
@@ -1024,63 +1075,110 @@ function emphasisedQuote(text, start, end) {
 }
 
 /**
+ * Ranges for one sentence inside a multi-sentence quote: a sentence
+ * stopping at a mark shifts inside it, and a sentence crossing a mark
+ * out of the quote keeps that mark as a 1-char island between ranges.
+ * @param {Range[]} ranges
+ * @param {Sentence} sentence
+ * @param {number} quoteStart
+ * @param {number} quoteEnd
+ * @returns {Range[]}
+ */
+function multiQuoteRanges(ranges, sentence, quoteStart, quoteEnd) {
+  let out = ranges
+  /**
+   * Split every range straddling `[markStart, markStart + 1)`.
+   * @param {number} markStart
+   */
+  const keepMark = (markStart) => {
+    out = out.flatMap(([rangeStart, rangeEnd]) =>
+      rangeStart < markStart && rangeEnd > markStart + 1
+        ? [
+            /** @type {Range} */ ([rangeStart, markStart]),
+            /** @type {Range} */ ([markStart + 1, rangeEnd]),
+          ]
+        : [/** @type {Range} */ ([rangeStart, rangeEnd])],
+    )
+  }
+  if (sentence.start === quoteStart)
+    out = out.map(
+      ([rangeStart, rangeEnd]) =>
+        /** @type {Range} */ ([rangeStart <= quoteStart ? quoteStart + 1 : rangeStart, rangeEnd]),
+    )
+  if (sentence.end === quoteEnd)
+    out = out.map(
+      ([rangeStart, rangeEnd]) =>
+        /** @type {Range} */ ([rangeStart, rangeEnd >= quoteEnd ? quoteEnd - 1 : rangeEnd]),
+    )
+  if (sentence.start < quoteStart && sentence.end > quoteStart) keepMark(quoteStart)
+  if (sentence.start < quoteEnd && sentence.end > quoteEnd) keepMark(quoteEnd - 1)
+  return out
+}
+/**
+ * `span` widened over its quotes, as the ranges a whole cut removes.
+ * A multi-sentence quote keeps its marks for the surviving sentences:
+ * a sentence stopping at a mark shifts inside it, and a sentence
+ * crossing a mark out of the quote keeps that mark as a 1-char island
+ * between two ranges instead of truncating the cut at the quote.
+ * Expanding here would delete clean neighbouring dialogue over one
+ * condemned sentence.
  * @param {string} text
  * @param {Sentence} sentence
  * @param {ReadonlyArray<ReadonlyRange>} quotes
  * @param {Range} span
- * @returns {Range}
+ * @returns {Range[]}
  */
 function expandToQuote(text, sentence, quotes, span) {
-  let [wholeStart, wholeEnd] = span
+  /** @type {Range[]} */
+  let ranges = [[span[0], span[1]]]
   for (const [quoteStart, quoteEnd] of quotes) {
     if (!(sentence.start < quoteEnd && quoteStart < sentence.end)) continue
     const wholeQuote = sentence.start === quoteStart && sentence.end === quoteEnd
     if (!wholeQuote && sentences(text.slice(quoteStart, quoteEnd)).length > 1) {
-      // A multi-sentence quote keeps its marks for the surviving sentences:
-      // cut only this sentence, shifted inside the opening/closing mark
-      // when the span reaches past either. Expanding here would delete
-      // clean neighbouring dialogue over one condemned sentence.
-      if (wholeStart <= quoteStart) wholeStart = quoteStart + 1
-      if (wholeEnd >= quoteEnd) wholeEnd = quoteEnd - 1
+      ranges = multiQuoteRanges(ranges, sentence, quoteStart, quoteEnd)
       continue
     }
     const [start, end] = emphasisedQuote(text, quoteStart, quoteEnd)
-    wholeStart = Math.min(wholeStart, start)
-    wholeEnd = Math.max(wholeEnd, end)
+    const [first] = ranges
+    const last = ranges.at(-1)
+    if (first) first[0] = Math.min(first[0], start)
+    if (last) last[1] = Math.max(last[1], end)
   }
-  return [wholeStart, wholeEnd]
+  return ranges.filter(([start, end]) => start < end)
 }
 
 /**
- * Span a fallback (`whole`) cut removes: the shared core range, then
+ * Ranges a fallback (`whole`) cut removes: the shared core range, then
  * the quote when the cut falls inside one (otherwise the kept
  * sentences of that quote inherit a dangling quote mark), then a
  * trailing newline when the cut starts a line.
  * @param {Sentence} sentence
  * @param {ScorchContext} context
  * @param {boolean} whole
- * @returns {Range}
+ * @returns {Range[]}
  */
 function wholeSpan(sentence, context, whole) {
   const inner = core(context.masked, sentence)
-  let { start: wholeStart, end: wholeEnd } = coreSpan(
+  const { start: wholeStart, end: wholeEnd } = coreSpan(
     context.masked,
     sentence,
     inner,
     context.tokenRanges,
   )
-  if (whole)
-    [wholeStart, wholeEnd] = expandToQuote(context.masked, sentence, context.quotes, [
-      wholeStart,
-      wholeEnd,
-    ])
+  const ranges = whole
+    ? expandToQuote(context.masked, sentence, context.quotes, [wholeStart, wholeEnd])
+    : [/** @type {Range} */ ([wholeStart, wholeEnd])]
+  const [first] = ranges
+  const last = ranges.at(-1)
   if (
     whole &&
-    (wholeStart === 0 || context.masked[wholeStart - 1] === '\n') &&
-    context.masked[wholeEnd] === '\n'
+    first &&
+    last &&
+    (first[0] === 0 || context.masked[first[0] - 1] === '\n') &&
+    context.masked[last[1]] === '\n'
   )
-    wholeEnd++
-  return [wholeStart, wholeEnd]
+    last[1]++
+  return ranges
 }
 
 const scorchLane = {
