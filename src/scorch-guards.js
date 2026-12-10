@@ -23,6 +23,7 @@ const DANGLING_WORDS = new Set(['the', 'a', 'an', 'my', 'his', 'their', 'of', 'o
 const GAP_PUNCTUATION = /[^\s\p{L}\p{N}]/u
 const CLAUSE_BOUNDARY = /[,.;:!?…]/u
 const CLAUSE_BOUNDARY_OR_DASH = /[,.;:!?…—]/gu
+const CLAUSE_BOUNDARY_OR_DASH_ONE = /[,.;:!?…—]/u
 const ALL_BLANK = /^\s*$/u
 const SMART_CLOSING_QUOTE_COMMA = /[,;:]\s*[”’»]\s*$/u
 const STRAIGHT_CLOSING_QUOTE_COMMA = /[,;:]\s*"\s*$/u
@@ -119,7 +120,7 @@ function clauseBounds(context, sentence, from, to) {
     ...[...prefix.matchAll(CLAUSE_BOUNDARY_OR_DASH)].map((m) => /** @type {number} */ (m.index)),
   )
   const suffix = context.masked.slice(to, sentence.end)
-  const afterMatch = /[,.;:!?…—]/u.exec(suffix)
+  const afterMatch = CLAUSE_BOUNDARY_OR_DASH_ONE.exec(suffix)
   return [sentence.start + before + 1, afterMatch ? to + afterMatch.index : sentence.end]
 }
 
@@ -225,6 +226,59 @@ function strandsCopula(sentence, context, inSentence, match) {
 }
 
 /**
+ * Verbless clause strand: an undetermined modifier/noun before the
+ * deleted head, a preposition after it, and no verb anywhere in the
+ * clause (`..., velvet [touch] on her skin, ...`).
+ * @param {Sentence} sentence
+ * @param {ScorchContext} context
+ * @param {Match} match
+ * @param {ScorchPiece[]} before
+ * @param {ScorchPiece} after
+ * @returns {boolean}
+ */
+function strandsVerblessClause(sentence, context, match, before, after) {
+  if (!after.tags.includes('Preposition')) return false
+  const [clauseStart, clauseEnd] = clauseBounds(context, sentence, match.start, match.end)
+  const clausePieces = context.found.filter(
+    (candidate) =>
+      candidate.start >= clauseStart &&
+      candidate.end <= clauseEnd &&
+      candidate.start >= sentence.start &&
+      candidate.end <= sentence.end,
+  )
+  if (hasFiniteVerb(clausePieces)) return false
+  const undetermined = before.some(
+    (candidate) => candidate.tags.includes('Adjective') || candidate.tags.includes('Noun'),
+  )
+  const determined = before.some(
+    (candidate) => candidate.tags.includes('Determiner') || candidate.tags.includes('Possessive'),
+  )
+  return undetermined && !determined
+}
+
+/**
+ * Zero-derivation adjunct: a lone `Verb`-tagged word with no noun or
+ * subject pronoun before it, facing another finite verb across the
+ * deleted noun, is a mis-tagged noun modifier (`read [receipt]
+ * deployed …`), not a clause verb.
+ * @param {ScorchPiece[]} before
+ * @param {ScorchPiece} after
+ * @returns {boolean}
+ */
+function isHomographAdjunct(before, after) {
+  if (after.tags.includes('Gerund') || after.tags.includes('Infinitive')) return false
+  const verbsBefore = before.filter((candidate) => candidate.tags.includes('Verb'))
+  return (
+    verbsBefore.length === 1 &&
+    !before.some(
+      (candidate) =>
+        candidate !== verbsBefore[0] &&
+        (candidate.tags.includes('Noun') ||
+          (candidate.tags.includes('Pronoun') && !candidate.tags.includes('Possessive'))),
+    )
+  )
+}
+/**
  * Whether a match inside the sentence-initial noun phrase deletes its
  * head noun directly before a finite verb, leaving only modifiers
  * before that verb: `The ledger applies …` (nothing kept), `Fanum tax
@@ -237,6 +291,7 @@ function strandsCopula(sentence, context, inSentence, match) {
  * @param {Match} match
  * @returns {boolean}
  */
+
 function strandsSubject(sentence, context, inSentence, match) {
   const { found } = context
   const after = found.find(
@@ -256,54 +311,20 @@ function strandsSubject(sentence, context, inSentence, match) {
       candidate.tags.some((tag) => tag === 'Noun' || tag === 'Pronoun'),
   )
   if (!removedNoun) return false
-  const [clauseStart, clauseEnd] = clauseBounds(context, sentence, match.start, match.end)
+  const [clauseStart] = clauseBounds(context, sentence, match.start, match.end)
   const before = found.filter(
     (candidate) =>
       candidate.start >= clauseStart &&
       candidate.end <= match.start &&
       !removedBy(candidate, inSentence),
   )
-  const subjectBefore = before.some(
+  if (strandsVerblessClause(sentence, context, match, before, after)) return true
+  if (!after.tags.some((tag) => tag === 'Verb' || tag === 'Auxiliary')) return false
+  if (isHomographAdjunct(before, after)) return true
+  if (before.some((candidate) => candidate.tags.includes('Verb'))) return false
+  return !before.some(
     (candidate) => candidate.tags.includes('Pronoun') && !candidate.tags.includes('Possessive'),
   )
-  // Verbless clause: an undetermined modifier/noun before the deleted
-  // head, a preposition after it, and no verb anywhere in the clause
-  // (`..., velvet [touch] on her skin, ...` strands `velvet on her skin`).
-  const clausePieces = found.filter(
-    (candidate) =>
-      candidate.start >= clauseStart &&
-      candidate.end <= clauseEnd &&
-      candidate.start >= sentence.start &&
-      candidate.end <= sentence.end,
-  )
-  if (!hasFiniteVerb(clausePieces) && after.tags.includes('Preposition')) {
-    const undetermined = before.some(
-      (candidate) => candidate.tags.includes('Adjective') || candidate.tags.includes('Noun'),
-    )
-    const determined = before.some(
-      (candidate) => candidate.tags.includes('Determiner') || candidate.tags.includes('Possessive'),
-    )
-    if (undetermined && !determined) return true
-  }
-  if (!after.tags.some((tag) => tag === 'Verb' || tag === 'Auxiliary')) return false
-  const finiteAfter = !after.tags.includes('Gerund') && !after.tags.includes('Infinitive')
-  // Zero-derivation adjunct: a lone `Verb`-tagged word with no noun or
-  // subject pronoun before it, facing another finite verb across the
-  // deleted noun, is a mis-tagged noun modifier (`read [receipt]
-  // deployed …`), not a clause verb.
-  const verbsBefore = before.filter((candidate) => candidate.tags.includes('Verb'))
-  const homographAdjunct =
-    finiteAfter &&
-    verbsBefore.length === 1 &&
-    !before.some(
-      (candidate) =>
-        candidate !== verbsBefore[0] &&
-        (candidate.tags.includes('Noun') ||
-          (candidate.tags.includes('Pronoun') && !candidate.tags.includes('Possessive'))),
-    )
-  if (homographAdjunct) return true
-  if (before.some((candidate) => candidate.tags.includes('Verb'))) return false
-  return !subjectBefore
 }
 
 /**
@@ -507,23 +528,30 @@ function strandsComplement(sentence, context, inSentence, match, piece) {
  * @returns {boolean}
  */
 function leavesDangling(sentence, context, inSentence) {
-  const { found } = context
-  for (const match of inSentence) {
-    // A comma-led clause trim (`..., her knuckles white`) leaves its own
-    // junction comma behind, so the word before that comma never counts as
-    // stranded by this match; other matches in the sentence still count.
-    if (isCommaLed(context, match)) continue
-    if (strandsCopula(sentence, context, inSentence, match)) return true
-    if (strandsSubject(sentence, context, inSentence, match)) return true
-    if (strandsClauseFragment(sentence, context, inSentence, match)) return true
-    const piece = keptBefore(found, sentence, match, inSentence)
-    if (!piece) continue
-    if (strandsCoordinator(sentence, context, inSentence, match, piece)) return true
-    if (strandsComplement(sentence, context, inSentence, match, piece)) return true
-    const head = danglingHead(sentence, context, inSentence, match, piece)
-    if (strandsFollowing(sentence, context, inSentence, match, piece, head)) return true
-  }
-  return false
+  return inSentence.some(
+    (match) => !isCommaLed(context, match) && danglingAt(sentence, context, inSentence, match),
+  )
+}
+
+/**
+ * Whether one non-comma-led match strands anything: copula, subject,
+ * clause fragment, coordinator, complement, or a dangling head word.
+ * @param {Sentence} sentence
+ * @param {ScorchContext} context
+ * @param {Match[]} inSentence
+ * @param {Match} match
+ * @returns {boolean}
+ */
+function danglingAt(sentence, context, inSentence, match) {
+  if (strandsCopula(sentence, context, inSentence, match)) return true
+  if (strandsSubject(sentence, context, inSentence, match)) return true
+  if (strandsClauseFragment(sentence, context, inSentence, match)) return true
+  const piece = keptBefore(context.found, sentence, match, inSentence)
+  if (!piece) return false
+  if (strandsCoordinator(sentence, context, inSentence, match, piece)) return true
+  if (strandsComplement(sentence, context, inSentence, match, piece)) return true
+  const head = danglingHead(sentence, context, inSentence, match, piece)
+  return strandsFollowing(sentence, context, inSentence, match, piece, head)
 }
 /**
  * Word pieces of the context inside `[start, end]`.
