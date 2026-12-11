@@ -738,9 +738,11 @@ test('processAll opens the repeat gate from earlier replies in the same batch', 
   }
   const first = msg('He nods there. She met his eyes across the room.')
   const second = msg('He nods there. She met his eyes across the room.')
-  const chat = [{ mes: 'greeting words' }, first, second]
+  const third = msg('He nods there. She met his eyes across the room.')
+  const chat = [{ mes: 'greeting words' }, first, second, third]
   const counts = await processAll(chat, scorer([]), gated)
   assert.equal(first.mes, 'He nods there. She met his eyes across the room.')
-  assert.equal(second.mes, 'He nods there.')
-  assert.deepEqual({ cut: counts.cut, clean: counts.clean }, { cut: 1, clean: 1 })
+  assert.equal(second.mes, 'He nods there. She met his eyes across the room.')
+  assert.equal(third.mes, 'He nods there.')
+  assert.deepEqual({ cut: counts.cut, clean: counts.clean }, { cut: 1, clean: 2 })
 })

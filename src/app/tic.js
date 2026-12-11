@@ -52,6 +52,7 @@ import { isStopWord, pieces, segmentWords, sentences } from '../core/text.js'
 const WINDOW = 10
 const MIN_REPLIES = 3
 const MIN_BIGRAM_REPLIES = 4
+const MIN_UNIGRAM_REPLIES = 6
 // Compromise tags known names, but invented possessive character names
 // (`Zorblax's`, `Gandalf's`) get no ProperNoun tag; a capitalised
 // possessive is a name for skeleton purposes. Stopwords are filtered
@@ -210,22 +211,27 @@ async function analyze(mes, opaqueTags) {
 function cachedAnalysis(mes, opaqueTags) {
   const key = JSON.stringify([mes, opaqueTags])
   let found = cache.get(key)
-  if (!found) {
-    found = analyze(mes, opaqueTags)
+  if (found) {
+    // LRU touch: re-insert as most-recently-used so eviction drops the
+    // stalest analysis, not the oldest-inserted live one.
+    cache.delete(key)
     cache.set(key, found)
-    if (cache.size > TIC_CACHE_LIMIT) {
-      const oldest = cache.keys().next().value
-      if (oldest !== undefined && oldest !== key) cache.delete(oldest)
-    }
-    found.catch(() => {
-      if (cache.get(key) === found) cache.delete(key)
-    })
+    return found
   }
+  found = analyze(mes, opaqueTags)
+  cache.set(key, found)
+  if (cache.size > TIC_CACHE_LIMIT) {
+    const oldest = cache.keys().next().value
+    if (oldest !== undefined && oldest !== key) cache.delete(oldest)
+  }
+  found.catch(() => {
+    if (cache.get(key) === found) cache.delete(key)
+  })
   return found
 }
 
 /**
- * Contiguous 2-, 3-, and 4-token grams of a skeleton. A gram spanning the whole sentence marks `whole`, which spares short sentences from the bigram reply floor in `findTics`.
+ * Contiguous 1-, 2-, 3-, and 4-token grams of a skeleton. A gram spanning the whole sentence marks `whole`, which spares short sentences from the bigram reply floor in `findTics`. Unigrams need `MIN_UNIGRAM_REPLIES` (see `findTics`): skeleton tokens are already non-stopword/non-name, but a single content word in a few replies is ordinary prose, not yet a habit.
  * @param {AnalyzedSentence} sentence
  * @returns {Gram[]}
  */
@@ -245,7 +251,7 @@ function gramsOf(sentence) {
     const key = part.map((token) => token.token).join(' ')
     found.push({ key, length, start: first.start, end: last.end, whole: length === tokens.length })
   }
-  for (let length = 2; length <= 4; length++)
+  for (let length = 1; length <= 4; length++)
     for (let at = 0; at + length <= tokens.length; at++) add(at, length)
   return found
 }
@@ -480,7 +486,11 @@ export async function findTics(messages, options = {}) {
   const candidates = [...found.values()].filter(
     (occurrence) =>
       occurrence.replies.size >=
-      (occurrence.length === 2 && !occurrence.whole ? MIN_BIGRAM_REPLIES : MIN_REPLIES),
+      (occurrence.length === 1
+        ? MIN_UNIGRAM_REPLIES
+        : occurrence.length === 2 && !occurrence.whole
+          ? MIN_BIGRAM_REPLIES
+          : MIN_REPLIES),
   )
   return rowsFrom(candidates, options)
 }

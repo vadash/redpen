@@ -90,8 +90,10 @@ function accumulateProbs(probs, owner, logits, base) {
 }
 
 /**
- * One network call for the whole batch: rows padded to the longest one
- * (`pad` ids with a zero mask), logits sliced back per row.
+ * Network calls over length-bucketed chunks: rows sorted by length, each
+ * chunk padded only to its own longest row (`pad` ids with a zero mask),
+ * logits sliced back per row. One reply-wide pad would stretch every
+ * short sentence to the longest window's length.
  * @param {(input: object) => Promise<{ logits: { data: ArrayLike<number> } }>} network
  * @param {(values: number[], shape: number[]) => object} tensor
  * @param {{ encode: (text: string, options?: object) => number[], pad_token_id?: number }} tokenizer
@@ -104,37 +106,43 @@ async function batchRows(network, tensor, tokenizer, cls, sep, texts) {
   if (texts.length === 0) return []
   const encoded = texts.map((text) => windowRows(tokenizer, cls, sep, text))
   const rows = encoded.flatMap((entry, text) => entry.rows.map((row) => ({ ...row, text })))
-  const maxLen = Math.max(...rows.map((row) => row.ids.length))
   const pad = tokenizer.pad_token_id ?? 0
-  const padRow = (row, fill) => row.concat(Array(maxLen - row.length).fill(fill))
-  const { logits } = await network({
-    input_ids: tensor(
-      rows.flatMap((row) => padRow(row.ids, pad)),
-      [rows.length, maxLen],
-    ),
-    attention_mask: tensor(
-      rows.flatMap((row) =>
-        padRow(
-          row.ids.map(() => 1),
-          0,
-        ),
-      ),
-      [rows.length, maxLen],
-    ),
-    token_type_ids: tensor(
-      rows.flatMap((row) =>
-        padRow(
-          row.ids.map(() => 0),
-          0,
-        ),
-      ),
-      [rows.length, maxLen],
-    ),
-  })
   const probs = encoded.map((entry) => entry.found.map(() => 0))
-  rows.forEach((row, at) => {
-    accumulateProbs(probs[row.text], row.owner, logits.data, at * maxLen * 2)
-  })
+  const byLength = [...rows].sort((a, b) => b.ids.length - a.ids.length)
+  const chunkSize = 8
+  for (let start = 0; start < byLength.length; start += chunkSize) {
+    const chunk = byLength.slice(start, start + chunkSize)
+    const maxLen = Math.max(...chunk.map((row) => row.ids.length))
+    const padRow = (row, fill) => row.concat(Array(maxLen - row.length).fill(fill))
+    // biome-ignore lint/performance/noAwaitInLoops: chunks run sequentially so only one chunk's logits are live at a time
+    const { logits } = await network({
+      input_ids: tensor(
+        chunk.flatMap((row) => padRow(row.ids, pad)),
+        [chunk.length, maxLen],
+      ),
+      attention_mask: tensor(
+        chunk.flatMap((row) =>
+          padRow(
+            row.ids.map(() => 1),
+            0,
+          ),
+        ),
+        [chunk.length, maxLen],
+      ),
+      token_type_ids: tensor(
+        chunk.flatMap((row) =>
+          padRow(
+            row.ids.map(() => 0),
+            0,
+          ),
+        ),
+        [chunk.length, maxLen],
+      ),
+    })
+    chunk.forEach((row, at) => {
+      accumulateProbs(probs[row.text], row.owner, logits.data, at * maxLen * 2)
+    })
+  }
   return encoded.map((entry, text) =>
     entry.found.map((piece, index) => ({ ...piece, prob: probs[text][index] })),
   )

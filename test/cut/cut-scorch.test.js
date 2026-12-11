@@ -156,6 +156,7 @@ test('scorch why records a structural hit', async () => {
   const original = 'He nods there. His knuckles turned white around the cup. She sits down.'
   const { text, cuts } = await scorchPriors(original, { useDefaultWords: true, customWords: '' }, [
     original,
+    original,
   ])
   assert.equal(text, 'He nods there. She sits down.')
   assert.equal(cuts.length, 1)
@@ -629,7 +630,7 @@ test('scorch packs gate their entries independently', async () => {
   assert.equal((await scorch(guttural, { ...defaults, packErotica: false })).text, guttural)
   const breath = 'He nods there. Her breath hitches in her chest today.'
   assert.equal((await scorch(breath, { ...defaults, packBody: false })).text, breath)
-  assert.equal((await scorchPriors(breath, defaults, [breath])).text, 'He nods there.')
+  assert.equal((await scorchPriors(breath, defaults, [breath, breath])).text, 'He nods there.')
   const quip = 'He nods there. Most people would just accept that now.'
   assert.equal((await scorch(quip, { ...defaults, packQuips: false })).text, quip)
   assert.equal((await scorchPriors(quip, defaults, [quip])).text, 'He nods there.')
@@ -656,6 +657,7 @@ test('structural patterns cut goldfish-mouth and white-knuckles sentences', asyn
   const results = await Promise.all(
     tropes.map((trope) =>
       scorchPriors(`He nods there. ${trope} She sits down.`, defaults, [
+        `He nods there. ${trope} She sits down.`,
         `He nods there. ${trope} She sits down.`,
       ]),
     ),
@@ -685,7 +687,7 @@ test('structural tropes follow the legal and body pack gates', async () => {
   const knuckles = 'He nods there. His knuckles turned white around the cup. She sits down.'
   assert.equal((await scorch(knuckles, { ...defaults, packBody: false })).text, knuckles)
   assert.equal(
-    (await scorchPriors(knuckles, defaults, [knuckles])).text,
+    (await scorchPriors(knuckles, defaults, [knuckles, knuckles])).text,
     'He nods there. She sits down.',
   )
 })
@@ -968,6 +970,7 @@ test('clenched jaw, jaw set and lock, and whitening knuckles match as body patte
     cases.map(([sentence]) =>
       scorchPriors(`He nods there. ${sentence} She waits there today.`, defaults, [
         `He nods there. ${sentence} She waits there today.`,
+        `He nods there. ${sentence} She waits there today.`,
       ]),
     ),
   )
@@ -1100,7 +1103,7 @@ test('a comma-led knuckles clause trims instead of taking the main clause', asyn
       await scorchPriors(
         'He nods there. She set the mug down, her knuckles turning white. She sits down.',
         defaults,
-        ['His knuckles turned white around the cup.'],
+        ['His knuckles turned white around the cup.', 'His knuckles turned white around the cup.'],
       )
     ).text,
     'He nods there. She set the mug down. She sits down.',
@@ -1110,7 +1113,7 @@ test('a comma-led knuckles clause trims instead of taking the main clause', asyn
       await scorchPriors(
         'He nods there. She set the mug down, her knuckles turning white, and smiled at him today. She sits down.',
         defaults,
-        ['His knuckles turned white around the cup.'],
+        ['His knuckles turned white around the cup.', 'His knuckles turned white around the cup.'],
       )
     ).text,
     'He nods there. She set the mug down, and smiled at him today. She sits down.',
@@ -1120,7 +1123,7 @@ test('a comma-led knuckles clause trims instead of taking the main clause', asyn
       await scorchPriors(
         'Her voice comes out strangled, low, furious, and her knuckles go white on the sofa fabric.',
         defaults,
-        ['His knuckles turned white around the cup.'],
+        ['His knuckles turned white around the cup.', 'His knuckles turned white around the cup.'],
       )
     ).text,
     'Her voice comes out strangled, low, furious.',
@@ -1132,6 +1135,7 @@ test('a knuckles clause after a closing quote keeps the quote mark', async () =>
   assert.equal(
     (
       await scorchPriors('"Put that down right now," her knuckles turned white.', defaults, [
+        'His knuckles turned white around the cup.',
         'His knuckles turned white around the cup.',
       ])
     ).text,
@@ -1272,6 +1276,7 @@ test('legal, ledger, sued and spine tropes match by default', async () => {
     cases.map(([sentence]) =>
       scorchPriors(`He nods there. ${sentence} She waits there.`, defaults, [
         `He nods there. ${sentence} She waits there.`,
+        `He nods there. ${sentence} She waits there.`,
       ]),
     ),
   )
@@ -1300,7 +1305,10 @@ test('body patterns cover past tense forms', async () => {
       await scorchPriors(
         'He nods there. His breath hitched in his chest today now. She waits there.',
         defaults,
-        ['His breath hitched in his chest today now.'],
+        [
+          'His breath hitched in his chest today now.',
+          'His breath hitched in his chest today now.',
+        ],
       )
     ).text,
     'He nods there. She waits there.',
@@ -1310,7 +1318,10 @@ test('body patterns cover past tense forms', async () => {
       await scorchPriors(
         'He nods there. The muscle in his jaw twitched once there today. She waits there.',
         defaults,
-        ['The muscle in his jaw twitched once there today.'],
+        [
+          'The muscle in his jaw twitched once there today.',
+          'The muscle in his jaw twitched once there today.',
+        ],
       )
     ).text,
     'He nods there. She waits there.',
@@ -1524,11 +1535,12 @@ const gatedRun = (text, priors, settings = gateSettings) =>
 const metEyes = 'He nods there. She met his eyes across the room. She sits down.'
 const metKept = 'He nods there. She sits down.'
 
-test('repeat-gated body entry passes without priors and cuts with a prior hit', async () => {
+test('repeat-gated body entry passes without priors and cuts with two prior hits', async () => {
   assert.equal((await gatedRun(metEyes, [])).text, metEyes)
   assert.equal((await gatedRun(metEyes, undefined)).text, metEyes)
   const prior = 'He held a steady gaze. She met his eyes across the room once before.'
-  const result = await gatedRun(metEyes, [prior])
+  assert.equal((await gatedRun(metEyes, [prior])).text, metEyes)
+  const result = await gatedRun(metEyes, [prior, prior])
   assert.equal(result.text, metKept)
   const hit = result.cuts[0]?.why?.hits?.find((entry) => entry.text.includes('met his eyes'))
   assert.ok(hit, 'expected a met his eyes hit')
@@ -1537,15 +1549,14 @@ test('repeat-gated body entry passes without priors and cuts with a prior hit', 
 
 test('repeat gate groups variants inside one entry, not distinct entries', async () => {
   const herPrior = 'She met her eyes across the room once before.'
-  assert.equal((await gatedRun(metEyes, [herPrior])).text, metKept)
+  const hisPrior = 'He met his eyes across the room once before.'
+  assert.equal((await gatedRun(metEyes, [herPrior])).text, metEyes)
+  assert.equal((await gatedRun(metEyes, [herPrior, hisPrior])).text, metKept)
   const caught = 'He nods there. Her breath caught in her throat. She sits down.'
   const hitchedPrior = 'His breath hitched when the phone rang twice.'
-  assert.equal((await gatedRun(caught, [hitchedPrior])).text, caught)
+  assert.equal((await gatedRun(caught, [hitchedPrior, hitchedPrior])).text, caught)
   const caughtPrior = 'Her breath caught at the sound of the bell.'
-  assert.equal(
-    (await gatedRun(caught, [caughtPrior])).text,
-    metKept.replace('She sits down.', 'She sits down.'),
-  )
+  assert.equal((await gatedRun(caught, [caughtPrior, caughtPrior])).text, metKept)
 })
 
 test('repeats inside the current reply alone never open the gate', async () => {
@@ -1586,7 +1597,8 @@ test('an ignored repeat-gated entry does not cut; unignoring keeps textual prior
     ...gateSettings,
     ignoredKeys: [patternKey(entry)],
   }
-  const prior = ['She met her eyes across the room once before.']
+  const priorText = 'She met her eyes across the room once before.'
+  const prior = [priorText, priorText]
   assert.equal((await gatedRun(metEyes, prior, ignored)).text, metEyes)
   assert.equal((await gatedRun(metEyes, prior)).text, metKept)
 })
@@ -1595,11 +1607,11 @@ test('knuckles and goldfish tropes are repeat-gated; indictment is first-hit', a
   const knuckles = 'He nods there. His knuckles turned white around the cup. She sits down.'
   assert.equal((await gatedRun(knuckles, [])).text, knuckles)
   const knucklePrior = 'Her knuckles went white on the rail before.'
-  assert.equal((await gatedRun(knuckles, [knucklePrior])).text, metKept)
+  assert.equal((await gatedRun(knuckles, [knucklePrior, knucklePrior])).text, metKept)
   const goldfish = 'He nods there. Her mouth opens, then closes, then opens again. She sits down.'
   assert.equal((await gatedRun(goldfish, [])).text, goldfish)
   const goldfishPrior = 'His jaw opens and closes in disbelief.'
-  assert.equal((await gatedRun(goldfish, [goldfishPrior])).text, metKept)
+  assert.equal((await gatedRun(goldfish, [goldfishPrior, goldfishPrior])).text, metKept)
   const legal = { ...gateSettings, packBody: false, packLegal: true }
   const indictment =
     'He nods there. You left the key, on the counter, before noon, at dawn. She sits down.'

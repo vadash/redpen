@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { DEFAULT_WORDS, splitList } from '../../src/lists/lists.js'
+import { builtinWords } from '../../src/lists/lists.js'
 import { analyzeSentences, entryLemmas } from '../../src/scorch/pos.js'
 
 const SINGLE_WORD = /^[\p{L}\p{N}]+$/u
@@ -24,9 +24,7 @@ test('entryLemmas stay correct after the cache evicts old word lists', async () 
 })
 
 test('built-in gerund nouns do not lemmatize to ordinary verbs', async () => {
-  const lemmas = await entryLemmas(
-    splitList(DEFAULT_WORDS).filter((word) => SINGLE_WORD.test(word)),
-  )
+  const lemmas = await entryLemmas(builtinWords({}).filter((word) => SINGLE_WORD.test(word)))
   // `rule` itself is a listed word and lemmatizes on its own reading;
   // the trapped `-ing` forms must not add hear/file from legal nouns.
   assert.equal(lemmas.has('V:hear'), false)

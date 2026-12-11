@@ -605,20 +605,18 @@ function mainVerbOf(terms) {
 function infinitivesOf(doc) {
   /** @type {Map<string, string>} */
   const byIndex = new Map()
-  const count = doc.clone().verbs().length
-  // Snapshot every main verb before any transform mutates a clone.
+  // Snapshot every main verb from one read of the verb phrases: `json`
+  // does not mutate terms, and the transforms below run on clones, so
+  // the snapshot itself needs no per-phrase clone.
   /** @type {{ at: number, key: string }[]} */
   const mains = []
-  for (let at = 0; at < count; at++) {
-    const original = doc
-      .clone()
-      .verbs()
-      .eq(at)
-      .json()
-      .flatMap((sentence) => sentence.terms)
-    const main = mainVerbOf(original)
-    if (main) mains.push({ at, key: main.index.join(':') })
-  }
+  doc
+    .verbs()
+    .json()
+    .forEach((phrase, at) => {
+      const main = mainVerbOf(phrase.terms)
+      if (main) mains.push({ at, key: main.index.join(':') })
+    })
   for (const { at, key } of mains) {
     const transformed = doc
       .clone()

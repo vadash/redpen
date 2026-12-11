@@ -68,7 +68,7 @@ const MELODRAMA_ONLY = {
   scorchFallback: 0.35,
 }
 
-const runMelodrama = (text) => redpen(text, scorer([]), MELODRAMA_ONLY, [text])
+const runMelodrama = (text) => redpen(text, scorer([]), MELODRAMA_ONLY, [text, text])
 
 // One case per MELODRAMA_PATTERNS entry, in pack order: [label, adjudicated
 // example sentence, distinctive span]. Adjudicated examples come from

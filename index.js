@@ -86,6 +86,9 @@ let chatEpoch = 0
 let recutBusy = false
 /** @type {ReturnType<typeof setTimeout> | undefined} */
 let recutTimer
+/** @type {ReturnType<typeof setTimeout> | undefined} */
+let ticRefreshTimer
+let ticRefreshSeq = 0
 /** @type {Set<string>} */
 const recutQueued = new Set()
 /** Set when a queued edit removed an ignore entry: hits then cannot identify targets. */
@@ -212,6 +215,32 @@ function writeIgnoreReplicas(merged) {
 }
 
 /**
+ * Structural equality of two ignore maps: same keys, same `gone`/`ts`
+ * stamps, in any key order. Comparing `JSON.stringify` output would call
+ * converged replicas unequal whenever their stored key order differs,
+ * re-saving both stores on every chat switch for no change.
+ * @param {IgnoreMap | null | undefined} a
+ * @param {IgnoreMap | null | undefined} b
+ * @returns {boolean}
+ */
+function sameIgnoreMap(a, b) {
+  const left = a ?? {}
+  const right = b ?? {}
+  const keys = Object.keys(left)
+  if (keys.length !== Object.keys(right).length) return false
+  return keys.every((key) => {
+    const heldLeft = left[key]
+    const heldRight = right[key]
+    return (
+      heldLeft !== undefined &&
+      heldRight !== undefined &&
+      heldLeft.gone === heldRight.gone &&
+      heldLeft.ts === heldRight.ts
+    )
+  })
+}
+
+/**
  * Converge the global and chat ignore replicas: merge into one map, write it
  * back to both replicas only when one differs, then refresh the effective
  * keys the scorch lane reads from settings.
@@ -219,9 +248,8 @@ function writeIgnoreReplicas(merged) {
  */
 function syncIgnoreReplicas() {
   const merged = mergeIgnore(globalIgnoreMap(), chatIgnoreMap())
-  const text = JSON.stringify(merged)
   const options = settings()
-  if (text !== JSON.stringify(options.ignoreMap) || text !== JSON.stringify(chatIgnoreMap())) {
+  if (!sameIgnoreMap(merged, options.ignoreMap) || !sameIgnoreMap(merged, chatIgnoreMap())) {
     writeIgnoreReplicas(merged)
     context().saveSettingsDebounced()
     void trySave()
@@ -505,7 +533,9 @@ function ignoreRowEl(key) {
 
 function renderIgnoreRows() {
   if (!ignoreRowsEl || !ignoreCountEl) return
-  const keys = effectiveKeys(syncIgnoreReplicas()).sort()
+  // Callers sync first (mount, chat change, editIgnore); rendering never
+  // persists, so it reads the effective keys sync/editIgnore just set.
+  const keys = [...(settings().ignoredKeys ?? [])].sort()
   ignoreCountEl.textContent = String(keys.length)
   ignoreRowsEl.textContent = ''
   ignoreRowsEl.hidden = keys.length === 0
@@ -523,8 +553,20 @@ function addIgnoreFromInput() {
   renderIgnoreRows()
 }
 
+/** Debounced tic refresh for textarea settings: every keystroke would
+ * otherwise re-parse replies under new opaque tags and recompile the
+ * listed matchers. Discrete toggles refresh immediately. */
+function scheduleTicRefresh() {
+  clearTimeout(ticRefreshTimer)
+  ticRefreshTimer = setTimeout(() => {
+    ticRefreshTimer = undefined
+    void refreshTics()
+  }, 300)
+}
+
 async function refreshTics() {
   const epoch = chatEpoch
+  const seq = ++ticRefreshSeq
   let enabled = false
   try {
     if (!ticsEl) return
@@ -547,10 +589,10 @@ async function refreshTics() {
       })
     } catch (error) {
       reportError(error, 'Redpen could not look for repeated phrases:')
-      if (epoch === chatEpoch && options.enabled) renderTicFailure()
+      if (epoch === chatEpoch && seq === ticRefreshSeq && options.enabled) renderTicFailure()
       return
     }
-    if (epoch !== chatEpoch || !options.enabled) return
+    if (epoch !== chatEpoch || seq !== ticRefreshSeq || !options.enabled) return
     renderTics(rows)
   } catch (error) {
     reportError(
@@ -558,7 +600,7 @@ async function refreshTics() {
       'Redpen could not look for repeated phrases:',
       'Redpen could not look for repeated phrases.',
     )
-    if (epoch === chatEpoch && enabled) renderTicFailure()
+    if (epoch === chatEpoch && seq === ticRefreshSeq && enabled) renderTicFailure()
   }
 }
 
@@ -728,8 +770,15 @@ async function openCuts(id) {
   const { chat, callGenericPopup, POPUP_TYPE, POPUP_RESULT } = context()
   const message = chat[id]
   if (!message) return
+  const swipeAtOpen = swipeIndex(message)
   const { record, cutCount } = stateOf(message)
   if (!record || cutCount === 0) return
+  // A swipe swaps `mes` and `swipe_id` on the same object, so the reference
+  // check alone cannot tell the popup's target from the new swipe.
+  const stillOpenTarget = () => {
+    const now = context().chat[id]
+    return now === message && swipeIndex(now) === swipeAtOpen
+  }
   const html =
     `<h3>Redpen cut ${cutCount} from this message</h3>` +
     `<div class="redpen-cuts-text">${cutsBody(record, settings().ignoredKeys ?? [])}</div>`
@@ -741,10 +790,10 @@ async function openCuts(id) {
     customButtons: [{ text: 'Restore original', result: POPUP_RESULT.CUSTOM1 }],
   })
   if (result !== POPUP_RESULT.CUSTOM1 || epoch !== chatEpoch) return
-  // The slot may have been deleted or replaced while the popup was open
-  // (same chat, so the epoch alone cannot catch it); never restore into
-  // whichever message now sits at `id`.
-  if (context().chat[id] !== message) return
+  // The slot may have been deleted, replaced, or swiped while the popup was
+  // open (same chat, so the epoch alone cannot catch it); never restore
+  // into whichever swipe now sits at `id`.
+  if (!stillOpenTarget()) return
   let target = message
   let restored = restoreMessage(target)
   if (restored === 'diverged') {
@@ -755,8 +804,8 @@ async function openCuts(id) {
       { okButton: 'Restore original', cancelButton: 'Cancel' },
     )
     if (confirm !== POPUP_RESULT.AFFIRMATIVE || epoch !== chatEpoch) return
+    if (!stillOpenTarget()) return
     target = context().chat[id]
-    if (target !== message) return
     restored = restoreMessage(target, true)
   }
   if (restored === 'none' || epoch !== chatEpoch) return
@@ -954,7 +1003,10 @@ function bindSettingInputs(panel, options) {
       options[name] = readInput(input, percent)
       show()
       save()
-      if (ticSettings.has(name)) void refreshTics()
+      if (ticSettings.has(name)) {
+        if (input.tagName === 'TEXTAREA') scheduleTicRefresh()
+        else void refreshTics()
+      }
     })
   }
 }

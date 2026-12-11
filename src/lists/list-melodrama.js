@@ -186,7 +186,6 @@ export const MELODRAMA_PLAIN_WORDS = [
   'sea of emotions',
   'ocean of sorrow',
   'abyss of despair',
-  'the floodgates opened',
   'the mask slipped',
   'phoenix from the ashes',
   'as old as time',

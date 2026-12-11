@@ -520,7 +520,11 @@ function initialMatches(
  * Repeat-gate identities found in prior replies, mapped to the first priors
  * index carrying each identity. Detection mirrors current hit detection for
  * word, regex, lemma, and structural entries, minus the ignore list: an
- * ignored entry still counts textually in priors.
+ * ignored entry still counts textually in priors. Ordinary-language packs
+ * (`body`, `melodrama`) need two distinct priors carrying the identity: one
+ * prior in a five-reply window is normal blocking or stock phrasing, not
+ * yet the habit; quips formulas and erotica vocabulary keep the one-prior
+ * gate.
  * @param {string[]} priors
  * @param {Settings} settings
  * @param {Matcher[]} repeatMatchers
@@ -539,8 +543,15 @@ async function repeatGateKeys(priors, settings, repeatMatchers, lookup, bodyPack
       gateKeysOfPrior(priorText, settings, repeatMatchers, lookup, bodyPackOn, at),
     ),
   )
+  /** @type {Map<string, number>} */
+  const counts = new Map()
+  for (const local of perPrior)
+    for (const key of local.keys()) counts.set(key, (counts.get(key) ?? 0) + 1)
   for (const [at, local] of perPrior.entries())
-    for (const key of local.keys()) if (!gate.has(key)) gate.set(key, at)
+    for (const key of local.keys()) {
+      const need = key.startsWith('body|') || key.startsWith('melodrama|') ? 2 : 1
+      if ((counts.get(key) ?? 0) >= need && !gate.has(key)) gate.set(key, at)
+    }
   return gate
 }
 

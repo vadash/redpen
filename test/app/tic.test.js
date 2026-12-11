@@ -37,6 +37,18 @@ test('fires once for the same phrase across three replies with different verb fo
   assert.deepEqual(rows, [row({})])
 })
 
+test('fires for a single word repeated across six or more replies', async () => {
+  const verbs = ['hangs', 'lingers', 'clings', 'hovers', 'drifts', 'settles', 'sits']
+  const nouns = ['harbor', 'market', 'garden', 'station', 'rooftop', 'alley', 'field']
+  const messages = [{ mes: 'Hello.' }]
+  for (const [at, verb] of verbs.entries())
+    messages.push({ mes: `The ozone ${verb} over the ${nouns[at]} today.` })
+  const rows = await findTics(messages)
+  const hit = rows.find((candidate) => candidate.key === 'N:ozone')
+  assert.ok(hit, `expected an ozone row, got ${JSON.stringify(rows)}`)
+  assert.equal(hit.count, 7)
+})
+
 test('surfaces the last duplicate gram within the latest sentence', async () => {
   const messages = [
     { mes: 'Hello.' },
@@ -53,7 +65,7 @@ test('surfaces the last duplicate gram within the latest sentence', async () => 
 
 test('does not fire when only two of three occurrences fall in the last ten replies', async () => {
   const messages = [{ mes: 'Hello.' }]
-  for (let at = 1; at <= 24; at++) messages.push({ mes: `Unique${at} passage.` })
+  for (let at = 1; at <= 24; at++) messages.push({ mes: `Unique${at} passage${at}.` })
   messages[14] = { mes: 'The sprinkler ticks outside.' }
   messages[23] = { mes: 'The sprinkler ticks outside.' }
   messages[24] = { mes: 'The sprinkler ticks outside.' }
@@ -229,7 +241,7 @@ test('stops firing once fewer than three occurrences remain in the last ten repl
     { mes: 'His knuckles turn white.' },
     { mes: 'Her knuckles turning white.' },
   ]
-  for (let at = 4; at <= 13; at++) messages.push({ mes: `Unique${at} passage.` })
+  for (let at = 4; at <= 13; at++) messages.push({ mes: `Unique${at} passage${at}.` })
   assert.equal((await findTics(messages.slice(0, 4))).length, 1)
   assert.deepEqual(await findTics(messages), [])
 })

@@ -103,7 +103,7 @@ test('hits carry their entry for word, lemma, regex, and structural sources', as
       useDefaultWords: true,
       customWords: '',
     },
-    ['His knuckles turned white around the cup.'],
+    ['His knuckles turned white around the cup.', 'His knuckles turned white around the cup.'],
   )
   assert.deepEqual(knuckles.cuts[0]?.why?.hits, [
     {
@@ -123,7 +123,7 @@ test('structural hits carry their trope entry', async () => {
   ]
   for (const [sentence, entry] of cases) {
     const original = `He nods there. ${sentence} She sits down.`
-    const { text, cuts } = await scorch(original, defaults, [sentence])
+    const { text, cuts } = await scorch(original, defaults, [sentence, sentence])
     assert.equal(text, 'He nods there. She sits down.')
     const structural = cuts
       .flatMap((cut) => cut.why?.hits ?? [])

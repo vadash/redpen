@@ -74,7 +74,6 @@ export const EROTICA_PLAIN_WORDS = [
   'bodies moving as one',
   'boneless and pliant',
   'bowstring taut',
-  'breath caught',
   'breath caught in her throat',
   'breath caught in his throat',
   'broken moan',

@@ -43,6 +43,10 @@
   color: var(--rp-accent);
 }
 
+.rp-title .fa-pen-nib {
+  color: rgb(255, 45, 45);
+}
+
 .rp-section {
   margin: 5px 0 7px;
   padding: 7px;
@@ -437,7 +441,7 @@
 }
 
 .redpen_cuts {
-  color: var(--SmartThemeQuoteColor, rgb(255, 107, 107));
+  color: rgb(255, 45, 45);
 }
 
 .redpen-deleted {

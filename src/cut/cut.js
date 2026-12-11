@@ -127,15 +127,6 @@ function cutOf(text, kind, span, score) {
 }
 
 /**
- * @param {Range} span
- * @param {Range} outer
- * @returns {boolean}
- */
-function insideSpan(span, outer) {
-  return span[0] >= outer[0] && span[1] <= outer[1]
-}
-
-/**
  * @param {Partial<Settings>} [settings]
  * @returns {Settings}
  */
@@ -144,7 +135,7 @@ function configOf(settings) {
 }
 
 /**
- * Report entries in original coordinates: model entries (a `both` cut reports head and tail separately) minus any a scorch `whole` span encloses, then scorch entries mapped back through the model removal with `removed` recomputed from the original so casing the head pass changed cannot break slice(span) === removed.
+ * Report entries in original coordinates: model entries (a `both` cut reports head and tail separately) minus any a scorch span overlaps, then scorch entries mapped back through the model removal with `removed` recomputed from the original so casing the head pass changed cannot break slice(span) === removed. Partial scorch spans split at model-removal seams: a partial match in the intermediate text can join kept text on either side of a dropped model range, and `mapSpans` alone would wrap it across the gap, overlapping the model entry for the gap. `whole` spans stay single and subsume the enclosed model cut.
  * @param {string} text
  * @param {ModelDecision[]} model
  * @param {Cut[]} scorchCuts
@@ -159,16 +150,24 @@ function reportCuts(text, model, scorchCuts, dropped) {
         )
       : [cutOf(text, cut.kind, cut.ranges[0], cut.score)],
   )
-  const scorchReport = scorchCuts.map((cut) => {
+  const scorchReport = scorchCuts.flatMap((cut) => {
     const span = /** @type {Range} */ (mapSpans(text, dropped, [cut.span])[0])
-    const trimmed = cutOf(text, 'scorch', span)
-    return { ...cut, span: trimmed.span, removed: trimmed.removed }
+    const pieces = cut.why?.verdict === 'whole' ? [span] : subtractRanges([span], dropped)
+    return pieces
+      .map((piece) => {
+        const trimmed = cutOf(text, 'scorch', piece)
+        return { ...cut, span: trimmed.span, removed: trimmed.removed }
+      })
+      .filter((entry) => entry.removed)
   })
-  const wholeSpans = scorchReport
-    .filter((cut) => cut.why?.verdict === 'whole')
-    .map((cut) => cut.span)
+  /**
+   * @param {Range} a
+   * @param {Range} b
+   * @returns {boolean}
+   */
+  const overlaps = (a, b) => a[0] < b[1] && b[0] < a[1]
   return [
-    ...modelReport.filter((cut) => !wholeSpans.some((outer) => insideSpan(cut.span, outer))),
+    ...modelReport.filter((cut) => !scorchReport.some((entry) => overlaps(cut.span, entry.span))),
     ...scorchReport,
   ]
 }
@@ -305,6 +304,7 @@ const LEADING_BLANK = /^[ \t\n]+/u
 const TRAILING_BLANK = /[ \t\n]+$/u
 const LEADING_PUNCTUATION = /^[,;:]\s*/u
 const TRAILING_COMMA_SEMICOLON = /[,;]+$/u
+const TRAILING_QUOTED_COMMA = /[,;]+([”’»"])$/u
 /**
  * @param {string} text
  * @returns {string}
@@ -400,11 +400,18 @@ function clean(text, opaqueTags = [], scorchOpaque = false, cutPoints = []) {
       .replace(/([,;:])\s*([.!?])/gu, '$2')
       // A trimmed clause after a quote can leave `,".` behind.
       .replace(/,([”’»"])\s*([.!?])/gu, '$1$2')
+      // Orphaned comma before a kept capitalised sentence: the narration
+      // the comma spliced to was cut, so `"I'm fine," She left.` drops it.
+      // Lowercase attributions (`"I'm fine," she said.`) keep their comma.
+      .replace(/,([”’»"])(\s+)(?=[\p{Lu}])/gu, '$1$2')
       .replace(/[ \t]+\n/gu, '\n')
     if (start === 0) out = out.replace(LEADING_BLANK, '').replace(LEADING_PUNCTUATION, '')
     if (end === text.length)
       out = out
         .replace(TRAILING_BLANK, '')
+        // Terminal orphaned comma inside the closing quote (`"I'm fine,"`):
+        // the narration it joined was cut, leaving nothing after the quote.
+        .replace(TRAILING_QUOTED_COMMA, '$1')
         .replace(TRAILING_COMMA_SEMICOLON, '')
         .replace(TRAILING_BLANK, '')
     return out
@@ -564,8 +571,9 @@ export const DEFAULTS = Object.freeze({
  * Fingerprint over every DEFAULTS field plus the derived effective
  * opaque list, so a new setting joins clean-record rescans without a
  * second list to update. String and array settings are lists; they
- * normalize through `splitList`, so spellings of one list fingerprint
- * alike.
+ * normalize through `splitList` and sort, so spellings of one list and
+ * `ignoredKeys` insertion orders fingerprint alike (a clean record under
+ * the same ignore set in another order must not rescan).
  * @param {Partial<Settings>} [settings]
  * @returns {string}
  */
@@ -574,7 +582,7 @@ export function fingerprintOf(settings) {
   return JSON.stringify(
     [...Object.keys(DEFAULTS), 'opaqueTags'].map((name) => {
       const value = config[/** @type {keyof Settings} */ (name)]
-      return typeof value === 'string' || Array.isArray(value) ? splitList(value) : value
+      return typeof value === 'string' || Array.isArray(value) ? splitList(value).sort() : value
     }),
   )
 }

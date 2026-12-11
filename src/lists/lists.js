@@ -55,9 +55,6 @@ function regexEntryEnd(text, at) {
 }
 
 /** @type {string} */
-const DEFAULT_WORDS = `${[...CLERICAL_PLAIN_WORDS, ...LEGAL_PLAIN_WORDS, ...COUNTING_PLAIN_WORDS, ...QUIPS_FIRST_PLAIN_WORDS, ...QUIPS_PLAIN_WORDS, ...MELODRAMA_FIRST_PLAIN_WORDS, ...MELODRAMA_PLAIN_WORDS, ...BODY_FIRST_PLAIN_WORDS, ...BODY_PLAIN_WORDS, ...EROTICA_FIRST_PLAIN_WORDS, ...EROTICA_PLAIN_WORDS].join('|')}\n${[...CLERICAL_PATTERNS, ...LEGAL_PATTERNS, ...COUNTING_PATTERNS, ...QUIPS_FIRST_PATTERNS, ...QUIPS_PATTERNS, ...MELODRAMA_FIRST_PATTERNS, ...MELODRAMA_PATTERNS, ...BODY_FIRST_PATTERNS, ...BODY_PATTERNS, ...EROTICA_FIRST_PATTERNS, ...EROTICA_PATTERNS].join('\n')}`
-
-/** @type {string} */
 const DEFAULT_OPAQUE =
   'style|script|svg|pre|code|details|summary|div|section|article|header|footer|nav|aside|main|table|thead|tbody|tfoot|tr|td|th|ul|ol|li|dl|dt|dd|form|input|select|option|textarea|button|label|scene_header|sola_hud|sola_board|sola_easel|sola_text|chatterbox|bond|fengine|thought_engine|heart|char_matrix|monitor|internal_states'
 
@@ -284,7 +281,6 @@ export {
 } from './list-quips.js'
 export {
   DEFAULT_OPAQUE,
-  DEFAULT_WORDS,
   builtinWords,
   escapeLiteral,
   effectiveOpaqueTags,

@@ -42,7 +42,7 @@ Defined once on `.redpen-settings`; components never hardcode a theme colour.
 | `--rp-accent` | `var(--SmartThemeQuoteColor, rgb(255,107,107))` | host quote colour; red fallback is the Redpen name |
 | `--rp-radius` | `8px` | sections, textareas |
 
-Body colour is `var(--SmartThemeBodyColor, rgb(221,221,221))`. The accent is the host's quote colour on purpose: both extensions recolour with the user's theme, so the series matches in every theme, light ones included. Fallbacks are `rgb()` because Biome's `noHexColors` rule rejects hex in this repo. One accent, used for icons, focus outlines, and the checked-toggle border only — no second hue anywhere (Restore is an undo and Cut whole chat is reversible, so neither earns a danger colour). Popup-only exception: the deleted-span and heading-swatch colours in the cuts popup are the fixed pair Model `rgb(56, 189, 248)` / Scorch `rgb(255, 159, 64)`; the drawer one-accent rule is unchanged.
+Body colour is `var(--SmartThemeBodyColor, rgb(221,221,221))`. The accent is the host's quote colour on purpose: both extensions recolour with the user's theme, so the series matches in every theme, light ones included. Fallbacks are `rgb()` because Biome's `noHexColors` rule rejects hex in this repo. One accent, used for icons, focus outlines, and the checked-toggle border only — no second hue anywhere (Restore is an undo and Cut whole chat is reversible, so neither earns a danger colour). Popup-only exception: the deleted-span and heading-swatch colours in the cuts popup are the fixed pair Model `rgb(56, 189, 248)` / Scorch `rgb(255, 159, 64)`; the drawer one-accent rule is unchanged for everything except the brand pen: both `fa-pen-nib` icons are fixed red `rgb(255, 45, 45)`.
 
 ## Iconography
 
@@ -50,8 +50,8 @@ Font Awesome solid (`fa-solid`) only, accent-coloured, `aria-hidden` — icons d
 
 | Place | Icon |
 |---|---|
-| Drawer title | `fa-pen-nib` |
-| Per-message cuts button | `fa-pen-nib`, accent-coloured via SmartThemeQuoteColor; glyph shared with drawer title |
+| Drawer title | `fa-pen-nib`, fixed red `rgb(255, 45, 45)` |
+| Per-message cuts button | `fa-pen-nib`, fixed red `rgb(255, 45, 45)`; glyph shared with drawer title |
 | Enable toggle | `fa-power-off` |
 | Tabs | `fa-brain` (Model), `fa-fire` (Scorch), `fa-sliders` (Advanced) |
 | Section titles | `fa-microchip`, `fa-fire`, `fa-tags` |

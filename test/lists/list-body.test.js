@@ -50,7 +50,7 @@ const BODY_ONLY = {
   customWords: '',
 }
 
-const runBody = (text) => redpen(text, scorer([]), BODY_ONLY, [text])
+const runBody = (text) => redpen(text, scorer([]), BODY_ONLY, [text, text])
 
 const PATTERN_CASES = [
   ['breath hitches', 'His breath hitches when the phone rings.', 'breath hitches'],

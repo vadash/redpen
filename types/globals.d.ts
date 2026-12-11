@@ -12,11 +12,16 @@ interface RedpenScorchWhy {
   guards: string[]
 }
 
+interface RedpenIgnoreEntry {
+  gone: boolean
+  ts: number
+}
+
 interface RedpenCut {
   kind: string
   score?: number
   removed: string
-  span?: [number, number]
+  span: [number, number]
   why?: RedpenScorchWhy
 }
 
@@ -68,6 +73,10 @@ interface RedpenExtensionSettings {
   packMelodrama?: boolean
   packBody?: boolean
   packErotica?: boolean
+  ignoredKeys?: string[]
+  ignoreMap?: Record<string, RedpenIgnoreEntry>
+  useDefaultOpaqueTags?: boolean
+  customOpaqueTags?: string
   [key: string]: unknown
 }
 
@@ -109,7 +118,11 @@ interface SillyTavernContext {
   }
   chat: RedpenChatMessage[]
   chatMetadata?: {
-    redpen?: { dismissed?: string[]; adopted?: string[] }
+    redpen?: {
+      dismissed?: string[]
+      adopted?: string[]
+      ignore?: Record<string, RedpenIgnoreEntry>
+    }
     [key: string]: unknown
   }
   eventSource: {
