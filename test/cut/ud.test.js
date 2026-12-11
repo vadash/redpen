@@ -118,3 +118,21 @@ test('udParse keeps offsets that round-trip on a quote-shaped sentence', async (
   assert.ok(hit)
   assert.equal(text.slice(hit.start, hit.end), 'infringement')
 })
+
+test('arcRule keeps the Kennedi C22 partial cut at infringement', async () => {
+  assert.ok(score.udParse)
+  const text = "She types *you TEXTED FIRST, that's my bit, infringement.* Deletes it."
+  const [tokens] = await score.udParse([text])
+  const hit = tokens.findIndex((token) => token.text === 'infringement')
+  assert.ok(hit >= 0)
+  assert.deepEqual(arcRule(tokens, new Set([hit])), { promote: false, reason: '' })
+})
+
+test('arcRule promotes the Kennedi C32 cut at redeem', async () => {
+  assert.ok(score.udParse)
+  const text = 'You have until the second stop sign to redeem yourself.'
+  const [tokens] = await score.udParse([text])
+  const hit = tokens.findIndex((token) => token.text === 'redeem')
+  assert.ok(hit >= 0)
+  assert.equal(arcRule(tokens, new Set([hit])).promote, true)
+})

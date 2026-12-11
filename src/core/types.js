@@ -132,6 +132,7 @@
  * @property {number} fallback
  * @property {ReadonlyArray<readonly [number, number]>} guarded
  * @property {ReadonlyArray<readonly [number, number]>} tokenRanges
+ * @property {UdToken[][]} ud UD tokens parallel to `sentences`, rebased to full-text offsets; empty where no parse ran.
  * @typedef {Object} UdToken
  * @property {string} text
  * @property {number} start Character offset in the input text.

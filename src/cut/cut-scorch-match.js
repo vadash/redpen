@@ -8,6 +8,8 @@
 /** @typedef {import('../core/types.js').MatchSource} MatchSource */
 /** @typedef {import('../core/types.js').Matcher} Matcher */
 /** @typedef {import('../core/types.js').ScorchContext} ScorchContext */
+/** @typedef {import('../core/types.js').UdToken} UdToken */
+/** @typedef {import('../core/types.js').UdParse} UdParse */
 
 import {
   hitCandidateKeys,
@@ -597,12 +599,54 @@ function addCandidateMatches(
 }
 
 /**
+ * One batched UD parse for deciding sentences holding a kept match.
+ * Sentences without a match never parse, and with no match anywhere the
+ * parser stays optional. A match in a deciding sentence with no parser
+ * is fatal: silently skipping the arc guard would leave broken remnants.
+ * Token offsets rebase from slice text to full-text offsets.
+ * @param {Sentence[]} allSentences
+ * @param {Sentence[]} ranges Deciding sentences.
+ * @param {Match[]} kept Kept matches.
+ * @param {string} masked
+ * @param {UdParse} [udParse]
+ * @returns {Promise<UdToken[][]>}
+ */
+async function udForSentences(allSentences, ranges, kept, masked, udParse) {
+  /** @type {UdToken[][]} */
+  const ud = allSentences.map(() => [])
+  const deciding = new Set(ranges)
+  const parseSentences = allSentences.filter(
+    (sentence) =>
+      deciding.has(sentence) &&
+      kept.some((match) => match.start < sentence.end && sentence.start < match.end),
+  )
+  if (parseSentences.length > 0) {
+    if (!udParse)
+      throw new Error('redpen: score.udParse is required for a deciding sentence with a match')
+    const parsed = await udParse(
+      parseSentences.map((sentence) => masked.slice(sentence.start, sentence.end)),
+    )
+    parseSentences.forEach((sentence, at) => {
+      const base = allSentences.indexOf(sentence)
+      ud[base] = (parsed[at] ?? []).map((token) => ({
+        ...token,
+        start: token.start + sentence.start,
+        end: token.end + sentence.start,
+      }))
+    })
+  }
+  return ud
+}
+
+/**
  * @param {string} text
  * @param {Settings} settings
  * @param {string[]} [priors] Previous replies' texts, source-selected and windowed by the caller; absent means repeat-gated entries never fire.
+ * @param {UdParse} [udParse] UD parser for deciding sentences holding a match; required then, never called otherwise.
  * @returns {Promise<ScorchContext | null>}
  */
-async function scorchContext(text, settings, priors = []) {
+// biome-ignore lint/style/useDefaultParameterLast: priors stays positional in existing calls while udParse is appended
+async function scorchContext(text, settings, priors = [], udParse) {
   const custom = splitList(settings.customWords)
   const tiers = tieredBuiltinWords(settings)
   const firstWords = tiers.first.map(({ entry }) => entry)
@@ -673,11 +717,13 @@ async function scorchContext(text, settings, priors = []) {
       gateOpen(match) && !matchIgnored(match, masked.slice(match.start, match.end), ignored),
   )
   if (kept.length === 0) return null
+  const ud = await udForSentences(allSentences, ranges, kept, masked, udParse)
 
   return {
     masked,
     sentences: allSentences,
     labels,
+    ud,
     opaqueRanges: lane.opaqueRanges,
     cappedRanges: lane.cappedRanges,
     quotes: lane.quotes,

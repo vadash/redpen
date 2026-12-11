@@ -375,10 +375,11 @@ function completeQuotes(context, planned) {
  * @param {Settings} settings
  * @param {((start: number, end: number) => string)} [surface] Slices lane-text ranges in original coordinates; defaults to the lane text itself.
  * @param {string[]} [priors] Previous replies' texts for the repeat gate; absent means repeat-gated entries never fire.
+ * @param {import('../core/types.js').UdParse} [udParse] UD parser for deciding sentences holding a match.
  * @returns {Promise<{ ranges: Range[], whys: ScorchWhy[] }>}
  */
-async function plan(text, settings, surface, priors) {
-  const context = await scorchContext(text, settings, priors)
+async function plan(text, settings, surface, priors, udParse) {
+  const context = await scorchContext(text, settings, priors, udParse)
   if (!context) return { ranges: [], whys: [] }
   const planned = scorchPlanned(context)
   const extended = extendOverNumericFragments(context, planned)

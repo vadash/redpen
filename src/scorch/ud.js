@@ -138,50 +138,60 @@ export async function loadUdParser(transformers) {
 
   /** @type {UdParse} */
   const udParse = async (texts) => {
-    /** @type {UdToken[][]} */
-    const results = texts.map(() => [])
-    /** @type {Array<Prepared & { at: number }>} */
-    const active = []
-    texts.forEach((text, at) => {
-      const words = splitWords(text)
-      if (words.length === 0) return
-      active.push({ ...prepareWords(tokenizer, cls, sep, text, words), at })
-    })
-    const byLength = [...active].sort((a, b) => b.ids.length - a.ids.length)
-    for (let start = 0; start < byLength.length; start += BATCH_SIZE) {
-      const chunk = byLength.slice(start, start + BATCH_SIZE)
-      const maxLen = Math.max(...chunk.map((row) => row.ids.length))
-      const padRow = (row, fill) => row.concat(Array(maxLen - row.length).fill(fill))
-      // biome-ignore lint/performance/noAwaitInLoops: chunks run sequentially so only one chunk's hidden states are live at a time
-      const { last_hidden_state } = await network({
-        input_ids: tensor(
-          chunk.flatMap((row) => padRow(row.ids, pad)),
-          [chunk.length, maxLen],
-        ),
-        attention_mask: tensor(
-          chunk.flatMap((row) =>
-            padRow(
-              row.ids.map(() => 1),
-              0,
-            ),
+    try {
+      /** @type {UdToken[][]} */
+      const results = texts.map(() => [])
+      /** @type {Array<Prepared & { at: number }>} */
+      const active = []
+      texts.forEach((text, at) => {
+        const words = splitWords(text)
+        if (words.length === 0) return
+        active.push({ ...prepareWords(tokenizer, cls, sep, text, words), at })
+      })
+      const byLength = [...active].sort((a, b) => b.ids.length - a.ids.length)
+      for (let start = 0; start < byLength.length; start += BATCH_SIZE) {
+        const chunk = byLength.slice(start, start + BATCH_SIZE)
+        const maxLen = Math.max(...chunk.map((row) => row.ids.length))
+        const padRow = (row, fill) => row.concat(Array(maxLen - row.length).fill(fill))
+        // biome-ignore lint/performance/noAwaitInLoops: chunks run sequentially so only one chunk's hidden states are live at a time
+        const { last_hidden_state } = await network({
+          input_ids: tensor(
+            chunk.flatMap((row) => padRow(row.ids, pad)),
+            [chunk.length, maxLen],
           ),
-          [chunk.length, maxLen],
-        ),
-      })
-      chunk.forEach((row, at) => {
-        const hidden = last_hidden_state.data.subarray(at * maxLen * 256, (at + 1) * maxLen * 256)
-        const decoded = decodeUD(meanPool(hidden, row.spans), heads)
-        results[row.at] = row.words.map((word, i) => ({
-          text: word.text,
-          start: word.start,
-          end: word.end,
-          head: decoded[i].head,
-          deprel: decoded[i].deprel,
-          upos: decoded[i].upos ?? '',
-        }))
-      })
+          attention_mask: tensor(
+            chunk.flatMap((row) =>
+              padRow(
+                row.ids.map(() => 1),
+                0,
+              ),
+            ),
+            [chunk.length, maxLen],
+          ),
+        })
+        chunk.forEach((row, at) => {
+          const hidden = last_hidden_state.data.subarray(at * maxLen * 256, (at + 1) * maxLen * 256)
+          const decoded = decodeUD(meanPool(hidden, row.spans), heads)
+          results[row.at] = row.words.map((word, i) => ({
+            text: word.text,
+            start: word.start,
+            end: word.end,
+            head: decoded[i].head,
+            deprel: decoded[i].deprel,
+            upos: decoded[i].upos ?? '',
+          }))
+        })
+      }
+      return results
+    } catch (error) {
+      // Asset and parse failures carry one marker so callers can abort
+      // instead of failing open on a missing parse.
+      if (error !== null && typeof error === 'object') {
+        const marked = /** @type {{ code?: string }} */ (error)
+        if (marked.code === undefined) marked.code = 'REDPEN_ASSET'
+      }
+      throw error
     }
-    return results
   }
   return udParse
 }

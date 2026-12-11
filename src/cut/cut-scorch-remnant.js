@@ -12,11 +12,10 @@
  * @property {Remnant} counts Kept pieces, kept content, and removed share.
  * @property {boolean} commaTrim Whether the cut trims a comma-led clause that stays partial.
  * @property {boolean} below Whether the remnant drops below the kept-word or content-word floors.
- * @property {boolean} dangling Whether the cut strands a dangling function word.
- * @property {boolean} verbStranded Whether the cut deletes a verb between its subject and object.
- * @property {boolean} falls Quote verdict: the removed fraction, floor, or dangling check fails on the quote alone.
+ * @property {boolean} dangling Whether UD arcs strand a kept token on a deleted head.
+ * @property {boolean} falls Quote verdict: the removed fraction, floor, or arc check fails on the quote alone.
  * @property {boolean} remainderFails Remainder verdict: the sentence remnant after fallen quotes is no sentence at all.
- * @property {boolean} whole Sentence verdict: the removed share passes the fallback fraction (a comma-clause trim exempted), or the remnant fails a floor, dangles, or strands a verb.
+ * @property {boolean} whole Sentence verdict: the removed share passes the fallback fraction (a comma-clause trim exempted), or the remnant fails a floor or the arc check.
  */
 /** @typedef {import('../core/types.js').ScorchContext} ScorchContext */
 
@@ -24,21 +23,9 @@ import { core, coreSpan } from './cut-model.js'
 import { lowercaseAfter, trailingQuote } from './cut-text.js'
 import { contains, isStopWord, mergeRanges, sentences, subtractRanges } from '../core/text.js'
 import { QUOTE_END_PUNCTUATION } from './cut-scorch-match.js'
-import {
-  isAdjective,
-  isAdverb,
-  isAuxiliary,
-  isCopula,
-  isDeterminer,
-  isInfinitive,
-  isNegative,
-  isNoun,
-  isPronoun,
-  isVerb,
-} from '../scorch/pos-tags.js'
+import { arcRule } from '../scorch/ud-decode.js'
 import {
   ALL_BLANK,
-  CLAUSE_BOUNDARY,
   GUARD_ORDER,
   MIN_CONTENT_WORDS_KEPT,
   MIN_WORDS_KEPT,
@@ -46,8 +33,6 @@ import {
   STRAIGHT_CLOSING_QUOTE_COMMA,
   guardsOf,
   isCommaLed,
-  keptAfter,
-  leavesDangling,
   piecesIn,
   removedBy,
   segmentsIn,
@@ -139,153 +124,74 @@ function trimsCommaClause(sentence, context, inSentence) {
   return false
 }
 /**
- * Removed verb pieces in the sentence whose match is not a comma-led clause trim.
- * @param {Sentence} sentence
+ * Whether UD arcs promote this cut: a kept token in the slice hangs from
+ * a deleted token, a deleted subject leaves its head, or a deleted copula
+ * leaves its predicate subject. Tokens of comma-led matches never count
+ * as deleted, so a comma-clause trim cannot promote from inside the
+ * clause it removes, even beside a non-comma match. `sliceExcludes`
+ * drops token ranges from the slice (fallen quotes leave the outside
+ * remainder judged on outside tokens only).
+ * @param {Sentence} range
  * @param {ScorchContext} context
- * @param {Match[]} inSentence
- * @returns {ScorchPiece[]}
- */
-function removedVerbs(sentence, context, inSentence) {
-  /** @type {ScorchPiece[]} */
-  const verbs = []
-  for (const match of inSentence) {
-    if (isCommaLed(context, match, inSentence)) continue
-    for (const piece of context.found) {
-      if (piece.start < match.start || piece.end > match.end) continue
-      if (piece.start < sentence.start || piece.end > sentence.end) continue
-      if (!isVerb(piece)) continue
-      verbs.push(piece)
-    }
-  }
-  return verbs
-}
-
-/**
- * Whether a removed verb sits directly between its kept subject and its
- * kept object (`She noted down the exact time` leaves `She the exact
- * time`): a kept noun or pronoun before it and a kept determiner, noun,
- * pronoun, or adjective immediately after it, with no comma between them
- * (a clause boundary). A kept adverb after it strands the subject the
- * same way (`She [noted] quickly …` leaves `She quickly …`;
- * `she [noted], right then` leaves the subject clause with no verb), so
- * an adverb after the span strands outright: the comma check guards only
- * a noun-phrase object that may belong to the next clause. Adverbs,
- * negations, and contraction fragments between subject and verb
- * (`She calmly noted …`, `She didn't bill …`) do not hide the subject:
- * the scan skips kept adverbs and negations, contraction fragments joined
- * by an apostrophe, and an auxiliary heading such a negation. A plain
- * auxiliary stops the scan: kept, it reads as a main verb (`He has the
- * ozone`).
- * @param {Sentence} sentence
- * @param {ScorchContext} context
- * @param {Match[]} inSentence
- * @param {ScorchPiece} piece
+ * @param {Match[]} removed
+ * @param {ReadonlyArray<ReadonlyRange>} [sliceExcludes]
  * @returns {boolean}
  */
-// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: one leftward subject scan; splitting it scatters the negation state
-function strandsAt(sentence, context, inSentence, piece) {
-  const { found } = context
-  /** @type {ScorchPiece | undefined} */
-  let before
-  let right = piece
-  let negated = false
-  for (let index = found.indexOf(piece) - 1; index >= 0; index--) {
-    const candidate = /** @type {ScorchPiece} */ (found[index])
-    if (candidate.start < sentence.start) break
-    if (removedBy(candidate, inSentence)) continue
-    const gap = context.masked.slice(candidate.end, right.start)
-    if (CLAUSE_BOUNDARY.test(gap)) return false
-    // Contraction fragments are skipped, never taken as the subject:
-    // `didn` + `t` read as auxiliaries, `ve`/`ll`/`re` inherit the pronoun
-    // reading, and `m` may read only as a copula (`I'm invoicing`). A
-    // fragment is apostrophe-adjacent to its stem: an apostrophe gap to the
-    // next piece for auxiliary stems, or an apostrophe directly before the
-    // candidate joined to the previous piece for suffix fragments. The
-    // subject stem itself (`I` in `I'm`, `we` in `we've`) is neither: its
-    // gap to the fragment is an apostrophe but it holds no auxiliary or
-    // copula reading and no apostrophe before it, so the scan stops there
-    // with the subject found.
-    const beforeChar = context.masked[candidate.start - 1]
-    const joinedApostrophe =
-      index > 0 &&
-      /** @type {ScorchPiece} */ (found[index - 1]).end === candidate.start - 1 &&
-      (beforeChar === "'" || beforeChar === '’')
-    const auxLike = isAuxiliary(candidate) || isCopula(candidate)
-    const contraction =
-      (auxLike && (gap === "'" || gap === '’' || joinedApostrophe)) ||
-      (joinedApostrophe && isPronoun(candidate))
-    if (isNegative(candidate) || contraction) negated = true
-    if (
-      contraction ||
-      (negated && isAuxiliary(candidate)) ||
-      isAdverb(candidate) ||
-      isNegative(candidate)
-    ) {
-      right = candidate
-      continue
-    }
-    if (isNoun(candidate) || isPronoun(candidate)) {
-      before = candidate
-      break
-    }
-    return false
-  }
-  if (!before) return false
-  const after = keptAfter(found, sentence, { start: piece.end, end: piece.end }, inSentence, before)
-  if (!after) return false
-  if (isAdverb(after)) return true
-  if (isVerb(after) && isInfinitive(found, found.indexOf(after))) return true
-  const headed = isDeterminer(after) || isNoun(after) || isPronoun(after) || isAdjective(after)
-  if (!headed) return false
-  // A comma only after the removed verb ends the subject's clause with
-  // no verb (`she [noted], right then`): still stranded. A comma
-  // between subject and verb puts them in different clauses.
-  return !context.masked.slice(before.end, piece.start).includes(',')
-}
-
-/**
- * Whether a partial cut deletes a verb directly between its kept subject
- * and its kept object (`She noted down the exact time`): the removed verb
- * leaves `She the exact time`, which no floor catches when the subject is
- * a pronoun and the object a plain noun phrase. Promotes to whole.
- * @param {Sentence} sentence
- * @param {ScorchContext} context
- * @param {Match[]} inSentence
- * @returns {boolean}
- */
-function strandsVerb(sentence, context, inSentence) {
-  return removedVerbs(sentence, context, inSentence).some((piece) =>
-    strandsAt(sentence, context, inSentence, piece),
+function arcPromotes(range, context, removed, sliceExcludes = []) {
+  const at = context.sentences.findIndex(
+    (candidate) => range.start >= candidate.start && range.end <= candidate.end,
   )
+  if (at < 0) return false
+  const sentence = context.sentences[at]
+  const tokens = context.ud?.[at] ?? []
+  if (tokens.length === 0) return false
+  /** @type {number[]} */
+  const slice = []
+  /** @type {Set<number>} */
+  const deleted = new Set()
+  tokens.forEach((token, index) => {
+    if (token.start < range.start || token.end > range.end) return
+    if (sliceExcludes.some(([start, end]) => token.start >= start && token.end <= end)) return
+    slice.push(index)
+    const hit = removed.some(
+      (match) =>
+        token.start < match.end &&
+        match.start < token.end &&
+        !isCommaLed(context, match, removed) &&
+        !closingQuoteComma(sentence, context, match),
+    )
+    if (hit) deleted.add(index)
+  })
+  if (slice.length === 0) return false
+  return arcRule(tokens, deleted, slice[0], (slice.at(-1) ?? 0) + 1).promote
 }
 
 /**
  * What a partial cut removing `removed` from `range` leaves behind,
  * counted once for the sentence, quote, and remainder verdicts. Every
  * viability check reads this result instead of rescoring the remnant.
- * Scopes ignore the fields outside their verdict: quotes skip the verb
- * guard and the comma-trim exemption, the remainder skips the removed
- * share and both of those.
+ * Scopes slice UD tokens to their own span: quotes judge quote tokens,
+ * the outside remainder skips fallen-quote tokens given in
+ * `sliceExcludes`, and the sentence judges every token.
  * @param {Sentence} range
  * @param {ScorchContext} context
  * @param {Match[]} removed
+ * @param {ReadonlyArray<ReadonlyRange>} [sliceExcludes]
  * @returns {PartialVerdict}
  */
-function partialVerdict(range, context, removed) {
+function partialVerdict(range, context, removed, sliceExcludes = []) {
   const counts = remnant(range, context, removed)
   const commaTrim = trimsCommaClause(range, context, removed)
   const below = belowFloors(counts)
-  const dangling = leavesDangling(range, context, removed)
-  const verbStranded = strandsVerb(range, context, removed)
+  const dangling = arcPromotes(range, context, removed, sliceExcludes)
   return {
     counts,
     commaTrim,
     below,
     dangling,
-    verbStranded,
     falls: counts.removedPieces > 0 && (counts.fractionHit || below || dangling),
     remainderFails: below || dangling,
-    whole: (counts.fractionHit && !commaTrim) || below || dangling || verbStranded,
+    whole: (counts.fractionHit && !commaTrim) || below || dangling,
   }
 }
 
@@ -302,7 +208,6 @@ function guardNames(verdict, capped = false) {
     fraction: verdict.counts.fractionHit,
     below: !capped && verdict.below,
     dangling: !capped && verdict.dangling,
-    'verb-stranded': !capped && verdict.verbStranded,
     'hud-capped': capped,
     'comma-trim': verdict.commaTrim,
   }
@@ -498,8 +403,8 @@ function fallenQuotes(sentence, context, inSentence) {
 
 /**
  * Guards that made one fallen quote fall: only the removed share,
- * floors, and dangling checks apply to a quote on its own words. The
- * verb and comma-trim checks do not apply to this scope.
+ * floors, and the arc check apply to a quote on its own words. The
+ * comma-trim check does not apply to this scope.
  * @param {ScorchContext} context
  * @param {Match[]} inSentence
  * @param {Range} range
@@ -537,10 +442,10 @@ function fallenQuoteDecision(sentence, context, inSentence) {
   if (fallen.length === 0) return null
   /** @type {Match[]} */
   const removedMatches = [...fallen.map(([start, end]) => ({ start, end })), ...outside]
-  const remainder = partialVerdict(sentence, context, removedMatches)
-  // The remainder carries only its floors; see `fallenQuoteGuards` for
-  // the quote-scope checks. Stored guard values use the remainder counts
-  // because the whole-sentence cut spans that scope.
+  const remainder = partialVerdict(sentence, context, removedMatches, fallen)
+  // The remainder carries only its floors and outside-token arcs; see
+  // `fallenQuoteGuards` for the quote-scope checks. Stored guard values
+  // use the remainder counts because the whole-sentence cut spans that scope.
   const quoteResults = fallen.map((range) => fallenQuoteGuards(context, inSentence, range))
   const quoteGuards = quoteResults.map((result) => result.guards)
   const matches = inSentence

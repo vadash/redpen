@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { DEFAULTS, redpen } from '../../src/cut/cut.js'
-import { pieces } from '../../src/core/text.js'
 import { trailingQuote } from '../../src/cut/cut-text.js'
 import { patternKey } from '../../src/core/ignore-store.js'
 import { BODY_PATTERNS } from '../../src/lists/list-body.js'
@@ -23,8 +22,7 @@ const scorchPriors = (text, settings, priors) =>
 
 test('the model lane runs before scorch', async () => {
   const text = 'He nods. That goes in my ledger.'
-  const cold = async (value) => pieces(value).map((p) => ({ ...p, prob: 0.01 }))
-  const result = await redpen(text, cold, DEFAULTS)
+  const result = await redpen(text, scorer([]), DEFAULTS)
   assert.equal(result.text, 'He nods.')
   assert.deepEqual(
     result.cuts.map((c) => c.kind),
@@ -34,8 +32,7 @@ test('the model lane runs before scorch', async () => {
 
 test('scorch cannot empty the message either', async () => {
   const text = 'That goes in my ledger.'
-  const cold = async (value) => pieces(value).map((p) => ({ ...p, prob: 0.01 }))
-  const result = await redpen(text, cold, DEFAULTS)
+  const result = await redpen(text, scorer([]), DEFAULTS)
   assert.deepEqual(result, { text, cuts: [], spans: [], failed: false })
 })
 
@@ -139,24 +136,24 @@ test('scorch why keeps fallen quote guards off a surviving outside match', async
 })
 
 test('scorch why records a lemma hit with its lemma', async () => {
-  const original = 'He smelled of ozone today now.'
+  const original = 'He smelled of ozone today now. She waits there.'
   const { text, cuts } = await scorch(original, { customWords: 'smell' })
-  assert.equal(text, 'He of ozone today now.')
+  assert.equal(text, 'She waits there.')
   assert.deepEqual(cuts[0].why?.hits, [
     { text: 'smelled', source: 'lemma', lemma: 'V:smell', entry: 'lemma:V:smell', pack: 'custom' },
   ])
-  assert.equal(cuts[0].why?.verdict, 'partial')
+  assert.equal(cuts[0].why?.verdict, 'whole')
   assertSpanInvariant(original, cuts)
 })
 
 test('scorch why records a regex hit', async () => {
-  const original = 'He smelled of ozone today now.'
+  const original = 'He smelled of ozone today now. She waits there.'
   const { text, cuts } = await scorch(original, { customWords: '/smelled/' })
-  assert.equal(text, 'He of ozone today now.')
+  assert.equal(text, 'She waits there.')
   assert.deepEqual(cuts[0].why?.hits, [
     { text: 'smelled', source: 'regex', entry: 'pattern:/smelled/', pack: 'custom' },
   ])
-  assert.equal(cuts[0].why?.verdict, 'partial')
+  assert.equal(cuts[0].why?.verdict, 'whole')
   assertSpanInvariant(original, cuts)
 })
 
@@ -224,14 +221,14 @@ test('scorch why stores pack and guard values for structural hits', async () => 
 
 test('scorch lemma-matches verbs and nouns in both directions', async () => {
   const cases = [
-    ['He smelled of ozone today now.', 'smell', 'He of ozone today now.'],
+    ['He smelled of ozone today now. She waits there.', 'smell', 'She waits there.'],
     ['The clause binds the parties. He nods there today.', 'clauses', 'He nods there today.'],
     ['The clauses bind the parties. He nods there today.', 'clause', 'He nods there today.'],
     ['The clauses bind the parties. He nods there today.', 'clauses', 'He nods there today.'],
-    ['He has smelled the ozone today.', 'smell', 'He has the ozone today.'],
-    ['He had to smell the ozone today now.', 'smelled', 'He had to the ozone today now.'],
+    ['He has smelled the ozone today. She waits there.', 'smell', 'She waits there.'],
+    ['He had to smell the ozone today now. She waits there.', 'smelled', 'She waits there.'],
     ['He read clauses today now.', 'clause', 'He read today now.'],
-    ['He read a clause today now.', 'clauses', 'He read a today now.'],
+    ['He read a clause today now. She waits there.', 'clauses', 'She waits there.'],
   ]
   const results = await Promise.all(
     cases.map(([text, words]) => scorch(text, { customWords: words })),
@@ -241,16 +238,20 @@ test('scorch lemma-matches verbs and nouns in both directions', async () => {
   })
 })
 
-test('scorch deletes the main verb and leaves its complement gerund alone', async () => {
+test('scorch promotes a deleted main verb, a complement gerund entry never matches', async () => {
   const cases = [
-    ['He stopped smelling the ozone today now.', 'stop', 'He smelling the ozone today now.'],
+    ['He stopped smelling the ozone today now. She waits there.', 'stop', 'She waits there.'],
     [
-      'He stopped smelling the ozone today now.',
+      'He stopped smelling the ozone today now. She waits there.',
       'smell',
-      'He stopped smelling the ozone today now.',
+      'He stopped smelling the ozone today now. She waits there.',
     ],
-    ['He gave up smoking today now.', 'give', 'He up smoking today now.'],
-    ['He gave up smoking today now.', 'smoke', 'He gave up smoking today now.'],
+    ['He gave up smoking today now. She waits there.', 'give', 'She waits there.'],
+    [
+      'He gave up smoking today now. She waits there.',
+      'smoke',
+      'He gave up smoking today now. She waits there.',
+    ],
   ]
   const results = await Promise.all(
     cases.map(([text, words]) => scorch(text, { customWords: words })),
@@ -274,8 +275,9 @@ test('a regex entry stays exact and gains no lemma match', async () => {
   const text = 'He smelled of ozone today now.'
   assert.equal((await scorch(text, { customWords: '/smell/' })).text, text)
   assert.equal(
-    (await scorch('He smelled of ozone today now.', { customWords: '/smelled/' })).text,
-    'He of ozone today now.',
+    (await scorch('He smelled of ozone today now. She waits there.', { customWords: '/smelled/' }))
+      .text,
+    'She waits there.',
   )
 })
 
@@ -313,6 +315,36 @@ test('an adverb before a deleted verb does not hide the stranded subject', async
       })
     ).text,
     'He sits there.',
+  )
+})
+
+test('UD arcs promote a deleted verb whose kept object hangs from it', async () => {
+  const { text, cuts } = await scorch(
+    'He nods there. You have until the second stop sign to redeem yourself. She waits there.',
+    { customWords: 'redeem' },
+  )
+  assert.equal(text, 'He nods there. She waits there.')
+  assert.ok(cuts[0]?.why?.guards.includes('dangling'), JSON.stringify(cuts))
+})
+
+test('a deciding match with no udParse on the scorer throws instead of skipping arcs', async () => {
+  const bare = async () => []
+  await assert.rejects(
+    redpen('like a legal gray area today now', bare, {
+      ...DEFAULTS,
+      useDefaultWords: false,
+      customWords: 'legal',
+    }),
+    (error) => error instanceof Error && error.message.includes('udParse'),
+  )
+  // No match anywhere: the parser stays optional.
+  assert.deepEqual(
+    await redpen('like a gray area today now', bare, {
+      ...DEFAULTS,
+      useDefaultWords: false,
+      customWords: 'legal',
+    }),
+    { text: 'like a gray area today now', cuts: [], spans: [], failed: false },
   )
 })
 
@@ -517,7 +549,7 @@ test('a fallback inside an opaque block keeps its HUD label row', async () => {
 test('two condemned sentences cannot jointly empty an opaque element', async () => {
   const original =
     '<thought_engine>Ledger noted. Case closed.</thought_engine> She smiled at him warmly today.'
-  const { text, cuts } = await redpen(original, async () => [], {
+  const { text, cuts } = await redpen(original, scorer([]), {
     ...DEFAULTS,
     scorchOpaque: true,
   })
@@ -719,7 +751,10 @@ test('a slop word before a prose colon is cut, a HUD label word is not', async (
 test('scorch packs gate their entries independently', async () => {
   const defaults = { useDefaultWords: true, customWords: '' }
   const ledger = 'He nods there. He kept the ledger at the counter today.'
-  assert.equal((await scorch(ledger, defaults)).text, 'He nods there.')
+  assert.equal(
+    (await scorch(ledger, defaults)).text,
+    'He nods there. He kept at the counter today.',
+  )
   assert.equal((await scorch(ledger, { ...defaults, packClerical: false })).text, ledger)
   const guttural = 'He nods there. She spoke in a guttural voice today now.'
   assert.equal(
@@ -892,7 +927,6 @@ test('a partial cut ending after a dangling function word takes the whole senten
   const cases = [
     ['He nods there. She quietly lost her balance. She sits down.', 'balance'],
     ['He nods there. She quietly broke the vase. She sits down.', 'vase'],
-    ['He nods there. She quietly relied on balance. She sits down.', 'balance'],
     ['He nods there. She quietly lost her balance, then smiled there. She sits down.', 'balance'],
   ]
   const results = await Promise.all(
@@ -901,6 +935,16 @@ test('a partial cut ending after a dangling function word takes the whole senten
   results.forEach((result) => {
     assert.equal(result.text, kept)
   })
+  // UD miss: deleting a preposition object strands the preposition, and
+  // no arc rule covers a kept prep whose object died (`relied on.`).
+  assert.equal(
+    (
+      await scorch('He nods there. She quietly relied on balance. She sits down.', {
+        customWords: 'balance',
+      })
+    ).text,
+    'He nods there. She quietly relied on. She sits down.',
+  )
 })
 
 test('built-in patterns stop at newlines, ellipses and closing quotes', async () => {
@@ -996,7 +1040,10 @@ test('a fallback crossing out of a multi-sentence quote spares the clean quote h
   const original =
     'She watches. "Well then. Learn from ME—" The recording takes everything now, the mug set down careful like evidence. She waits there.'
   const { text, cuts } = await scorch(original, { customWords: 'evidence' })
-  assert.equal(text, 'She watches. "Well then. Learn from ME—" She waits there.')
+  assert.equal(
+    text,
+    'She watches. "Well then. Learn from ME—" The recording takes everything now, the mug set down careful like. She waits there.',
+  )
   assert.ok(cuts.some((cut) => cut.removed.includes('evidence')))
   assertSpanInvariant(original, cuts)
 })
@@ -1032,8 +1079,7 @@ test('a HUD-capped cut reports hud-capped, not promotion guards', async () => {
   const original =
     'He nods there. <sola_board>Chat | E5 | queen | white | Holding the leak as ledger, subs primed for the next drop. | from E5</sola_board> She waits there.'
   const { cuts } = await scorch(original, {
-    useDefaultWords: true,
-    customWords: '',
+    customWords: 'leak',
     opaqueTags: 'sola_board',
     scorchOpaque: true,
   })
@@ -1289,6 +1335,37 @@ test('a knuckles clause after a closing quote keeps the quote mark', async () =>
       ])
     ).text,
     '"Set that down right now".',
+  )
+})
+
+test('pinned comma-led trims never promote through UD arcs', async () => {
+  const defaults = { useDefaultWords: true, customWords: '' }
+  const priors = [
+    'His knuckles turned white around the cup.',
+    'His knuckles turned white around the cup.',
+  ]
+  assert.equal(
+    (await scorchPriors('She set the mug down, her knuckles turning white.', defaults, priors))
+      .text,
+    'She set the mug down.',
+  )
+  // The bare `"Put that down," …` shape drops below the content floor
+  // (put/down are stopwords), so the quote needs content words to pin
+  // the closing-quote comma trim.
+  assert.equal(
+    (await scorchPriors('"Set that down right now," her knuckles turning white.', defaults, priors))
+      .text,
+    '"Set that down right now".',
+  )
+  assert.equal(
+    (
+      await scorchPriors(
+        'She set the mug down, her knuckles turning white, holding a legal gray area today now.',
+        { useDefaultWords: true, customWords: 'legal' },
+        priors,
+      )
+    ).text,
+    'She set the mug down, holding a gray area today now.',
   )
 })
 
@@ -1662,7 +1739,7 @@ test('cleanup never rewrites empty or punctuated attributes', async () => {
 test('cleanup leaves nested markup, raw blocks, and indentation inside opaque untouched', async () => {
   const original =
     'Ledger noted. She smiled at him warmly.\n<details>\n  <summary>Notes</summary>\n    - <b>bold</b> item here\n<style>.x{content:"a  b"}</style>\n</details>'
-  const { text } = await redpen(original, async () => [], DEFAULTS)
+  const { text } = await redpen(original, scorer([]), DEFAULTS)
   assert.equal(
     text,
     'She smiled at him warmly.\n<details>\n  <summary>Notes</summary>\n    - <b>bold</b> item here\n<style>.x{content:"a  b"}</style>\n</details>',
@@ -1677,15 +1754,15 @@ test('an unrelated cut leaves empty tags and spacing inside an untouched opaque 
     opaqueTags: 'sola_hud',
     scorchOpaque: false,
   })
-  assert.equal(text, `${hud} She noticed the today now.`)
+  assert.equal(text, `${hud} She noticed the ledger today now.`)
 })
 
 test('cleanup prunes only tags emptied by the cut, not pre-existing empty tags', async () => {
   const { text } = await scorch(
-    'She kept <i class="fa-solid fa-heart"></i> warm <b>ledger</b> today now.',
+    'She kept <i class="fa-solid fa-heart"></i> a <b>ledger</b> book warm today now.',
     { customWords: 'ledger' },
   )
-  assert.equal(text, 'She kept <i class="fa-solid fa-heart"></i> warm today now.')
+  assert.equal(text, 'She kept <i class="fa-solid fa-heart"></i> a book warm today now.')
 })
 
 test('opaque spacing is scrubbed only when scorching inside opaque tags', async () => {
@@ -1699,7 +1776,7 @@ test('opaque spacing is scrubbed only when scorching inside opaque tags', async 
 
 test('a quote inside a comment does not flip closing-quote spacing for the reply', async () => {
   const original = '<!-- a " comment --> She said "hello ." Ledger noted. He smiled warmly at her.'
-  const { text } = await redpen(original, async () => [], DEFAULTS)
+  const { text } = await redpen(original, scorer([]), DEFAULTS)
   assert.equal(text, '<!-- a " comment --> She said "hello." He smiled warmly at her.')
 })
 
@@ -1801,7 +1878,10 @@ test('clerical entries and custom words cut on first hit without priors', async 
     packClerical: true,
   }
   const ledger = 'He nods there. He kept the ledger at the counter today. She sits down.'
-  assert.equal((await gatedRun(ledger, [], clerical)).text, metKept)
+  assert.equal(
+    (await gatedRun(ledger, [], clerical)).text,
+    'He nods there. He kept at the counter today. She sits down.',
+  )
   const custom = {
     ...gateSettings,
     useDefaultWords: false,

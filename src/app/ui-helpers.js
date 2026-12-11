@@ -47,7 +47,6 @@ const GUARD_LABELS = {
   fraction: 'listed words take most of it',
   below: 'remnant below the word floor',
   dangling: 'remnant would dangle',
-  'verb-stranded': 'remnant would strand a verb',
   'hud-capped': 'capped to matched words in a HUD',
   'comma-trim': 'comma-led clause trim',
 }

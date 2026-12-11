@@ -66,6 +66,21 @@ test('a head cut leaving a participial first clause is left alone', async () => 
   )
 })
 
+test('a head cut leaving a copular clause is cut, a bare -ing opener and an absolute noun phrase are left', async () => {
+  assert.equal(
+    await run('Her breath hitches badly, it is legal here today now. She waits there.', [
+      'Her breath hitches badly',
+    ]),
+    'It is legal here today now. She waits there.',
+  )
+  const ing =
+    'Her breath hitches badly, dropping her voice until she said more words today. She waits there.'
+  assert.equal(await run(ing, ['Her breath hitches badly']), ing)
+  const absolute =
+    'Her breath hitches badly, her lips right under your chin today now. She waits there.'
+  assert.equal(await run(absolute, ['Her breath hitches badly']), absolute)
+})
+
 test('a flagged sentence before inline dialogue is cut', async () => {
   assert.equal(
     await run('Her breath hitches. "Wait," he said.', ['Her breath hitches']),
@@ -458,6 +473,19 @@ test('a scorer failure leaves the message untouched, skips scorch, and logs', as
     console.error = original
   }
   assert.equal(logged.length, 2)
+})
+
+test('a UD asset failure in a head remainder aborts instead of failing open', async () => {
+  const assetError = Object.assign(new Error('asset gone'), { code: 'REDPEN_ASSET' })
+  const score = scorer(['Her breath hitches badly'], 0.999, () => Promise.reject(assetError))
+  await assert.rejects(
+    redpen(
+      'Her breath hitches badly, she drops her voice until she speaks again today now.',
+      score,
+      { ...DEFAULTS, useDefaultWords: false, customWords: '', maxCutFraction: 1 },
+    ),
+    (error) => error === assetError,
+  )
 })
 
 test('a tail at a bare with-opener is kept, after clause punctuation is cut', async () => {

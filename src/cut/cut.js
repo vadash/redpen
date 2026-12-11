@@ -613,9 +613,10 @@ function cleanup(text, opaqueTags, scorchOpaque, cutPoints) {
  * @param {ModelDecision[]} model
  * @param {Settings} settings
  * @param {string[]} [priors] Previous replies' texts for the repeat gate, applied after the model lane.
+ * @param {import('../core/types.js').UdParse} [udParse] UD parser for scorch arc verdicts.
  * @returns {Promise<{ text: string, cuts: Cut[], spans: Range[], failed: boolean }>}
  */
-async function applyCuts(text, model, settings, priors) {
+async function applyCuts(text, model, settings, priors, udParse) {
   const modelRanges = model.flatMap((cut) => cut.ranges)
   const heads = model.flatMap((cut) =>
     cut.kind === 'head' || cut.kind === 'both' ? [cut.ranges[0]] : [],
@@ -623,7 +624,13 @@ async function applyCuts(text, model, settings, priors) {
   const removal = modelRanges.length > 0 ? removeRanges(text, modelRanges) : null
   const intermediate = removal ? capitaliseHeads(text, heads, modelRanges, removal) : text
   const dropped = removal?.dropped ?? []
-  const planned = await plan(intermediate, settings, originalSurface(text, dropped), priors)
+  const planned = await plan(
+    intermediate,
+    settings,
+    originalSurface(text, dropped),
+    priors,
+    udParse,
+  )
   const scorchCuts = planned.ranges
     .map((range, at) => ({ ...cutOf(intermediate, 'scorch', range), why: planned.whys[at] }))
     .filter((cut) => cut.removed)
@@ -677,11 +684,18 @@ export async function redpen(text, score, settings = DEFAULTS, priors = []) {
   try {
     model = await modelCuts(text, score, config)
   } catch (error) {
+    // A UD asset failure aborts the operation: no fail-open parse exists.
+    if (
+      error !== null &&
+      typeof error === 'object' &&
+      /** @type {{ code?: string }} */ (error).code === 'REDPEN_ASSET'
+    )
+      throw error
     // biome-ignore lint/suspicious/noConsole: a scorer failure must stay visible to the host user because the host gives no other error channel here
     console.error('redpen: scorer failed', error)
     return { text, cuts: [], spans: [], failed: true }
   }
-  return applyCuts(text, model, config, priors)
+  return applyCuts(text, model, config, priors, score.udParse)
 }
 
 /** @type {Readonly<Settings>} */

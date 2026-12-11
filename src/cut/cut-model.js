@@ -11,17 +11,15 @@
 /** @typedef {import('../core/types.js').Settings} Settings */
 /** @typedef {import('../core/types.js').ModelContext} ModelContext */
 /** @typedef {import('../core/types.js').ScorchPiece} ScorchPiece */
-/** @typedef {import('../core/types.js').AnnotatedPiece} AnnotatedPiece */
 /** @typedef {import('../core/types.js').ScorchDecision} ScorchDecision */
 /** @typedef {import('../core/types.js').Match} Match */
 /** @typedef {import('../core/types.js').ModelDecision} ModelDecision */
 /** @typedef {{ kind: 'sentence', score: number } | { kind: 'tail' | 'head', score: number, start: number, end: number } | { kind: 'both', score: number, head: { start: number, end: number }, tail: { start: number, end: number } }} SentenceDecision */
 /** @typedef {import('../core/types.js').ReadonlyRange} ReadonlyRange */
+/** @typedef {import('../core/types.js').UdParse} UdParse */
 
 import { CLOSING_QUOTES, LANES, OPENING_QUOTES, parseMarkup } from '../core/markup.js'
 import { HAS_WORD, mergeRanges, sentences } from '../core/text.js'
-import { analyzeSentences } from '../scorch/pos.js'
-import { isAuxiliary, isCopula, isGerund, isInfinitive, isVerb } from '../scorch/pos-tags.js'
 import { overlapsGuarded } from './cut-text.js'
 import { MIN_WORDS_KEPT } from './cut-scorch-strands.js'
 
@@ -212,25 +210,6 @@ const TAIL_PUNCTUATION = new Set([',', ';', '—', '–'])
 const META_SENTENCE =
   /^the sentence\s+(?:dies|never lands|never arrives|trails off|fades|stops)\.$/iu
 const INTERRUPTED_END = /(?:[—–-]|…|\.\.\.|[^.!?…\s]\s+)["”»]?\s*$/u
-const CLAUSE_GAP = /[,;:—–]/u
-// Subordinators opening a later clause: a finite verb under one of these
-// (`dropping her voice until she said …`) does not save the first clause.
-const SUBORDINATORS = new Set([
-  'until',
-  'while',
-  'as',
-  'when',
-  'whenever',
-  'before',
-  'after',
-  'because',
-  'since',
-  'if',
-  'unless',
-  'although',
-  'though',
-  'once',
-])
 const CLAUSE_OPENERS = new Set([
   'and',
   'but',
@@ -564,54 +543,30 @@ function headCandidates(scored) {
 }
 
 /**
- * Whether the kept remainder after a head span carries a finite verb in
- * its FIRST clause. An absolute noun phrase (`her lips right under your
- * chin.`) opens with a HEAD_OPENER but has no verb; a participial opener
- * (`dropping her voice until she said …`) has only a gerund, and the
- * finite verb under `until` belongs to a later clause — neither saves
- * the head cut. Fails open when the parse is unavailable.
+ * Whether the kept remainder after a head span opens a clause with a
+ * finite verb, judged by the UD root of the remainder text. A copular
+ * predicate root (`legal` in `It is legal`) accepts through its cop
+ * child. A verb or auxiliary root accepts when it carries an aux/cop
+ * child or its surface is not a bare `-ing` form (`dropping …` with no
+ * aux rejects). A noun-phrase root (`her lips right under …`) rejects.
  * @param {string} body
  * @param {ScoredPiece[]} remainder
+ * @param {UdParse} [udParse]
  * @returns {Promise<boolean>}
  */
-async function remainderHasVerb(body, remainder) {
+async function remainderHasVerb(body, remainder, udParse) {
   const [first] = remainder
   if (!first) return false
-  try {
-    const { pieces: tagged } = await analyzeSentences(
-      body,
-      [{ start: first.start, end: body.length }],
-      { structural: false, pieces: remainder },
-    )
-    // First clause only: stop at clause punctuation in the gap, or at a
-    // subordinator opening a later clause. Gerunds and infinitives are
-    // not finite verbs. The infinitive predicate reads word pieces, so
-    // it gets the word-only view and the word index, not the full
-    // scored stream.
-    const words = tagged.filter((piece) => piece.word)
-    /** @type {AnnotatedPiece | undefined} */
-    let prevPiece
-    let wordAt = -1
-    for (const piece of tagged) {
-      if (piece.word) wordAt++
-      if (
-        prevPiece &&
-        (CLAUSE_GAP.test(body.slice(prevPiece.end, piece.start)) ||
-          SUBORDINATORS.has(piece.text.toLowerCase()))
-      )
-        break
-      if (
-        (isVerb(piece) || isAuxiliary(piece) || isCopula(piece)) &&
-        !isGerund(piece) &&
-        !isInfinitive(words, wordAt)
-      )
-        return true
-      prevPiece = piece
-    }
-    return false
-  } catch {
-    return true
-  }
+  if (!udParse) throw new Error('redpen: score.udParse is required for a head remainder check')
+  const [tokens] = await udParse([body.slice(first.start)])
+  const rootAt = tokens.findIndex((token) => token.head === 0)
+  if (rootAt < 0) return false
+  const root = tokens[rootAt]
+  const children = tokens.filter((token) => token.head === rootAt + 1)
+  if (children.some((token) => token.deprel === 'cop')) return true
+  if (root.upos !== 'VERB' && root.upos !== 'AUX') return false
+  const auxLike = children.some((token) => token.deprel.startsWith('aux'))
+  return auxLike || !root.text.toLowerCase().endsWith('ing')
 }
 
 /**
@@ -680,9 +635,10 @@ async function modelHead(body, head, score, keptCredit, top) {
  * @param {ScoredPiece[]} scored
  * @param {Settings} settings
  * @param {number} keptCredit
+ * @param {UdParse} [udParse] UD parser for head-remainder root checks.
  * @returns {Promise<{ top: number, wordCount: number, hotCount: number, tails: Span[], heads: Span[] }>}
  */
-async function partialCuts(body, scored, settings, keptCredit) {
+async function partialCuts(body, scored, settings, keptCredit, udParse) {
   const words = wordPieces(scored)
   const hotWords = words.filter(hot)
   const top = hotWords.length > 0 ? Math.max(...hotWords.map((piece) => piece.prob)) : 0
@@ -699,6 +655,7 @@ async function partialCuts(body, scored, settings, keptCredit) {
         (await remainderHasVerb(
           body,
           words.filter((w) => w.start >= span.end),
+          udParse,
         ))
           ? span
           : null,
@@ -717,7 +674,7 @@ async function partialCuts(body, scored, settings, keptCredit) {
  */
 async function modelSentence(body, score, settings, keptCredit = 0) {
   const scored = await score(body)
-  const partial = await partialCuts(body, scored, settings, keptCredit)
+  const partial = await partialCuts(body, scored, settings, keptCredit, score.udParse)
   if (partial.hotCount === 0 || partial.top < settings.threshold) return null
   const whole = /** @type {SentenceDecision | null} */ (
     settings.cutSentences ? { kind: 'sentence', score: partial.top } : null
@@ -882,13 +839,17 @@ async function batchedScore(text, score, settings, context) {
       cache.set(body, out[at])
     })
   }
-  return async (candidate) => {
-    const hit = cache.get(candidate)
-    if (hit) return hit
-    const out = await score(candidate)
-    cache.set(candidate, out)
-    return out
-  }
+  const wrapped = /** @type {Score} */ (
+    async (candidate) => {
+      const hit = cache.get(candidate)
+      if (hit) return hit
+      const out = await score(candidate)
+      cache.set(candidate, out)
+      return out
+    }
+  )
+  wrapped.udParse = score.udParse
+  return wrapped
 }
 
 /**
