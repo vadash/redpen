@@ -13,7 +13,6 @@ export const BODY_PATTERNS = [
   String.raw`/\b(?:crescents|half-moons) into (?:his|her|their|my|your) palms\b/iu`,
   String.raw`/\bspine (?:straightens|straightened|stiffens|stiffened)\b/iu`,
   String.raw`/\b(?:his|her|their|my|your) (?:mouth|lips) (?:press|presses|pressed|pressing|pull|pulls|pulled|pucker|puckers|puckered|purse|purses|pursed|pursing|thin|thins|thinned|tighten|tightens|tightened) into a (?:thin|tight|hard|flat|grim) line\b/iu`,
-  String.raw`/\b(?:(?:he|she|they|i|you) )?(?:bite|bites|bit|bitten|biting|chew|chews|chewed|chewing|worry|worries|worried|worrying|gnaw|gnaws|gnawed|gnawing|nip|nips|nipped|nipping)\s+(?:(?:at|on)\s+)?(?:his|her|their|my|your)\s+(?:bottom\s+|lower\s+|upper\s+)?(?:lip|lips)\b/iu`,
   String.raw`/\b(?:(?:he|she|they|i|you) )?(?:bite|bites|bit|chew|chews|chewed|chewing|gnaw|gnaws|gnawed|gnawing)\s+(?:on\s+)?the inside of (?:his|her|their|my|your) cheek\b/iu`,
   String.raw`/\b(?:(?:he|she|they|i|you) )?(?:lick|licks|licked|licking|wet|wets|wetted|wetting|moisten|moistens|moistened)\s+(?:his|her|their|my|your)\s+(?:dry\s+|cracked\s+|chapped\s+)?(?:lips|mouth)\b/iu`,
   String.raw`/\b(?:his|her|their|my|your) tongue (?:dart|darts|darted|darting|flick|flicks|flicked|flicking|sweep|sweeps|swept|trace|traces|traced|run|runs|ran|running)\s+(?:out\s+)?(?:across|over|against|along|to\s+(?:wet|lick|moisten))\s+(?:his|her|their|my|your)\s+(?:lips|teeth|cheek)\b/iu`,
@@ -115,9 +114,12 @@ export const BODY_PATTERNS = [
 /** @type {string[]} */
 export const BODY_PLAIN_WORDS = ['nail-biting', 'sternum']
 
-// First-hit exceptions: unambiguous AI tics cut on first sight; every
-// other body tell reads as a real physical beat once, so it stays
-// repeat-gated.
+// First-hit exceptions: unambiguous AI tics cut on first sight, with an
+// optional comma/possessive lead so a comma clause trims cleanly
+// instead of stranding its possessive. Every other body tell reads as a
+// real physical beat once, so it stays repeat-gated. The pinch-bridge
+// and swallow-lump first entries narrow their repeat-gated patterns to
+// the slop forms only; the ordinary rub/swallow forms stay gated.
 /** @type {string[]} */
 export const BODY_FIRST_PATTERNS = [
   String.raw`/\b(?:(?:,\s*(?:and\s+)?|and\s+)?(?:his|her|their|my|your)\s+|,\s*(?:and\s+)?)?(?:breath|breaths) (?:hitches|hitched|hitching)\b/iu`,
@@ -131,6 +133,9 @@ export const BODY_FIRST_PATTERNS = [
   String.raw`/\b(?:(?:,\s*(?:and\s+)?|and\s+)?(?:his|her|their|my|your)\s+|,\s*(?:and\s+)?)?throat (?:bobs|bobbed|bobbing|worked|works|working)(?:\s+(?:once|twice))?\b/iu`,
   String.raw`/\b(?:,\s*(?:and\s+)?)?(?:(?:the|his|her|their|my|your)\s+)?(?:corner|corners) of (?:his|her|their|my|your) (?:mouth|lips)\s+(?:twitch|twitches|twitched|twitching|quirk|quirks|quirked|curl|curls|curled|tilt|tilts|tilted|turn|turns|turned|dip|dips|dipped)\b/iu`,
   String.raw`/\b(?:(?:,\s*(?:and\s+)?|and\s+)?(?:his|her|their|my|your)\s+|,\s*(?:and\s+)?)?white knuckles\b/iu`,
+  String.raw`/\b(?:,\s*(?:and\s+)?)?(?:(?:he|she|they|i|you) )?(?:bite|bites|bit|bitten|biting|chew|chews|chewed|chewing|worry|worries|worried|worrying|gnaw|gnaws|gnawed|gnawing|nip|nips|nipped|nipping)\s+(?:(?:at|on)\s+)?(?:his|her|their|my|your)\s+(?:bottom\s+|lower\s+|upper\s+)?(?:lip|lips)\b/iu`,
+  String.raw`/\b(?:,\s*(?:and\s+)?)?(?:(?:he|she|they|i|you) )?(?:pinch|pinches|pinched|pinching)\s+the bridge of (?:his|her|their|my|your) nose\b/iu`,
+  String.raw`/\b(?:,\s*(?:and\s+)?)?(?:(?:he|she|they|i|you) )?(?:swallow|swallows|swallowed|swallowing|gulp|gulps|gulped|gulping)\s+past the lump in (?:his|her|their|my|your) throat\b/iu`,
 ]
 /** @type {string[]} */
 export const BODY_FIRST_PLAIN_WORDS = []

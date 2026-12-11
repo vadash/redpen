@@ -155,7 +155,7 @@ async function openCuts(id, deps) {
   }
   const html =
     `<h3>Redpen cut ${cutCount} from this message</h3>` +
-    `<div class="redpen-cuts-text">${cutsBody(record, deps.settings().ignoredKeys ?? [])}</div>`
+    `<div class="redpen-cuts-text">${cutsBody(record, deps.settings().ignoredKeys ?? [], id)}</div>`
   const result = await callGenericPopup(html, POPUP_TYPE.TEXT, '', {
     wide: true,
     large: true,

@@ -54,7 +54,7 @@ const runSentence = async (sentence) => {
 
 test('pattern cases cover every body pattern entry', () => {
   assert.equal(rows.patterns.length, BODY_PATTERNS.length + BODY_FIRST_PATTERNS.length)
-  assert.equal(rows.patterns.length, 111)
+  assert.equal(rows.patterns.length, 113)
 })
 
 patternCases('body', CARRIER, rows.patterns, runSentence)
@@ -112,30 +112,18 @@ test('packBody off spares a body sentence', async () => {
   assert.equal(result.text, text)
 })
 
-test('first-person bite-lip tell is repeat-gated, not first-hit', async () => {
+test('first-person bite-lip tell cuts on first hit without priors', async () => {
   const text = `${CARRIER} I bit my lip as the letter ended today now.`
-  assert.deepEqual(await redpen(text, scorer([]), BODY_ONLY, []), {
-    text,
-    cuts: [],
-    spans: [],
-    failed: false,
-  })
-  const gated = await runBody(text)
-  assert.equal(gated.text.includes('bit my lip'), false)
-  assertSpanInvariant(text, gated.cuts)
+  const result = await redpen(text, scorer([]), BODY_ONLY, [])
+  assert.equal(result.text.includes('bit my lip'), false)
+  assertSpanInvariant(text, result.cuts)
 })
 
-test('second-person bite-lip tell gates from a matching prior', async () => {
+test('second-person bite-lip tell cuts on first hit without priors', async () => {
   const text = `${CARRIER} You bit your lip as the letter ended today now.`
-  assert.deepEqual(await redpen(text, scorer([]), BODY_ONLY, []), {
-    text,
-    cuts: [],
-    spans: [],
-    failed: false,
-  })
-  const gated = await runBody(text)
-  assert.equal(gated.text.includes('bit your lip'), false)
-  assertSpanInvariant(text, gated.cuts)
+  const result = await redpen(text, scorer([]), BODY_ONLY, [])
+  assert.equal(result.text.includes('bit your lip'), false)
+  assertSpanInvariant(text, result.cuts)
 })
 
 test('breath hitches cuts on first hit without priors', async () => {

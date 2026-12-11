@@ -180,10 +180,22 @@ test('a fragment with its own planned cut is cut separately, not extended over',
 })
 
 test('the extended fragment counts toward the cut budget', async () => {
-  const text = 'Vanilla. Her mouth opens wide again today now. Tightens.'
-  assert.equal(await run(text, ['Her mouth opens wide again today now.']), 'Vanilla.')
+  const text =
+    'Vanilla is the scent she remembers from the kitchen table where they used to sit together every morning. Her mouth opens wide again today now while she stares at the door across the quiet room. Tightens.'
+  const carrier =
+    'Vanilla is the scent she remembers from the kitchen table where they used to sit together every morning.'
   assert.equal(
-    await run(text, ['Her mouth opens wide again today now.'], { maxCutFraction: 0.3 }),
+    await run(text, [
+      'Her mouth opens wide again today now while she stares at the door across the quiet room.',
+    ]),
+    carrier,
+  )
+  assert.equal(
+    await run(
+      text,
+      ['Her mouth opens wide again today now while she stares at the door across the quiet room.'],
+      { maxCutFraction: 0.3 },
+    ),
     text,
   )
 })
@@ -326,13 +338,13 @@ test('sentence cuts and tail cuts can be switched off independently', async () =
 })
 
 test('the cut budget counts narration letters and digits only', async () => {
-  const hot = 'Her breath hitches and she catches at the air with both hands now.'
-  const text = `${hot} He takes the chair by the window and opens the book on the table and reads a while in the quiet room. The rain keeps tapping softly against the glass beside them through the evening.`
-  assert.equal(await run(text, [hot], { maxCutFraction: 0.2 }), text)
-  assert.equal(
-    await run(text, [hot], { maxCutFraction: 0.3 }),
-    'He takes the chair by the window and opens the book on the table and reads a while in the quiet room. The rain keeps tapping softly against the glass beside them through the evening.',
-  )
+  const hot =
+    'Her breath hitches and she catches at the air with both hands while the whole room seems to tilt sideways around her suddenly now.'
+  const rest =
+    'He takes the chair by the window and opens the book on the table and reads a while in the quiet room. The rain keeps tapping softly against the glass beside them through the evening. The kettle hums on the stove behind him while the pages turn slowly under his thumb in the lamplight.'
+  const text = `${hot} ${rest}`
+  assert.equal(await run(text, [hot], { maxCutFraction: 0.3 }), text)
+  assert.equal(await run(text, [hot], { maxCutFraction: 0.35 }), rest)
 })
 
 test('a short reply still affords one typical slop sentence', async () => {
@@ -341,6 +353,17 @@ test('a short reply still affords one typical slop sentence', async () => {
       maxCutFraction: 0.3,
     }),
     'She crosses the room.',
+  )
+})
+
+test('a short reply affords a slop sentence above the old budget floor', async () => {
+  assert.equal(
+    await run(
+      'Her breath hitches as she grips the edge of the table hard. She crosses the room and sits down by the window.',
+      ['Her breath hitches as she grips the edge of the table hard'],
+      { maxCutFraction: 0.3 },
+    ),
+    'She crosses the room and sits down by the window.',
   )
 })
 

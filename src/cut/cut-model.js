@@ -203,9 +203,9 @@ const SPAN_FLOOR = 0.5
 const STILL_SLOP = 0.7
 // On a short reply the proportional budget is smaller than one typical
 // slop sentence and would block every cut; the floor keeps the allowance
-// at 35 counted characters (letters and digits only, as below), about one
-// typical slop sentence. It only binds while the percentage is below it.
-const BUDGET_FLOOR = 35
+// at 75 counted characters (letters and digits only, as below), about
+// one typical slop sentence. It only binds while the percentage is below it.
+const BUDGET_FLOOR = 75
 const FRAGMENT_SENTENCE = /^[\p{L}\p{N}][\p{L}\p{N}'’_-]*\.$/u
 const TAIL_PUNCTUATION = new Set([',', ';', '—', '–'])
 const META_SENTENCE =

@@ -78,6 +78,8 @@ let recutTimer
 let saveTimer
 /** @type {Set<string>} */
 const recutQueued = new Set()
+/** @type {Set<number>} */
+const recutPinned = new Set()
 /** Set when a queued edit removed an ignore entry: hits then cannot identify targets. */
 let recutRestored = false
 
@@ -289,22 +291,35 @@ function scheduleSave() {
  * the entry.
  * @param {string} key
  * @param {boolean} gone
+ * @param {number} [messageIndex] Cuts-popup message to re-cut even outside the recent window.
  */
-function editIgnore(key, gone) {
+function editIgnore(key, gone, messageIndex) {
   const merged = stampEntry(syncIgnoreReplicas(), key, gone)
   writeIgnoreReplicas(merged)
   settings().ignoredKeys = effectiveKeys(merged)
   context().saveSettingsDebounced()
   scheduleSave()
-  scheduleRecut([key], gone)
+  scheduleRecut([key], gone, messageIndex)
+}
+/**
+ * Popup message index stamped on an Ignore button, or undefined when the
+ * button carries none (or a malformed one).
+ * @param {HTMLButtonElement} button
+ * @returns {number | undefined}
+ */
+function pinnedMesid(button) {
+  const pinned = Number(button.dataset.redpenIgnoreMesid)
+  return Number.isInteger(pinned) && pinned >= 0 ? pinned : undefined
 }
 
 /**
  * @param {Iterable<string>} changedKeys
  * @param {boolean} [restored] an entry was removed from the ignore list
+ * @param {number} [messageIndex] cuts-popup message to pin for immediate re-cut
  */
-function scheduleRecut(changedKeys, restored = false) {
+function scheduleRecut(changedKeys, restored = false, messageIndex = undefined) {
   for (const key of changedKeys) recutQueued.add(key)
+  if (messageIndex !== undefined) recutPinned.add(messageIndex)
   if (restored) recutRestored = true
   clearTimeout(recutTimer)
   recutTimer = setTimeout(() => {
@@ -351,10 +366,12 @@ async function drainRecutQueue() {
   const epoch = deps.chatEpoch
   const keys = [...recutQueued]
   const restored = recutRestored
+  const pinned = [...recutPinned]
   recutQueued.clear()
+  recutPinned.clear()
   recutRestored = false
   try {
-    await recutKeys(keys, epoch, restored)
+    await recutKeys(keys, epoch, restored, pinned)
   } catch (error) {
     reportError(
       error,
@@ -369,15 +386,17 @@ async function drainRecutQueue() {
  * Re-run recent recorded messages that used a changed entry — or, with
  * `restored`, every unchanged recorded message in the window, since a message
  * spared while the entry was ignored has no hit for it — from each recorded
- * original, under current settings.
+ * original, under current settings. Pinned messages (the cuts-popup message
+ * whose Ignore button was clicked) re-cut even outside the window.
  * @param {string[]} changedKeys
  * @param {number} epoch
  * @param {boolean} [restored]
+ * @param {number[]} [pinned]
  */
-async function recutKeys(changedKeys, epoch, restored = false) {
+async function recutKeys(changedKeys, epoch, restored = false, pinned = []) {
   const options = settings()
   if (!options.enabled) return
-  const targets = recutTargets(context().chat, changedKeys, restored)
+  const targets = recutTargets(context().chat, changedKeys, restored, 10, pinned)
   if (targets.length === 0) return
   const score = await loadedScorer()
   if (epoch !== deps.chatEpoch) return
@@ -478,8 +497,8 @@ async function init() {
     // Queued ignore edits belong to the chat they were made in; a pass for
     // the previous chat must not run against this one's records.
     recutQueued.clear()
+    recutPinned.clear()
     recutRestored = false
-    clearTimeout(recutTimer)
     recutTimer = undefined
     // A pending debounced save survives the switch: `syncIgnoreReplicas`
     // below writes the merged replicas into this chat, and its fire
@@ -498,7 +517,7 @@ async function init() {
     const ignoreButton = target.closest('[data-redpen-ignore-entry]')
     if (ignoreButton instanceof HTMLButtonElement && ignoreButton.dataset.redpenIgnoreEntry) {
       const entry = ignoreButton.dataset.redpenIgnoreEntry
-      editIgnore(entry, false)
+      editIgnore(entry, false, pinnedMesid(ignoreButton))
       for (const button of document.querySelectorAll('[data-redpen-ignore-entry]'))
         if (
           button instanceof HTMLButtonElement &&

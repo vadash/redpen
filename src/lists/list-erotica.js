@@ -6,9 +6,7 @@ export const EROTICA_PLAIN_WORDS = [
   'guttural',
   'ministrations',
   'sinewy',
-  'ruined for anyone else',
   'bruising grip',
-  'velvet-wrapped steel',
   // Part 1 KEEP — WORD. Everyday bare words deleted in the Slice 2 audit
   // (creamy, coppery, famished, the drenched and glisten families,
   // sizzling, smoldering, molten, the cascade and climax families,
@@ -50,8 +48,6 @@ export const EROTICA_PLAIN_WORDS = [
   'porcelain flesh',
   'ivory skin',
   'ivory thighs',
-  'furnace of his chest',
-  'furnace of her chest',
   'embers of desire',
   'embers of passion',
   'ravaged her mouth',
@@ -132,7 +128,6 @@ export const EROTICA_PLAIN_WORDS = [
   'hooded eyes',
   'humming with need',
   'impossible fullness',
-  'inch by agonizing inch',
   'kissed her breathless',
   'knees turned to water',
   'knees went weak',
@@ -157,7 +152,6 @@ export const EROTICA_PLAIN_WORDS = [
   'pleasantly sore',
   'plundered her mouth',
   'possessive grip',
-  'post-coital haze',
   'predatory gaze',
   'primal need',
   'pulse fluttering',
@@ -173,7 +167,6 @@ export const EROTICA_PLAIN_WORDS = [
   'reduced to pure sensation',
   'relentless pace',
   'riding out the aftershocks',
-  'sated and boneless',
   'seared into her skin',
   'searing heat',
   'seeking friction',
@@ -209,7 +202,6 @@ export const EROTICA_PLAIN_WORDS = [
   'twisted in the sheets',
   'unbridled passion',
   'undressed with his gaze',
-  'undressing her with his eyes',
   'unfiltered desire',
   'voice dark with lust',
   'voice dropping an octave',
@@ -247,7 +239,6 @@ export const EROTICA_PATTERNS = [
   String.raw`/\b(?:pupils|eyes)\s+(?:blew|blown|blow|darkened)\s+(?:wide\s+)?with\s+(?:dark\s+)?(?:[\w'-]+\s+)?(?:desire|lust|need|hunger|want)\b/iu`,
   String.raw`/\b(?:eyes|pupils|gaze)\s+(?:were\s+|was\s+|looked\s+)?(?:glazed|dark|heavy-lidded|hooded|filmy)\s+with\s+(?:[\w'-]+\s+)?(?:lust|desire|need|pleasure|want)\b/iu`,
   String.raw`/\b(?:punishing|possessive|bruising|tight|firm|crushing)\s+grip\s+on\s+(?:his|her|their)\s+(?:hips|waist|thigh|thighs|neck|jaw|hair|body)\b/iu`,
-  String.raw`/\b(?:steel|velvet|iron|silk|satin)\s+(?:wrapped|wound)\s+in\s+(?:silk|satin|velvet|steel)\b/iu`,
   String.raw`/\b(?:touch|kiss|hands?|fingers?|mouth)\s+(?:seared|burned|scorched)\s+(?:her|his|their)\s+(?:skin|body)\s+like\s+(?:a\s+)?(?:white-hot\s+)?(?:brand|fire|iron)\b/iu`,
   String.raw`/\b(?:wave|flood|rush|surge|tide)\s+of\s+(?:euphoria|pleasure|ecstasy|desire|heat)\s+(?:crashed|crashing|rolled|rolling|washed)\s+over\s+(?:her|him|them)\b/iu`,
   String.raw`/\b(?:back|hips|body)\s+(?:arched|arching|arch)\s+off\s+the\s+(?:bed|mattress|sheets)\b/iu`,
@@ -271,7 +262,6 @@ export const EROTICA_PATTERNS = [
   String.raw`/\b(?:digging|dug|leaving|pressing)\s+(?:half-moon\s+)?(?:crescents|marks?|prints?)\s+into\s+(?:his|her|their)\s+(?:shoulders?|back|skin|chest|hips)\b/iu`,
   String.raw`/\b(?:he|she|they)\s+(?:worshipped|worshiped|worshipping|worshiping)\s+every\s+(?:inch|curve|part)\s+of\s+(?:his|her|their)\s+(?:body|torso|skin|neck)\b/iu`,
   String.raw`/\b(?:air|room|bedroom)\s+(?:was\s+|grew\s+)?thick\s+with\s+(?:unspoken\s+)?(?:[\w'-]+\s+)?(?:hunger|desire|tension|heat|need|want)\b/iu`,
-  String.raw`/\b(?:she|he|they)\s+(?:was|were|went|felt)\s+(?:completely\s+|utterly\s+)?boneless\b/iu`,
   String.raw`/\b(?:core|body|belly)\s+(?:ached|aching|throbbed|throbbing)\s+(?:desperately\s+|achingly\s+)?for\s+(?:friction|release|touch)\b/iu`,
   String.raw`/\b(?:breath|exhale)\s+(?:ghosted|ghosting|drifted|floated)\s+over\s+(?:the\s+(?:curve|line|edge|hollow|skin)\s+of\s+)?(?:his|her|their)\s+(?:neck|skin|collarbone|cheek|jaw|throat)\b/iu`,
   String.raw`/\b(?:claimed|claiming|claims)\s+(?:his|her|their)\s+(?:lips|mouth)\b/iu`,
@@ -281,10 +271,22 @@ export const EROTICA_PATTERNS = [
   String.raw`/\bravag(?:e|es|ed|ing)\s+(?:(?:his|her|their|my|your)\s+)?(?:lips|mouth)\b/iu`,
 ]
 
-// First-hit exceptions in this pack: none. Every remaining erotica entry is
-// romance vocabulary that reads once as scene description, so only the
-// repeated habit across replies is slop.
+// First-hit exceptions in this pack: the unambiguous purple formulas
+// below cut on first sight; every remaining erotica entry reads once as
+// scene description, so only the repeated habit across replies is slop.
 /** @type {string[]} */
-export const EROTICA_FIRST_PATTERNS = []
+export const EROTICA_FIRST_PATTERNS = [
+  String.raw`/\b(?:steel|velvet|iron|silk|satin)\s+(?:wrapped|wound)\s+in\s+(?:silk|satin|velvet|steel)\b/iu`,
+  String.raw`/\b(?:she|he|they)\s+(?:was|were|went|felt)\s+(?:completely\s+|utterly\s+)?boneless\b/iu`,
+]
 /** @type {string[]} */
-export const EROTICA_FIRST_PLAIN_WORDS = []
+export const EROTICA_FIRST_PLAIN_WORDS = [
+  'ruined for anyone else',
+  'velvet-wrapped steel',
+  'furnace of his chest',
+  'furnace of her chest',
+  'inch by agonizing inch',
+  'post-coital haze',
+  'sated and boneless',
+  'undressing her with his eyes',
+]

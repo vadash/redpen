@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { DEFAULTS, redpen } from '../../src/cut/cut.js'
-import { EROTICA_PATTERNS } from '../../src/lists/list-erotica.js'
+import { EROTICA_FIRST_PATTERNS, EROTICA_PATTERNS } from '../../src/lists/list-erotica.js'
 import { scorer } from '../scorer.js'
 import { patternCases, plainCases, readCaseRows, unchangedCases } from './harness.js'
 
@@ -57,7 +57,7 @@ const runSentence = async (sentence) => {
 }
 
 test('pattern cases cover every erotica pattern entry', () => {
-  assert.equal(rows.patterns.length, EROTICA_PATTERNS.length)
+  assert.equal(rows.patterns.length, EROTICA_PATTERNS.length + EROTICA_FIRST_PATTERNS.length)
 })
 
 patternCases('erotica', CARRIER, rows.patterns, runSentence)

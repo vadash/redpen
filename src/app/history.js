@@ -248,6 +248,25 @@ function recordsOf(chat) {
 }
 
 /**
+ * One recut target at `index`, or null when the message is ineligible,
+ * unrecorded, hand-edited since recording, or — outside a restored pass —
+ * its recorded hits do not intersect `changed`.
+ * @param {ChatMessage[]} chat
+ * @param {number} index
+ * @param {ReadonlySet<string>} changed
+ * @param {boolean} restored
+ * @returns {{ index: number, message: ChatMessage, record: HistoryRecord } | null}
+ */
+function recutTargetAt(chat, index, changed, restored) {
+  const message = chat[index]
+  if (!message || !eligible(message, index)) return null
+  const record = recordOf(message)
+  if (!record || message.mes !== record.result) return null
+  const hits = record.cuts.flatMap((cut) => cut.why?.hits ?? [])
+  return restored || hitsIntersect(hits, changed) ? { index, message, record } : null
+}
+
+/**
  * Newest recorded messages to re-cut after an ignore edit, newest first. The
  * window counts the newest `limit` eligible messages carrying a record;
  * inside it, messages whose text no longer equals the recorded result (a hand
@@ -258,14 +277,19 @@ function recordsOf(chat) {
  * no hits at all — so hits cannot identify it, and the re-cut itself skips
  * messages whose result does not change. A fingerprint mismatch alone never
  * skips: an ignore edit changes the fingerprint by design, and the recorded
- * original is the re-cut input.
+ * original is the re-cut input. Indices in `pinned` (the message whose cuts
+ * popup carried the clicked Ignore button) are targets under the same
+ * recorded, unchanged, and hit rules even when they fall outside the
+ * window, so the clicked message re-cuts immediately instead of staying
+ * cut under a button that already reads Ignored.
  * @param {ChatMessage[]} chat
  * @param {Iterable<string>} changedKeys
  * @param {boolean} [restored]
  * @param {number} [limit]
+ * @param {Iterable<number>} [pinned]
  * @returns {{ index: number, message: ChatMessage, record: HistoryRecord }[]}
  */
-function recutTargets(chat, changedKeys, restored = false, limit = 10) {
+function recutTargets(chat, changedKeys, restored = false, limit = 10, pinned = []) {
   const changed = new Set(changedKeys)
   /** @type {{ index: number, message: ChatMessage, record: HistoryRecord }[]} */
   const targets = []
@@ -273,13 +297,21 @@ function recutTargets(chat, changedKeys, restored = false, limit = 10) {
   for (let index = chat.length - 1; index >= 0 && recorded < limit; index--) {
     const message = chat[index]
     if (!message || !eligible(message, index)) continue
-    const record = recordOf(message)
-    if (!record) continue
+    if (!recordOf(message)) continue
     recorded++
-    if (message.mes !== record.result) continue
-    const hits = record.cuts.flatMap((cut) => cut.why?.hits ?? [])
-    if (restored || hitsIntersect(hits, changed)) targets.push({ index, message, record })
+    const target = recutTargetAt(chat, index, changed, restored)
+    if (target) targets.push(target)
   }
+  const seen = new Set(targets.map((target) => target.index))
+  for (const index of pinned) {
+    if (seen.has(index)) continue
+    const target = recutTargetAt(chat, index, changed, restored)
+    if (target) {
+      targets.push(target)
+      seen.add(index)
+    }
+  }
+  targets.sort((a, b) => b.index - a.index)
   return targets
 }
 

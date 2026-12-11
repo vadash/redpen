@@ -93,13 +93,18 @@ function whyHitText(hit) {
 /**
  * One Ignore button for an entry key, disabled when the entry is already
  * effectively ignored. Pattern entries carry the full pattern as the title
- * because the label stays short.
+ * because the label stays short. `mesid` stamps the popup's message index
+ * on the button so an Ignore click can pin that message for re-cutting
+ * even outside the recent recut window.
  * @param {string} key
  * @param {boolean} ignored
+ * @param {number} [mesid]
  * @returns {string}
  */
-function ignoreButton(key, ignored) {
-  const attrs = `type="button" class="redpen-ignore-btn" data-redpen-ignore-entry="${escapeHtml(key)}"`
+function ignoreButton(key, ignored, mesid) {
+  const target =
+    mesid === undefined ? '' : ` data-redpen-ignore-mesid="${escapeHtml(String(mesid))}"`
+  const attrs = `type="button" class="redpen-ignore-btn" data-redpen-ignore-entry="${escapeHtml(key)}"${target}`
   if (ignored) return `<button ${attrs} disabled>Ignored</button>`
   if (key.startsWith('pattern:'))
     return `<button ${attrs} title="${escapeHtml(key.slice('pattern:'.length))}">Ignore pattern</button>`
@@ -128,9 +133,10 @@ function entryIgnored(key, hit, ignored) {
  * Hits without an entry get no button.
  * @param {Cut} cut
  * @param {ReadonlySet<string>} ignored
+ * @param {number} [mesid]
  * @returns {string}
  */
-function ignoreButtons(cut, ignored) {
+function ignoreButtons(cut, ignored, mesid) {
   if (!cut.why) return ''
   /** @type {Set<string>} */
   const seen = new Set()
@@ -140,7 +146,7 @@ function ignoreButtons(cut, ignored) {
     const key = hit.entry
     if (!key || seen.has(key)) continue
     seen.add(key)
-    buttons.push(ignoreButton(key, entryIgnored(key, hit, ignored)))
+    buttons.push(ignoreButton(key, entryIgnored(key, hit, ignored), mesid))
   }
   return buttons.length > 0 ? ` ${buttons.join(' ')}` : ''
 }
@@ -185,16 +191,17 @@ function cutEntries(record) {
  * @param {Cut} cut
  * @param {number} number
  * @param {ReadonlySet<string>} ignored
+ * @param {number} [mesid]
  * @returns {{ html: string, item: string }}
  */
-function struckSpan(removed, cut, number, ignored) {
+function struckSpan(removed, cut, number, ignored, mesid) {
   const lane = cut.why ? 'scorch' : 'model'
   const reason = cutWhy(cut)
   const excerpt = cut.removed?.trim() ? cut.removed.trim() : removed.trim()
   const shown = excerpt.length > 48 ? `${excerpt.slice(0, 48).trimEnd()}…` : excerpt
   return {
     html: `<span class="redpen-deleted redpen-deleted--${lane}" title="${escapeHtml(`#${number} ${reason}`)}">${escapeHtml(removed)}</span>`,
-    item: `<li>#${number} ${escapeHtml(`"${shown}" — ${reason}`)}${ignoreButtons(cut, ignored)}</li>`,
+    item: `<li>#${number} ${escapeHtml(`"${shown}" — ${reason}`)}${ignoreButtons(cut, ignored, mesid)}</li>`,
   }
 }
 
@@ -205,9 +212,10 @@ function struckSpan(removed, cut, number, ignored) {
  * A record without cuts renders the plain original.
  * @param {{ original: string, spans: Range[], cuts?: Cut[] }} record
  * @param {Iterable<string>} [ignoredKeys] Effective ignore keys; matching entries render disabled.
+ * @param {number} [mesid] Popup message index stamped on Ignore buttons for immediate re-cut.
  * @returns {string}
  */
-function cutsBody(record, ignoredKeys = []) {
+function cutsBody(record, ignoredKeys = [], mesid = undefined) {
   const ignored = new Set(ignoredKeys)
   const entries = cutEntries(record)
   let html = ''
@@ -222,7 +230,7 @@ function cutsBody(record, ignoredKeys = []) {
       pos = Math.max(span[1], from)
       continue
     }
-    const { html: spanHtml, item } = struckSpan(removed, cut, items.length + 1, ignored)
+    const { html: spanHtml, item } = struckSpan(removed, cut, items.length + 1, ignored, mesid)
     html += spanHtml
     items.push({ scorch: Boolean(cut.why), item })
     pos = Math.max(span[1], from)

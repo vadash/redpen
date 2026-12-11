@@ -22,12 +22,13 @@ test('q8 scoring keeps every reference sentence on the same side of 0.7 and 0.99
   }
 })
 
-test('the real model cuts a slop sentence at the default settings', async () => {
+test('the real model cuts slop sentences at the default settings', async () => {
   const reply =
     'He pulls the chair out for you and sits down across the table. Her breath hitches. She crosses the room and stays there, chest heaving. The rain has stopped by the time you reach the car.'
   const { text } = await redpen(reply, score, DEFAULTS)
   assert.equal(text.includes('Her breath hitches'), false)
-  assert.ok(text.includes('She crosses the room'))
+  assert.equal(text.includes('She crosses the room'), false)
+  assert.ok(text.includes('He pulls the chair out'))
   assert.ok(text.includes('The rain has stopped'))
 })
 

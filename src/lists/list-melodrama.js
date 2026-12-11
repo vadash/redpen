@@ -3,11 +3,6 @@
 /** @type {string[]} */
 export const MELODRAMA_PATTERNS = [
   String.raw`/\bas\s+[\w'-]+\s+as\s+[\w'-]+(?:\s+[\w'-]+){0,1}(?:,\s+yet\s+|\s+and\s+|,\s+)as\s+[\w'-]+\s+as\s+[\w'-]+(?:\s+[\w'-]+){0,2}\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\b(?:(?:felt|feels)\s+)?a\s+mix\s+of\s+[\w'-]+(?:\s+[\w'-]+){0,1}\s+and\s+[\w'-]+(?:\s+[\w'-]+){0,2}\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\ba\s+cocktail\s+of\s+[\w'-]+(?:\s+[\w'-]+){0,1}(?:,\s+[\w'-]+(?:\s+[\w'-]+){0,1},\s+and\s+|\s+and\s+)[\w'-]+(?:\s+[\w'-]+){0,2}\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\ba\s+whirlwind\s+of\s+[\w'-]+(?:\s+[\w'-]+){0,1}\s+and\s+[\w'-]+(?:\s+[\w'-]+){0,2}\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\ba\s+storm\s+of\s+[\w'-]+(?:\s+[\w'-]+){0,1}\s+and\s+[\w'-]+(?:\s+[\w'-]+){0,2}\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\ba\s+tempest\s+of\s+[\w'-]+(?:\s+[\w'-]+){0,1}\s+and\s+[\w'-]+(?:\s+[\w'-]+){0,2}\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\ba\s+sea\s+of\s+[\w'-]+(?:\s+[\w'-]+){0,2}\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\ban\s+ocean\s+of\s+[\w'-]+(?:\s+[\w'-]+){0,2}\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\ba\s+wave\s+of\s+[\w'-]+(?:\s+[\w'-]+){0,2}\b[^.!?\n…\u0022”»]*/iu`,
@@ -20,11 +15,9 @@ export const MELODRAMA_PATTERNS = [
   String.raw`/\b(?:she|he|they|we|i|you)\s+(?:(?:couldn['‘’]t|can['‘’]t)\s+shake|couldn['‘’]t\s+escape)\s+the\s+feeling\s+that\s+[\w'-]+(?:\s+[\w'-]+){0,2}\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(?:she|he|they|we|i|you)\s+(?:couldn['‘’]t|can['‘’]t)\s+bring\s+(?:himself|herself|themselves|myself|yourself|ourselves)\s+to\s+[\w'-]+\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(?:she|he|they|we|i|you)\s+(?:couldn['‘’]t|can['‘’]t)\s+bear\s+to\s+[\w'-]+\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\blittle\s+(?:did|does|do)\s+(?:she|he|they|we|i|you)\s+know\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bunbeknownst\s+to\s+(?:him|her|them|me|us|you)\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bfor\s+what\s+(?:felt|seemed)\s+like\s+[\w'-]+(?:\s+[\w'-]+){0,2}\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(?:she|he|they|we|i|you)\s+(?:(?:was|is|were|am|are)\s+(?:torn|caught)|felt\s+torn|found\s+(?:himself|herself|themselves|myself|yourself|ourselves)\s+(?:torn|caught))\s+between\s+(?:[\w'-]+(?:\s+[\w'-]+){0,2}\s+and\s+[\w'-]+(?:\s+[\w'-]+){0,2}|two\s+[\w'-]+(?:\s+[\w'-]+){0,2})\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\bwhether\s+(?:she|he|they|we|i|you)\s+(?:(?:liked|like|likes|wanted|want|realized|knew)\s+it|(?:was|is|are)\s+ready)\s+or\s+not\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bmuch\s+to\s+(?:his|her|their|my|your)\s+(?:utter\s+|great\s+|complete\s+|growing\s+)?(?:surprise|dismay|horror|shock|relief|delight|chagrin|annoyance|amusement|disbelief|embarrassment|frustration|regret|astonishment|credit|mortification)\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bas\s+if\s+[\w'-]+(?:\s+[\w'-]+){0,2}\s+(?:wasn['‘’]t|weren['‘’]t)\s+enough\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(?:nothing\s+could\s+have\s+prepared|nothing\s+can\s+prepare)\s+(?:him|her|them|me|us|you)\s+for\s+[\w'-]+(?:\s+[\w'-]+){0,2}\b[^.!?\n…\u0022”»]*/iu`,
@@ -34,8 +27,6 @@ export const MELODRAMA_PATTERNS = [
   String.raw`/\bit\s+(?:took\s+everything\s+(?:she|he|they|we|i|you)\s+had|takes\s+everything\s+(?:she|he|they|we|i|you)\s+(?:has|have)(?:\s+not)?)\s+to\s+[\w'-]+\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bit\s+took\s+every\s+ounce\s+of\s+(?:his|her|their|my|your)\s+[\w'-]+(?:\s+[\w'-]+){0,1}\s+to\s+[\w'-]+\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bit\s+took\s+all\s+of\s+(?:his|her|their|my|your)\s+[\w'-]+(?:\s+[\w'-]+){0,1}\s+not\s+to\s+[\w'-]+\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\bwith\s+every\s+fiber\s+of\s+(?:his|her|their|my|your)\s+being\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\bwith\s+every\s+ounce\s+of\s+(?:his|her|their|my|your)\s+[\w'-]+(?:\s+[\w'-]+){0,2}\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(?:from\s+the\s+(?:bottom|depths)|in\s+the\s+depths)\s+of\s+(?:his|her|their|my|your)\s+(?:heart|soul|stomach|gut|chest|mind|despair|grief)(?:\s+[\w'-]+){0,2}\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(?:she|he|they|we|i|you)\s+(?:knew\s+then|knows\s+now|realized\s+then|realizes\s+now)\s+that\s+[\w'-]+(?:\s+[\w'-]+){0,2}\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bin\s+that\s+moment,?\s+[\w'-]+(?:\s+[\w'-]+){0,2}\b[^.!?\n…\u0022”»]*/iu`,
@@ -95,8 +86,10 @@ export const MELODRAMA_PATTERNS = [
   String.raw`/\bthe kind of\s+(?:[\w'-]+\s+){1,3}?that\b[^.!?\n…\u0022”»]*/iu`,
 ]
 
-// First-hit exceptions: these entries already repeat a word or phrase inside
-// one utterance, so a single occurrence is the habit, not a first use.
+// First-hit exceptions: the repeat shapes already repeat inside one
+// utterance, and the stock formulas below are unambiguous AI teller
+// slop on a single use, so a single occurrence is the habit, not a
+// first use. Ordinary beats stay in the repeat-gated patterns above.
 /** @type {string[]} */
 export const MELODRAMA_FIRST_PATTERNS = [
   String.raw`/\b(okay|wait|stop|no|please|fine|come on|hold on|yes|yeah|hey|look|listen|stay|go|run|move|back|down|help|sorry|god|damn|shit|fuck|easy|slow|careful|calm|breathe|hold|enough|never|always|maybe|really|seriously|right|well|now|what|why|who|how|where|shh|hush|quiet|done|over|dead|gone|mine|hurry|faster|deeper|harder|closer|more|again|cool|good|great|fantastic|wow|alright|ok)(?:,\s+|\s+-\s+|\s+)\1(?:,\s+|\s+-\s+|\s+)\1(?:(?:\s*[,.\s—-]+\s*|\s+)\1)*\b[.!?]?/iu`,
@@ -107,6 +100,15 @@ export const MELODRAMA_FIRST_PATTERNS = [
   String.raw`/\b(?:ok|okay|wow|alright|all right|cool|good|great|fantastic|fine|perfect)(?:[.!?,…—-]*\s+)(?:ok|okay|wow|alright|all right|cool|good|great|fantastic|fine|perfect)(?:[.!?,…—-]*\s+)(?:ok|okay|wow|alright|all right|cool|good|great|fantastic|fine|perfect)(?:[.!?,…—-]*\s+(?:ok|okay|wow|alright|all right|cool|good|great|fantastic|fine|perfect))*\b[.!?]?(?=["”»]|\s|$)/iu`,
   String.raw`/\bfor\s+(?:a\s+long\s+|a\s+quiet\s+|half\s+a\s+|one\s+|two\s+|three\s+)?beat\b/iu`,
   String.raw`/\b(wait|stop|stay|don['‘’]t|listen|look)\s*(?:\.\.\.|…|\.)+\s*just\s*(?:\.\.\.|…)+\s*\1\b[.!?]?/iu`,
+  String.raw`/\b(?:(?:felt|feels)\s+)?a\s+mix\s+of\s+[\w'-]+(?:\s+[\w'-]+){0,1}\s+and\s+[\w'-]+(?:\s+[\w'-]+){0,2}\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\ba\s+cocktail\s+of\s+[\w'-]+(?:\s+[\w'-]+){0,1}(?:,\s+[\w'-]+(?:\s+[\w'-]+){0,1},\s+and\s+|\s+and\s+)[\w'-]+(?:\s+[\w'-]+){0,2}\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\ba\s+whirlwind\s+of\s+[\w'-]+(?:\s+[\w'-]+){0,1}\s+and\s+[\w'-]+(?:\s+[\w'-]+){0,2}\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\ba\s+storm\s+of\s+[\w'-]+(?:\s+[\w'-]+){0,1}\s+and\s+[\w'-]+(?:\s+[\w'-]+){0,2}\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\ba\s+tempest\s+of\s+[\w'-]+(?:\s+[\w'-]+){0,1}\s+and\s+[\w'-]+(?:\s+[\w'-]+){0,2}\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\blittle\s+(?:did|does|do)\s+(?:she|he|they|we|i|you)\s+know\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\bwhether\s+(?:she|he|they|we|i|you)\s+(?:(?:liked|like|likes|wanted|want|realized|knew)\s+it|(?:was|is|are)\s+ready)\s+or\s+not\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\bwith\s+every\s+fiber\s+of\s+(?:his|her|their|my|your)\s+being\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\bwith\s+every\s+ounce\s+of\s+(?:his|her|their|my|your)\s+[\w'-]+(?:\s+[\w'-]+){0,2}\b[^.!?\n…\u0022”»]*/iu`,
 ]
 /** @type {string[]} */
 export const MELODRAMA_FIRST_PLAIN_WORDS = [

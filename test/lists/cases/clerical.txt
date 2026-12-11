@@ -66,6 +66,10 @@ paper trail	Every payment left a paper trail behind it.
 vellum	The invitation felt as stiff and pale as old vellum.
 structural integrity	That excuse did nothing for the structural integrity of his story.
 provenance	He questioned the provenance of every rumor in town.
+bill	The bill arrived with the morning mail and ruined her appetite.
+bills	She paid the bills at the kitchen table after supper.
+receipt	He folded the receipt into his wallet without looking at it.
+receipts	The receipts covered the whole dashboard by the end of the trip.
 
 ## trap-exact
 filed	She filed the letter without reading it.

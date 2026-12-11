@@ -115,6 +115,8 @@ removed fingers one by one	He removed his fingers one by one from hers.	removed 
 
 thumb brushed cheekbone	His thumb brushed across her cheekbone without a word.	thumb brushed across her cheekbone
 ghost of a smile	The ghost of a smile touched his mouth as he watched her.	ghost of a smile
+pinch bridge of nose comma clause	She set the mug down, pinching the bridge of her nose.	pinching the bridge of her nose
+swallowed past lump in throat	She swallowed past the lump in her throat before answering.	swallowed past the lump in her throat
 ## extra
 proper-name subject	Elena bit her lip hard.	bit her lip
 running hand	Running a hand down his face, she sighed hard.	running a hand down his face

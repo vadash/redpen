@@ -688,6 +688,26 @@ test('recutTargets limits the window to the newest recorded messages', () => {
   )
 })
 
+test('recutTargets includes a pinned message outside the window, deduped and hit-filtered', () => {
+  const diverged = recordedMessage('pinned diverged', [fileHit])
+  diverged.mes = 'hand edited after recording'
+  const chat = [
+    { mes: 'greeting words here' },
+    recordedMessage('pinned old', [fileHit]),
+    diverged,
+    recordedMessage('pinned clean old', null),
+    ...Array.from({ length: 10 }, (_, at) => recordedMessage(`result ${at}`, [fileHit])),
+  ]
+  assert.deepEqual(
+    recutTargets(chat, ['lemma:V:file'], false, 10, [1]).map((target) => target.index),
+    [13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 1],
+  )
+  assert.deepEqual(
+    recutTargets(chat, ['lemma:V:file'], false, 10, [3, 13, 2]).map((target) => target.index),
+    [13, 12, 11, 10, 9, 8, 7, 6, 5, 4],
+  )
+})
+
 test('recutTargets intersects a lemma hit via its bare word form', () => {
   const hit = { text: 'filed', source: 'lemma', lemma: 'V:file', entry: 'lemma:V:file' }
   const chat = [{ mes: 'greeting words here' }, recordedMessage('lemma result', [hit])]

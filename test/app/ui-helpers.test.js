@@ -235,6 +235,27 @@ test('cutsBody puts model then scorch sections before the annotated original, on
   assert.ok(body.includes('title="#3 Model whole sentence (99%)"'))
 })
 
+test('cutsBody stamps the popup message index on Ignore buttons when given', () => {
+  const record = {
+    original: 'legal words stay here today',
+    spans: /** @type {[number, number][]} */ ([[0, 5]]),
+    cuts: /** @type {import('../../src/core/types.js').Cut[]} */ ([
+      {
+        kind: 'scorch',
+        span: [0, 5],
+        removed: 'legal',
+        why: {
+          hits: [{ text: 'legal', source: 'word', entry: 'word:legal' }],
+          verdict: 'partial',
+          guards: [],
+        },
+      },
+    ]),
+  }
+  assert.ok(cutsBody(record, [], 7).includes('data-redpen-ignore-mesid="7"'))
+  assert.equal(cutsBody(record).includes('data-redpen-ignore-mesid'), false)
+})
+
 test('cutsBody always renders both section headers, None when a section is empty', () => {
   const scorchOnly = {
     original: 'legal words stay here today',

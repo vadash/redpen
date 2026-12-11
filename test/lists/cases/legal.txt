@@ -109,6 +109,12 @@ jurisdiction	Deciding what I eat for dinner is outside your jurisdiction.
 precedent	Letting him stay up late sets a dangerous precedent.
 pursuant to	The key was returned pursuant to the house rules.
 aforementioned	The aforementioned house rules applied to everyone there.
+legal	His legal excuse for arriving late convinced no one at the office.
+evidence	The evidence against him stacked up in the drawer by the door.
+court	The court called the next name on the list that morning.
+verdict	The verdict arrived before lunch and spread through the building.
+testimony	Her testimony filled three pages of the transcript that day.
+alibi	His alibi fell apart when the camera showed him elsewhere.
 
 ## extra
 exhibit number	Exhibit 1: the mud tracked straight across the rug.	exhibit 1

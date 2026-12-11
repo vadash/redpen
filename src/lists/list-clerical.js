@@ -4,6 +4,10 @@
 export const CLERICAL_PLAIN_WORDS = [
   'invoice',
   'invoices',
+  'bill',
+  'bills',
+  'receipt',
+  'receipts',
   'account',
   'accounts',
   'accounting',
