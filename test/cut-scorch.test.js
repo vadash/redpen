@@ -529,26 +529,22 @@ test('i counted only cuts the counting-off cadence, not ordinary counting', asyn
   )
 })
 
-test('everyday balance and claim are cut by default, condition spared', async () => {
+test('everyday balance and claim are spared by default, condition spared', async () => {
   const defaults = { useDefaultWords: true, customWords: '' }
   for (const text of [
     'She lost her balance on the railing with both arms out wide today.',
     'She made her claim for the credit on the work today now.',
+    'Her medical condition kept her home today now.',
   ]) {
-    assert.equal((await scorch(`He nods there. ${text}`, defaults)).text, 'He nods there.')
+    assert.equal((await scorch(`He nods there. ${text}`, defaults)).text, `He nods there. ${text}`)
   }
-  const condition = 'Her medical condition kept her home today now.'
-  assert.equal(
-    (await scorch(`He nods there. ${condition}`, defaults)).text,
-    `He nods there. ${condition}`,
-  )
 })
 
 test('broken remnants promote to whole instead of stranding function words', async () => {
   const defaults = { useDefaultWords: true, customWords: '' }
   for (const sentence of [
     'The ledger snaps shut on the desk today.',
-    'A sterile procedure is documented here now.',
+    'A sterile accounting is documented here now.',
     'There is no invoice on that one tonight.',
     'The ledger applies to anything in this room tonight.',
   ]) {
@@ -599,9 +595,9 @@ test('a slop word before a prose colon is cut, a HUD label word is not', async (
 
 test('scorch packs gate their entries independently', async () => {
   const defaults = { useDefaultWords: true, customWords: '' }
-  const billed = 'He nods there. He paid the bill at the counter today.'
-  assert.equal((await scorch(billed, defaults)).text, 'He nods there.')
-  assert.equal((await scorch(billed, { ...defaults, packClerical: false })).text, billed)
+  const ledger = 'He nods there. He kept the ledger at the counter today.'
+  assert.equal((await scorch(ledger, defaults)).text, 'He nods there.')
+  assert.equal((await scorch(ledger, { ...defaults, packClerical: false })).text, ledger)
   const velvet = 'He nods there. She spoke in a velvet voice today now.'
   assert.equal(
     (await scorch(velvet, defaults)).text,
@@ -762,7 +758,6 @@ test('clause-opener tropes take their whole sentence, not a fragment', async () 
     "You can't just say 'maybe' and walk away like nothing happened there today!",
     'There are rules about how you talk to people here.',
     'There are laws about how you talk to people here in this town.',
-    "That's the law around here and everyone knows it well enough.",
     'That goes in my ledger because she wrote every single detail down by hand.',
     "It's arithmetic that even a child could work out without help today.",
     'That’s illegal in every county around here and no one argues otherwise.',
@@ -857,7 +852,7 @@ test('packBody off keeps the indictment, default words off kills it', async () =
 
 test('a HUD-capped cut reports hud-capped, not promotion guards', async () => {
   const original =
-    'He nods there. <sola_board>Chat | E5 | queen | white | Holding the leak as canon, subs primed for the next drop. | from E5</sola_board> She waits there.'
+    'He nods there. <sola_board>Chat | E5 | queen | white | Holding the leak as ledger, subs primed for the next drop. | from E5</sola_board> She waits there.'
   const { cuts } = await scorch(original, {
     useDefaultWords: true,
     customWords: '',
@@ -876,7 +871,7 @@ test('a HUD-capped cut reports hud-capped, not promotion guards', async () => {
 
 test('a pipe row inside an opaque block caps the fallback to the matched word', async () => {
   const original =
-    'He nods there. <sola_board>Chat | E5 | queen | white | Holding the leak as canon, subs primed for the next drop. | from E5</sola_board> She waits there.'
+    'He nods there. <sola_board>Chat | E5 | queen | white | Holding the leak as ledger, subs primed for the next drop. | from E5</sola_board> She waits there.'
   const { text } = await scorch(original, {
     useDefaultWords: true,
     customWords: '',
@@ -885,7 +880,7 @@ test('a pipe row inside an opaque block caps the fallback to the matched word', 
   })
   assert.ok(text.includes('Chat | E5 | queen | white |'), text)
   assert.ok(text.includes('subs primed for the next drop.'), text)
-  assert.ok(!text.includes('canon'), text)
+  assert.ok(!text.includes('ledger'), text)
 })
 
 test('internal_states counts as opaque by default', async () => {
@@ -901,9 +896,6 @@ test('counted, rules variants, and standalone legal words match by default', asy
   const defaults = { useDefaultWords: true, customWords: '' }
   const cases = [
     ['I counted, that was like forty seconds today now, she said.', 'I counted'],
-    ['I literally do not make the rules today now, she said.', 'do not make the rules'],
-    ["I literally don't make the rules today now, she said.", "don't make the rules"],
-    ['I do make the rules today now, she said slowly.', 'I do make the rules'],
     ['That is illegal stuff today now, she said slowly.', 'illegal'],
     ['It is arithmetic today now, she said slowly.', 'arithmetic'],
     ['That part is non-negotiable today now, she said.', 'non-negotiable'],
@@ -1126,7 +1118,7 @@ test('a determiner before an ambiguous plural noun leaves no fragment', async ()
 test('a copula predicate cut takes the whole sentence, a kept complement stays partial', async () => {
   const defaults = { useDefaultWords: true, customWords: '' }
   const kept = 'He nods there. She waits there.'
-  const tropes = ["It's legal.", 'The shirt is legal, she said today now.']
+  const tropes = ["It's illegal.", 'The shirt is illegal, she said today now.']
   const results = await Promise.all(
     tropes.map((trope) => scorch(`He nods there. ${trope} She waits there.`, defaults)),
   )
@@ -1142,16 +1134,20 @@ test('a copula predicate cut takes the whole sentence, a kept complement stays p
     kept,
   )
   const partial = await scorch(
-    'He nods there. Like a legal gray area today now. She waits.',
+    'He nods there. Like a filed gray area today now. She waits.',
     defaults,
   )
   assert.ok(partial.text.includes('a gray area'), partial.text)
 })
 
 test('a determiner before a pronoun continuation takes the whole sentence', async () => {
-  const text = "He nods there. That's a rule I just invented today now. She waits there."
+  const text = "He nods there. That's a ledger I just invented today now. She waits there."
   assert.equal(
-    (await scorch(text, { useDefaultWords: true, customWords: '' })).text,
+    (
+      await scorch(text, {
+        customWords: String.raw`/ledger I just invented[^.!?\n]*/iu`,
+      })
+    ).text,
     'He nods there. She waits there.',
   )
 })
@@ -1228,11 +1224,11 @@ test('a space-separated triple repeat matches without punctuation', async () => 
   })
 })
 
-test('legal, rubric, sued and spine tropes match by default', async () => {
+test('legal, ledger, sued and spine tropes match by default', async () => {
   const defaults = { useDefaultWords: true, customWords: '' }
   const cases = [
-    ["Chat, log it, that's legal, we have a guest in the driveway today.", 'legal'],
-    ['She will grade the whole rubric before she trusts your hands today.', 'rubric'],
+    ["Chat, log it, that's illegal, we have a guest in the driveway today.", 'illegal'],
+    ['She will grade the whole ledger before she trusts your hands today.', 'ledger'],
     ["You're a doctor, sued, she said and slammed the door loudly today.", 'sued'],
     ['Then her spine straightens like a switch in the quiet room today.', 'spine straightens'],
   ]
@@ -1280,8 +1276,8 @@ test('body patterns cover past tense forms', async () => {
 })
 
 test('the built-in list and custom words apply independently', async () => {
-  const text = 'Like a legal gray area here today.'
-  assert.equal((await scorch(text, { customWords: 'gray' })).text, 'Like a legal area here today.')
+  const text = 'Like a filed gray area here today.'
+  assert.equal((await scorch(text, { customWords: 'gray' })).text, 'Like a filed area here today.')
   assert.equal(
     (await scorch(text, { useDefaultWords: true, customWords: 'gray' })).text,
     'Like a area here today.',

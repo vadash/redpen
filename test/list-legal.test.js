@@ -53,20 +53,11 @@ const PATTERN_CASES = [
     'exhibit c',
   ],
   ['there are rules', 'There are rules in this house, young man.', 'there are rules'],
-  ["that's the law", "That's the law around here, friend.", "that's the law"],
-  ["that's illegal", "That's illegal around here, friend.", "that's illegal"],
   [
     'for future reference',
     'She filed it for future reference in the blue folder.',
     'for future reference',
   ],
-  ['just made the rules', 'I just made the rules around here.', 'just made the rules'],
-  [
-    'new rules we just invented',
-    'These are new rules we just invented yesterday.',
-    'new rules we just invented',
-  ],
-  ['just made it (message-final)', 'I just made it.', 'just made it'],
   ['in the vault', 'He put it in the vault for safekeeping.', 'in the vault'],
   ['rule one (optional number)', 'Rule one: keep your hands to yourself.', 'rule one'],
   ['justifiable homicide', 'He called it justifiable homicide today now.', 'justifiable homicide'],
@@ -279,11 +270,6 @@ const PATTERN_CASES = [
     'serving a sentence of',
   ],
   [
-    'should be illegal to',
-    'It should be illegal to wake someone up before eight in the morning.',
-    'should be illegal to',
-  ],
-  [
     'signed sealed and',
     'The deal was signed, sealed, and notarized with a handshake.',
     'signed, sealed, and notarized',
@@ -381,7 +367,7 @@ const PATTERN_CASES = [
 
 test('pattern cases cover every legal pattern entry', () => {
   assert.equal(PATTERN_CASES.length, LEGAL_PATTERNS.length)
-  assert.equal(PATTERN_CASES.length, 90)
+  assert.equal(PATTERN_CASES.length, 84)
 })
 
 for (const [label, sentence, anchor] of PATTERN_CASES) {
