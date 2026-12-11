@@ -297,3 +297,47 @@ test('cutsBody gives legacy regex and structural hits no button', () => {
   }
   assert.equal(cutsBody(record).includes('data-redpen-ignore-entry'), false)
 })
+
+test('a word key on the surface does not disable pattern or trope buttons', () => {
+  const record = {
+    original: 'He smelled it. His knuckles turned white today.',
+    spans: /** @type {[number, number][]} */ ([
+      [3, 10],
+      [20, 41],
+    ]),
+    cuts: /** @type {import('../src/types.js').Cut[]} */ ([
+      {
+        kind: 'scorch',
+        removed: 'smelled',
+        span: /** @type {[number, number]} */ ([3, 10]),
+        why: {
+          hits: [{ text: 'smelled', source: 'regex', entry: 'pattern:/smelled/' }],
+          verdict: 'partial',
+          guards: [],
+        },
+      },
+      {
+        kind: 'scorch',
+        removed: 'His knuckles turned',
+        span: /** @type {[number, number]} */ ([20, 41]),
+        why: {
+          hits: [{ text: 'His knuckles turned', source: 'structural', entry: 'trope:knuckles' }],
+          verdict: 'whole',
+          guards: [],
+        },
+      },
+    ]),
+  }
+  const wordIgnored = cutsBody(record, ['word:smelled', 'word:his knuckles turned'])
+  assert.ok(wordIgnored.includes('>Ignore pattern</button>'))
+  assert.ok(wordIgnored.includes('>Ignore trope</button>'))
+  assert.equal(wordIgnored.includes('disabled>Ignored'), false)
+  for (const ignoredKeys of [
+    ['pattern:/smelled/'],
+    ['/smelled/'],
+    ['trope:knuckles'],
+    ['knuckles'],
+  ]) {
+    assert.ok(cutsBody(record, ignoredKeys).includes('disabled>Ignored</button>'))
+  }
+})

@@ -146,6 +146,23 @@ function ignoreButton(key, ignored) {
 }
 
 /**
+ * Whether an entry button renders disabled. Pattern and trope entries
+ * filter only on their prefixed key or the raw pattern or trope behind it,
+ * so a word key on the hit surface must not disable their buttons; word
+ * and lemma buttons use every candidate key for the hit.
+ * @param {string} key
+ * @param {WhyHit} hit
+ * @param {ReadonlySet<string>} ignored
+ * @returns {boolean}
+ */
+function entryIgnored(key, hit, ignored) {
+  if (key.startsWith('pattern:'))
+    return ignored.has(key) || ignored.has(key.slice('pattern:'.length))
+  if (key.startsWith('trope:')) return ignored.has(key) || ignored.has(key.slice('trope:'.length))
+  return ignored.has(key) || hitCandidateKeys(hit).some((candidate) => ignored.has(candidate))
+}
+
+/**
  * Ignore buttons for one scorch cut, one per distinct entry among its hits.
  * Legacy hits recorded before entries existed key from their surface word
  * or their typed lemma; legacy pattern and structural hits get no button
@@ -170,9 +187,7 @@ function ignoreButtons(cut, ignored) {
           : null)
     if (!key || seen.has(key)) continue
     seen.add(key)
-    const isIgnored =
-      ignored.has(key) || hitCandidateKeys(hit).some((candidate) => ignored.has(candidate))
-    buttons.push(ignoreButton(key, isIgnored))
+    buttons.push(ignoreButton(key, entryIgnored(key, hit, ignored)))
   }
   return buttons.length > 0 ? ` ${buttons.join(' ')}` : ''
 }
