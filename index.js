@@ -1,4 +1,4 @@
-import { DEFAULTS } from './src/cut.js'
+import { DEFAULTS } from './src/cut/cut.js'
 import { buildDebugExport, builtinListText } from './src/debug-export.js'
 import {
   processAll,
@@ -15,7 +15,7 @@ import {
 } from './src/history.js'
 import { effectiveKeys, mergeIgnore, stampEntry, wordKey } from './src/ignore-store.js'
 import { builtinWords, effectiveOpaqueTags, splitList } from './src/lists/lists.js'
-import { loadScorer } from './src/model.js'
+import { loadScorer } from './src/cut/model.js'
 import { adoptionEntry, clearTicCache, findTics } from './src/tic.js'
 import {
   applySettings,

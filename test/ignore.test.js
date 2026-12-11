@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { DEFAULTS, fingerprintOf } from '../src/cut.js'
+import { DEFAULTS, fingerprintOf } from '../src/cut/cut.js'
 import {
   effectiveKeys,
   hitCandidateKeys,

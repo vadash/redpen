@@ -12,7 +12,7 @@
 /** @typedef {import('../types.js').Match} Match */
 /** @typedef {import('../types.js').ScorchContext} ScorchContext */
 
-import { MIN_CONTENT_WORDS_KEPT, MIN_WORDS_KEPT } from '../cut-text.js'
+import { MIN_CONTENT_WORDS_KEPT, MIN_WORDS_KEPT } from '../cut/cut-text.js'
 import { isStopWord, segmentWords } from '../text.js'
 // A kept function word left heading a deleted noun phrase (`lost her`,
 // `broke the`) is not a sentence. Tags decide, with the plain words as a

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { DEFAULTS, redpen } from '../../src/cut.js'
+import { DEFAULTS, redpen } from '../../src/cut/cut.js'
 import { EROTICA_PATTERNS } from '../../src/lists/list-erotica.js'
 import { assertSpanInvariant, scorer } from '../scorer.js'
 

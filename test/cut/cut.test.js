@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { DEFAULTS, fingerprintOf } from '../src/cut.js'
+import { DEFAULTS, fingerprintOf } from '../../src/cut/cut.js'
 
 test('settings fingerprint covers every default and normalizes list spellings', () => {
   const expected =

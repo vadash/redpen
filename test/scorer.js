@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { DEFAULTS, redpen } from '../src/cut.js'
+import { DEFAULTS, redpen } from '../src/cut/cut.js'
 import { pieces } from '../src/text.js'
 
 const scorer =

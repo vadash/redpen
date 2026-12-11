@@ -1,10 +1,10 @@
 // @ts-strict
 
-/** @typedef {import('./types.js').Range} Range */
-/** @typedef {import('./types.js').Score} Score */
-/** @typedef {import('./types.js').Settings} Settings */
-/** @typedef {import('./types.js').ModelDecision} ModelDecision */
-/** @typedef {import('./types.js').Cut} Cut */
+/** @typedef {import('../types.js').Range} Range */
+/** @typedef {import('../types.js').Score} Score */
+/** @typedef {import('../types.js').Settings} Settings */
+/** @typedef {import('../types.js').ModelDecision} ModelDecision */
+/** @typedef {import('../types.js').Cut} Cut */
 
 import {
   capitaliseAttributions,
@@ -14,10 +14,10 @@ import {
 } from './cut-finish.js'
 import { modelCuts } from './cut-model.js'
 import { plan } from './cut-scorch.js'
-import { effectiveOpaqueTags, splitList } from './lists/lists.js'
-import { removeRanges } from './markup.js'
-import { mapSpans, originalSurface } from './spans.js'
-import { HAS_WORD, mergeRanges } from './text.js'
+import { effectiveOpaqueTags, splitList } from '../lists/lists.js'
+import { removeRanges } from '../markup.js'
+import { mapSpans, originalSurface } from '../spans.js'
+import { HAS_WORD, mergeRanges } from '../text.js'
 /**
  * One report entry for `span`: `removed` is the trimmed original slice, so slice(span) reconciles with `removed` up to surrounding whitespace.
  * @param {string} text

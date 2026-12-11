@@ -49,7 +49,7 @@
  * @property {RecordStateName} state
  */
 
-import { fingerprintOf, redpen } from './cut.js'
+import { fingerprintOf, redpen } from './cut/cut.js'
 import { hitsIntersect } from './ignore-store.js'
 
 /**

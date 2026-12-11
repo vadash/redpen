@@ -2,13 +2,13 @@
 
 // Shared range and scanning primitives for the cut lanes: core spans,
 // blank tidying, markup masking for cleanup, and quote/tag gap scanning.
-/** @typedef {import('./types.js').Range} Range */
-/** @typedef {import('./types.js').Sentence} Sentence */
-/** @typedef {import('./types.js').Span} Span */
-/** @typedef {import('./types.js').Core} Core */
-/** @typedef {import('./types.js').ScorchPiece} ScorchPiece */
-/** @typedef {import('./types.js').Match} Match */
-/** @typedef {import('./types.js').ReadonlyRange} ReadonlyRange */
+/** @typedef {import('../types.js').Range} Range */
+/** @typedef {import('../types.js').Sentence} Sentence */
+/** @typedef {import('../types.js').Span} Span */
+/** @typedef {import('../types.js').Core} Core */
+/** @typedef {import('../types.js').ScorchPiece} ScorchPiece */
+/** @typedef {import('../types.js').Match} Match */
+/** @typedef {import('../types.js').ReadonlyRange} ReadonlyRange */
 
 import {
   CLOSING_QUOTES,
@@ -17,8 +17,8 @@ import {
   openTagEnd,
   parseMarkup,
   quoteRanges,
-} from './markup.js'
-import { blankRanges, overlaps, subtractRanges } from './text.js'
+} from '../markup.js'
+import { blankRanges, overlaps, subtractRanges } from '../text.js'
 
 const MIN_WORDS_KEPT = 3
 const MIN_CONTENT_WORDS_KEPT = 2

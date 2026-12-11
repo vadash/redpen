@@ -1,4 +1,4 @@
-import { pieces } from './text.js'
+import { pieces } from '../text.js'
 
 const MAX_TOKENS = 128
 // Vendored directory name under `3rdparty/`; upstream `dempfi/redpen-slop-11m`.
@@ -54,7 +54,7 @@ function windowSlice(subs, start, capacity, cls, sep) {
  * @param {number} cls
  * @param {number} sep
  * @param {string} text
- * @returns {{ found: import('./types.js').Piece[], rows: { ids: number[], owner: number[] }[] }}
+ * @returns {{ found: import('../types.js').Piece[], rows: { ids: number[], owner: number[] }[] }}
  */
 
 function windowRows(tokenizer, cls, sep, text) {
@@ -98,7 +98,7 @@ function accumulateProbs(probs, owner, logits, base) {
  * @param {number} cls
  * @param {number} sep
  * @param {string[]} texts
- * @returns {Promise<import('./types.js').ScoredPiece[][]>}
+ * @returns {Promise<import('../types.js').ScoredPiece[][]>}
  */
 async function batchRows(network, tensor, tokenizer, cls, sep, texts) {
   if (texts.length === 0) return []
@@ -151,7 +151,7 @@ async function batchRows(network, tensor, tokenizer, cls, sep, texts) {
  * @returns {string}
  */
 function localModelPath() {
-  const root = new URL('../3rdparty/', import.meta.url)
+  const root = new URL('../../3rdparty/', import.meta.url)
   if (root.protocol !== 'file:') return root.pathname
   return decodeURIComponent(root.pathname).replace(WINDOWS_DRIVE_PREFIX, '$1')
 }
@@ -188,7 +188,7 @@ export async function loadScorer(transformers, { onProgress } = {}) {
   const [cls, sep] = tokenizer.encode('')
   const tensor = (values, shape) => new Tensor('int64', BigInt64Array.from(values, BigInt), shape)
 
-  /** @type {import('./types.js').Score} */
+  /** @type {import('../types.js').Score} */
   const score = async (text) => (await batchRows(network, tensor, tokenizer, cls, sep, [text]))[0]
   score.batch = (texts) => batchRows(network, tensor, tokenizer, cls, sep, texts)
   return score

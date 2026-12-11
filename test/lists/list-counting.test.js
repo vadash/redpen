@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { DEFAULTS, redpen } from '../../src/cut.js'
+import { DEFAULTS, redpen } from '../../src/cut/cut.js'
 import { COUNTING_PATTERNS } from '../../src/lists/list-counting.js'
 import { scorer } from '../scorer.js'
 

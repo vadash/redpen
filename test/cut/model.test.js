@@ -3,10 +3,10 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 // biome-ignore lint/performance/noNamespaceImport: loadScorer takes the transformers namespace object
 import * as transformers from '@huggingface/transformers'
-import { DEFAULTS, redpen } from '../src/cut.js'
-import { loadScorer } from '../src/model.js'
+import { DEFAULTS, redpen } from '../../src/cut/cut.js'
+import { loadScorer } from '../../src/cut/model.js'
 const score = await loadScorer(transformers)
-const reference = JSON.parse(readFileSync(new URL('./reference.json', import.meta.url), 'utf8'))
+const reference = JSON.parse(readFileSync(new URL('../reference.json', import.meta.url), 'utf8'))
 
 test('browser-side scoring matches the PyTorch checkpoint on every reference sentence', async () => {
   for (const { text, offsets, probs } of reference) {

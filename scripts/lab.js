@@ -1,11 +1,11 @@
 import { readFile, readdir, stat, writeFile } from 'node:fs/promises'
 import { glob } from 'node:fs/promises'
 import { join } from 'node:path'
-import { DEFAULTS, redpen } from '../src/cut.js'
+import { DEFAULTS, redpen } from '../src/cut/cut.js'
 import { recordOf } from '../src/history.js'
 import { scanMarkup } from '../src/markup.js'
 import { buildDebugExport } from '../src/debug-export.js'
-import { loadScorer } from '../src/model.js'
+import { loadScorer } from '../src/cut/model.js'
 import process from 'node:process'
 const USAGE =
   'Usage: node scripts/lab.js <chat.jsonl|dir|glob> [...] [--threshold=N] [--scorch-opaque] [--erotica] [--summary-only] [--debug-out=path]'
