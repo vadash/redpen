@@ -84,7 +84,7 @@ import { GUARD_ORDER } from '../cut/cut-scorch-strands.js'
  * @property {number} repeatGated Cuts carrying at least one repeat-gated hit.
  */
 
-const VERSION = '9.0.0' // Keep in sync with manifest.json.
+const VERSION = '10.0.0' // Keep in sync with manifest.json.
 const PROMPT = [
   'Judge Redpen cuts. ⟦C#⟧ marks text Redpen deleted; the why-line after each reply gives its reason.',
   'For every cut decide correct (slop, or fragment left by a word cut) or wrong (good prose cut, or broken remainder).',

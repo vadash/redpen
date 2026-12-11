@@ -6,7 +6,7 @@
   "js": "index.js",
   "css": "style.css",
   "author": "dempfi",
-  "version": "9.0.0",
+  "version": "10.0.0",
   "homePage": "https://github.com/vadash/redpen",
   "auto_update": true
 }
