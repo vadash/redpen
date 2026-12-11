@@ -9,6 +9,8 @@ import { COPULA_FORMS, isGerund, isInfinitive, isNoun, uposOf } from '../src/sco
 // finite verb, else first verb), noun-phrase runs hang their modifiers off
 // the run head, and remaining words attach to the clause verb in order.
 // Contraction fragments (`'s`, `'ve`, `n't` pieces) read as cop/aux tokens.
+// Fake ≠ Electra labels: `prep`/`pobj`/`prt` here vs `case`/`obl`/`compound:prt` in the
+// real parse. Probe `loadScorer(...).udParse` before trusting label claims in arcRule work.
 
 const SUBORDINATORS = new Set([
   'until',
