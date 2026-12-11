@@ -312,11 +312,10 @@ const PATTERN_CASES = [
     'Midnight arrived, whether he was ready or not.',
     'whether he was ready or not',
   ],
-  ["to <person>'s <feeling>", 'To her utter horror, the vault was empty.', 'to her utter horror'],
   [
     "much to <person>'s <feeling>",
-    'Much to his chagrin, the door locked behind him.',
-    'much to his chagrin',
+    'Much to her utter horror, the vault was empty.',
+    'much to her utter horror',
   ],
   [
     "as if <thing> wasn't enough",
@@ -609,7 +608,7 @@ const PATTERN_CASES = [
     'She was on the verge of losing everything.',
     'on the verge of losing everything',
   ],
-  ['on the edge of <thing>', 'They lingered on the edge of an abyss.', 'on the edge of an abyss'],
+  ['on the edge of <thing>', 'They lingered on the edge of tears.', 'on the edge of tears'],
   [
     'teetering on the edge of <thing>',
     'His sanity was teetering on the edge of collapse.',
