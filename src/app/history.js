@@ -24,6 +24,7 @@
  * @property {number} failed
  * @property {number} recorded
  * @property {boolean} stopped
+ * @property {Error & { code?: string }} [error] Asset failure that stopped the batch, present only when stopped for that reason.
  * @property {number} total
  * @typedef {Object} RevertCounts
  * @property {number} restored
@@ -366,15 +367,23 @@ async function processAll(messages, score, settings, hooks) {
       counts.stopped = true
       break
     }
-    // biome-ignore lint/performance/noAwaitInLoops: messages process in order so cancellation and progress hooks observe each result before the next starts
-    const status = await processMessage(
-      message,
-      score,
-      settings,
-      index,
-      undefined,
-      priorTexts(messages, index),
-    )
+    let status
+    try {
+      // biome-ignore lint/performance/noAwaitInLoops: messages process in order so cancellation and progress hooks observe each result before the next starts
+      status = await processMessage(
+        message,
+        score,
+        settings,
+        index,
+        undefined,
+        priorTexts(messages, index),
+      )
+    } catch (error) {
+      if (/** @type {{ code?: string }} */ (error)?.code !== 'REDPEN_ASSET') throw error
+      counts.stopped = true
+      counts.error = /** @type {Error & { code?: string }} */ (error)
+      break
+    }
     if (status === 'cut') counts.cut++
     else if (status === 'clean') counts.clean++
     else if (status === 'failed') counts.failed++

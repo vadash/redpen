@@ -1,0 +1,88 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { runBatch } from '../../src/app/message-pipeline.js'
+import { DEFAULTS } from '../../src/cut/cut.js'
+import { fakeUdParse, scorer } from '../scorer.js'
+
+// finalize sweeps the chat DOM for cut buttons; an empty document keeps it inert.
+globalThis.document = /** @type {Document} */ (
+  /** @type {unknown} */ ({ querySelectorAll: () => [] })
+)
+
+const settings = { ...DEFAULTS, useDefaultWords: false, customWords: 'ledger', maxCutFraction: 1 }
+const worked = 'She crosses the room. Her breath hitches. He sets the cup down, jaw tight.'
+const workedResult = 'She crosses the room. He sets the cup down.'
+
+/** @param {string} text */
+const msg = (text) => ({
+  mes: text,
+  swipes: [text],
+  swipe_id: 0,
+  extra: {},
+  swipe_info: [{ extra: {} }],
+})
+
+/** Scorer whose UD parse fails asset-coded on slices containing `marker`. @param {string} marker */
+function assetScorer(marker) {
+  const udParse = (/** @type {string[]} */ texts) => {
+    if (texts.some((text) => text.includes(marker))) {
+      const error = /** @type {Error & { code?: string }} */ (new Error('model asset missing'))
+      error.code = 'REDPEN_ASSET'
+      throw error
+    }
+    return fakeUdParse(texts)
+  }
+  return scorer(['Her breath hitches', 'jaw tight'], 0.999, udParse)
+}
+
+test('runBatch saves earlier cuts and reports the stop when a later message hits an asset error', async () => {
+  const boom = 'Boom she puts the ledger down today now.'
+  const chat = [msg('A greeting.'), msg(worked), msg(boom), msg(worked)]
+  /** @type {string[]} */
+  const statuses = []
+  /** @type {unknown[][]} */
+  const errors = []
+  /** @type {number[]} */
+  const rendered = []
+  let saves = 0
+  const deps = {
+    batchRunning: false,
+    batchCancelled: false,
+    revertRunning: false,
+    chatChanged: false,
+    chatEpoch: 1,
+    processButton: null,
+    exportButton: null,
+    restoreButton: null,
+    ticsEl: null,
+    context: () => ({ chat }),
+    settings: () => settings,
+    loadedScorer: async () => assetScorer('Boom'),
+    setStatus: (/** @type {string} */ text) => statuses.push(text),
+    reportError: (/** @type {...unknown[]} */ ...args) => errors.push(args),
+    errorToast: () => undefined,
+    trySave: () => {
+      saves++
+      return Promise.resolve()
+    },
+    renderMessage: (/** @type {number} */ index) => rendered.push(index),
+    refreshCounts: () => undefined,
+  }
+  await runBatch(/** @type {Parameters<typeof runBatch>[0]} */ (/** @type {unknown} */ (deps)))
+  assert.equal(chat[1].mes, workedResult)
+  assert.equal(chat[2].mes, boom)
+  assert.equal(chat[3].mes, worked)
+  assert.deepEqual(rendered, [1])
+  assert.equal(saves, 1)
+  assert.equal(
+    statuses.at(-1),
+    'Cut 1 · Clean 0 · Failed 0 · Already processed 0 · Stopped at 1 of 3',
+  )
+  assert.equal(errors.length, 1)
+  assert.equal(/** @type {{ code?: string }} */ (errors[0][0]).code, 'REDPEN_ASSET')
+  assert.equal(errors[0][1], 'Redpen stopped the batch:')
+  assert.equal(
+    errors[0][2],
+    'Redpen stopped. Cuts made so far were saved; remaining replies were left unchanged.',
+  )
+})

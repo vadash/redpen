@@ -14,7 +14,7 @@ import {
   revertAll,
   writeRecord,
 } from '../../src/app/history.js'
-import { scorer } from '../scorer.js'
+import { fakeUdParse, scorer } from '../scorer.js'
 
 function trackingScorer(calls) {
   const base = scorer(['Her breath hitches', 'jaw tight'])
@@ -23,6 +23,21 @@ function trackingScorer(calls) {
     if (text.includes('Boom')) throw new Error('model down')
     return base(text)
   }
+}
+
+const PARSE_EXPLODED = /parse exploded/u
+
+/** @param {string} marker Slice text whose parse fails with an asset-coded error. */
+function assetScorer(marker) {
+  const udParse = (/** @type {string[]} */ texts) => {
+    if (texts.some((text) => text.includes(marker))) {
+      const error = /** @type {Error & { code?: string }} */ (new Error('model asset missing'))
+      error.code = 'REDPEN_ASSET'
+      throw error
+    }
+    return fakeUdParse(texts)
+  }
+  return scorer(['Her breath hitches', 'jaw tight'], 0.999, udParse)
 }
 
 const settings = { ...DEFAULTS, useDefaultWords: false, customWords: '', maxCutFraction: 1 }
@@ -305,6 +320,35 @@ test('eligibility takes precedence over a recorded greeting', async () => {
   assert.equal(greeting.mes, text)
   assert.notEqual(recordOf(greeting), null)
   assert.equal(cuttable.mes, workedResult)
+})
+
+test('processAll stops at an asset error, keeps earlier cuts, and carries the error', async () => {
+  const boom = 'Boom she puts the ledger down today now.'
+  const messages = [msg('A greeting.'), msg(worked), msg(boom), msg(worked)]
+  const counts = await processAll(messages, assetScorer('Boom'), {
+    ...settings,
+    customWords: 'ledger',
+  })
+  assert.equal(counts.cut, 1)
+  assert.equal(counts.stopped, true)
+  assert.equal(counts.total, 3)
+  assert.equal(counts.error?.code, 'REDPEN_ASSET')
+  assert.equal(messages[1].mes, workedResult)
+  assert.equal(messages[2].mes, boom)
+  assert.equal(messages[3].mes, worked)
+})
+
+test('processAll rethrows a non-asset parse error', async () => {
+  const crashing = scorer([], 0.999, () => {
+    throw new Error('parse exploded')
+  })
+  await assert.rejects(
+    processAll([msg('A greeting.'), msg('She puts the ledger down today now.')], crashing, {
+      ...settings,
+      customWords: 'ledger',
+    }),
+    PARSE_EXPLODED,
+  )
 })
 
 test('only the active swipe is applied and recorded', async () => {

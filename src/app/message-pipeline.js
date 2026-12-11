@@ -243,6 +243,13 @@ async function runBatch(deps) {
         await new Promise((wake) => setTimeout(wake, 0))
       },
     })
+    if (counts.error) {
+      deps.reportError(
+        counts.error,
+        'Redpen stopped the batch:',
+        'Redpen stopped. Cuts made so far were saved; remaining replies were left unchanged.',
+      )
+    }
     const attempted = counts.cut + counts.clean + counts.failed + counts.recorded
     let text =
       `Cut ${counts.cut} · Clean ${counts.clean} · Failed ${counts.failed}` +
