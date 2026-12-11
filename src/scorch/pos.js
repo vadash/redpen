@@ -817,6 +817,28 @@ const TRAP_ENTRIES = new Set([
   'white-hot',
   'worshiped',
   'slick',
+  // Everyday legal-reading forms: exact listed forms still cut, but lemma
+  // expansion to unlisted inflections (redeemed, owing, sovereigns) does not.
+  'owed',
+  'owes',
+  'assaulted',
+  'assaulting',
+  'oath',
+  'oaths',
+  'sovereign',
+  'sovereignty',
+  'treason',
+  'treasonous',
+  'covenant',
+  'covenants',
+  'redeem',
+  'redemption',
+  'justice',
+  'trial',
+  'trials',
+  'outlaw',
+  'outlawed',
+  'outlaws',
 ])
 /**
  * Typed lemmas of whole words parsed on their own: each word is tagged

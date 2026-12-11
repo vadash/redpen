@@ -338,3 +338,11 @@ export const EROTICA_PATTERNS = [
   String.raw`/\b(?:core|body|belly)\s+(?:ached|aching|throbbed|throbbing)\s+(?:desperately\s+|achingly\s+)?for\s+(?:friction|release|touch)\b/iu`,
   String.raw`/\b(?:breath|exhale)\s+(?:ghosted|ghosting|drifted|floated)\s+over\s+(?:his|her|their)\s+(?:neck|skin|collarbone|cheek|jaw|throat)\b/iu`,
 ]
+
+// First-hit exceptions in this pack: none. Every remaining erotica entry is
+// romance vocabulary that reads once as scene description, so only the
+// repeated habit across replies is slop.
+/** @type {string[]} */
+export const EROTICA_FIRST_PATTERNS = []
+/** @type {string[]} */
+export const EROTICA_FIRST_PLAIN_WORDS = []

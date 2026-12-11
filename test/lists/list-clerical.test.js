@@ -42,11 +42,6 @@ const PATTERN_CASES = [
   ['added it to my ledger', 'She added it to my ledger without a word.', 'added it to my ledger'],
   ['taking notes', 'He was taking notes on everything she said.', 'taking notes'],
   [
-    'filed away for later',
-    'She filed the slight tremor in his voice away for later.',
-    'filed the slight tremor in his voice away for later',
-  ],
-  [
     'filed under category',
     "He filed her sudden silence under things he wasn't supposed to ask about.",
     'filed her sudden silence under things',

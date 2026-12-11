@@ -3,6 +3,7 @@ import { buildDebugExport, builtinListText } from './src/app/debug-export.js'
 import {
   processAll,
   processMessage,
+  priorTexts,
   recordOf,
   recordsOf,
   recutTargets,
@@ -358,7 +359,14 @@ async function recutOne({ index, message, record }, score, options, epoch) {
   const mesAtStart = message.mes
   const swipeAtStart = swipeIndex(message)
   const probe = { mes: record.original }
-  const status = await processMessage(probe, score, options, index)
+  const status = await processMessage(
+    probe,
+    score,
+    options,
+    index,
+    undefined,
+    priorTexts(context().chat, index),
+  )
   if (epoch !== chatEpoch) return 'abort'
   if (context().chat[index] !== message) return 'skip'
   if (message.mes !== mesAtStart || swipeIndex(message) !== swipeAtStart) return 'skip'
@@ -674,10 +682,11 @@ async function onMessage(id, type) {
   if (!options.enabled || type === 'first_message') return
   const { chat } = context()
   const message = chat[id]
+  const priors = priorTexts(chat, id)
   if (!message || message.is_user || message.is_system || !message.mes) return
 
   try {
-    const status = await processMessage(message, await loadedScorer(), options, id, type)
+    const status = await processMessage(message, await loadedScorer(), options, id, type, priors)
     // The chat may have changed while the model loaded or scored; the old
     // message must not be rendered into, or saved over, the new chat.
     if (epoch !== chatEpoch) return

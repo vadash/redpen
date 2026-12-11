@@ -166,6 +166,34 @@ export function eligible(message, index) {
   return typeof message.mes === 'string' && message.mes.trim() !== ''
 }
 
+/** Number of previous eligible replies the repeat gate counts. Fixed in code, not a setting. */
+const PRIOR_WINDOW = 5
+
+/**
+ * Texts of the nearest eligible replies before `index`, oldest first, at most
+ * five. A prior counts from its recorded original while its record is valid
+ * (displayed text still equals the recorded result); diverged, restored,
+ * unprocessed, and stale-clone messages count from displayed text instead.
+ * @param {ChatMessage[]} chat
+ * @param {number} index
+ * @returns {string[]}
+ */
+export function priorTexts(chat, index) {
+  /** @type {string[]} */
+  const texts = []
+  for (let at = Math.min(index, chat.length) - 1; at >= 0 && texts.length < PRIOR_WINDOW; at--) {
+    const message = chat[at]
+    if (!message || !eligible(message, at)) continue
+    const record = recordOf(message)
+    texts.push(
+      record && message.mes === record.result && typeof record.original === 'string'
+        ? record.original
+        : message.mes,
+    )
+  }
+  return texts.reverse()
+}
+
 /**
  * One derivation of a message's record state from its current text. A
  * `continue` or `append` receipt that extends the recorded result is
@@ -267,9 +295,10 @@ export function recutTargets(chat, changedKeys, limit = 10) {
  * @param {Parameters<typeof redpen>[2]} settings
  * @param {number} [index]
  * @param {string} [type] MESSAGE_RECEIVED type (`continue` or `append` continue the same message)
+ * @param {string[]} [priors] Previous eligible replies' texts for the repeat gate, position-relative to `index`; absent means repeat-gated entries never fire.
  * @returns {Promise<'ineligible' | 'recorded' | 'failed' | 'cut' | 'clean'>}
  */
-export async function processMessage(message, score, settings, index, type) {
+export async function processMessage(message, score, settings, index, type, priors) {
   if (!eligible(message, index)) return 'ineligible'
   let original = message.mes
   const fingerprint = fingerprintOf(settings)
@@ -278,7 +307,7 @@ export async function processMessage(message, score, settings, index, type) {
   if (record) original = state === 'continued' ? record.original + appended : record.original
   const mesAtStart = message.mes
   const swipeAtStart = swipeIndex(message)
-  const result = await redpen(original, score, settings)
+  const result = await redpen(original, score, settings, priors)
   if (result.failed) return 'failed'
   if (message.mes !== mesAtStart || swipeIndex(message) !== swipeAtStart) return 'recorded'
   message.mes = result.text
@@ -319,7 +348,14 @@ export async function processAll(messages, score, settings, hooks) {
       break
     }
     // biome-ignore lint/performance/noAwaitInLoops: messages process in order so cancellation and progress hooks observe each result before the next starts
-    const status = await processMessage(message, score, settings, index)
+    const status = await processMessage(
+      message,
+      score,
+      settings,
+      index,
+      undefined,
+      priorTexts(messages, index),
+    )
     if (status === 'cut') counts.cut++
     else if (status === 'clean') counts.clean++
     else if (status === 'failed') counts.failed++

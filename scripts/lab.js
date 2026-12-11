@@ -89,12 +89,23 @@ function tagBalance(text) {
 function textsOf(source) {
   const texts = []
   let skipped = 0
+  let ordinal = -1
   for (const line of source.split(LINE_SPLIT)) {
     if (!line.trim()) continue
+    ordinal++
     try {
       const message = JSON.parse(line)
       const text = message ? (recordOf(message)?.original ?? message.mes) : undefined
-      if (!message || message.is_user || message.is_system || typeof text !== 'string' || !text) {
+      // Eligible semantics mirror the app: the first message in a file is
+      // the greeting, and user, system, and blank messages never count.
+      if (
+        !message ||
+        ordinal === 0 ||
+        message.is_user ||
+        message.is_system ||
+        typeof text !== 'string' ||
+        !text.trim()
+      ) {
         skipped++
         continue
       }
@@ -130,7 +141,12 @@ try {
       for (const [index, text] of texts.entries()) {
         messages++
         const before = tagBalance(text)
-        const { text: after, cuts } = await redpen(text, score, settings)
+        const { text: after, cuts } = await redpen(
+          text,
+          score,
+          settings,
+          texts.slice(Math.max(0, index - 5), index),
+        )
         const balance = tagBalance(after)
         if (after !== text) changed++
         if (!balance.balanced) unbalanced++

@@ -13,11 +13,7 @@ export const QUIPS_PATTERNS = [
   String.raw`/\bnot\s+just\s+anyone\s+can\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(?:nobody|no\s+one)\s+else\s+(?:would|could|seems\s+to)\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(?:nobody|no\s+one)\s+else\s+(?:\w+\s+){1,3}?like\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\b(?:nobody|no\s+one)\s+ever\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(?:(?:nobody|no\s+one)\s+in\s+their\s+right\s+mind|no\s+(?:sane|normal)\s+\w+)\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\bnot\s+(?:one|a\s+single)\s+\w+\b[^.!?\n…\u0022”»]*/iu`,
-  // Bounded tail: stop before a `, but` / ` while` second clause (DROPS-D).
-  String.raw`/\b(?:everyone|everybody)\s+else\b(?:(?!\s*,\s*but\b|\s+while\b)[^.!?\n…\u0022”»])*/iu`,
   String.raw`/\b(?:normal|ordinary|average)\s+(?:people|men|women|guys|girls|folks)\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bhalf\s+the\s+\w+(?:\s+\w+)?\s+(?:here|I\s+know)\s+would\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bonly\s+(?:you|he|she|it|we|they|a\s+\w+|an\s+\w+)\s+would\b[^.!?\n…\u0022”»]*/iu`,
@@ -32,7 +28,6 @@ export const QUIPS_PATTERNS = [
   String.raw`/\bwhat\s+(?:on\s+earth\s+)?makes\s+(?:you|him|her|them)\s+think\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bsince\s+when\s+(?:do|did|does|is|are|was|were)\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bhow\s+dare\s+(?:you|he|she|they|it)\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\b(?:\w+\s+){0,2}\w+\s+doesn['‘’]t\s+work\s+(?:like|that\s+way)\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\byou\s+aren['‘’]t\s+allowed\s+to\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(?:it['‘’]s\s+not|that['‘’]s\s+not|that\s+isn['‘’]t)\s+(?:your|his|her|their)\s+call\b[^.!?\n…\u0022”»]*/iu`,
   // Tight-contrast token class drops the adjudicated stray `[` (invalid
@@ -50,7 +45,6 @@ export const QUIPS_PATTERNS = [
   String.raw`/\b(?:it['‘’]s\s+not\s+up\s+to\s+you|not\s+up\s+to\s+you)\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\byou\s+can['‘’]t\s+decide\s+that\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bbeyond\s+a\s+shadow\s+of\s+a\s+doubt\s+that\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\bmore\s+\w+\s+than\s+[\w'-]+(?:\s+[\w'-]+){0,2}\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bmore\s+like\s+[\w'-]+(?:\s+[\w'-]+){0,2}\s+than\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bequal\s+parts\s+[\w'-]+(?:\s+[\w'-]+){0,2}\s+and\s+[\w'-]+\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bhalf\s+[\w'-]+(?:\s+[\w'-]+){0,2}\s*,\s*half\s+[\w'-]+\b[^.!?\n…\u0022”»]*/iu`,
@@ -94,3 +88,10 @@ export const QUIPS_PLAIN_WORDS = [
   'head versus heart',
   'heart and mind at war',
 ]
+
+// First-hit exceptions in this pack: none. Every remaining quips entry is a
+// usable dialogue formula once, so the habit across replies is the slop.
+/** @type {string[]} */
+export const QUIPS_FIRST_PATTERNS = []
+/** @type {string[]} */
+export const QUIPS_FIRST_PLAIN_WORDS = []

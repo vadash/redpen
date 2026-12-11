@@ -352,11 +352,6 @@ const PATTERN_CASES = [
     'within my jurisdiction',
   ],
   [
-    'you did in on at',
-    'You ate my yogurt, in the kitchen, on Tuesday, at midnight.',
-    'you ate my yogurt',
-  ],
-  [
     'circumstantial at best',
     'Your excuses are circumstantial at best.',
     'are circumstantial at best',
@@ -367,7 +362,7 @@ const PATTERN_CASES = [
 
 test('pattern cases cover every legal pattern entry', () => {
   assert.equal(PATTERN_CASES.length, LEGAL_PATTERNS.length)
-  assert.equal(PATTERN_CASES.length, 84)
+  assert.equal(PATTERN_CASES.length, 83)
 })
 
 for (const [label, sentence, anchor] of PATTERN_CASES) {

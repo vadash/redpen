@@ -1,7 +1,9 @@
 interface RedpenWhyHit {
   text: string
   source: string
+  entry?: string
   lemma?: string
+  repeatFrom?: number
 }
 
 interface RedpenScorchWhy {

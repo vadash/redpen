@@ -2,14 +2,6 @@
 // Melodrama pack: triple-repeat exclamations and stock formulas.
 /** @type {string[]} */
 export const MELODRAMA_PATTERNS = [
-  String.raw`/\b(okay|wait|stop|no|please|fine|come on|hold on|yes|yeah|hey|look|listen|stay|go|run|move|back|down|help|sorry|god|damn|shit|fuck|easy|slow|careful|calm|breathe|hold|enough|never|always|maybe|really|seriously|right|well|now|what|why|who|how|where|shh|hush|quiet|done|over|dead|gone|mine|hurry|faster|deeper|harder|closer|more|again)(?:,\s+|\s+-\s+|\s+)\1(?:,\s+|\s+-\s+|\s+)\1\b[.!?]?/iu`,
-  String.raw`/\b(okay|wait|stop|no|please|fine|come on|hold on|yes|yeah|hey|look|listen|stay|go|run|move|back|down|help|sorry|god|damn|shit|fuck|easy|slow|careful|calm|breathe|hold|enough|never|always|maybe|really|seriously|right|well|now|what|why|who|how|where|shh|hush|quiet|done|over|dead|gone|mine|hurry|faster|deeper|harder|closer|more|again|duck)[.!?]?\s+\1[.!?]?\s+\1[.!?]?(?=["”»]|\s|$)/iu`,
-  String.raw`/\b(okay|wait|stop|no|please|fine|come on|hold on|yes|yeah|hey|look|listen|stay|go|run|move|back|down|help|sorry|god|damn|shit|fuck|easy|slow|careful|calm|breathe|hold|enough|never|always|maybe|really|seriously|right|well|now|what|why|who|how|where|shh|hush|quiet|done|over|dead|gone|mine|hurry|faster|deeper|harder|closer|more|again|duck)(?:\.\.\.|…)\s*\1(?:\.\.\.|…)\s*\1\b[.!?]?/iu`,
-  String.raw`/\b(yes|look|listen)(?:—|-)\1(?:—|-)\1\b[.!?]?/iu`,
-  String.raw`/\b(come on|hold on|hang on|slow down|calm down|back off|back up|step back|stay back|get out|get back|get down|let go|let me go|trust me|believe me|listen to me|look at me|talk to me|stay with me|forgive me|spare me|save me|don['‘’]t move|don['‘’]t go|don['‘’]t leave|not yet|not now|not here|not again|never again|I['‘’]m sorry|I know|I see|I get it|I understand|oh god|my god|thank god|of course|all right|shut up|wake up|hurry up)(?:,\s+)\1\b[.!?]?/iu`,
-  String.raw`/\blike\s+[\w'-]+(?:\s+[\w'-]+){0,1},\s+[\w'-]+(?:\s+[\w'-]+){0,1},\s+and\s+[\w'-]+(?:\s+[\w'-]+){0,2}\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\blike\s+[\w'-]+(?:\s+[\w'-]+){0,1},\s+like\s+[\w'-]+(?:\s+[\w'-]+){0,1},\s+like\s+[\w'-]+(?:\s+[\w'-]+){0,2}\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\blike\s+[\w'-]+(?:\s+[\w'-]+){0,1}—[\w'-]+,\s+[\w'-]+,\s+and\s+[\w'-]+\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bas\s+[\w'-]+\s+as\s+[\w'-]+(?:\s+[\w'-]+){0,1},\s+as\s+[\w'-]+\s+as\s+[\w'-]+(?:\s+[\w'-]+){0,2}\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bas\s+[\w'-]+\s+as\s+[\w'-]+(?:\s+[\w'-]+){0,1}\s+and\s+as\s+[\w'-]+\s+as\s+[\w'-]+(?:\s+[\w'-]+){0,2}\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bas\s+[\w'-]+\s+as\s+[\w'-]+(?:\s+[\w'-]+){0,1},\s+yet\s+as\s+[\w'-]+\s+as\s+[\w'-]+(?:\s+[\w'-]+){0,2}\b[^.!?\n…\u0022”»]*/iu`,
@@ -30,9 +22,6 @@ export const MELODRAMA_PATTERNS = [
   String.raw`/\ba\s+flood\s+of\s+[\w'-]+(?:\s+[\w'-]+){0,2}\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\ba\s+torrent\s+of\s+[\w'-]+(?:\s+[\w'-]+){0,2}\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\ba\s+cascade\s+of\s+[\w'-]+(?:\s+[\w'-]+){0,2}\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\b(?:she|he|they|we|i|you)\s+couldn['‘’]t\s+help\s+but\s+[\w'-]+\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\b(?:she|he|they|we|i|you)\s+can['‘’]t\s+help\s+but\s+[\w'-]+\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\b(?:she|he|they|we|i|you)\s+could\s+not\s+help\s+but\s+[\w'-]+\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(?:she|he|they|we|i|you)\s+couldn['‘’]t\s+shake\s+the\s+feeling\s+that\s+[\w'-]+(?:\s+[\w'-]+){0,2}\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(?:she|he|they|we|i|you)\s+can['‘’]t\s+shake\s+the\s+feeling\s+that\s+[\w'-]+(?:\s+[\w'-]+){0,2}\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(?:she|he|they|we|i|you)\s+couldn['‘’]t\s+escape\s+the\s+feeling\s+that\s+[\w'-]+(?:\s+[\w'-]+){0,2}\b[^.!?\n…\u0022”»]*/iu`,
@@ -94,23 +83,14 @@ export const MELODRAMA_PATTERNS = [
   String.raw`/\b(?:a|an)\s+[\w'-]+(?:\s+[\w'-]+){0,1}\s+surged\s+through\s+(?:him|her|them|me|us|you)\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(?:a|an)\s+[\w'-]+(?:\s+[\w'-]+){0,1}\s+surges\s+through\s+(?:him|her|them|me|us|you)\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(?:a|an)\s+[\w'-]+(?:\s+[\w'-]+){0,1}\s+coursed\s+through\s+(?:him|her|them|me|us|you)\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\b(?:a|an)\s+[\w'-]+(?:\s+[\w'-]+){0,1}\s+gripped\s+(?:him|her|them|me|us|you)\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(?:a|an)\s+[\w'-]+(?:\s+[\w'-]+){0,1}\s+seized\s+(?:him|her|them|me|us|you)\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(?:a|an)\s+[\w'-]+(?:\s+[\w'-]+){0,1}\s+consumed\s+(?:him|her|them|me|us|you)\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(?:a|an)\s+[\w'-]+(?:\s+[\w'-]+){0,1}\s+threatened\s+to\s+[\w'-]+\s+(?:him|her|them|me|us|you)\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bno\s+matter\s+how\s+hard\s+(?:she|he|they|we|i|you)\s+tried\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bno\s+matter\s+how\s+hard\s+(?:she|he|they|we|i|you)\s+tries\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\bno\s+matter\s+what\s+(?:she|he|they|we|i|you)\s+did\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\bno\s+matter\s+what\s+(?:she|he|they|we|i|you)\s+does\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\bno\s+matter\s+how\s+much\s+(?:she|he|they|we|i|you)\s+[\w'-]+\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\bif\s+only\s+(?:she|he|they|we|i|you)\s+had\s+[\w'-]+\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bif\s+(?:she|he|they|we|i|you)\s+only\s+knew\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\ball\s+(?:she|he|they|we|i|you)\s+could\s+do\s+was\s+[\w'-]+\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\ball\s+(?:she|he|they|we|i|you)\s+can\s+do\s+is\s+[\w'-]+\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bthere\s+was\s+nothing\s+(?:she|he|they|we|i|you)\s+could\s+do\s+but\s+[\w'-]+\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bthere\s+is\s+nothing\s+(?:she|he|they|we|i|you)\s+can\s+do\s+but\s+[\w'-]+\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\b(?:she|he|they|we|i|you)\s+had\s+no\s+choice\s+but\s+to\s+[\w'-]+\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\b(?:she|he|they|we|i|you)\s+has\s+no\s+choice\s+but\s+to\s+[\w'-]+\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bthe\s+[\w'-]+\s+silence\s+between\s+(?:him|her|them|me|us|you)\s+was\s+[\w'-]+\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bthe\s+tension\s+between\s+(?:him|her|them|me|us|you)\s+was\s+[\w'-]+\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bthe\s+air\s+between\s+(?:him|her|them|me|us|you)\s+crackled\s+with\s+[\w'-]+(?:\s+[\w'-]+){0,2}\b[^.!?\n…\u0022”»]*/iu`,
@@ -143,6 +123,19 @@ export const MELODRAMA_PATTERNS = [
   String.raw`/\bthere\s+was\s+no\s+\w+ing\s+from\s+[\w'-]+(?:\s+[\w'-]+){0,2}\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b[\w'-]+(?:\s+[\w'-]+){0,2}\s+(?:threaten|threatens|threatened|threatening)\s+to\s+(?:consume|engulf|swallow)\s+(?:her|him|them|me|us)\b[^.!?\n…\u0022”»]*/iu`,
 ]
+
+// First-hit exceptions: these entries already repeat a word or phrase inside
+// one utterance, so a single occurrence is the habit, not a first use.
+/** @type {string[]} */
+export const MELODRAMA_FIRST_PATTERNS = [
+  String.raw`/\b(okay|wait|stop|no|please|fine|come on|hold on|yes|yeah|hey|look|listen|stay|go|run|move|back|down|help|sorry|god|damn|shit|fuck|easy|slow|careful|calm|breathe|hold|enough|never|always|maybe|really|seriously|right|well|now|what|why|who|how|where|shh|hush|quiet|done|over|dead|gone|mine|hurry|faster|deeper|harder|closer|more|again)(?:,\s+|\s+-\s+|\s+)\1(?:,\s+|\s+-\s+|\s+)\1\b[.!?]?/iu`,
+  String.raw`/\b(okay|wait|stop|no|please|fine|come on|hold on|yes|yeah|hey|look|listen|stay|go|run|move|back|down|help|sorry|god|damn|shit|fuck|easy|slow|careful|calm|breathe|hold|enough|never|always|maybe|really|seriously|right|well|now|what|why|who|how|where|shh|hush|quiet|done|over|dead|gone|mine|hurry|faster|deeper|harder|closer|more|again|duck)[.!?]?\s+\1[.!?]?\s+\1[.!?]?(?=["”»]|\s|$)/iu`,
+  String.raw`/\b(okay|wait|stop|no|please|fine|come on|hold on|yes|yeah|hey|look|listen|stay|go|run|move|back|down|help|sorry|god|damn|shit|fuck|easy|slow|careful|calm|breathe|hold|enough|never|always|maybe|really|seriously|right|well|now|what|why|who|how|where|shh|hush|quiet|done|over|dead|gone|mine|hurry|faster|deeper|harder|closer|more|again|duck)(?:\.\.\.|…)\s*\1(?:\.\.\.|…)\s*\1\b[.!?]?/iu`,
+  String.raw`/\b(yes|look|listen)(?:—|-)\1(?:—|-)\1\b[.!?]?/iu`,
+  String.raw`/\b(come on|hold on|hang on|slow down|calm down|back off|back up|step back|stay back|get out|get back|get down|let go|let me go|trust me|believe me|listen to me|look at me|talk to me|stay with me|forgive me|spare me|save me|don['‘’]t move|don['‘’]t go|don['‘’]t leave|not yet|not now|not here|not again|never again|I['‘’]m sorry|I know|I see|I get it|I understand|oh god|my god|thank god|of course|all right|shut up|wake up|hurry up)(?:,\s+)\1\b[.!?]?/iu`,
+]
+/** @type {string[]} */
+export const MELODRAMA_FIRST_PLAIN_WORDS = []
 
 /** @type {string[]} */
 export const MELODRAMA_PLAIN_WORDS = [

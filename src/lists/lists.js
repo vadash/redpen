@@ -1,12 +1,32 @@
 // @ts-strict
 
-import { BODY_PATTERNS, BODY_PLAIN_WORDS } from './list-body.js'
+import {
+  BODY_FIRST_PATTERNS,
+  BODY_FIRST_PLAIN_WORDS,
+  BODY_PATTERNS,
+  BODY_PLAIN_WORDS,
+} from './list-body.js'
 import { CLERICAL_PATTERNS, CLERICAL_PLAIN_WORDS } from './list-clerical.js'
 import { COUNTING_PATTERNS, COUNTING_PLAIN_WORDS } from './list-counting.js'
-import { EROTICA_PATTERNS, EROTICA_PLAIN_WORDS } from './list-erotica.js'
+import {
+  EROTICA_FIRST_PATTERNS,
+  EROTICA_FIRST_PLAIN_WORDS,
+  EROTICA_PATTERNS,
+  EROTICA_PLAIN_WORDS,
+} from './list-erotica.js'
 import { LEGAL_PATTERNS, LEGAL_PLAIN_WORDS } from './list-legal.js'
-import { MELODRAMA_PATTERNS, MELODRAMA_PLAIN_WORDS } from './list-melodrama.js'
-import { QUIPS_PATTERNS, QUIPS_PLAIN_WORDS } from './list-quips.js'
+import {
+  MELODRAMA_FIRST_PATTERNS,
+  MELODRAMA_FIRST_PLAIN_WORDS,
+  MELODRAMA_PATTERNS,
+  MELODRAMA_PLAIN_WORDS,
+} from './list-melodrama.js'
+import {
+  QUIPS_FIRST_PATTERNS,
+  QUIPS_FIRST_PLAIN_WORDS,
+  QUIPS_PATTERNS,
+  QUIPS_PLAIN_WORDS,
+} from './list-quips.js'
 
 const FLAG_CHAR = /[a-z]/iu
 
@@ -35,7 +55,7 @@ function regexEntryEnd(text, at) {
 }
 
 /** @type {string} */
-const DEFAULT_WORDS = `${[...CLERICAL_PLAIN_WORDS, ...LEGAL_PLAIN_WORDS, ...COUNTING_PLAIN_WORDS, ...QUIPS_PLAIN_WORDS, ...MELODRAMA_PLAIN_WORDS, ...BODY_PLAIN_WORDS, ...EROTICA_PLAIN_WORDS].join('|')}\n${[...CLERICAL_PATTERNS, ...LEGAL_PATTERNS, ...COUNTING_PATTERNS, ...QUIPS_PATTERNS, ...MELODRAMA_PATTERNS, ...BODY_PATTERNS, ...EROTICA_PATTERNS].join('\n')}`
+const DEFAULT_WORDS = `${[...CLERICAL_PLAIN_WORDS, ...LEGAL_PLAIN_WORDS, ...COUNTING_PLAIN_WORDS, ...QUIPS_FIRST_PLAIN_WORDS, ...QUIPS_PLAIN_WORDS, ...MELODRAMA_FIRST_PLAIN_WORDS, ...MELODRAMA_PLAIN_WORDS, ...BODY_FIRST_PLAIN_WORDS, ...BODY_PLAIN_WORDS, ...EROTICA_FIRST_PLAIN_WORDS, ...EROTICA_PLAIN_WORDS].join('|')}\n${[...CLERICAL_PATTERNS, ...LEGAL_PATTERNS, ...COUNTING_PATTERNS, ...QUIPS_FIRST_PATTERNS, ...QUIPS_PATTERNS, ...MELODRAMA_FIRST_PATTERNS, ...MELODRAMA_PATTERNS, ...BODY_FIRST_PATTERNS, ...BODY_PATTERNS, ...EROTICA_FIRST_PATTERNS, ...EROTICA_PATTERNS].join('\n')}`
 
 /** @type {string} */
 const DEFAULT_OPAQUE =
@@ -127,24 +147,79 @@ function escapeLiteral(text) {
 }
 
 /**
- * Built-in entries for the pack settings. The master switch
+ * @typedef {{ entry: string, pack: string }} TieredEntry
+ */
+
+/**
+ * Built-in entries split by tier, each tagged with its pack. Clerical,
+ * legal, and counting entries are first-hit, as are the gated packs'
+ * explicit first-hit exceptions; every other gated-pack entry is
+ * repeat-gated and cuts only on a prior-reply hit. The master switch
  * `useDefaultWords` disables every pack; each family pack defaults on
  * and leaves the pool only on an explicit `false`, so stored settings
  * keep the values they carry.
  * @param {{ useDefaultWords?: boolean, packClerical?: boolean, packLegal?: boolean, packCounting?: boolean, packQuips?: boolean, packMelodrama?: boolean, packBody?: boolean, packErotica?: boolean }} [settings]
+ * @returns {{ first: TieredEntry[], repeat: TieredEntry[] }}
+ */
+function tieredBuiltinWords(settings = {}) {
+  if (settings.useDefaultWords === false) return { first: [], repeat: [] }
+  /**
+   * @param {string} pack
+   * @param {string[]} entries
+   * @returns {TieredEntry[]}
+   */
+  const tagged = (pack, entries) => entries.map((entry) => ({ entry, pack }))
+  return {
+    first: [
+      ...(settings.packClerical === false
+        ? []
+        : tagged('clerical', [...CLERICAL_PLAIN_WORDS, ...CLERICAL_PATTERNS])),
+      ...(settings.packLegal === false
+        ? []
+        : tagged('legal', [...LEGAL_PLAIN_WORDS, ...LEGAL_PATTERNS])),
+      ...(settings.packCounting === false
+        ? []
+        : tagged('counting', [...COUNTING_PLAIN_WORDS, ...COUNTING_PATTERNS])),
+      ...(settings.packQuips === false
+        ? []
+        : tagged('quips', [...QUIPS_FIRST_PLAIN_WORDS, ...QUIPS_FIRST_PATTERNS])),
+      ...(settings.packMelodrama === false
+        ? []
+        : tagged('melodrama', [...MELODRAMA_FIRST_PLAIN_WORDS, ...MELODRAMA_FIRST_PATTERNS])),
+      ...(settings.packBody === false
+        ? []
+        : tagged('body', [...BODY_FIRST_PLAIN_WORDS, ...BODY_FIRST_PATTERNS])),
+      ...(settings.packErotica === false
+        ? []
+        : tagged('erotica', [...EROTICA_FIRST_PLAIN_WORDS, ...EROTICA_FIRST_PATTERNS])),
+    ],
+    repeat: [
+      ...(settings.packQuips === false
+        ? []
+        : tagged('quips', [...QUIPS_PLAIN_WORDS, ...QUIPS_PATTERNS])),
+      ...(settings.packMelodrama === false
+        ? []
+        : tagged('melodrama', [...MELODRAMA_PLAIN_WORDS, ...MELODRAMA_PATTERNS])),
+      ...(settings.packBody === false
+        ? []
+        : tagged('body', [...BODY_PLAIN_WORDS, ...BODY_PATTERNS])),
+      ...(settings.packErotica === false
+        ? []
+        : tagged('erotica', [...EROTICA_PLAIN_WORDS, ...EROTICA_PATTERNS])),
+    ],
+  }
+}
+
+/**
+ * Every built-in entry for the pack settings, both tiers flattened. Callers
+ * that only need the pool (listed-suppression, list display) keep the
+ * pre-tier shape; the tier split lives in `tieredBuiltinWords`.
+ * @param {{ useDefaultWords?: boolean, packClerical?: boolean, packLegal?: boolean, packCounting?: boolean, packQuips?: boolean, packMelodrama?: boolean, packBody?: boolean, packErotica?: boolean }} [settings]
  * @returns {string[]}
  */
 function builtinWords(settings = {}) {
-  if (settings.useDefaultWords === false) return []
-  return [
-    ...(settings.packClerical === false ? [] : [...CLERICAL_PLAIN_WORDS, ...CLERICAL_PATTERNS]),
-    ...(settings.packLegal === false ? [] : [...LEGAL_PLAIN_WORDS, ...LEGAL_PATTERNS]),
-    ...(settings.packCounting === false ? [] : [...COUNTING_PLAIN_WORDS, ...COUNTING_PATTERNS]),
-    ...(settings.packQuips === false ? [] : [...QUIPS_PLAIN_WORDS, ...QUIPS_PATTERNS]),
-    ...(settings.packMelodrama === false ? [] : [...MELODRAMA_PLAIN_WORDS, ...MELODRAMA_PATTERNS]),
-    ...(settings.packBody === false ? [] : [...BODY_PLAIN_WORDS, ...BODY_PATTERNS]),
-    ...(settings.packErotica === false ? [] : [...EROTICA_PLAIN_WORDS, ...EROTICA_PATTERNS]),
-  ]
+  const { first, repeat } = tieredBuiltinWords(settings)
+  return [...first.map(({ entry }) => entry), ...repeat.map(({ entry }) => entry)]
 }
 
 /**
@@ -180,13 +255,33 @@ function effectiveOpaqueTags(settings = {}) {
 }
 
 // biome-ignore lint/performance/noBarrelFile: this module is the public seam importers use; pack data lives in per-family modules so each entry has one home
-export { BODY_PATTERNS, BODY_PLAIN_WORDS } from './list-body.js'
+export {
+  BODY_FIRST_PATTERNS,
+  BODY_FIRST_PLAIN_WORDS,
+  BODY_PATTERNS,
+  BODY_PLAIN_WORDS,
+} from './list-body.js'
 export { CLERICAL_PATTERNS, CLERICAL_PLAIN_WORDS } from './list-clerical.js'
 export { COUNTING_PATTERNS, COUNTING_PLAIN_WORDS } from './list-counting.js'
-export { EROTICA_PATTERNS, EROTICA_PLAIN_WORDS } from './list-erotica.js'
+export {
+  EROTICA_FIRST_PATTERNS,
+  EROTICA_FIRST_PLAIN_WORDS,
+  EROTICA_PATTERNS,
+  EROTICA_PLAIN_WORDS,
+} from './list-erotica.js'
 export { LEGAL_PATTERNS, LEGAL_PLAIN_WORDS } from './list-legal.js'
-export { MELODRAMA_PATTERNS, MELODRAMA_PLAIN_WORDS } from './list-melodrama.js'
-export { QUIPS_PATTERNS, QUIPS_PLAIN_WORDS } from './list-quips.js'
+export {
+  MELODRAMA_FIRST_PATTERNS,
+  MELODRAMA_FIRST_PLAIN_WORDS,
+  MELODRAMA_PATTERNS,
+  MELODRAMA_PLAIN_WORDS,
+} from './list-melodrama.js'
+export {
+  QUIPS_FIRST_PATTERNS,
+  QUIPS_FIRST_PLAIN_WORDS,
+  QUIPS_PATTERNS,
+  QUIPS_PLAIN_WORDS,
+} from './list-quips.js'
 export {
   DEFAULT_OPAQUE,
   DEFAULT_WORDS,
@@ -196,4 +291,5 @@ export {
   structuralPacks,
   regexOf,
   splitList,
+  tieredBuiltinWords,
 }

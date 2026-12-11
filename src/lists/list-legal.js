@@ -707,7 +707,6 @@ const LEGAL_PATTERNS = [
   String.raw`/\bviolat(?:e|es)\s+clause\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+of\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bwaive\s+your\s+right\s+to\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bwithin\s+[^.!?\n…\u0022”»]*?\s+jurisdiction\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\byou\s+[\w'’-]+\s+[^,.!?\n…\u0022”»]+,\s+in\s+[^,.!?\n…\u0022”»]+,\s+on\s+[^,.!?\n…\u0022”»]+,\s+at\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(?:[\w'’-]+\s+){0,4}?(?:is|are)\s+circumstantial\s+at\s+best\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\brule\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s*:\s*[^.!?\n…\u0022”»]+/iu`,
   String.raw`/\brule\s+number\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s*:\s*[^.!?\n…\u0022”»]+/iu`,

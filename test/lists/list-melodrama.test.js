@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { DEFAULTS, redpen } from '../../src/cut/cut.js'
-import { MELODRAMA_PATTERNS } from '../../src/lists/list-melodrama.js'
+import { MELODRAMA_FIRST_PATTERNS, MELODRAMA_PATTERNS } from '../../src/lists/list-melodrama.js'
 import { assertSpanInvariant, scorer } from '../scorer.js'
 
 // Q17 example tests for the melodrama pack. The scorer is cold (every piece
@@ -12,11 +12,10 @@ import { assertSpanInvariant, scorer } from '../scorer.js'
 // carrying that span must appear in a cut's why payload. Each slop sentence
 // rides behind a clean carrier sentence, since a reply whose only sentence
 // falls is left untouched. All other family packs are off, so a cut here
-// can only come from a melodrama entry. The slice brief said 142 pattern
-// entries; the file carries 141 (the 142 converted templates plus the
-// pre-existing Slice A threatened-to-consume pattern and the
-// ellipsis-repeat pattern, minus 3 exact-duplicate widened pairs
-// removed at integration). The count test pins the real length.
+// can only come from a melodrama entry. Fifteen general-English false
+// positives were deleted in the frequency-gate calibration, and the five
+// repeat-shape patterns moved to the first-hit exceptions. The count test
+// pins patterns plus first-hit exceptions.
 //
 // Misses found on first run and resolved (each reported to Main):
 // - Pattern fixes in src/lists/list-melodrama.js (conversion bugs, adjudicated
@@ -69,7 +68,7 @@ const MELODRAMA_ONLY = {
   scorchFallback: 0.35,
 }
 
-const runMelodrama = (text) => redpen(text, scorer([]), MELODRAMA_ONLY)
+const runMelodrama = (text) => redpen(text, scorer([]), MELODRAMA_ONLY, [text])
 
 // One case per MELODRAMA_PATTERNS entry, in pack order: [label, adjudicated
 // example sentence, distinctive span]. Adjudicated examples come from
@@ -87,21 +86,6 @@ const PATTERN_CASES = [
     'double phrase repeat',
     'Listen to me, listen to me, you have to hear this.',
     'listen to me, listen to me',
-  ],
-  [
-    'like <thing>, <thing>, and <thing>',
-    'The news hit her like thunder, lightning, and hail all at once.',
-    'like thunder, lightning, and hail',
-  ],
-  [
-    'like <thing>, like <thing>, like <thing>',
-    'It tore through him like wildfire, like a hurricane, like the end of days.',
-    'like wildfire, like a hurricane',
-  ],
-  [
-    'like <thing>—<adj>, <adj>, and <adj>',
-    'His voice sounded like distant thunder—low, ominous, and unstoppable.',
-    'like distant thunder—low, ominous, and unstoppable',
   ],
   [
     'as <adj> as <thing>, as <adj> as <thing>',
@@ -175,21 +159,6 @@ const PATTERN_CASES = [
   ['a flood of <feeling>', 'Opening the box unleashed a flood of memories.', 'a flood of memories'],
   ['a torrent of <feeling>', 'A torrent of shame overwhelmed her.', 'a torrent of shame'],
   ['a cascade of <feeling>', 'A cascade of panic followed the announcement.', 'a cascade of panic'],
-  [
-    "couldn't help but <verb>",
-    "She couldn't help but admire his nerve.",
-    "couldn't help but admire",
-  ],
-  [
-    "can't help but <verb>",
-    "I can't help but wonder what would have happened.",
-    "can't help but wonder",
-  ],
-  [
-    'could not help but <verb>',
-    'He could not help but flinch at the accusation.',
-    'could not help but flinch',
-  ],
   [
     "couldn't shake the feeling that <thing>",
     "She couldn't shake the feeling that they were walking into a trap.",
@@ -479,7 +448,6 @@ const PATTERN_CASES = [
     'A wild euphoria coursed through her.',
     'a wild euphoria coursed through her',
   ],
-  ['gripped <person>', 'A paralyzing terror gripped him.', 'gripped him'],
   ['seized <person>', 'A sudden fury seized him.', 'a sudden fury seized him'],
   [
     'consumed <person>',
@@ -502,36 +470,10 @@ const PATTERN_CASES = [
     'no matter how hard he tries',
   ],
   [
-    'no matter what <person> did',
-    'No matter what they did, the storm kept closing in.',
-    'no matter what they did',
-  ],
-  [
-    'no matter what <person> does',
-    'No matter what she does, he refuses to trust her.',
-    'no matter what she does',
-  ],
-  [
-    'no matter how much <person> <verb>',
-    'No matter how much he begged, the gate stayed shut.',
-    'no matter how much he begged',
-  ],
-  [
-    'if only <person> had <verb>',
-    'If only she had listened before sunrise.',
-    'if only she had listened',
-  ],
-  [
     'if <person> only knew',
     'If you only knew what I sacrificed to bring you here.',
     'if you only knew',
   ],
-  [
-    'all <person> could do was <verb>',
-    'All he could do was watch the bridge burn.',
-    'all he could do was watch',
-  ],
-  ['all <person> can do is <verb>', 'All we can do is brace for impact.', 'all we can do is brace'],
   [
     'there was nothing <person> could do but <verb>',
     'There was nothing she could do but accept the terms.',
@@ -541,16 +483,6 @@ const PATTERN_CASES = [
     'there is nothing <person> can do but <verb>',
     'There is nothing I can do but wait.',
     'there is nothing i can do but wait',
-  ],
-  [
-    'had no choice but to <verb>',
-    'He had no choice but to draw the blade.',
-    'had no choice but to draw',
-  ],
-  [
-    'has no choice but to <verb>',
-    'She has no choice but to play along.',
-    'has no choice but to play',
   ],
   [
     'the <adj> silence between <person> was <adj>',
@@ -686,7 +618,7 @@ const PATTERN_CASES = [
 ]
 
 test('pattern cases cover every melodrama pattern entry', () => {
-  assert.equal(PATTERN_CASES.length, MELODRAMA_PATTERNS.length)
+  assert.equal(PATTERN_CASES.length, MELODRAMA_PATTERNS.length + MELODRAMA_FIRST_PATTERNS.length)
 })
 
 for (const [label, sentence, anchor] of PATTERN_CASES) {

@@ -280,7 +280,6 @@ export const CLERICAL_PATTERNS = [
   String.raw`/\bmental\s+note\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\badded\s+(?:it|that)\s+to\s+(?:my|the)\s+ledger\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\btak(?:e|es|ing)\s+notes\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\b(?:filed|logged|tucked|archived|stored)\s+[^.!?\n…\u0022”»]+?\s+away(?:\s+for\s+later|\s+under\s+[^.!?\n…\u0022”»]+?)?\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(?:filed|cataloged|indexed|logged|classified)\s+[^.!?\n…\u0022”»]+?\s+under\s+[^.!?\n…\u0022”»]+/iu`,
   String.raw`/\badded\s+[^.!?\n…\u0022”»]+?\s+to\s+(?:the|my|his|her|their)\s+(?:mental|emotional|internal)\s+ledger\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bentered(?:\s+[^.!?\n…\u0022”»]+?)?\s+into\s+the\s+(?:ledger|record|log|register|books)\s+of\s+(?:the|his|her|their|my)\s+(?:heart|mind|history)\b[^.!?\n…\u0022”»]*/iu`,

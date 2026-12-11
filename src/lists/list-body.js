@@ -2,7 +2,7 @@
 // Body pack: breath, jaw and knuckle tics
 /** @type {string[]} */
 export const BODY_PATTERNS = [
-  String.raw`/\bbreath (?:hitches|hitched|hitching)\b/iu`,
+  String.raw`/\b(?:breath|breaths) (?:hitches|hitched|hitching)\b/iu`,
   String.raw`/\bhitched breath\b/iu`,
   String.raw`/\bpupils (?:blown|blew|blow) wide\b/iu`,
   // Adjudicated muscle-in-jaw and possessive-jaw patterns folded into this
@@ -105,7 +105,7 @@ export const BODY_PATTERNS = [
   String.raw`/\b(?:he|she|they) (?:crack|cracks|cracked|cracking|pop|pops|popped|popping) (?:his|her|their) knuckles\b/iu`,
   String.raw`/\b(?:his|her|their) (?:cheeks|ears) (?:flush|flushes|flushed|flushing|burn|burns|burned|burning) (?:pink|red)\b/iu`,
   String.raw`/\b(?:he|she|they) (?:crick|cricks|cricked|cricking) (?:his|her|their) neck\b/iu`,
-  String.raw`/\b(?:breath|breaths)\s+(?:hitched|hitches|hitching|caught|catches|catching)\b/iu`,
+  String.raw`/\b(?:breath|breaths)\s+(?:caught|catches|catching)\b/iu`,
   String.raw`/\bpupils\s+(?:dilate|dilated|dilating|dilates)\b/iu`,
   String.raw`/\b(?:glassy|glazed|half-lidded|heavy-lidded|hooded)\s+eyes\b/iu`,
   String.raw`/\b(?:his|her|their)\s+(?:eyes|gaze)\s+(?:were|was|looked|grew|went)\s+(?:glassy|glazed|half-lidded|heavy-lidded|hooded)\b/iu`,
@@ -119,3 +119,10 @@ export const BODY_PATTERNS = [
 ]
 /** @type {string[]} */
 export const BODY_PLAIN_WORDS = ['nail-biting']
+
+// First-hit exceptions in this pack: none. Every body tell reads as a real
+// physical beat once, so only the repeated habit is slop.
+/** @type {string[]} */
+export const BODY_FIRST_PATTERNS = []
+/** @type {string[]} */
+export const BODY_FIRST_PLAIN_WORDS = []

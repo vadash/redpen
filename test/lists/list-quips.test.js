@@ -15,9 +15,10 @@ import { scorer } from '../scorer.js'
 // - #42: adjudicated "He didn't look so much angry as disappointed." —
 //   lacks the pattern's `not so much` anchor. Replaced with the faithful
 //   "He was not so much angry as disappointed."
-// The slice brief said 52 entries; the file carries 55 after trimming
-// 8 boundary patterns and the quote-attribution pattern as natural
-// dialogue. Count test pins the real 55.
+// Five general-English false positives (comparative `more <word> than`,
+// `not one/a single`, bare `everyone else`, `nobody ever`, and the
+// `doesn't work like/that way` frame) were deleted in the frequency-gate
+// calibration. Count test pins the real 50.
 
 const settings = {
   ...DEFAULTS,
@@ -35,8 +36,12 @@ const settings = {
 }
 
 const kept = 'He nods there. She sits down.'
-const run = async (sentence) =>
-  (await redpen(`He nods there. ${sentence} She sits down.`, scorer([]), settings)).text
+const run = async (sentence) => {
+  const text = `He nods there. ${sentence} She sits down.`
+  // Quips entries are repeat-gated, so the same text as its own prior opens
+  // the gate; first-hit entries fire regardless.
+  return (await redpen(text, scorer([]), settings, [text])).text
+}
 
 /** @type {Array<[string, string]>} */
 const cases = [
@@ -51,10 +56,7 @@ const cases = [
   ['not just anyone can', 'Not just anyone can walk past those wards.'],
   ['nobody else would', 'Nobody else would wait three hours in the rain.'],
   ['nobody else ... like you do', 'Nobody else lies like you do.'],
-  ['nobody ever', 'Nobody ever asks about the scars.'],
   ['nobody in their right mind', 'Nobody in their right mind drinks from that well.'],
-  ['not a single guard', 'Not a single guard noticed him slip past.'],
-  ['everyone else', 'Everyone else bowed when he entered.'],
   ['normal people', "Normal people don't keep a dagger under their pillow."],
   ['half the crew here would', 'Half the crew here would sell you out for coin.'],
   ['only you would', 'Only you would apologize to a man holding a gun on you.'],
@@ -69,7 +71,6 @@ const cases = [
   ['what makes you think', 'What makes you think you can outrun the crown?'],
   ['since when do you', 'Since when do you take orders from mercenaries?'],
   ['how dare you', 'How dare you set foot in this house.'],
-  ["loyalty doesn't work like", "Loyalty doesn't work like a coin toss."],
   ["you aren't allowed to", "You aren't allowed to quit halfway through."],
   ["it's not your call", "It's not your call to make."],
   ["it's not just fear, it's reverence", "It's not just fear, it's reverence."],
@@ -94,7 +95,6 @@ const cases = [
   ["it's not up to you", "It's not up to you."],
   ["you can't decide that", "You can't decide that for her."],
   ['beyond a shadow of a doubt that', 'He knew beyond a shadow of a doubt that she was lying.'],
-  ['more angry than afraid', 'He was more angry than afraid.'],
   ['more like a threat than a warning', 'It was more like a threat than a warning.'],
   ['equal parts butter and rage', 'The sauce was equal parts butter and rage.'],
   ['half sister, half stranger', 'She was half sister, half stranger to him.'],
@@ -111,7 +111,7 @@ const cases = [
 
 test('one test case per QUIPS_PATTERNS entry', () => {
   assert.equal(cases.length, QUIPS_PATTERNS.length)
-  assert.equal(cases.length, 55)
+  assert.equal(cases.length, 50)
 })
 
 for (const [index, [label, sentence]] of cases.entries()) {

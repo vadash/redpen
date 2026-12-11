@@ -43,7 +43,13 @@
 import { core, coreSpan } from './cut-model.js'
 import { lowercaseAfter, overlapsGuarded, trailingQuote } from './cut-text.js'
 import { lemmaKey, normalizeWordKey, patternKey, tropeKey, wordKey } from '../core/ignore-store.js'
-import { builtinWords, escapeLiteral, regexOf, splitList, structuralPacks } from '../lists/lists.js'
+import {
+  escapeLiteral,
+  regexOf,
+  splitList,
+  structuralPacks,
+  tieredBuiltinWords,
+} from '../lists/lists.js'
 import { LANES, parseMarkup } from '../core/markup.js'
 import { analyzeSentences, entryLemmas } from '../scorch/pos.js'
 import {
@@ -107,20 +113,97 @@ function matchers(words) {
   return found
 }
 
+// Matchers repeat verbatim across replies under one settings shape, so the
+// compiled lists are memoized by their joined entries and bounded like the
+// entry-lemma cache. Prior-reply detection reuses the same compiled lists.
+const MATCHER_CACHE_LIMIT = 64
+/** @type {Map<string, Matcher[]>} */
+const matcherCache = new Map()
 /**
- * Entry lemmas for the plain single-word entries that normalize by lemma;
- * phrases and regex entries keep their exact match. Empty when nothing is
- * eligible, so the caller can skip the reply parse entirely.
- * @param {string} masked
  * @param {string[]} words
- * @param {Piece[]} found
- * @returns {Promise<Set<string>>}
+ * @returns {Matcher[]}
  */
-function lemmaEntrySet(masked, words, found) {
-  const eligible = words.filter((word) => regexOf(word) === null && SINGLE_WORD.test(word))
-  if (eligible.length === 0 || found.length === 0 || !masked.trim())
-    return Promise.resolve(new Set())
-  return entryLemmas(eligible)
+function matchersFor(words) {
+  const key = words.join('\n')
+  const cached = matcherCache.get(key)
+  if (cached) return cached
+  const built = matchers(words)
+  if (matcherCache.size >= MATCHER_CACHE_LIMIT) {
+    const oldest = matcherCache.keys().next().value
+    if (oldest !== undefined) matcherCache.delete(oldest)
+  }
+  matcherCache.set(key, built)
+  return built
+}
+
+/** @type {Map<string, boolean>} */
+const entryRegexCache = new Map()
+/**
+ * Whether an entry is a `/.../flags` regex, memoized because tier lookup
+ * classifies every entry on every reply.
+ * @param {string} entry
+ * @returns {boolean}
+ */
+function entryIsRegex(entry) {
+  const cached = entryRegexCache.get(entry)
+  if (cached !== undefined) return cached
+  const found = regexOf(entry) !== null
+  if (entryRegexCache.size >= 4096) entryRegexCache.clear()
+  entryRegexCache.set(entry, found)
+  return found
+}
+
+// Structural tropes by name: indictment is first-hit under legal, while
+// knuckles and goldfish are repeat-gated body habits.
+/** @type {Record<string, TierInfo>} */
+const TROPE_TIERS = {
+  indictment: { tier: 'first', pack: 'legal' },
+  knuckles: { tier: 'repeat', pack: 'body' },
+  goldfish: { tier: 'repeat', pack: 'body' },
+}
+
+/**
+ * Plain single-word entries that normalize by lemma; phrases and regex
+ * entries keep their exact match.
+ * @param {string[]} entries
+ * @returns {string[]}
+ */
+function singleWordEntries(entries) {
+  return entries.filter((entry) => !entryIsRegex(entry) && SINGLE_WORD.test(entry))
+}
+
+/**
+ * Tier lookup by authored entry, registered custom first, then first-hit,
+ * then repeat-gated, so a duplicated entry string resolves to the higher
+ * tier and pack identity follows that winner. Regex entries key by the
+ * exact authored string; plain entries by normalized text.
+ * @param {string[]} custom
+ * @param {Array<{ entry: string, pack: string }>} first
+ * @param {Array<{ entry: string, pack: string }>} repeat
+ * @returns {{ regexByEntry: Map<string, TierInfo>, plainByNormalized: Map<string, TierInfo> }}
+ */
+function tierMaps(custom, first, repeat) {
+  /** @type {Map<string, TierInfo>} */
+  const regexByEntry = new Map()
+  /** @type {Map<string, TierInfo>} */
+  const plainByNormalized = new Map()
+  /**
+   * @param {'custom' | 'first' | 'repeat'} tier
+   * @param {string} pack
+   * @param {string} entry
+   */
+  const register = (tier, pack, entry) => {
+    if (entryIsRegex(entry)) {
+      if (!regexByEntry.has(entry)) regexByEntry.set(entry, { tier, pack })
+    } else {
+      const key = normalizeWordKey(entry)
+      if (!plainByNormalized.has(key)) plainByNormalized.set(key, { tier, pack })
+    }
+  }
+  for (const entry of custom) register('custom', 'custom', entry)
+  for (const { entry, pack } of first) register('first', pack, entry)
+  for (const { entry, pack } of repeat) register('repeat', pack, entry)
+  return { regexByEntry, plainByNormalized }
 }
 /**
  * Adds `candidates` to `matches` in place, skipping spans inside a label.
@@ -196,26 +279,210 @@ function matchIgnored(match, surface, ignored) {
 }
 
 /**
+ * @typedef {{ tier: 'custom' | 'first' | 'repeat', pack: string }} TierInfo
+ * @typedef {{ regexByEntry: Map<string, TierInfo>, plainByNormalized: Map<string, TierInfo>, customLemmas: Set<string>, firstLemmas: Set<string>, repeatLemmaPack: Map<string, string> }} TierLookup
+ */
+
+/**
+ * Resolves tier, pack, and gate identity on one match in place. Identity is
+ * pack plus the authored entry key the match already carries: the exact
+ * regex string for regex hits, the normalized surface for plain hits, the
+ * typed lemma for lemma hits, and the trope name for structural hits, so
+ * variants inside one authored entry share an identity and distinct
+ * entries never do. An unclassified match keeps first-hit behaviour rather
+ * than being silently swallowed by the gate.
+ * @param {Match} match
+ * @param {string} surface
+ * @param {TierLookup} lookup
+ * @param {Map<string, number>} gate
+ */
+function annotateTier(match, surface, lookup, gate) {
+  /** @type {TierInfo | undefined} */
+  let info
+  if (match.source === 'regex' && match.entry?.startsWith('pattern:')) {
+    info = lookup.regexByEntry.get(match.entry.slice('pattern:'.length))
+  } else if (match.source === 'lemma' && match.lemma) {
+    if (lookup.customLemmas.has(match.lemma)) info = { tier: 'custom', pack: 'custom' }
+    else if (lookup.firstLemmas.has(match.lemma)) info = { tier: 'first', pack: '' }
+    else if (lookup.repeatLemmaPack.has(match.lemma))
+      info = { tier: 'repeat', pack: lookup.repeatLemmaPack.get(match.lemma) ?? '' }
+  } else if (match.source === 'structural' && match.entry?.startsWith('trope:')) {
+    info = TROPE_TIERS[match.entry.slice('trope:'.length)]
+  } else {
+    info = lookup.plainByNormalized.get(normalizeWordKey(surface))
+  }
+  info ??= { tier: 'first', pack: '' }
+  match.tier = info.tier
+  match.pack = info.pack
+  if (info.tier === 'repeat') {
+    match.gateKey = `${info.pack}|${match.entry ?? normalizeWordKey(surface)}`
+    const from = gate.get(match.gateKey)
+    if (from !== undefined) match.repeatFrom = from
+  }
+}
+
+/**
+ * Repeat-gate identities found in prior replies, mapped to the first priors
+ * index carrying each identity. Detection mirrors current hit detection for
+ * word, regex, lemma, and structural entries, minus the ignore list: an
+ * ignored entry still counts textually in priors.
+ * @param {string[]} priors
+ * @param {Settings} settings
+ * @param {Matcher[]} repeatMatchers
+ * @param {TierLookup} lookup
+ * @param {boolean} bodyPackOn
+ * @returns {Promise<Map<string, number>>}
+ */
+async function repeatGateKeys(priors, settings, repeatMatchers, lookup, bodyPackOn) {
+  /** @type {Map<string, number>} */
+  const gate = new Map()
+  if (repeatMatchers.length === 0 && lookup.repeatLemmaPack.size === 0 && !bodyPackOn) return gate
+  /**
+   * @param {Match} match
+   * @param {number} at
+   */
+  const note = (match, at) => {
+    if (match.tier !== 'repeat' || !match.gateKey || gate.has(match.gateKey)) return
+    gate.set(match.gateKey, at)
+  }
+  for (const [at, priorText] of priors.entries()) {
+    if (typeof priorText !== 'string' || !priorText.trim()) continue
+    const lane = parseMarkup(priorText, {
+      opaqueTags: settings.opaqueTags,
+      scorchOpaque: settings.scorchOpaque,
+    }).lane(LANES.scorch)
+    const { masked, labels } = lane
+    for (const matcher of repeatMatchers) {
+      for (const matched of masked.matchAll(matcher.pattern)) {
+        const start = matched.index
+        const end = start + matched[0].length
+        if (end <= start || insideLabel(labels, start, end)) continue
+        /** @type {Match} */
+        const match = {
+          start,
+          end,
+          source: matcher.source,
+          entry:
+            matcher.source === 'regex' && matcher.entry
+              ? patternKey(matcher.entry)
+              : wordKey(masked.slice(start, end)),
+        }
+        annotateTier(match, masked.slice(start, end), lookup, gate)
+        note(match, at)
+      }
+    }
+    if (lookup.repeatLemmaPack.size === 0 && !bodyPackOn) continue
+    const found = textPieces(masked).filter((piece) => piece.word)
+    if (found.length === 0) continue
+    const ranges = sentences(masked).filter((range) =>
+      found.some((piece) => piece.start >= range.start && piece.start < range.end),
+    )
+    // biome-ignore lint/performance/noAwaitInLoops: priors are read in order and each parse is cached per sentence
+    const { pieces: tagged, structural } = await analyzeSentences(masked, ranges, {
+      packs: { legal: false, body: bodyPackOn },
+      pieces: found,
+    })
+    for (const piece of tagged) {
+      if (!lookup.repeatLemmaPack.has(piece.lemma)) continue
+      if (insideLabel(labels, piece.start, piece.end)) continue
+      /** @type {Match} */
+      const match = {
+        start: piece.start,
+        end: piece.end,
+        source: 'lemma',
+        entry: lemmaKey(piece.lemma),
+        lemma: piece.lemma,
+      }
+      annotateTier(match, masked.slice(piece.start, piece.end), lookup, gate)
+      note(match, at)
+    }
+    for (const span of structural) {
+      if (!span.trope || insideLabel(labels, span.start, span.end)) continue
+      /** @type {Match} */
+      const match = {
+        start: span.start,
+        end: span.end,
+        source: 'structural',
+        entry: tropeKey(span.trope),
+      }
+      annotateTier(match, masked.slice(span.start, span.end), lookup, gate)
+      note(match, at)
+    }
+  }
+  return gate
+}
+
+/**
  * @param {string} text
  * @param {Settings} settings
+ * @param {string[]} [priors] Previous replies' texts, source-selected and windowed by the caller; absent means repeat-gated entries never fire.
  * @returns {Promise<ScorchContext | null>}
  */
-async function scorchContext(text, settings) {
+async function scorchContext(text, settings, priors = []) {
   const custom = splitList(settings.customWords)
-  const words = [...new Set([...builtinWords(settings), ...custom])]
+  const tiers = tieredBuiltinWords(settings)
+  const firstWords = tiers.first.map(({ entry }) => entry)
+  const repeatWords = tiers.repeat.map(({ entry }) => entry)
   const packs = structuralPacks(settings)
   const needStructural = packs.legal || packs.body
-  if (words.length === 0 && !needStructural) return null
-  const patterns = matchers(words)
+  if (custom.length === 0 && firstWords.length === 0 && repeatWords.length === 0 && !needStructural)
+    return null
+  const customMatchers = matchersFor(custom)
+  const firstMatchers = matchersFor(firstWords)
+  const repeatMatchers = matchersFor(repeatWords)
+  const maps = tierMaps(custom, tiers.first, tiers.repeat)
 
   const lane = parseMarkup(text, {
     opaqueTags: settings.opaqueTags,
     scorchOpaque: settings.scorchOpaque,
   }).lane(LANES.scorch)
   const { masked, labels } = lane
+  const found = textPieces(masked).filter((piece) => piece.word)
+  // Entry lemmas by tier: one cached parse per entry subset, unioned for the
+  // current reply's lemma candidates. Skipped only when neither the current
+  // pieces nor the priors can produce a lemma hit.
+  const wantLemmas = found.length > 0 || priors.length > 0
+  /**
+   * @param {string[]} entries
+   * @returns {Promise<Set<string>>}
+   */
+  const lemmaSetOf = (entries) => {
+    const singles = singleWordEntries(entries)
+    return wantLemmas && singles.length > 0 ? entryLemmas(singles) : Promise.resolve(new Set())
+  }
+  const customLemmas = await lemmaSetOf(custom)
+  const firstLemmas = await lemmaSetOf(firstWords)
+  /** @type {Map<string, string>} */
+  const repeatLemmaPack = new Map()
+  for (const pack of [...new Set(tiers.repeat.map(({ pack: owner }) => owner))]) {
+    // biome-ignore lint/performance/noAwaitInLoops: pack lemma parses are cached and pack order decides identity winners
+    const packLemmas = await lemmaSetOf(
+      tiers.repeat.filter(({ pack: owner }) => owner === pack).map(({ entry }) => entry),
+    )
+    for (const typed of packLemmas)
+      if (!repeatLemmaPack.has(typed)) repeatLemmaPack.set(typed, pack)
+  }
+  const unionLemmas = new Set([...customLemmas, ...firstLemmas, ...repeatLemmaPack.keys()])
+  /** @type {TierLookup} */
+  const lookup = { ...maps, customLemmas, firstLemmas, repeatLemmaPack }
+  // Gate computation runs before hit matching on the current reply and
+  // reuses the compiled repeat matchers.
+  const gate =
+    priors.length > 0
+      ? await repeatGateKeys(priors, settings, repeatMatchers, lookup, packs.body)
+      : new Map()
+  /**
+   * @param {Match} match
+   * @returns {boolean}
+   */
+  const gateOpen = (match) =>
+    match.tier !== 'repeat' || (match.gateKey !== undefined && gate.has(match.gateKey))
+
   // A label alone (up to its colon) is protected; a match that reaches the
   // colon or runs past it, e.g. `Count: three`, is an intentional pattern.
-  const foundMatches = patterns
+  // Tier groups register custom, then first-hit, then repeat-gated, so the
+  // higher tier wins a shared span and entry.
+  const foundMatches = [...customMatchers, ...firstMatchers, ...repeatMatchers]
     .flatMap((matcher) =>
       [...masked.matchAll(matcher.pattern)].map((match) => {
         const start = match.index
@@ -237,26 +504,29 @@ async function scorchContext(text, settings) {
   const seenEntries = new Set()
   // Ignored word/regex matches drop here, before lemma candidates dedupe by
   // span, so an ignored pattern cannot swallow an unignored lemma on its span.
-  const matches = foundMatches.filter((match) => {
+  let matches = foundMatches.filter((match) => {
     const key = `${match.start}:${match.end}:${match.entry}`
     if (seenEntries.has(key)) return false
     seenEntries.add(key)
     return !matchIgnored(match, masked.slice(match.start, match.end), ignored)
   })
-  const found = textPieces(masked).filter((piece) => piece.word)
-  const entry = await lemmaEntrySet(masked, words, found)
+  for (const match of matches)
+    annotateTier(match, masked.slice(match.start, match.end), lookup, gate)
+  // Gate-closed repeat matches drop before lemma candidates dedupe by span,
+  // for the same reason ignored matches drop above.
+  matches = matches.filter(gateOpen)
   // Structural trope patterns are built-ins like WORD_PATTERNS, so they
   // follow the structural pack settings; the piece tags guard every partial cut below.
   // Lemmas, structural spans, and tags share one compromise parse per
   // sentence through the sentence cache.
-  if (entry.size === 0 && !needStructural && matches.length === 0) return null
+  if (unionLemmas.size === 0 && !needStructural && matches.length === 0) return null
   // Parse only sentences that can decide: wordless sentences carry no tags,
   // lemmas, or structural spans, and with no lemma/structural matches in
   // play only sentences holding a regex match decide at all.
   const allSentences = sentences(masked)
   const ranges = allSentences.filter((range) => {
     if (!found.some((piece) => piece.start >= range.start && piece.start < range.end)) return false
-    if (entry.size === 0 && !needStructural)
+    if (unionLemmas.size === 0 && !needStructural)
       return matches.some((match) => match.start < range.end && range.start < match.end)
     return true
   })
@@ -264,11 +534,11 @@ async function scorchContext(text, settings) {
     packs,
     pieces: found,
   })
-  if (entry.size > 0)
+  if (unionLemmas.size > 0)
     addMatches(
       labels,
       matches,
-      tagged.filter((piece) => entry.has(piece.lemma)),
+      tagged.filter((piece) => unionLemmas.has(piece.lemma)),
       'lemma',
     )
   if (needStructural)
@@ -281,8 +551,11 @@ async function scorchContext(text, settings) {
       })),
       'structural',
     )
+  for (const match of matches)
+    annotateTier(match, masked.slice(match.start, match.end), lookup, gate)
   const kept = matches.filter(
-    (match) => !matchIgnored(match, masked.slice(match.start, match.end), ignored),
+    (match) =>
+      gateOpen(match) && !matchIgnored(match, masked.slice(match.start, match.end), ignored),
   )
   if (kept.length === 0) return null
 
@@ -1649,6 +1922,7 @@ function whyFor(planned, text, start, end, surface = (from, to) => text.slice(fr
       source: match.source ?? 'word',
       ...(match.entry ? { entry: match.entry } : {}),
       ...(match.lemma ? { lemma: match.lemma } : {}),
+      ...(match.repeatFrom !== undefined ? { repeatFrom: match.repeatFrom } : {}),
     })),
     verdict: contributors.some((entry) => entry.whole) ? 'whole' : 'partial',
     guards: guardsOf(picked),
@@ -1681,10 +1955,11 @@ function scorchPlanned(context) {
  * @param {string} text
  * @param {Settings} settings
  * @param {((start: number, end: number) => string)} [surface] Slices lane-text ranges in original coordinates; defaults to the lane text itself.
+ * @param {string[]} [priors] Previous replies' texts for the repeat gate; absent means repeat-gated entries never fire.
  * @returns {Promise<{ ranges: Range[], whys: ScorchWhy[] }>}
  */
-async function plan(text, settings, surface) {
-  const context = await scorchContext(text, settings)
+async function plan(text, settings, surface, priors) {
+  const context = await scorchContext(text, settings, priors)
   if (!context) return { ranges: [], whys: [] }
   const planned = scorchPlanned(context)
 

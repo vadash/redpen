@@ -4,13 +4,14 @@ import { DEFAULTS } from '../../src/cut/cut.js'
 import {
   clearRecord,
   eligible,
+  priorTexts,
   processAll,
   processMessage,
   recordOf,
+  recutTargets,
   restorableCounts,
   restoreMessage,
   revertAll,
-  recutTargets,
   writeRecord,
 } from '../../src/app/history.js'
 import { scorer } from '../scorer.js'
@@ -638,4 +639,86 @@ test('recutTargets intersects a lemma hit via its bare word form', () => {
     recutTargets(chat, ['word:file']).map((target) => target.index),
     [1],
   )
+})
+
+test('priorTexts takes the five nearest eligible replies before the target', () => {
+  const reply = (text, extra = {}) => ({ mes: text, ...extra })
+  const chat = [
+    reply('greeting met his eyes'),
+    reply('first eligible reply met his eyes'),
+    reply('a user note', { is_user: true }),
+    reply('second eligible reply'),
+    reply('   '),
+    reply('third eligible reply'),
+    reply('fourth eligible reply'),
+    reply('fifth eligible reply'),
+    reply('sixth eligible reply'),
+    reply('the target reply'),
+  ]
+  assert.deepEqual(priorTexts(chat, 9), [
+    'second eligible reply',
+    'third eligible reply',
+    'fourth eligible reply',
+    'fifth eligible reply',
+    'sixth eligible reply',
+  ])
+  assert.deepEqual(priorTexts(chat, 1), [])
+  assert.deepEqual(priorTexts(chat, 0), [])
+})
+
+test('priorTexts counts a valid record original, displayed text otherwise', () => {
+  const valid = {
+    mes: 'cut result shown',
+    swipes: ['cut result shown'],
+    swipe_id: 0,
+    extra: {},
+    swipe_info: [{ extra: {} }],
+  }
+  writeRecord(valid, {
+    original: 'pre-cut original met his eyes',
+    result: 'cut result shown',
+    cuts: [],
+    spans: [],
+  })
+  const diverged = {
+    mes: 'hand edited displayed text',
+    swipes: ['hand edited displayed text'],
+    swipe_id: 0,
+    extra: {},
+    swipe_info: [{ extra: {} }],
+  }
+  writeRecord(diverged, {
+    original: 'stale original should not count',
+    result: 'recorded result',
+    cuts: [],
+    spans: [],
+  })
+  const chat = [{ mes: 'greeting words' }, valid, diverged, { mes: 'target reply' }]
+  assert.deepEqual(priorTexts(chat, 3), [
+    'pre-cut original met his eyes',
+    'hand edited displayed text',
+  ])
+})
+
+test('processAll opens the repeat gate from earlier replies in the same batch', async () => {
+  const gated = {
+    ...DEFAULTS,
+    useDefaultWords: true,
+    customWords: '',
+    opaqueTags: [],
+    packClerical: false,
+    packLegal: false,
+    packCounting: false,
+    packQuips: false,
+    packMelodrama: false,
+    packBody: true,
+    packErotica: false,
+  }
+  const first = msg('He nods there. She met his eyes across the room.')
+  const second = msg('He nods there. She met his eyes across the room.')
+  const chat = [{ mes: 'greeting words' }, first, second]
+  const counts = await processAll(chat, scorer([]), gated)
+  assert.equal(first.mes, 'He nods there. She met his eyes across the room.')
+  assert.equal(second.mes, 'He nods there.')
+  assert.deepEqual({ cut: counts.cut, clean: counts.clean }, { cut: 1, clean: 1 })
 })

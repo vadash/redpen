@@ -70,6 +70,10 @@
  * @property {MatchSource} [source] How the match was found; unset on range-only stand-ins built inside verdicts.
  * @property {string} [entry] Primary ignore key for this match.
  * @property {string} [lemma] Typed piece lemma, present only on lemma matches.
+ * @property {'custom' | 'first' | 'repeat'} [tier] Frequency tier resolved for this match; unset on verdict stand-ins.
+ * @property {string} [pack] Built-in pack that owns the entry, or `custom`.
+ * @property {string} [gateKey] Repeat-gate identity (pack plus entry) for repeat-tier matches.
+ * @property {number} [repeatFrom] Index into the priors array whose text first opened the gate for this hit.
  * @typedef {Object} ScorchDecision
  * @property {boolean} whole
  * @property {Range[]} ranges
@@ -89,6 +93,7 @@
  * @property {string} source
  * @property {string} [entry] Primary ignore key that produced this hit.
  * @property {string} [lemma]
+ * @property {number} [repeatFrom] Priors index that opened the frequency gate for this hit; present only on repeat-gated hits.
  * @typedef {Object} ScorchWhy
  * @property {WhyHit[]} hits
  * @property {'partial' | 'whole'} verdict

@@ -439,9 +439,10 @@ function cleanup(text, opaqueTags) {
  * @param {string} text
  * @param {ModelDecision[]} model
  * @param {Settings} settings
+ * @param {string[]} [priors] Previous replies' texts for the repeat gate, applied after the model lane.
  * @returns {Promise<{ text: string, cuts: Cut[], spans: Range[], failed: boolean }>}
  */
-async function applyCuts(text, model, settings) {
+async function applyCuts(text, model, settings, priors) {
   const modelRanges = model.flatMap((cut) => cut.ranges)
   const heads = model.flatMap((cut) =>
     cut.kind === 'head' || cut.kind === 'both' ? [cut.ranges[0]] : [],
@@ -449,7 +450,7 @@ async function applyCuts(text, model, settings) {
   const removal = modelRanges.length > 0 ? removeRanges(text, modelRanges) : null
   const intermediate = removal ? capitaliseHeads(text, heads, modelRanges, removal) : text
   const dropped = removal?.dropped ?? []
-  const planned = await plan(intermediate, settings, originalSurface(text, dropped))
+  const planned = await plan(intermediate, settings, originalSurface(text, dropped), priors)
   const scorchCuts = planned.ranges
     .map((range, at) => ({ ...cutOf(intermediate, 'scorch', range), why: planned.whys[at] }))
     .filter((cut) => cut.removed)
@@ -479,9 +480,10 @@ async function applyCuts(text, model, settings) {
  * @param {string} text
  * @param {Score} score
  * @param {Partial<Settings>} [settings]
+ * @param {string[]} [priors] Previous eligible replies' texts, already source-selected and windowed by the caller; absent or empty means repeat-gated entries never fire.
  * @returns {Promise<{ text: string, cuts: Cut[], spans: Range[], failed: boolean }>}
  */
-export async function redpen(text, score, settings = DEFAULTS) {
+export async function redpen(text, score, settings = DEFAULTS, priors = []) {
   const config = configOf(settings)
   /** @type {ModelDecision[]} */
   let model
@@ -492,7 +494,7 @@ export async function redpen(text, score, settings = DEFAULTS) {
     console.error('redpen: scorer failed', error)
     return { text, cuts: [], spans: [], failed: true }
   }
-  return applyCuts(text, model, config)
+  return applyCuts(text, model, config, priors)
 }
 
 /** @type {Readonly<Settings>} */

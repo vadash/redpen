@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { builtinWords, splitList, structuralPacks } from '../../src/lists/lists.js'
+import {
+  builtinWords,
+  splitList,
+  structuralPacks,
+  tieredBuiltinWords,
+} from '../../src/lists/lists.js'
 
 test('splitList accepts pipes, newlines, or arrays, then trims and dedupes', () => {
   assert.deepEqual(splitList('law | legal\nlegal\n\nrules'), ['law', 'legal', 'rules'])
@@ -81,4 +86,18 @@ test('structural packs follow master, legal and body gates', () => {
     legal: false,
     body: false,
   })
+})
+
+test('tiered pool partitions every built-in entry exactly once', () => {
+  const { first, repeat } = tieredBuiltinWords({})
+  const firstEntries = first.map(({ entry }) => entry)
+  const repeatEntries = repeat.map(({ entry }) => entry)
+  assert.deepEqual(new Set([...firstEntries, ...repeatEntries]), new Set(builtinWords({})))
+  assert.equal(new Set(firstEntries).size, firstEntries.length)
+  assert.equal(new Set(repeatEntries).size, repeatEntries.length)
+  assert.ok(firstEntries.some((entry) => entry.includes('(okay|wait|stop')))
+  assert.ok(repeatEntries.some((entry) => entry.includes('hitches')))
+  assert.deepEqual(tieredBuiltinWords({ useDefaultWords: false }), { first: [], repeat: [] })
+  const noBody = tieredBuiltinWords({ packBody: false })
+  assert.ok(!noBody.repeat.some(({ pack }) => pack === 'body'))
 })

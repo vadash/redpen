@@ -55,7 +55,7 @@ const EROTICA_ONLY = {
   customWords: '',
 }
 
-const runErotica = (text) => redpen(text, scorer([]), EROTICA_ONLY)
+const runErotica = (text) => redpen(text, scorer([]), EROTICA_ONLY, [text])
 
 // [label, example sentence, distinctive span]. The span is the pattern's
 // fixed text, so it must sit inside the regex hit whenever it fires.
