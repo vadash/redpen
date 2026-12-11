@@ -946,6 +946,18 @@ for (const [group, entry, sentence] of PLAIN_CASES) {
   })
 }
 
+test('literal dam broke does not cut even with priors', async () => {
+  const text = `${CARRIER} The dam broke and water flooded the valley today.`
+  const result = await runMelodrama(text)
+  assert.deepEqual(result, { text, cuts: [], spans: [], failed: false })
+})
+
+test('literal armor cracked does not cut even with priors', async () => {
+  const text = `${CARRIER} His armor cracked under the hammer blow today.`
+  const result = await runMelodrama(text)
+  assert.deepEqual(result, { text, cuts: [], spans: [], failed: false })
+})
+
 test('melodrama pack off spares a melodrama sentence', async () => {
   const text = `${CARRIER} She was drawn to him like a moth to a flame.`
   const result = await redpen(text, scorer([]), { ...MELODRAMA_ONLY, packMelodrama: false })

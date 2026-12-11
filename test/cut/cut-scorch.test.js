@@ -1584,34 +1584,33 @@ test('repeat gate counts lemma variants across singular and plural surfaces', as
     packBody: false,
     packErotica: true,
   }
-  const singular =
-    'He nods there. Aftershock warmth lingered in his chest today now. She sits down.'
-  const plural =
-    'He nods there. Aftershocks of warmth lingered in his chest today now. She sits down.'
-  const singularPrior = 'Aftershock warmth lingered in his chest back then today.'
-  const pluralPrior = 'Aftershocks of warmth lingered in his chest back then today.'
+  const singular = 'He nods there. Her ministration eased his pain today today. She sits down.'
+  const plural = 'He nods there. His ministrations eased her pain today today. She sits down.'
+  const singularPrior = 'Her ministration eased his pain back then today.'
+  const pluralPrior = 'His ministrations eased her pain back then today.'
   assert.equal(
-    (await gatedRun(singular, [pluralPrior], erotica)).text.includes('Aftershock'),
+    (await gatedRun(singular, [pluralPrior], erotica)).text.includes('ministration'),
     false,
   )
   assert.equal(
-    (await gatedRun(plural, [singularPrior], erotica)).text.includes('Aftershocks'),
+    (await gatedRun(plural, [singularPrior], erotica)).text.includes('ministrations'),
     false,
   )
 })
 
-test('repeat gate boundary: noun lusts produces no hit, so it cannot count as a prior', async () => {
-  // Entry lemmas are parsed from bare words, so the `lust` entry carries only
-  // a V:lust reading; sentential noun `lusts` lemmatizes N:lust and hits
-  // nothing in current detection either. Counting mirrors that exactly.
+test('repeat gate boundary: noun ravishes produces no hit, so it cannot count as a prior', async () => {
+  // Entry lemmas are parsed from bare words, so the `ravished` entry carries
+  // only a V:ravish reading; sentential noun `ravishes` lemmatizes N:ravish
+  // and hits nothing in current detection either. Counting mirrors that
+  // exactly. (Slice 2 audit: replaces the deleted `lust` entry boundary.)
   const erotica = {
     ...gateSettings,
     packBody: false,
     packErotica: true,
   }
-  const current = 'He nods there. A sudden lust rose in him today now. She sits down.'
-  const pluralPrior = 'Old lusts rose in him back then today.'
-  assert.equal((await gatedRun(current, [pluralPrior], erotica)).text, current)
-  const exactPrior = 'A sudden lust rose in him back then today.'
+  const current = 'He nods there. She felt ravished by the song today today. She sits down.'
+  const nounPrior = 'The ravishes of the storm showed back then today.'
+  assert.equal((await gatedRun(current, [nounPrior], erotica)).text, current)
+  const exactPrior = 'She felt ravished by the hymn back then today.'
   assert.notEqual((await gatedRun(current, [exactPrior], erotica)).text, current)
 })

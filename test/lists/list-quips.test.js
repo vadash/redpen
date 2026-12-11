@@ -18,7 +18,8 @@ import { scorer } from '../scorer.js'
 // Five general-English false positives (comparative `more <word> than`,
 // `not one/a single`, bare `everyone else`, `nobody ever`, and the
 // `doesn't work like/that way` frame) were deleted in the frequency-gate
-// calibration. Count test pins the real 50.
+// calibration, and the everyday `more like ... than` resemblance
+// comparative in the Slice 2 audit. Count test pins the real 49.
 
 const settings = {
   ...DEFAULTS,
@@ -95,7 +96,6 @@ const cases = [
   ["it's not up to you", "It's not up to you."],
   ["you can't decide that", "You can't decide that for her."],
   ['beyond a shadow of a doubt that', 'He knew beyond a shadow of a doubt that she was lying.'],
-  ['more like a threat than a warning', 'It was more like a threat than a warning.'],
   ['equal parts butter and rage', 'The sauce was equal parts butter and rage.'],
   ['half sister, half stranger', 'She was half sister, half stranger to him.'],
   ['part soldier, part poet', 'He was part soldier, part poet at heart.'],
@@ -111,7 +111,7 @@ const cases = [
 
 test('one test case per QUIPS_PATTERNS entry', () => {
   assert.equal(cases.length, QUIPS_PATTERNS.length)
-  assert.equal(cases.length, 50)
+  assert.equal(cases.length, 49)
 })
 
 for (const [index, [label, sentence]] of cases.entries()) {
@@ -143,5 +143,15 @@ test("tight contrast across sentences does not cut (isn't ... it's)", async () =
 
 test('loose not-just-but without copula anchor does not cut', async () => {
   const sentence = 'Not just fear, but reverence filled him.'
+  assert.equal(await run(sentence), `He nods there. ${sentence} She sits down.`)
+})
+
+test('everyday resemblance comparative does not cut even with priors', async () => {
+  const sentence = 'It was more like a threat than a warning today.'
+  assert.equal(await run(sentence), `He nods there. ${sentence} She sits down.`)
+})
+
+test('literal predator and prey does not cut even with priors', async () => {
+  const sentence = 'In the marsh, predator and prey kept their balance.'
   assert.equal(await run(sentence), `He nods there. ${sentence} She sits down.`)
 })

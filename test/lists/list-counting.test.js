@@ -79,7 +79,7 @@ const cases = [
   'Another notch on the mental scoreboard.',
   'One more for the running count.',
   'Counting three heartbeats, she let the silence stretch.',
-  'Every second ticked by—one, two, three.',
+  'Every second ticked by while he counted her stolen breaths.',
   'On the count of three, he expected another excuse.',
   'One... two... three... right on cue, he blinked.',
   "Strike four: you didn't call.",
@@ -96,7 +96,6 @@ const cases = [
   'Count them: three empty promises.',
   'First: the hesitation. Second: the deflection.',
   "One: you're wrong. Two: you're loud.",
-  'Fourth: you forgot the password again.',
   'Oh for four, pal.',
   'Me: three. You: zero.',
   'Score: two to one in her favor.',
@@ -121,13 +120,11 @@ const cases = [
   "Five—no, six times he'd glanced at the door.",
   'Four, make that five apologies.',
   'Wait, make it seven.',
-  'Every second counted, and he was wasting them.',
   'Not a single flinch escaped her count.',
   'She kept a mental tick for every time he looked away.',
   'Another shrug to add to the count.',
   "That wasn't three lies, it was four.",
   "He told himself he wasn't counting, except he was at six already.",
-  'Ninety-nine percent of people would notice.',
 ]
 
 test('one adjudicated example per counting pattern', () => {
@@ -145,7 +142,8 @@ cases.forEach((sentence, index) => {
 // Bare ordinary counts are not scorekeeping: no cut. The first four are the
 // exact spared-guard sentences from the counting tests in cut-scorch.test.js
 // ('i counted only cuts...' and 'counted, rules variants...'), the next two
-// are its tally-fragment guards, the last two are plain-count forms.
+// are its tally-fragment guards, then plain-count forms and the Slice 2
+// ordinary-prose counterexamples for narrowed/deleted patterns.
 const spared = [
   'I counted forty seconds before the door opened.',
   'I counted on him today now, she said slowly.',
@@ -155,6 +153,14 @@ const spared = [
   'We count three horses in the field.',
   'She knocked three times.',
   'He counted to ten just now.',
+  'The score was four to two at halftime today.',
+  'One more for the road, she said, pouring another cup.',
+  'Another notch on the belt and he would call it a day.',
+  'Ninety percent of voters would notice the change.',
+  'Fourth: add the flour and stir well today.',
+  'Strike one of the match heads against the box today.',
+  'Every penny counted toward the rent today.',
+  'Every minute ticked by as they waited today now.',
 ]
 
 test('bare ordinary counts are spared', async () => {

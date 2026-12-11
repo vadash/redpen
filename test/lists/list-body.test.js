@@ -435,3 +435,29 @@ test('packBody off spares a body sentence', async () => {
   const result = await redpen(text, scorer([]), { ...BODY_ONLY, packBody: false })
   assert.equal(result.text, text)
 })
+
+test('first-person bite-lip tell is repeat-gated, not first-hit', async () => {
+  const text = `${CARRIER} I bit my lip as the letter ended today now.`
+  assert.deepEqual(await redpen(text, scorer([]), BODY_ONLY, []), {
+    text,
+    cuts: [],
+    spans: [],
+    failed: false,
+  })
+  const gated = await runBody(text)
+  assert.equal(gated.text.includes('bit my lip'), false)
+  assertSpanInvariant(text, gated.cuts)
+})
+
+test('second-person bite-lip tell gates from a matching prior', async () => {
+  const text = `${CARRIER} You bit your lip as the letter ended today now.`
+  assert.deepEqual(await redpen(text, scorer([]), BODY_ONLY, []), {
+    text,
+    cuts: [],
+    spans: [],
+    failed: false,
+  })
+  const gated = await runBody(text)
+  assert.equal(gated.text.includes('bit your lip'), false)
+  assertSpanInvariant(text, gated.cuts)
+})

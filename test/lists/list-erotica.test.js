@@ -263,7 +263,6 @@ for (const [label, sentence, anchor] of PATTERN_CASES) {
 // entry must leave the result and appear as an exact word-sourced hit.
 const PLAIN_CASES = [
   ['slice-a plain', 'guttural', 'A guttural laugh rolled across the stage.'],
-  ['slice-a plain', 'molten', 'The molten wax dripped down the candle side.'],
   ['slice-a plain', 'ozone and musk', 'A sharp ozone and musk smell hung in the cold air.'],
   [
     'slice-a phrase',
@@ -271,11 +270,8 @@ const PLAIN_CASES = [
     'The old city was ruined for anyone else after that summer.',
   ],
   ['part1 keep-word', 'alabaster', 'Her alabaster skin caught the morning light.'],
-  ['part1 keep-word', 'incandescent', 'The incandescent lamp lit the whole workshop.'],
   ['part1 keep-word', 'languid', 'Her languid movements slowed the dance in the hall.'],
-  ['part2 keep-word', 'musk', 'A hint of musk clung to the old coat.'],
   ['part2 keep-word', 'porcelain skin', 'Her porcelain skin caught the morning light.'],
-  ['part2 keep-word', 'sultry', 'The sultry afternoon pressed on the crowd outside.'],
   ['part3 keep-phrase', 'liquid fire', 'The kitchen sauce was liquid fire on the tongue.'],
   [
     'part3 keep-phrase',
@@ -310,9 +306,9 @@ for (const [group, entry, sentence] of PLAIN_CASES) {
 // the erotica pack as everyday words, so neither the exact forms nor
 // their unlisted inflections cut. Kept-phrase forms (`burned like a
 // brand`, `swallowed her moan`) still cover the slop contexts.
-// `cascade`/`drench` families stay exact-only via TRAP_ENTRIES
-// (src/scorch/pos.js): unlisted inflections do not cut by lemma, while the
-// listed forms (`cascaded`, `drenched`) still cut exactly.
+// The Slice 2 audit deleted the everyday bare-word families outright
+// (cascade, drench, climax and the named scorecard words among them),
+// so their listed and unlisted forms alike no longer cut.
 
 const TRAP_INFLECTION_CASES = [
   ['slick', 'His hair looked slick before the photograph.'],
@@ -324,6 +320,29 @@ const TRAP_INFLECTION_CASES = [
   ['charges', 'The shop charges a fee for every bag.'],
   ['cascades', 'The waterfall cascades down the cliff beside the trail.'],
   ['drenches', 'Rain drenches the fields beyond the fence by morning.'],
+  ['creamy', 'She stirred the creamy sauce into the pasta today.'],
+  ['coppery', 'His coppery hair caught the light at noon today.'],
+  ['famished', 'The famished travelers reached the village at dusk.'],
+  ['drenched', 'His coat was drenched from the rain all morning.'],
+  ['glistening', 'Glistening dew covered the spider web at dawn.'],
+  ['sizzling', 'She laid the bacon in the sizzling pan today.'],
+  ['smoldering', 'A smoldering campfire cooled beside the tents.'],
+  ['undone', 'His buttons were undone after the long ride today.'],
+  ['inferno', 'The inferno consumed the warehouse overnight.'],
+  ['elixir', 'The alchemist sold an elixir for coughs today.'],
+  ['feral', 'A feral cat hid beneath the porch all day.'],
+  ['intoxicated', 'The intoxicated driver missed the turn today.'],
+  ['sated', 'The cats lay sated after the fish feast today.'],
+  ['possessed', 'The doll seemed possessed by something today.'],
+  ['molten', 'The molten wax dripped down the candle side.'],
+  ['cascade', 'A cascade of water fell over the rocks today.'],
+  ['climax', 'The story reached its climax at chapter ten today.'],
+  ['husky', 'The husky pulled the sled across the snow today.'],
+  ['musk', 'A hint of musk clung to the old coat today.'],
+  ['incandescent', 'The incandescent lamp lit the whole workshop.'],
+  ['sultry', 'The sultry afternoon pressed on the crowd outside.'],
+  ['lust', 'His lust for adventure carried him abroad today.'],
+  ['aftershock', 'An aftershock rattled the windows at dawn today.'],
 ]
 
 for (const [form, sentence] of TRAP_INFLECTION_CASES) {
