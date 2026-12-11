@@ -203,16 +203,6 @@ async function fakeUdTokens(text) {
       segment.headAt = segment.verbAt
     }
   }
-  const rootSegment = segments.find((segment) => segment.headAt >= 0)
-  const rootAt = rootSegment
-    ? rootSegment.headAt
-    : (words.find((token) => token.upos === 'NOUN' || token.upos === 'PROPN')?.at ??
-      words.find((token) => token.upos === 'PRON' && !isPossessiveTok(token))?.at ??
-      words.find((token) => token.upos === 'ADJ')?.at ??
-      words[0]?.at ??
-      0)
-  attach(rootAt, -1, 'root')
-
   /**
    * Last nominal token of the noun-phrase run opening at `from` in `list`.
    * @param {typeof tokens} list
@@ -236,6 +226,15 @@ async function fakeUdTokens(text) {
     }
     return head
   }
+  const rootSegment = segments.find((segment) => segment.headAt >= 0)
+  const rootAt = rootSegment
+    ? rootSegment.headAt
+    : (words.find((token) => token.upos === 'NOUN' || token.upos === 'PROPN')?.at ??
+      words.find((token) => token.upos === 'PRON' && !isPossessiveTok(token))?.at ??
+      words.find((token) => token.upos === 'ADJ')?.at ??
+      words[0]?.at ??
+      0)
+  attach(rootAt, -1, 'root')
 
   for (const segment of segments) {
     const list = segment.words

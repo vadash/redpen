@@ -88,12 +88,17 @@ test('hits carry their entry for word, lemma, regex, and structural sources', as
     { text: 'legal', source: 'word', entry: 'word:legal', pack: 'custom' },
   ])
 
-  const lemma = await scorch('He smelled of ozone today now.', { customWords: 'smell' })
+  // Neighbour sentence: a lone promoted sentence would be reverted by the whole-reply guard, leaving no cut to carry hits.
+  const lemma = await scorch('He smelled of ozone today now. She waits there.', {
+    customWords: 'smell',
+  })
   assert.deepEqual(lemma.cuts[0]?.why?.hits, [
     { text: 'smelled', source: 'lemma', lemma: 'V:smell', entry: 'lemma:V:smell', pack: 'custom' },
   ])
 
-  const regex = await scorch('He smelled of ozone today now.', { customWords: '/smelled/' })
+  const regex = await scorch('He smelled of ozone today now. She waits there.', {
+    customWords: '/smelled/',
+  })
   assert.deepEqual(regex.cuts[0]?.why?.hits, [
     { text: 'smelled', source: 'regex', entry: 'pattern:/smelled/', pack: 'custom' },
   ])
@@ -192,7 +197,8 @@ test('ignoring the pattern key drops only the pattern hit', async () => {
 })
 
 test('a bare word ignore also drops word-source hits on that surface', async () => {
-  const original = 'She can smell the ozone in the room today now.'
+  // Neighbour sentence so the promoted whole cut is not reverted as the reply's only sentence.
+  const original = 'She can smell the ozone in the room today now. She sits down.'
   const plain = await scorch(original, { customWords: 'smell' })
   assert.ok((plain.cuts[0]?.why?.hits ?? []).length > 0)
   for (const ignoredKeys of [['word:smell'], ['smell']]) {
@@ -271,15 +277,16 @@ test('a word key on the surface stops a structural trope hit', async () => {
   assert.deepEqual(cuts, [])
 })
 test('ignoring a pattern leaves the lemma hit on the same span', async () => {
-  const original = 'He smelled of ozone today now.'
+  // Neighbour sentence: verb deletion promotes whole, and a lone sentence would revert with no hits.
+  const original = 'He smelled of ozone today now. She waits there.'
   const settings = { customWords: ['smell', '/smelled/'] }
   const plain = await scorch(original, settings)
-  assert.equal(plain.text, 'He of ozone today now.')
+  assert.equal(plain.text, 'She waits there.')
   assert.deepEqual(plain.cuts[0]?.why?.hits, [
     { text: 'smelled', source: 'regex', entry: 'pattern:/smelled/', pack: 'custom' },
   ])
   const ignored = await scorch(original, { ...settings, ignoredKeys: ['pattern:/smelled/'] })
-  assert.equal(ignored.text, 'He of ozone today now.')
+  assert.equal(ignored.text, 'She waits there.')
   assert.deepEqual(ignored.cuts[0]?.why?.hits, [
     { text: 'smelled', source: 'lemma', lemma: 'V:smell', entry: 'lemma:V:smell', pack: 'custom' },
   ])
@@ -329,21 +336,23 @@ test('hitsIntersect matches entry and bare forms, never a bare kind', () => {
 })
 
 test('a lemma ignore spares a word hit and plural ignores spare the paired singular/plural word', async () => {
+  // Neighbour sentence appended to each original so a promoted whole cut
+  // stays observable instead of reverting as the reply's only sentence.
   const cases = [
     {
-      original: 'like a asset gray area',
+      original: 'like a asset gray area. She waits there.',
       customWords: ['asset', 'assets'],
       ignoredKeys: ['lemma:N:asset'],
       entry: 'word:asset',
     },
     {
-      original: 'like a ledger gray area',
+      original: 'like a ledger gray area. She waits there.',
       customWords: ['ledger', 'ledgers'],
       ignoredKeys: ['word:ledgers'],
       entry: 'word:ledger',
     },
     {
-      original: 'like a ledgers gray area',
+      original: 'like a ledgers gray area. She waits there.',
       customWords: ['ledger', 'ledgers'],
       ignoredKeys: ['word:ledger'],
       entry: 'word:ledgers',
