@@ -3,10 +3,12 @@
 import { readFileSync } from 'node:fs'
 import { isStopWord, pieces, sentences } from '../src/core/text.js'
 import { analyzeSentences, entryLemmas } from '../src/scorch/pos.js'
+import { eng } from '../3rdparty/stopwords-eng-3.1.5.js'
 
 const KENNEDI = 'C:/projects/_rp/_presets/SLOP/Kennedi SLOP.jsonl'
 const WORD_CHAR = /[A-Za-z]/u
 const STOPDIFF_CAP = 40
+const LISTDIFF_CAP = 60
 const ALIGN_EXAMPLES = 5
 
 // LOAD runs before any other parse so the bundle import and the first
@@ -144,6 +146,101 @@ console.log(
   `  texts=${all.length} mes=${mes.length} originals=${originals.length} wordPieces=${wordPieces} untagged=${untagged} rate=${alignRate}`,
 )
 for (const example of alignExamples) console.log(`  ${example}`)
+
+console.log('SOURCE')
+// The bundle instance exposes no enumeration (cache stays private inside
+// wink-nlp), and its.stopWordFlag reads cache.property(normal, 'isStopWord').
+// The closed list therefore comes from the lite model core lexicon, loaded
+// the same way scripts/bundle-wink.mjs loads it in Node.
+const winkModel = (await import('wink-eng-lite-web-model')).default
+const core = winkModel.core()
+const lexemes = /** @type {string[]} */ (core.features.lexeme.list)
+const lexicon = /** @type {Uint32Array} */ (core.lexicon)
+const { layout, size: packSize } = core.packing
+/**
+ * One packed lexicon field of lexeme `at`, mirroring cache.property().
+ * @param {number} at
+ * @param {number[]} field layout entry [word, mask, shift]
+ * @returns {number}
+ */
+// biome-ignore lint/suspicious/noBitwiseOperators: packed lexicon fields are bit-packed by construction
+const fieldOf = (at, field) => (lexicon[field[0] + at * packSize] & field[1]) >>> field[2]
+/**
+ * cache.normal() for an intrinsic lexeme: the relative normal offset from
+ * the lexeme itself, or the lemma pointer when the spelling is mapped.
+ * @param {number} at
+ * @returns {number}
+ */
+const normalIndexOf = (at) =>
+  fieldOf(at, layout.isSpellingMapped) ? fieldOf(at, layout.lemma) : fieldOf(at, layout.normal) + at
+/** @type {Set<string>} */
+const winkStored = new Set()
+/** @type {Set<string>} */
+const winkRuntime = new Set()
+for (let at = 0; at < lexemes.length; at++) {
+  const word = /** @type {string} */ (lexemes[at])
+  if (fieldOf(at, layout.isStopWord)) winkStored.add(word)
+  if (fieldOf(normalIndexOf(at), layout.isStopWord)) winkRuntime.add(word.toLowerCase())
+}
+const normalExtras = [...winkRuntime].filter((word) => !winkStored.has(word)).sort()
+console.log(`  bundle keys: ${Object.keys(wink).join(' ')} (no cache, no enumeration)`)
+console.log(
+  `  source: wink-eng-lite-web-model core() -> eng-core-web-model.json lexicon=${lexicon.length} packing.size=${packSize} layout.isStopWord=${JSON.stringify(layout.isStopWord)}`,
+)
+console.log(
+  `  lexemes=${lexemes.length} storedStopSet=${winkStored.size} normalResolvedLowerSet=${winkRuntime.size} extractable=${core.packing.efList.join(',')} (isStopWord absent, so OOV flags 0)`,
+)
+console.log(
+  `  normal-resolved extras (${normalExtras.length}): ${normalExtras.join(' ') || '(none)'}`,
+)
+
+console.log('LISTDIFF')
+// Base sets only. isStopWord() contraction handling (n't strip, apostrophe
+// base, irregular list) sits on top of whichever base set W2 picks, and the
+// stored wink set carries no apostrophe forms at all (see PATCHES).
+/** @type {Set<string>} current redpen base set: vendored eng plus pronoun patches */
+const current = new Set(eng)
+for (const pronoun of ['she', 'hers', 'herself', 'its']) current.add(pronoun)
+/** @type {string[]} */
+const closedWinkOnly = [...winkStored].filter((word) => !current.has(word)).sort()
+/** @type {string[]} */
+const closedRedpenOnly = [...current].filter((word) => !winkStored.has(word)).sort()
+console.log(
+  `  current=${current.size} winkStored=${winkStored.size} common=${winkStored.size - closedWinkOnly.length} winkStopOnly=${closedWinkOnly.length} redpenStopOnly=${closedRedpenOnly.length} (capped at ${LISTDIFF_CAP} each)`,
+)
+console.log(
+  `  wink stop, redpen not: ${closedWinkOnly.slice(0, LISTDIFF_CAP).join(' ') || '(none)'}`,
+)
+console.log(
+  `  redpen stop, wink not: ${closedRedpenOnly.slice(0, LISTDIFF_CAP).join(' ') || '(none)'}`,
+)
+console.log(
+  `  normal-resolved winkStopOnly=${winkRuntime.size - [...current].filter((word) => winkRuntime.has(word)).length} redpenStopOnly=${[...current].filter((word) => !winkRuntime.has(word)).length} (extras listed under SOURCE)`,
+)
+
+console.log('PATCHES')
+const lexemeHash = core.features.lexeme.hash
+for (const word of ['she', 'hers', 'herself', 'its']) {
+  const at = lexemeHash[word]
+  console.log(
+    `  ${word} eng=${eng.includes(word)} winkStored=${winkStored.has(word)} winkNormal=${at === undefined ? '(absent)' : lexemes[normalIndexOf(at)]} winkRuntime=${winkRuntime.has(word)}`,
+  )
+}
+for (const word of ["won't", "can't", "shan't", "ain't", 'wont', 'cant', 'shant', 'aint']) {
+  const at = lexemeHash[word]
+  console.log(
+    `  ${word} winkStored=${winkStored.has(word)} isContraction=${at === undefined ? '?' : fieldOf(at, layout.isContraction)}`,
+  )
+}
+{
+  const text = "can't won't shan't ain't"
+  const doc = wink.readDoc(text)
+  const values = /** @type {string[]} */ (doc.tokens().out(wink.its.value))
+  const normals = /** @type {string[]} */ (doc.tokens().out(wink.its.normal))
+  const stops = /** @type {boolean[]} */ (doc.tokens().out(wink.its.stopWordFlag))
+  const fragments = values.map((value, at) => `${value}/${normals[at]}/${Boolean(stops[at])}`)
+  console.log(`  runtime fragments ${JSON.stringify(text)}: ${fragments.join(' ')}`)
+}
 
 console.log('STOPDIFF')
 /** @type {Map<string, boolean>} */
