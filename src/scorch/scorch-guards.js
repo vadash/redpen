@@ -12,8 +12,9 @@
 /** @typedef {import('../core/types.js').Match} Match */
 /** @typedef {import('../core/types.js').ScorchContext} ScorchContext */
 
-import { MIN_CONTENT_WORDS_KEPT, MIN_WORDS_KEPT } from '../cut/cut-text.js'
 import { isStopWord, segmentWords } from '../core/text.js'
+const MIN_WORDS_KEPT = 3
+const MIN_CONTENT_WORDS_KEPT = 2
 // A kept function word left heading a deleted noun phrase (`lost her`,
 // `broke the`) is not a sentence. Tags decide, with the plain words as a
 // fallback for mis-tagged phrasal particles (`waited on …`). `her` rests on
@@ -871,4 +872,4 @@ function guardNames(verdict, capped = false) {
   return GUARD_ORDER.filter((guard) => flags[guard])
 }
 
-export { GUARD_ORDER, guardNames, guardsOf, partialVerdict, piecesIn, removedBy }
+export { GUARD_ORDER, MIN_WORDS_KEPT, guardNames, guardsOf, partialVerdict, piecesIn, removedBy }

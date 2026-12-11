@@ -11,7 +11,8 @@
 /** @typedef {import('../core/types.js').Match} Match */
 /** @typedef {import('../core/types.js').ScorchContext} ScorchContext */
 
-import { core, coreSpan, lowercaseAfter, overlapsGuarded, trailingQuote } from './cut-text.js'
+import { core, coreSpan } from './cut-model.js'
+import { lowercaseAfter, overlapsGuarded, trailingQuote } from './cut-text.js'
 import {
   guardNames,
   guardsOf,

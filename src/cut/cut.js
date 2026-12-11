@@ -5,6 +5,7 @@
 /** @typedef {import('../core/types.js').Settings} Settings */
 /** @typedef {import('../core/types.js').ModelDecision} ModelDecision */
 /** @typedef {import('../core/types.js').Cut} Cut */
+/** @typedef {import('../core/types.js').ReadonlyRange} ReadonlyRange */
 /**
  * @typedef {Object} KeptSegment
  * @property {number} origStart
@@ -12,12 +13,12 @@
  * @property {number} interEnd
  */
 
-import { clean, lowercaseAfter, tidy, trailingQuote } from './cut-text.js'
+import { lowercaseAfter, trailingQuote } from './cut-text.js'
 import { modelCuts } from './cut-model.js'
 import { plan } from './cut-scorch.js'
 import { effectiveOpaqueTags, splitList } from '../lists/lists.js'
-import { pruneEmptyTags, removeRanges } from '../core/markup.js'
-import { HAS_WORD, mergeRanges } from '../core/text.js'
+import { LANES, parseMarkup, pruneEmptyTags, quoteRanges, removeRanges } from '../core/markup.js'
+import { HAS_WORD, blankRanges, mergeRanges, subtractRanges } from '../core/text.js'
 /**
  * Index of original position `at` in the text with `dropped` removed.
  * Removal keeps markup bytes inside a range, so only dropped ranges
@@ -294,6 +295,132 @@ function capitaliseScorchHeads(text, ranges, removal) {
   )
 }
 
+const LEADING_BLANK = /^[ \t\n]+/u
+const TRAILING_BLANK = /[ \t\n]+$/u
+const LEADING_PUNCTUATION = /^[,;:]\s*/u
+const TRAILING_COMMA_SEMICOLON = /[,;]+$/u
+/**
+ * @param {string} text
+ * @returns {string}
+ */
+function tidy(text) {
+  return text
+    .split('\n')
+    .map((line) => line.trimEnd())
+    .join('\n')
+    .replace(/\n{3,}/gu, '\n\n')
+    .trim()
+}
+
+/**
+ * Spaces before a closing quote: smart closers always collapse; a
+ * straight quote collapses only when it ends a known quote range, so
+ * an opening ` "` keeps its separating space.
+ * @param {string} fragment
+ * @param {number} start Absolute offset of `fragment` in `text`.
+ * @param {ReadonlySet<number>} closingStraight Indexes of straight closing quotes.
+ * @returns {string}
+ */
+function closeQuoteSpaces(fragment, start, closingStraight) {
+  let out = ''
+  let last = 0
+  for (const match of fragment.matchAll(/[ \t]+"/gu)) {
+    const quoteAt = start + match.index + match[0].length - 1
+    out += fragment.slice(last, match.index)
+    out += closingStraight.has(quoteAt) ? '"' : match[0]
+    last = match.index + match[0].length
+  }
+  out += fragment.slice(last)
+  return out.replace(/[ \t]+([”’»])/gu, '$1')
+}
+
+/**
+ * Safe spacing inside opaque content: a cut there can leave double
+ * spaces and spaced punctuation (`she assumed  from`, `standing, , x`).
+ * Callers pass only non-token ranges (tags, raw blocks, and unclosed
+ * regions stay verbatim), and the collapse never touches indentation
+ * at a line start.
+ * @param {string} fragment
+ * @returns {string}
+ */
+function opaqueScrub(fragment) {
+  return fragment
+    .replace(/(?<=[^\s\n])[ \t]{2,}/gu, ' ')
+    .replace(/,(\s*,)+/gu, ',')
+    .replace(/[ \t]+([,.;:!?…])/gu, '$1')
+}
+
+/**
+ * Indexes of straight closing quotes, paired on token-masked text so a
+ * quote inside a tag attribute, comment, or raw block cannot flip quote
+ * parity for the whole reply.
+ * @param {string} text
+ * @param {ReadonlyArray<ReadonlyRange>} tokenRanges
+ * @returns {Set<number>}
+ */
+function closingStraightOf(text, tokenRanges) {
+  return new Set(quoteRanges(blankRanges(text, tokenRanges)).map(([, end]) => end - 1))
+}
+
+/**
+ * @param {string} text
+ * @param {string | string[]} [opaqueTags]
+ * @returns {string}
+ */
+function clean(text, opaqueTags = []) {
+  const lane = parseMarkup(text, { opaqueTags }).lane(LANES.model)
+  const skip = lane.skipRanges
+  // Token ranges stay verbatim: scrubbing them would rewrite nested markup and raw blocks inside an opaque element.
+  const opaque = subtractRanges(lane.opaqueRanges, lane.tokenRanges)
+  const closingStraight = closingStraightOf(text, lane.tokenRanges)
+  /** @type {(value: string) => string} */
+  const stripEmptyQuotes = (value) =>
+    value
+      .replace(/"[ \t]*"/gu, '')
+      .replace(/“[ \t]*”/gu, '')
+      .replace(/«[ \t]*»/gu, '')
+  /** @type {(fragment: string, start: number, end: number) => string} */
+  const scrub = (fragment, start, end) => {
+    let out = stripEmptyQuotes(closeQuoteSpaces(fragment, start, closingStraight))
+      // A deletion at a quote's start can leave `", ` behind.
+      .replace(/(^|\s)(["“«])\s*(?:[,;:]+|\.(?!\.))\s*/gu, '$1$2')
+    // Scrubbing a quote down to its punctuation can empty it (`"."` -> `""`).
+    out = stripEmptyQuotes(out)
+      .replace(/[ \t]{2,}/gu, ' ')
+      .replace(/,(\s*,)+/gu, ',')
+      .replace(/[ \t]+([,.;:!?…])/gu, '$1')
+      .replace(/([,;:])\s*([.!?])/gu, '$2')
+      // A trimmed clause after a quote can leave `,".` behind.
+      .replace(/,([”’»"])\s*([.!?])/gu, '$1$2')
+      .replace(/[ \t]+\n/gu, '\n')
+    if (start === 0) out = out.replace(LEADING_BLANK, '').replace(LEADING_PUNCTUATION, '')
+    if (end === text.length)
+      out = out
+        .replace(TRAILING_BLANK, '')
+        .replace(TRAILING_COMMA_SEMICOLON, '')
+        .replace(TRAILING_BLANK, '')
+    return out
+  }
+  /** @type {string[]} */
+  const parts = []
+  let at = 0
+  for (const [start, end] of skip) {
+    parts.push(scrub(text.slice(at, start), at, start))
+    let cur = start
+    for (const [opaqueStart, opaqueEnd] of opaque) {
+      const from = Math.max(cur, opaqueStart, start)
+      const to = Math.min(opaqueEnd, end)
+      if (from >= to) continue
+      if (from > cur) parts.push(text.slice(cur, from))
+      parts.push(opaqueScrub(text.slice(from, to)))
+      cur = to
+    }
+    parts.push(text.slice(cur, end))
+    at = end
+  }
+  parts.push(scrub(text.slice(at), at, text.length))
+  return parts.join('')
+}
 /**
  * The one cleanup order every cut remnant passes through: prune the
  * tags the cuts emptied, scrub quotes and spacing, prune again in
