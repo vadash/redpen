@@ -12,7 +12,7 @@
       { "pattern": "tsconfig.json", "directoryStructureOnly": true }
     ],
     "tokenBudget": 105000,
-    "headerText": "Redpen pack. Raw: src/, index.js, settings.html, style.css, types/, test/scorer.js, package.json, manifest.json, README.md, GLOSSARY.md, AGENTS.md, docs/design.md, docs/adr/. Compressed (structure only): test/*.test.js, scripts/lab.js. Structure-only: biome.json, tsconfig.json. JSDoc comments are kept on purpose: they carry the checkJs types. Omitted on purpose: package-lock.json, LICENSE, assets/, 3rdparty/ (vendored libraries), proto/, test/reference.json (tokenizer fixture), scripts/bump.mjs, scripts/pre-commit.js, scripts/setup-hooks.js, .github/, .vscode/, .githooks/."
+    "headerText": "Redpen pack. Raw: src/, index.js, settings.html, style.css, types/, test/scorer.js, package.json, manifest.json, README.md, GLOSSARY.md, AGENTS.md, docs/design.md, docs/adr/. Compressed (structure only): test/**/*.js, scripts/lab.js. Structure-only: biome.json, tsconfig.json. JSDoc comments are kept on purpose: they carry the checkJs types. Omitted on purpose: package-lock.json, LICENSE, assets/, 3rdparty/ (vendored libraries incl. UD/slop q8 bundles), proto/, test/reference.json (tokenizer fixture), scripts/bump.mjs, scripts/pre-commit.js, scripts/setup-hooks.js, docs/training-ud-parser.md, .github/, .vscode/, .githooks/."
   },
   "include": [
     "index.js",
@@ -36,6 +36,6 @@
   "ignore": {
     "useGitignore": true,
     "useDefaultPatterns": true,
-    "customPatterns": ["repomix-output.md"]
+    "customPatterns": ["repomix-output.md", "docs/training-ud-parser.md"]
   }
 }
