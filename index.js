@@ -203,11 +203,11 @@ function chatIgnoreMap() {
 
 /** @param {IgnoreMap} merged */
 function writeIgnoreReplicas(merged) {
-  settings().ignoreMap = merged
+  settings().ignoreMap = mergeIgnore(merged, null)
   const host = context()
   host.chatMetadata ??= {}
   host.chatMetadata.redpen ??= {}
-  host.chatMetadata.redpen.ignore = merged
+  host.chatMetadata.redpen.ignore = mergeIgnore(merged, null)
 }
 
 /**
@@ -239,7 +239,9 @@ function sameIgnoreMap(a, b) {
 /**
  * Converge the global and chat ignore replicas: merge into one map, write it
  * back to both replicas only when one differs, then refresh the effective
- * keys the scorch lane reads from settings.
+ * keys the scorch lane reads from settings. Convergence writes in memory and
+ * debounces the global settings only; the chat replica persists on the next
+ * host save (an explicit `editIgnore` still saves the chat).
  * @returns {IgnoreMap}
  */
 function syncIgnoreReplicas() {
@@ -248,7 +250,6 @@ function syncIgnoreReplicas() {
   if (!sameIgnoreMap(merged, options.ignoreMap) || !sameIgnoreMap(merged, chatIgnoreMap())) {
     writeIgnoreReplicas(merged)
     context().saveSettingsDebounced()
-    void trySave()
   }
   options.ignoredKeys = effectiveKeys(merged)
   return merged
@@ -354,26 +355,39 @@ async function recutKeys(changedKeys, epoch, restored = false) {
   if (epoch !== deps.chatEpoch) return
   /** @type {{ index: number, message: ChatMessage }[]} */
   const changed = []
-  let aborted = false
+  /** @type {unknown} */
+  let failure
+  let failed = false
   await runSequentially(targets, async (target) => {
-    const outcome = await recutOne(target, score, options, epoch)
+    let outcome
+    try {
+      outcome = await recutOne(target, score, options, epoch)
+    } catch (error) {
+      if (!failed) {
+        failure = error
+        failed = true
+      }
+      return 'abort'
+    }
     if (outcome === 'abort') {
-      aborted = true
       return 'abort'
     }
     if (outcome !== 'changed') return
     changed.push({ index: target.index, message: target.message })
     await new Promise((wake) => setTimeout(wake, 0))
   })
-  if (aborted || changed.length === 0 || epoch !== deps.chatEpoch) return
-  await finalize(
-    {
-      render: () => {
-        for (const { index, message } of changed) renderMessage(index, message)
+  if (epoch !== deps.chatEpoch) return
+  if (changed.length > 0) {
+    await finalize(
+      {
+        render: () => {
+          for (const { index, message } of changed) renderMessage(index, message)
+        },
       },
-    },
-    deps,
-  )
+      deps,
+    )
+  }
+  if (failed) throw failure
 }
 
 /**

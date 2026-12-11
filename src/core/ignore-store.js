@@ -89,10 +89,83 @@ function stampEntry(map, key, gone, ts = Date.now()) {
   return { ...(map ?? {}), [key]: { gone, ts } }
 }
 
+/** Token regex: letter/marks sequences (apostrophes kept inside a token); all other punctuation is dropped. */
+const WORD_TOKENS = /[\p{L}\p{M}\p{N}]+(?:['’][\p{L}\p{M}\p{N}]+)*/gu
+
+const ES_ENDING = /(?:s|x|z|ch|sh|o)es$/u
+const SIBILANT_ENDING = /(?:s|x|z|ch|sh)$/u
+const VOWEL = /[aeiou]/u
+
+/** Trope phrases keyed by a distinctive token/variant appearing in hit text or a trope id. */
+const TROPE_PHRASES = {
+  knuckle: 'white knuckles',
+  knuckles: 'white knuckles',
+}
+
+/**
+ * Singular and plural forms of a single word: ies→y, es-strip, and s-strip
+ * (guarded against ss/us endings) for plurals; +s, +es after s/x/z/ch/sh,
+ * and consonant-y→ies for singulars.
+ * @param {string} word
+ * @returns {string[]}
+ */
+function wordVariants(word) {
+  const normalized = normalizeWordKey(word)
+  if (!normalized) return []
+  /** @type {Set<string>} */
+  const variants = new Set([normalized])
+  /** @type {string[]} */
+  const singulars = []
+  if (normalized.length > 3 && normalized.endsWith('ies')) {
+    singulars.push(`${normalized.slice(0, -3)}y`)
+  } else {
+    if (normalized.length > 2 && ES_ENDING.test(normalized)) {
+      singulars.push(normalized.slice(0, -2))
+    }
+    if (
+      normalized.length > 1 &&
+      normalized.endsWith('s') &&
+      !normalized.endsWith('ss') &&
+      !normalized.endsWith('us')
+    ) {
+      const stripped = normalized.slice(0, -1)
+      if (!singulars.includes(stripped)) singulars.push(stripped)
+    }
+  }
+  for (const singular of singulars) variants.add(singular)
+  for (const singular of [normalized, ...singulars]) {
+    if (
+      singular.length > 1 &&
+      singular.endsWith('y') &&
+      !VOWEL.test(singular.charAt(singular.length - 2))
+    ) {
+      variants.add(`${singular.slice(0, -1)}ies`)
+    } else if (SIBILANT_ENDING.test(singular)) {
+      variants.add(`${singular}es`)
+    } else if (singular) {
+      variants.add(`${singular}s`)
+    }
+  }
+  return [...variants]
+}
+
+/**
+ * Tokenize text into normalized words, dropping punctuation.
+ * @param {string} text
+ * @returns {string[]}
+ */
+function tokenizeWords(text) {
+  if (!text) return []
+  WORD_TOKENS.lastIndex = 0
+  return [...text.matchAll(WORD_TOKENS)].map((match) => normalizeWordKey(match[0]))
+}
+
 /**
  * Candidate ignore keys for one recorded hit: its entry, the bare word and
  * raw typed-lemma forms behind a lemma hit, and the raw pattern or trope
- * behind a prefixed entry. A hit without an entry yields no keys.
+ * behind a prefixed entry, expanded across word/lemma kinds, singular and
+ * plural variants, trope phrases, and contiguous 2–8-word grams of
+ * multiword hit text. A hit without an entry yields no keys.
  * @param {WhyHit} hit
  * @returns {string[]}
  */
@@ -102,23 +175,86 @@ function hitCandidateKeys(hit) {
   const keys = []
   /** @param {string[]} add */
   const push = (...add) => {
-    for (const key of add) if (key) keys.push(key)
+    for (const key of add) if (key && !keys.includes(key)) keys.push(key)
   }
+  /**
+   * Cross-kind candidates for one word/phrase variant. -- the word, its bare
+   * normalized form, and bare/N/V lemma forms.
+   * @param {string} variant
+   */
+  const pushCrossKind = (variant) => {
+    if (!variant) return
+    push(`word:${variant}`, variant, `lemma:${variant}`, `lemma:N:${variant}`, `lemma:V:${variant}`)
+  }
+  /**
+   * Add trope-phrase candidates triggered by any token or its variants.
+   * @param {string[]} tokens
+   */
+  const pushTropePhrases = (tokens) => {
+    for (const token of tokens) {
+      for (const form of [token, ...wordVariants(token)]) {
+        const phrase = TROPE_PHRASES[form]
+        if (phrase) pushCrossKind(phrase)
+      }
+    }
+  }
+  /**
+   * Add contiguous 2–8-word grams (bare and `word:` forms) of tokenized text.
+   * @param {string[]} tokens
+   */
+  const pushGrams = (tokens) => {
+    for (let start = 0; start < tokens.length; start++) {
+      for (let length = 2; length <= 8 && start + length <= tokens.length; length++) {
+        const gram = tokens.slice(start, start + length).join(' ')
+        push(gram, `word:${gram}`)
+      }
+    }
+  }
+  /**
+   * Candidates for a surface: cross-kind per variant for a single token,
+   * grams for multiword text, and any trope phrases it triggers.
+   * @param {string} surface
+   */
+  const pushSurface = (surface) => {
+    const tokens = tokenizeWords(surface)
+    if (tokens.length === 1) {
+      for (const variant of wordVariants(tokens[0])) pushCrossKind(variant)
+    } else if (tokens.length > 1) {
+      pushGrams(tokens)
+    }
+    pushTropePhrases(tokens)
+  }
+
   push(hit.entry)
   if (hit.source === 'lemma' && hit.lemma) {
     const bare = TYPED_LEMMA.exec(hit.lemma)?.[2] ?? hit.lemma
-    push(
-      hit.lemma,
-      wordKey(bare),
-      normalizeWordKey(bare),
-      wordKey(hit.text),
-      normalizeWordKey(hit.text),
-    )
+    push(hit.lemma)
+    pushSurface(bare)
+    push(wordKey(bare), normalizeWordKey(bare))
+    pushSurface(hit.text)
+    push(wordKey(hit.text), normalizeWordKey(hit.text))
   } else {
-    if (hit.entry?.startsWith('pattern:')) push(hit.entry.slice('pattern:'.length))
-    else if (hit.entry?.startsWith('trope:')) push(hit.entry.slice('trope:'.length))
+    if (hit.entry?.startsWith('pattern:')) {
+      push(hit.entry.slice('pattern:'.length))
+    } else if (hit.entry?.startsWith('trope:')) {
+      const tropeId = hit.entry.slice('trope:'.length)
+      push(tropeId)
+      push(`word:${normalizeWordKey(tropeId)}`)
+      const tropeTokens = tokenizeWords(tropeId)
+      if (tropeTokens.length > 1) {
+        push(tropeTokens.join(' '), `word:${tropeTokens.join(' ')}`)
+        pushGrams(tropeTokens)
+      } else if (tropeTokens.length === 1) {
+        push(wordKey(tropeTokens[0]), tropeTokens[0])
+      }
+      pushTropePhrases(tropeTokens)
+    }
+    pushSurface(hit.text)
     push(wordKey(hit.text), normalizeWordKey(hit.text))
   }
+  // Tokenized full surface (punctuation dropped), when it has multiple words.
+  const textTokens = tokenizeWords(hit.text)
+  if (textTokens.length > 1) push(textTokens.join(' '), `word:${textTokens.join(' ')}`)
   return keys
 }
 

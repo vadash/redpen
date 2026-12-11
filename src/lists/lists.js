@@ -62,7 +62,7 @@ const DEFAULT_OPAQUE =
  * Splits on newlines and `|`, except inside a `/.../flags` entry: regex
  * bodies may contain both. A `/` opens a regex only at the start of an
  * entry, so plain entries such as `and/or` stay intact.
- * @param {string | string[] | null | undefined} value
+ * @param {string | readonly string[] | null | undefined} value
  * @returns {string[]}
  */
 function splitList(value) {
@@ -81,7 +81,7 @@ function splitList(value) {
     for (const item of value) push(item.trim())
     return found
   }
-  const text = value
+  const text = /** @type {string} */ (value)
   let buffer = ''
   /** @param {string} [entry] */
   const flush = (entry) => {

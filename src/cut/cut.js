@@ -684,7 +684,7 @@ export const DEFAULTS = Object.freeze({
   scorchFallback: 0.35,
   useDefaultWords: true,
   customWords: '',
-  ignoredKeys: [],
+  ignoredKeys: Object.freeze([]),
   useDefaultOpaqueTags: true,
   customOpaqueTags: '',
   scorchOpaque: false,
