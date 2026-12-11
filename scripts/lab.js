@@ -8,7 +8,7 @@ import { buildDebugExport, exportableCutCounts } from '../src/app/debug-export.j
 import { loadScorer } from '../src/cut/model.js'
 import process from 'node:process'
 const USAGE =
-  'Usage: node scripts/lab.js <chat.jsonl|dir|glob> [...] [--threshold=N] [--scorch-opaque] [--erotica] [--summary-only] [--debug-out=path]'
+  'Usage: node scripts/lab.js <chat.jsonl|dir|glob> [...] [--threshold=N] [--scorch-opaque] [--erotica] [--summary-only] [--originals] [--debug-out=path]'
 const SNIPPET = 120
 const KINDS = ['sentence', 'tail', 'head', 'both', 'scorch']
 const GLOB_CHARS = /[*?{[]/u
@@ -28,6 +28,7 @@ const settings = {
   ...(flags.includes('--erotica') ? { packErotica: true } : {}),
 }
 const summaryOnly = flags.includes('--summary-only')
+const originals = flags.includes('--originals')
 
 if (
   inputs.length === 0 ||
@@ -35,7 +36,7 @@ if (
     (flag) =>
       !flag.startsWith('--threshold=') &&
       !flag.startsWith('--debug-out=') &&
-      !['--scorch-opaque', '--erotica', '--summary-only'].includes(flag),
+      !['--scorch-opaque', '--erotica', '--summary-only', '--originals'].includes(flag),
   )
 ) {
   console.error(USAGE)
@@ -86,13 +87,18 @@ function tagBalance(text) {
 
 /**
  * @param {string} source one `.jsonl` chat export
- * @returns {{ texts: string[], parsed: ChatMessage[], targets: number[], skipped: number }}
+ * @param {boolean} [useOriginals] target `extra.redpen_original` instead of the recorded original or `mes`
+ * @returns {{ texts: string[], parsed: ChatMessage[], targets: number[], expecteds: string[], storedCutCounts: number[], skipped: number }}
  */
-function textsOf(source) {
+function textsOf(source, useOriginals = false) {
   const texts = []
   /** @type {ChatMessage[]} */
   const parsed = []
   const targets = []
+  /** @type {string[]} */
+  const expecteds = []
+  /** @type {number[]} */
+  const storedCutCounts = []
   let skipped = 0
   for (const line of source.split(LINE_SPLIT)) {
     if (!line.trim()) continue
@@ -114,7 +120,9 @@ function textsOf(source) {
     // computed later by the app's priorTexts over `parsed` (aligned by
     // `targets`), so eligibility and the valid-record source rule have
     // exactly one owner.
-    const text = recordOf(message)?.original ?? message.mes
+    const text = useOriginals
+      ? message.extra?.redpen_original
+      : (recordOf(message)?.original ?? message.mes)
     if (
       parsedIndex === 0 ||
       message.is_user ||
@@ -127,8 +135,11 @@ function textsOf(source) {
     }
     texts.push(text)
     targets.push(parsedIndex)
+    expecteds.push(typeof message.mes === 'string' ? message.mes : '')
+    const storedCuts = message.extra?.redpen_cuts
+    storedCutCounts.push(Array.isArray(storedCuts) ? storedCuts.length : 0)
   }
-  return { texts, parsed, targets, skipped }
+  return { texts, parsed, targets, expecteds, storedCutCounts, skipped }
 }
 
 const byKind = new Map()
@@ -142,6 +153,10 @@ const debugItems = []
 let skippedTotal = 0
 let whole = 0
 let partial = 0
+let labelledMatches = 0
+let labelledCutCountMatches = 0
+let labelledStoredCuts = 0
+let labelledActualCuts = 0
 
 try {
   const score = await loadScorer(await import('@huggingface/transformers'))
@@ -149,7 +164,10 @@ try {
     const paths = await filesOf(input)
     for (const path of paths) {
       files++
-      const { texts, parsed, targets, skipped } = textsOf(await readFile(path, 'utf8'))
+      const { texts, parsed, targets, expecteds, storedCutCounts, skipped } = textsOf(
+        await readFile(path, 'utf8'),
+        originals,
+      )
       skippedTotal += skipped
       if (!summaryOnly && paths.length > 1) console.log(`\n== ${path} (${texts.length} messages)`)
       for (const [index, text] of texts.entries()) {
@@ -163,6 +181,12 @@ try {
         )
         const balance = tagBalance(after)
         if (after !== text) changed++
+        if (originals) {
+          if (after === (expecteds[index] ?? '')) labelledMatches++
+          if (cuts.length === (storedCutCounts[index] ?? 0)) labelledCutCountMatches++
+          labelledStoredCuts += storedCutCounts[index] ?? 0
+          labelledActualCuts += cuts.length
+        }
         if (!balance.balanced) unbalanced++
         if (debugOut) {
           debugItems.push({
@@ -186,8 +210,11 @@ try {
           kinds.length > 0
             ? ` (${kinds.map(([kind, count]) => `${kind} ${count}`).join(', ')})`
             : ''
+        const labelledDetail = originals
+          ? `  mes ${after === (expecteds[index] ?? '') ? 'match' : 'mismatch'} (stored cuts ${storedCutCounts[index] ?? 0})`
+          : ''
         console.log(
-          `\n#${index + 1}  ${cuts.length} cuts${detail}  tags ${before.open}/${before.close} -> ${balance.open}/${balance.close}`,
+          `\n#${index + 1}  ${cuts.length} cuts${detail}${labelledDetail}  tags ${before.open}/${before.close} -> ${balance.open}/${balance.close}`,
         )
         for (const cut of cuts) console.log(`  ${cut.kind}: ${snippet(cut.removed ?? '')}`)
       }
@@ -229,3 +256,9 @@ console.log(
   `  kinds: ${bump(byKind) || 'none'} | model ${modelCuts} vs scorch ${byKind.get('scorch') ?? 0} | whole ${whole} vs partial ${partial}`,
 )
 console.log(`  ${unbalanced} unbalanced after, ${skippedTotal} lines skipped`)
+if (originals) {
+  const diff = labelledActualCuts - labelledStoredCuts
+  console.log(
+    `  labelled: ${labelledMatches}/${messages} match mes, cut-count match ${labelledCutCountMatches}/${messages}, cuts ${labelledActualCuts} vs stored ${labelledStoredCuts} (diff ${diff >= 0 ? '+' : ''}${diff})`,
+  )
+}
