@@ -19,3 +19,7 @@ _Avoid_: deletion, trim
 **Tic**:
 A phrase repeated across one chat's replies until it reads as the model's habit, not as scene content.
 _Avoid_: catchphrase
+
+**Reply**:
+One assistant message in a chat; user messages are not replies.
+_Avoid_: turn, bot message
