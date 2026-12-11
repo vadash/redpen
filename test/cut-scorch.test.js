@@ -755,14 +755,11 @@ test('clause-opener tropes take their whole sentence, not a fragment', async () 
   const defaults = { useDefaultWords: true, customWords: '' }
   const kept = 'He nods there. She sits down.'
   const tropes = [
-    "You can't just say 'maybe' and walk away like nothing happened there today!",
     'There are rules about how you talk to people here.',
     'There are laws about how you talk to people here in this town.',
     'That goes in my ledger because she wrote every single detail down by hand.',
     "It's arithmetic that even a child could work out without help today.",
     'That’s illegal in every county around here and no one argues otherwise.',
-    "You can't just deploy titles, pookie, titles get earned around here today!",
-    "You can't just.",
   ]
   const results = await Promise.all(
     tropes.map((trope) => scorch(`He nods there. ${trope} She sits down.`, defaults)),

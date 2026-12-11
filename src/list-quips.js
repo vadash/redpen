@@ -1,14 +1,12 @@
 // @ts-strict
 // Quips pack: contrastive one-liners.
 // Adjudicated 2026-12-11 (wordlist-input/adjudicated/04-quips.md):
-// 48 patterns (107 tokens) + 6 phrases after the 4 existing entries
-// verbatim; 2 MOVES to counting and 0 trap entries for the integrator.
+// 56 patterns (8 boundary patterns trimmed as natural dialogue) + plain
+// phrases; 2 MOVES to counting and 0 trap entries for the integrator.
 /** @type {string[]} */
 export const QUIPS_PATTERNS = [
-  String.raw`/\byou\s+can['‘’]t\s+just\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bmost\s+(?:people|men|women|guys|girls)\s+would\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\banyone\s+else\s+would\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\byou\s+don['‘’]t\s+get\s+to\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bmost\s+(?:(?:people|men|women|guys|girls|folks)\s+(?:wouldn['‘’]t(?:\s+even)?|couldn['‘’]t|can['‘’]t|won['‘’]t|don['‘’]t|didn['‘’]t|never|just|only|aren['‘’]t|are\s+too\s+(?:\w+\s+){1,3}?to)|folks\s+would)\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bfor\s+most\s+(?:people|men|women|guys|girls|folks)\s*,[^.!?\n…\u0022”»]*\b(?:is|would\s+be)\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\banybody\s+else\s+would\b[^.!?\n…\u0022”»]*/iu`,
@@ -18,20 +16,16 @@ export const QUIPS_PATTERNS = [
   String.raw`/\bnot\s+just\s+anyone\s+can\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(?:nobody|no\s+one)\s+else\s+(?:would|could|seems\s+to)\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(?:nobody|no\s+one)\s+else\s+(?:\w+\s+){1,3}?like\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\b(?:nobody|no\s+one)\s+(?:has|had)\s+ever\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(?:nobody|no\s+one)\s+ever\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(?:(?:nobody|no\s+one)\s+in\s+their\s+right\s+mind|no\s+(?:sane|normal)\s+\w+)\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bnot\s+(?:one|a\s+single)\s+\w+\b[^.!?\n…\u0022”»]*/iu`,
   // Bounded tail: stop before a `, but` / ` while` second clause (DROPS-D).
   String.raw`/\b(?:everyone|everybody)\s+else\b(?:(?!\s*,\s*but\b|\s+while\b)[^.!?\n…\u0022”»])*/iu`,
-  String.raw`/\bthe\s+rest\s+of\s+(?:us|you|them|me|everyone|everybody)\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(?:normal|ordinary|average)\s+(?:people|men|women|guys|girls|folks)\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bhalf\s+the\s+\w+(?:\s+\w+)?\s+(?:here|I\s+know)\s+would\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bonly\s+(?:you|he|she|it|we|they|a\s+\w+|an\s+\w+)\s+would\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bunlike\s+(?:most\s+\w+|everyone\s+else|everybody\s+else|the\s+others|anyone\s+else|normal\s+people|ordinary\s+people|the\s+rest\s+of\s+us)\s*,[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(?:only\s+)?(?:a\s+|an\s+)?(?:people|men|women|guys|girls|folks|someone|somebody)\s+like\s+\w+\s+(?:don['‘’]t|never|always|shouldn['‘’]t|belong|wouldn['‘’]t)\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\byou\s+don['‘’]t\s+just\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\b(?:nobody|no\s+one)\s+gets\s+to\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(?:you\s+(?:have\s+no\s+right\s+to|don['‘’]t\s+have\s+the\s+right\s+to)|you['‘’]ve\s+got\s+no\s+right\s+to)\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(?:you\s+have\s+no\s+business|you['‘’]ve\s+got\s+no\s+business)\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(?:you['‘’]re\s+in\s+no\s+position\s+to|in\s+no\s+position\s+to|not\s+in\s+any\s+position\s+to)\b[^.!?\n…\u0022”»]*/iu`,
@@ -41,7 +35,6 @@ export const QUIPS_PATTERNS = [
   String.raw`/\bwhat\s+(?:on\s+earth\s+)?makes\s+(?:you|him|her|them)\s+think\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bsince\s+when\s+(?:do|did|does|is|are|was|were)\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bhow\s+dare\s+(?:you|he|she|they|it)\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\b(?:that['‘’]s\s+not\s+how|that\s+isn['‘’]t\s+how|it['‘’]s\s+not\s+how)\s+(?:\w+\s+){1,3}?works\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(?:\w+\s+){0,2}\w+\s+doesn['‘’]t\s+work\s+(?:like|that\s+way)\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\byou\s+aren['‘’]t\s+allowed\s+to\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(?:it['‘’]s\s+not|that['‘’]s\s+not|that\s+isn['‘’]t)\s+(?:your|his|her|their)\s+call\b[^.!?\n…\u0022”»]*/iu`,
@@ -58,7 +51,6 @@ export const QUIPS_PATTERNS = [
   String.raw`/\b(?:who\s+asked\s+you|(?:nobody|no\s+one)\s+asked\s+you)\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\byou\s+wouldn['‘’]t\s+dare\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(?:it['‘’]s\s+not\s+up\s+to\s+you|not\s+up\s+to\s+you)\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\bnone\s+of\s+your\s+business\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\byou\s+can['‘’]t\s+decide\s+that\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bbeyond\s+a\s+shadow\s+of\s+a\s+doubt\s+that\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bmore\s+\w+\s+than\s+[\w'-]+(?:\s+[\w'-]+){0,2}\b[^.!?\n…\u0022”»]*/iu`,
@@ -80,9 +72,6 @@ export const QUIPS_PLAIN_WORDS = [
   'contrary to popular belief',
   'contrary to what you think',
   'contrary to what everyone thinks',
-  'quite the opposite',
-  'the exact opposite',
-  'benefit of the doubt',
   'beyond a shadow of a doubt',
   'by the book',
   'guilty conscience',

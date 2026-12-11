@@ -39,10 +39,8 @@ const run = async (sentence) =>
 
 /** @type {Array<[string, string]>} */
 const cases = [
-  ["you can't just", "You can't just leave like that."],
   ['most people would', 'Most people would just accept that now.'],
   ['anyone else would', 'Anyone else would have called the guards by now.'],
-  ["you don't get to", "You don't get to decide that for her."],
   ["most people wouldn't even", "Most people wouldn't even touch a wound like that."],
   ['for most people, ... is', 'For most people, a warning is enough to make them fold.'],
   ['anybody else would', 'Anybody else would have called the guards by now.'],
@@ -52,19 +50,15 @@ const cases = [
   ['not just anyone can', 'Not just anyone can walk past those wards.'],
   ['nobody else would', 'Nobody else would wait three hours in the rain.'],
   ['nobody else ... like you do', 'Nobody else lies like you do.'],
-  ['nobody has ever', 'Nobody has ever told him no.'],
   ['nobody ever', 'Nobody ever asks about the scars.'],
   ['nobody in their right mind', 'Nobody in their right mind drinks from that well.'],
   ['not a single guard', 'Not a single guard noticed him slip past.'],
   ['everyone else', 'Everyone else bowed when he entered.'],
-  ['the rest of us', "The rest of us don't have the luxury of pretending."],
   ['normal people', "Normal people don't keep a dagger under their pillow."],
   ['half the crew here would', 'Half the crew here would sell you out for coin.'],
   ['only you would', 'Only you would apologize to a man holding a gun on you.'],
   ['unlike most lords,', 'Unlike most lords, he rode at the front.'],
   ['people like us don’t', "People like us don't get second chances."],
-  ["you don't just", "You don't just erase a blood debt."],
-  ['nobody gets to', 'Nobody gets to speak to the warden like that.'],
   ['you have no right to', 'You have no right to read my mail.'],
   ['you have no business', 'You have no business sniffing around the docks.'],
   ["you're in no position to", "You're in no position to make demands."],
@@ -74,7 +68,6 @@ const cases = [
   ['what makes you think', 'What makes you think you can outrun the crown?'],
   ['since when do you', 'Since when do you take orders from mercenaries?'],
   ['how dare you', 'How dare you set foot in this house.'],
-  ["that's not how ... works", "That's not how redemption works."],
   ["loyalty doesn't work like", "Loyalty doesn't work like a coin toss."],
   ["you aren't allowed to", "You aren't allowed to quit halfway through."],
   ["it's not your call", "It's not your call to make."],
@@ -98,7 +91,6 @@ const cases = [
   ['nobody asked you', 'Nobody asked you.'],
   ["you wouldn't dare", "You wouldn't dare touch that seal."],
   ["it's not up to you", "It's not up to you."],
-  ['none of your business', "It's none of your business."],
   ["you can't decide that", "You can't decide that for her."],
   ['beyond a shadow of a doubt that', 'He knew beyond a shadow of a doubt that she was lying.'],
   ['more angry than afraid', 'He was more angry than afraid.'],
@@ -119,7 +111,7 @@ const cases = [
 
 test('one test case per QUIPS_PATTERNS entry', () => {
   assert.equal(cases.length, QUIPS_PATTERNS.length)
-  assert.equal(cases.length, 64)
+  assert.equal(cases.length, 56)
 })
 
 for (const [index, [label, sentence]] of cases.entries()) {
