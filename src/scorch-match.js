@@ -189,13 +189,16 @@ async function scorchContext(text, settings) {
       }),
     )
     .filter((match) => match.end > match.start && !insideLabel(labels, match.start, match.end))
+  const ignored = new Set(settings.ignoredKeys ?? [])
   /** @type {Set<string>} */
   const seenEntries = new Set()
+  // Ignored word/regex matches drop here, before lemma candidates dedupe by
+  // span, so an ignored pattern cannot swallow an unignored lemma on its span.
   const matches = foundMatches.filter((match) => {
     const key = `${match.start}:${match.end}:${match.entry}`
     if (seenEntries.has(key)) return false
     seenEntries.add(key)
-    return true
+    return !matchIgnored(match, masked.slice(match.start, match.end), ignored)
   })
   const found = pieces(masked).filter((piece) => piece.word)
   const entry = await lemmaEntrySet(masked, words, found)
@@ -235,7 +238,6 @@ async function scorchContext(text, settings) {
       })),
       'structural',
     )
-  const ignored = new Set(settings.ignoredKeys ?? [])
   const kept = matches.filter(
     (match) => !matchIgnored(match, masked.slice(match.start, match.end), ignored),
   )

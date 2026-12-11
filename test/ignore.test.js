@@ -223,3 +223,18 @@ test('ignoring the raw pattern string drops the regex hit', async () => {
   assert.equal(text, original)
   assert.deepEqual(cuts, [])
 })
+
+test('ignoring a pattern leaves the lemma hit on the same span', async () => {
+  const original = 'He smelled of ozone today now.'
+  const settings = { customWords: ['smell', '/smelled/'] }
+  const plain = await scorch(original, settings)
+  assert.equal(plain.text, 'He of ozone today now.')
+  assert.deepEqual(plain.cuts[0]?.why?.hits, [
+    { text: 'smelled', source: 'regex', entry: 'pattern:/smelled/' },
+  ])
+  const ignored = await scorch(original, { ...settings, ignoredKeys: ['pattern:/smelled/'] })
+  assert.equal(ignored.text, 'He of ozone today now.')
+  assert.deepEqual(ignored.cuts[0]?.why?.hits, [
+    { text: 'smelled', source: 'lemma', lemma: 'V:smell', entry: 'lemma:V:smell' },
+  ])
+})
