@@ -1,8 +1,10 @@
 # Redpen
 
-Redpen cuts slop out of SillyTavern replies in place. It removes bad sentences and clauses. It does not rewrite your text, call a second LLM or send anything to an external API
+Redpen cuts slop out of SillyTavern replies in place. You know the reply I mean: the scene is fine, then "ledger", "noted down", "I counted", jaw tight, breath hitching, for no reason. Leave that in the chat history and the model works out that this is how people talk here. The next reply is worse
 
-Leave slop in the chat history and the model copies it. Reply after reply gets worse. Redpen cuts the bad parts as the reply arrives, keeps HTML and HUD tags balanced, and saves the original text for each swipe so you can undo a cut
+Redpen deletes the bad sentences and clauses as the reply arrives. It does not rewrite your text, it does not send your chat to a second LLM, and there is no API key to set up. The model and the word lists ship inside the extension (`3rdparty/`) and run in your browser
+
+Every cut can be undone. The scissors button on a cut message (**Redpen cuts (N)**) shows what was removed and why, and the original reply is saved per swipe. Restore puts the pre-cut text back
 
 ## Install
 
@@ -10,23 +12,25 @@ Leave slop in the chat history and the model copies it. Reply after reply gets w
 2. Paste `https://github.com/vadash/redpen`
 3. Configure under **Extensions > Redpen**
 
-Everything runs locally from `3rdparty/`
+Leave the defaults on for your first chat. The first reply loads the local model, and the status line in the Redpen settings shows the progress. After that, cuts happen as replies arrive. Updates come through SillyTavern's normal extension update
+
+Redpen is for English replies, and greetings and your own messages never change
 
 ## Why two passes
 
-Neither half works alone. The model spots generic purple narration such as "Her breath hitches" or "jaw tight". Run it on dialogue or tracker blocks and it flags intense character voice. Scorch needs an exact word or pattern, so it misses general prose. But it catches dialogue habits and lawyermaxxing ("ledger", "noted down", "I counted") without needing a model
+Neither half covers a whole reply on its own. The model spots generic purple narration such as "her breath hitches" or "jaw tight". Run it on dialogue or tracker blocks and it starts treating intense character voice as slop. Scorch needs an exact word or pattern, so it misses general prose. But it catches dialogue habits and lawyermaxxing ("ledger", "noted down", "I counted") without needing the model at all
 
 ### Pass 1: model, narration only
 
-Scores prose outside quotes, bracketed status lines such as `[Morning]`, and opaque tags such as `<sola_hud>`, `<details>`, and `<bond>`. By default it can cut at most 30% of the narration in a reply. It removes whole slop sentences, or a slop clause at the start or end of a good sentence. "She crosses the room, chest heaving." becomes "She crosses the room."
+The model scores prose outside quotes. It skips bracketed status lines such as `[Morning]` and opaque tags such as `<sola_hud>`, `<details>`, and `<bond>`. By default it may remove at most 30% of the narration in a reply, with a small floor so a short reply can still lose one bad sentence. It removes whole slop sentences, or a slop clause at the start or end of a good sentence. "She crosses the room, chest heaving." becomes "She crosses the room."
 
 ### Pass 2: Scorch
 
-Runs after the model on narration and dialogue, and inside opaque tags unless you turn that off. It uses the built-in packs, your own words and regexes, and `compromise` for English POS rules
+Scorch runs after the model, on narration and dialogue. It matches the built-in word packs, your custom words and regexes, and uses `compromise` for English grammar rules. Opaque tags stay untouched unless you turn on **Scorch inside opaque tags** under Advanced. That setting is off by default
 
-Deleting a matched word in prose or dialogue can leave junk behind, such as "It's ." or "that's a  I just invented". When that happens, or when matched words pass 35% of the sentence, Scorch cuts the whole sentence or quote instead
+Deleting one matched word in prose or dialogue can leave junk behind, such as "It's ." or "that's a  I just invented". When that happens, or when matched words pass 35% of the sentence (the Scorch fallback setting), Scorch cuts the whole sentence or quote instead
 
-HUD rows work differently. A field, list item, or pipe-delimited row keeps everything except the matched words, even if the leftover text looks rough
+HUD rows work differently, and only with Scorch inside opaque tags on. A field, list item, or pipe-delimited row keeps everything except the matched words, even if the leftover text looks rough. Keys and rows survive; the wording inside them may not read well
 
 | Input | Pass | Result |
 | --- | --- | --- |
@@ -36,13 +40,19 @@ HUD rows work differently. A field, list item, or pipe-delimited row keeps every
 
 ## Why English only
 
-The model was trained on English fiction and roleplay prose. Sentence splitting, stopword density floors, and `compromise` rules also assume English grammar. Non-English replies are ignored
+The model was trained on English fiction and roleplay prose. Sentence splitting, stopword density floors, and `compromise` lib rules also assume English grammar. Non-English replies are ignored, so run Redpen on English chats
 
 ## Features and settings
 
-- Model confidence defaults to 0.95. Values from 0.94 to 0.97 work well. The model can cut at most 30% of narration by default, with a small floor so short replies can still lose one sentence.
-- Scorch packs on by default: built-in legal and slop words, quote formulas such as "Most people would...", and body tics such as "breath hitches" and "white knuckles". Off by default: aggressive everyday legal words such as court, rule, bill, and fee, plus erotica slop such as ozone and velvet.
-- Custom words go one per line or separated by `|`. A word matches by lemma as well as exact form. Wrap an entry in `/.../flags` for a regex, such as `/strike one/iu`.
-- Repeated phrases checks your last 10 assistant replies. Add to list saves the phrase, or a regex covering its variants, to your custom words. Dismiss hides it for the current chat.
-- Opaque tags stay hidden from the model and are never pruned when empty. Turn off Scorch inside opaque tags if trackers should stay untouched.
-- Greetings and user messages never change. The original reply is saved per swipe. The scissors button (**Redpen cuts (N)**) shows what was cut and why, and can restore it. Settings also has Cut whole chat, Restore, and Export debug.
+- The confidence slider defaults to 0.95, and 0.94 to 0.97 is the sane range. Higher cuts less. At 0.95, 92% of what the model flags is slop; at 0.99, 97% is. Below 0.92 it starts eating real action and sensory detail, so if you want more cuts, turn on a Scorch pack or adopt a repeated phrase instead of dropping the confidence
+- The model may remove at most 30% of the narration in a reply by default, with a small floor so short replies can still lose one sentence. Two toggles sit under it: remove a sentence when most of it is slop, and trim a slop tail that starts a new clause. Turn off the sentence toggle and the model stops removing whole sentences, but it can still trim a slop head or tail from a partly good sentence. Turn off the tail toggle and only whole sentences go. Turn both off and the model cuts nothing, leaving Scorch to do the work
+- All seven built-in packs are on by default: Clerical, Legal, Counting, Quips, Melodrama, Body tics, and Erotica. Clerical covers ledger and filing talk, Legal covers courtroom language, Counting covers "strike one" and "point one", Quips covers formulas like "most people would", Body tics covers "breath hitches" and "white knuckles", Erotica covers "velvet" and "furnace" wording, and Melodrama covers triple repeats like "wait, wait, wait". Use **View list** to read the actual words before you blame a pack. Turn off the master **Built-in word packs** switch and every pack goes with it
+- Custom words go one per line or separated by `|`. Matching is case-insensitive and whole-word, and a word also matches by lemma, so "ledgers" still hits a "ledger" entry. Wrap an entry in `/.../flags` to match it as a regex instead, such as `/strike one/iu`
+- The ignore list is your escape hatch. Add a word or phrase there and Redpen never cuts it, in this chat or any other. If it keeps deleting a word your character actually uses, put the word here rather than disabling a pack
+- Repeated phrases checks your last 10 assistant replies for habits the model keeps reaching for. Add to list saves the phrase, or a regex covering its variants, to your custom words. Dismiss hides it for the current chat only
+- Opaque tags stay hidden from the model and are never pruned when empty, so an empty HUD block stays in the reply. The built-in list covers common HUD and status tags. Add your own under Advanced, one per line or separated by `|`, for example `sola_hud | scene_header`. Empty div bubbles are still pruned. If a tracker changed and you did not want that, check that **Scorch inside opaque tags** is off, and add the tag to the custom list if it is not already covered
+- The settings drawer has three buttons under the main toggle. **Cut whole chat** re-runs the current settings over existing replies, and the button turns into Cancel while it runs. **Restore (N)** puts cut messages back to their pre-Redpen text; messages you edited after the cut are skipped instead of overwritten. **Export debug** downloads a JSON report of the cuts, which is the file to attach when you report a bad cut
+
+## If something looks wrong
+
+Click ... on last bot message -> pen icon -> you will see detailed breakdown what was deleted and why
