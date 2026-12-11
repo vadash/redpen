@@ -460,34 +460,28 @@ async function tierLemmaSets(custom, tiers, wantLemmas) {
     return wantLemmas && singles.length > 0 ? entryLemmas(singles) : Promise.resolve(new Set())
   }
   const customLemmas = await lemmaSetOf(custom)
-  /** @type {Map<string, string>} */
-  const firstLemmaPack = new Map()
-  const firstPacks = [...new Set(tiers.first.map(({ pack: owner }) => owner))]
-  const firstPackLemmasList = await Promise.all(
-    firstPacks.map((pack) =>
-      lemmaSetOf(tiers.first.filter(({ pack: owner }) => owner === pack).map(({ entry }) => entry)),
-    ),
-  )
-  // Pack order decides identity winners, so apply results in pack order.
-  for (const [at, pack] of firstPacks.entries()) {
-    for (const typed of firstPackLemmasList[at] ?? [])
-      if (!firstLemmaPack.has(typed)) firstLemmaPack.set(typed, pack)
-  }
-  /** @type {Map<string, string>} */
-  const repeatLemmaPack = new Map()
-  const packs = [...new Set(tiers.repeat.map(({ pack: owner }) => owner))]
-  const packLemmasList = await Promise.all(
-    packs.map((pack) =>
-      lemmaSetOf(
-        tiers.repeat.filter(({ pack: owner }) => owner === pack).map(({ entry }) => entry),
+  /**
+   * Lemma → owning pack for one tier. Pack order decides identity
+   * winners, so per-pack results apply in pack order.
+   * @param {ReturnType<typeof tieredBuiltinWords>['first']} tiered
+   * @returns {Promise<Map<string, string>>}
+   */
+  const packLemmaMap = async (tiered) => {
+    /** @type {Map<string, string>} */
+    const byLemma = new Map()
+    const packs = [...new Set(tiered.map(({ pack: owner }) => owner))]
+    const perPack = await Promise.all(
+      packs.map((pack) =>
+        lemmaSetOf(tiered.filter(({ pack: owner }) => owner === pack).map(({ entry }) => entry)),
       ),
-    ),
-  )
-  // Pack order decides identity winners, so apply results in pack order.
-  for (const [at, pack] of packs.entries()) {
-    for (const typed of packLemmasList[at] ?? [])
-      if (!repeatLemmaPack.has(typed)) repeatLemmaPack.set(typed, pack)
+    )
+    for (const [at, pack] of packs.entries()) {
+      for (const typed of perPack[at] ?? []) if (!byLemma.has(typed)) byLemma.set(typed, pack)
+    }
+    return byLemma
   }
+  const firstLemmaPack = await packLemmaMap(tiers.first)
+  const repeatLemmaPack = await packLemmaMap(tiers.repeat)
   const unionLemmas = new Set([
     ...customLemmas,
     ...firstLemmaPack.keys(),
