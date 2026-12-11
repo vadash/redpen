@@ -31,7 +31,6 @@ import {
 const KEY = 'redpen'
 const TRANSFORMERS = './3rdparty/transformers-4.3.2/transformers.js'
 const INITIAL = Object.freeze({ enabled: true, ...DEFAULTS })
-const LEGACY = ['keepOriginal', 'skipDialogue', 'notify']
 const PACK_KEYS = [
   'packClerical',
   'packLegal',
@@ -50,9 +49,7 @@ function settings() {
     current = {}
     store[KEY] = current
   }
-  const { merged, migrated } = applySettings(current, INITIAL, LEGACY)
-  if (migrated) context().saveSettingsDebounced()
-  return merged
+  return applySettings(current, INITIAL)
 }
 
 let scorer

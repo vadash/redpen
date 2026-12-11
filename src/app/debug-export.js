@@ -29,7 +29,7 @@ import { sentences } from '../core/text.js'
  * @property {string} kind
  * @property {number} [score]
  * @property {string} removed
- * @property {Range} [span]
+ * @property {Range} span
  * @property {ScorchWhy} [why]
  * @typedef {Object} ExportSourceRecord
  * @property {string} original
@@ -126,9 +126,9 @@ function breakdownOf(entries) {
 }
 
 /**
- * Debug report object from caller-prepared active-swipe records. Only cuts
- * carrying a span are exportable, so legacy records contribute nothing, and
- * items without a record (unrecorded messages) contribute nothing either.
+ * Debug report object from caller-prepared active-swipe records. Records
+ * without cuts and items without a record (unrecorded messages) contribute
+ * nothing.
  * @param {DebugExportInput} input
  * @returns {DebugExport}
  */
@@ -139,8 +139,7 @@ export function buildDebugExport(input) {
   for (const item of input.items) {
     const { record } = item
     if (!record) continue
-    const eligible = record.cuts.filter((cut) => Array.isArray(cut.span))
-    if (eligible.length === 0) continue
+    if (record.cuts.length === 0) continue
     const settings =
       input.settings !== null && typeof input.settings === 'object'
         ? /** @type {{ opaqueTags?: string | string[], useDefaultOpaqueTags?: boolean, customOpaqueTags?: string | string[], scorchOpaque?: boolean }} */ (
@@ -153,8 +152,8 @@ export function buildDebugExport(input) {
     }).lane(LANES.scorch)
     const found = sentences(masked)
     /** @type {ExportedCut[]} */
-    const cuts = eligible.map((cut) => {
-      const span = /** @type {Range} */ (cut.span)
+    const cuts = record.cuts.map((cut) => {
+      const { span } = cut
       /** @type {ExportedCut} */
       const exported = {
         kind: cut.kind,

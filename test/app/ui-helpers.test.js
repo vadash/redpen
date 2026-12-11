@@ -7,57 +7,28 @@ import {
   ensureTicListsOf,
   ticListsOf,
 } from '../../src/app/ui-helpers.js'
-import {
-  DEFAULT_OPAQUE,
-  DEFAULT_WORDS,
-  effectiveOpaqueTags,
-  splitList,
-} from '../../src/lists/lists.js'
+import { effectiveOpaqueTags } from '../../src/lists/lists.js'
 
 const INITIAL = { enabled: true, threshold: 0.95, useDefaultWords: true, customWords: '' }
-const LEGACY = ['keepOriginal', 'skipDialogue', 'notify']
 
-test('applySettings splits a full legacy words wall into defaults plus extras', () => {
-  const wall = [...splitList(DEFAULT_WORDS), 'my tsar phrase'].join('\n')
-  const { merged, migrated } = applySettings({ words: wall }, { ...INITIAL }, LEGACY)
-  assert.equal(migrated, true)
-  assert.equal(merged.words, undefined)
-  assert.equal(merged.useDefaultWords, true)
-  assert.equal(merged.customWords, 'my tsar phrase')
-  assert.equal(merged.threshold, 0.95)
+test('applySettings merges stored values over defaults', () => {
+  const merged = applySettings({ customWords: 'y', threshold: 0.5 }, { ...INITIAL })
+  assert.equal(merged.customWords, 'y')
+  assert.equal(merged.threshold, 0.5)
+  assert.equal(merged.enabled, true)
 })
 
-test('applySettings keeps a pared-down words wall as custom words', () => {
-  const { merged, migrated } = applySettings({ words: 'legal\ncanon' }, { ...INITIAL }, LEGACY)
-  assert.equal(migrated, true)
-  assert.equal(merged.useDefaultWords, false)
-  assert.equal(merged.customWords, 'legal\ncanon')
-})
-
-test('applySettings deletes legacy keys and undefined shadows', () => {
-  const current = { keepOriginal: true, threshold: undefined, customWords: 'x' }
-  const { merged, migrated } = applySettings(current, { ...INITIAL }, LEGACY)
-  assert.equal(migrated, true)
-  assert.equal('keepOriginal' in merged, false)
+test('applySettings drops undefined shadows', () => {
+  const merged = applySettings({ threshold: undefined, customWords: 'x' }, { ...INITIAL })
   assert.equal(merged.threshold, 0.95)
   assert.equal(merged.customWords, 'x')
 })
 
-test('applySettings leaves a clean stored object unmigrated', () => {
-  const { merged, migrated } = applySettings({ customWords: 'y' }, { ...INITIAL }, LEGACY)
-  assert.equal(migrated, false)
-  assert.equal(merged.customWords, 'y')
-  assert.equal(merged.enabled, true)
-})
-
-test('applySettings splits a stored opaqueTags wall and effectiveOpaqueTags resolves packs', () => {
-  const initial = { ...INITIAL, useDefaultOpaqueTags: true, customOpaqueTags: '' }
-  const wall = [...splitList(DEFAULT_OPAQUE), 'my_hud'].join('\n')
-  const { merged, migrated } = applySettings({ opaqueTags: wall }, { ...initial }, LEGACY)
-  assert.equal(migrated, true)
-  assert.equal(merged.opaqueTags, undefined)
-  assert.equal(merged.useDefaultOpaqueTags, true)
-  assert.equal(merged.customOpaqueTags, 'my_hud')
+test('effectiveOpaqueTags resolves packs', () => {
+  const merged = applySettings(
+    { customOpaqueTags: 'my_hud' },
+    { useDefaultOpaqueTags: true, customOpaqueTags: '' },
+  )
   assert.ok(effectiveOpaqueTags(merged).includes('internal_states'))
   assert.ok(effectiveOpaqueTags(merged).includes('my_hud'))
   assert.deepEqual(effectiveOpaqueTags({ opaqueTags: 'bond' }), ['bond'])
@@ -97,14 +68,18 @@ test('cutsBody with cuts adds reason titles and a numbered why list in span orde
         kind: 'scorch',
         removed: 'legal',
         span: /** @type {[number, number]} */ ([8, 13]),
-        why: { hits: [{ text: 'legal', source: 'word' }], verdict: 'whole', guards: ['fraction'] },
+        why: {
+          hits: [{ text: 'legal', source: 'word', entry: 'word:legal' }],
+          verdict: 'whole',
+          guards: ['fraction'],
+        },
       },
       {
         kind: 'scorch',
         removed: 'smelled',
         span: /** @type {[number, number]} */ ([0, 7]),
         why: {
-          hits: [{ text: 'smelled', source: 'lemma', lemma: 'V:smell' }],
+          hits: [{ text: 'smelled', source: 'lemma', lemma: 'V:smell', entry: 'lemma:V:smell' }],
           verdict: 'partial',
           guards: [],
         },
@@ -284,7 +259,7 @@ test('cutsBody renders an already ignored entry as a disabled Ignored button', (
   assert.ok(cutsBody(record, ['word:other']).includes('>Ignore &quot;file&quot;</button>'))
 })
 
-test('cutsBody gives legacy regex and structural hits no button', () => {
+test('cutsBody gives entry-less hits no button', () => {
   const record = {
     original: 'legal words stay here today',
     spans: /** @type {[number, number][]} */ ([[0, 5]]),

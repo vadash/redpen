@@ -167,9 +167,7 @@ function structuralPacks(settings = {}) {
  * Effective opaque tags for a settings object. An explicit `opaqueTags`
  * (direct API callers and tests) wins verbatim; otherwise the shipped
  * default pack (when `useDefaultOpaqueTags` is on; absent counts as on)
- * plus `customOpaqueTags`. Stored settings migrate their legacy
- * `opaqueTags` wall into the two fields (see ui-helpers), so newly
- * shipped defaults reach existing installs without a stale saved list.
+ * plus `customOpaqueTags`.
  * @param {{ opaqueTags?: string | string[], useDefaultOpaqueTags?: boolean, customOpaqueTags?: string | string[] }} [settings]
  * @returns {string[]}
  */

@@ -631,9 +631,9 @@ test('recutTargets limits the window to the newest recorded messages', () => {
   )
 })
 
-test('recutTargets intersects legacy hits recorded without an entry', () => {
-  const legacy = { text: 'filed', source: 'lemma', lemma: 'V:file' }
-  const chat = [{ mes: 'greeting words here' }, recordedMessage('legacy result', [legacy])]
+test('recutTargets intersects a lemma hit via its bare word form', () => {
+  const hit = { text: 'filed', source: 'lemma', lemma: 'V:file', entry: 'lemma:V:file' }
+  const chat = [{ mes: 'greeting words here' }, recordedMessage('lemma result', [hit])]
   assert.deepEqual(
     recutTargets(chat, ['word:file']).map((target) => target.index),
     [1],

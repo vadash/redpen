@@ -247,7 +247,9 @@ test('hit candidates cover entry, bare word, and raw pattern or trope forms', ()
   assert.ok(hitCandidateKeys(lemmaHit).includes('word:file'))
   assert.ok(hitCandidateKeys(lemmaHit).includes('file'))
   assert.ok(hitCandidateKeys(lemmaHit).includes('V:file'))
-  assert.ok(hitCandidateKeys({ text: 'Legal', source: 'word' }).includes('word:legal'))
+  assert.ok(
+    hitCandidateKeys({ text: 'Legal', source: 'word', entry: 'word:legal' }).includes('word:legal'),
+  )
   assert.ok(
     hitCandidateKeys({ text: 'x', source: 'regex', entry: 'pattern:/x y/iu' }).includes('/x y/iu'),
   )
@@ -262,7 +264,11 @@ test('hitsIntersect matches entry and bare forms, never a bare kind', () => {
   const lemmaHit = { text: 'filed', source: 'lemma', lemma: 'V:file', entry: 'lemma:V:file' }
   for (const changed of [['lemma:V:file'], ['word:file'], ['file'], ['V:file']])
     assert.equal(hitsIntersect([lemmaHit], changed), true)
-  assert.equal(hitsIntersect([{ text: 'Legal', source: 'word' }], ['word:legal']), true)
+  assert.equal(
+    hitsIntersect([{ text: 'Legal', source: 'word', entry: 'word:legal' }], ['word:legal']),
+    true,
+  )
+  assert.equal(hitsIntersect([{ text: 'Legal', source: 'word' }], ['word:legal']), false)
   assert.equal(
     hitsIntersect(
       [{ text: 'His knuckles turned white', source: 'structural', entry: 'trope:knuckles' }],

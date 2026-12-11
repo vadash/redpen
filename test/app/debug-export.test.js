@@ -183,11 +183,8 @@ test('context: two cuts in one sentence carry identical context', () => {
   assert.equal(head.context.target, SENTENCES[2])
 })
 
-test('eligibility: legacy-only records yield no entries, scanned count preserved', () => {
-  const out = exportWith(
-    [item(0, 0, record(SENTENCES.join(' '), [{ kind: 'scorch', removed: SENTENCES[1] }]))],
-    5,
-  )
+test('eligibility: records without cuts yield no entries, scanned count preserved', () => {
+  const out = exportWith([item(0, 0, record(SENTENCES.join(' '), []))], 5)
 
   assert.deepEqual(out.entries, [])
   assert.deepEqual(out.summary, {
@@ -198,7 +195,7 @@ test('eligibility: legacy-only records yield no entries, scanned count preserved
   })
 })
 
-test('eligibility: mixed records export spanned cuts only, in input order, model cuts without why', () => {
+test('eligibility: mixed records export in input order, model cuts without why', () => {
   const original = SENTENCES.join(' ')
   const out = exportWith(
     [
@@ -206,7 +203,6 @@ test('eligibility: mixed records export spanned cuts only, in input order, model
         4,
         2,
         record(original, [
-          { kind: 'scorch', removed: SENTENCES[0] },
           {
             kind: 'sentence',
             score: 0.95,

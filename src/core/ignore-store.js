@@ -92,19 +92,19 @@ function stampEntry(map, key, gone, ts = Date.now()) {
 /**
  * Candidate ignore keys for one recorded hit: its entry, the bare word and
  * raw typed-lemma forms behind a lemma hit, and the raw pattern or trope
- * behind a prefixed entry. Legacy hits recorded before entries existed
- * still yield their surface word key, so a bare-word change intersects them.
+ * behind a prefixed entry. A hit without an entry yields no keys.
  * @param {WhyHit} hit
  * @returns {string[]}
  */
 function hitCandidateKeys(hit) {
+  if (!hit.entry) return []
   /** @type {string[]} */
   const keys = []
   /** @param {string[]} add */
   const push = (...add) => {
     for (const key of add) if (key) keys.push(key)
   }
-  push(hit.entry ?? '')
+  push(hit.entry)
   if (hit.source === 'lemma' && hit.lemma) {
     const bare = TYPED_LEMMA.exec(hit.lemma)?.[2] ?? hit.lemma
     push(

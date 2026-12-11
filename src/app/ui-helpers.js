@@ -1,5 +1,5 @@
 // @ts-strict
-// Pure UI helpers extracted from index.js: settings migration, cuts
+// Pure UI helpers extracted from index.js: settings merge, cuts
 // body rendering, and tic list metadata reads/writes. Host access
 // (context(), saving) stays in index.js; these take plain objects.
 
@@ -7,75 +7,22 @@
 /** @typedef {import('../core/types.js').Cut} Cut */
 /** @typedef {import('../core/types.js').WhyHit} WhyHit */
 
-import { hitCandidateKeys, lemmaKey, wordKey } from '../core/ignore-store.js'
-import { DEFAULT_OPAQUE, DEFAULT_WORDS, splitList } from '../lists/lists.js'
+import { hitCandidateKeys } from '../core/ignore-store.js'
 
 /**
- * Migrate a stored settings object in place and merge it over
- * `initial`: split a legacy `words` wall into useDefaultWords +
- * customWords, drop legacy keys, drop stored `undefined` values that
- * would shadow defaults, then assign defaults under stored values.
+ * Merge stored settings over defaults in place: drop stored
+ * `undefined` values that would shadow defaults, then assign
+ * defaults under stored values.
  * @param {Record<string, any>} current Stored settings object (mutated, returned merged).
  * @param {Record<string, any>} initial Default values.
- * @param {string[]} legacyKeys One-time legacy keys to delete.
- * @returns {{ merged: Record<string, any>, migrated: boolean }}
+ * @returns {Record<string, any>}
  */
-function applySettings(current, initial, legacyKeys) {
-  let migrated = false
-  // One-time split of the old single `words` wall: entries beyond the
-  // built-in list are the user's additions; a pared-down wall stays custom.
-  const words = /** @type {string | undefined} */ (current.words)
-  if (words !== undefined) {
-    const old = splitList(words)
-    const defaults = splitList(DEFAULT_WORDS)
-    const known = new Set(defaults.map((word) => word.toLowerCase()))
-    const extra = old.filter((word) => !known.has(word.toLowerCase()))
-    if (old.length >= defaults.length / 2) {
-      current.useDefaultWords ??= true
-      current.customWords ??= extra.join('\n')
-    } else {
-      current.useDefaultWords ??= false
-      current.customWords ??= old.join('\n')
-    }
-    // biome-ignore lint/performance/noDelete: migration must remove the legacy key so it is not saved again
-    delete current.words
-    migrated = true
-  }
-  // One-time split of a stored `opaqueTags` wall (the full default list
-  // saved verbatim by older versions): entries beyond the shipped
-  // defaults are the user's additions; newly shipped defaults then
-  // reach the install on upgrade instead of staying missing forever.
-  const opaque = /** @type {string | string[] | undefined} */ (current.opaqueTags)
-  if (opaque !== undefined && 'useDefaultOpaqueTags' in initial) {
-    const stored = splitList(opaque)
-    const defaults = splitList(DEFAULT_OPAQUE)
-    const known = new Set(defaults.map((name) => name.toLowerCase()))
-    const extra = stored.filter((name) => !known.has(name.toLowerCase()))
-    if (stored.length >= defaults.length / 2) {
-      current.useDefaultOpaqueTags ??= true
-      current.customOpaqueTags ??= extra.join('\n')
-    } else {
-      current.useDefaultOpaqueTags ??= false
-      current.customOpaqueTags ??= stored.join('\n')
-    }
-    // biome-ignore lint/performance/noDelete: migration must remove the legacy key so it is not saved again
-    delete current.opaqueTags
-    migrated = true
-  }
-  for (const key of legacyKeys) {
-    if (key in current) {
-      delete current[key]
-      migrated = true
-    }
-  }
+function applySettings(current, initial) {
   // A stored `undefined` must not override the initial value it shadows.
   for (const key of Object.keys(initial)) {
-    if (current[key] === undefined) {
-      delete current[key]
-    }
+    if (current[key] === undefined) delete current[key]
   }
-  const merged = Object.assign(current, { ...initial, ...current })
-  return { merged, migrated }
+  return Object.assign(current, { ...initial, ...current })
 }
 
 /**
@@ -164,9 +111,7 @@ function entryIgnored(key, hit, ignored) {
 
 /**
  * Ignore buttons for one scorch cut, one per distinct entry among its hits.
- * Legacy hits recorded before entries existed key from their surface word
- * or their typed lemma; legacy pattern and structural hits get no button
- * because no entry names them.
+ * Hits without an entry get no button.
  * @param {Cut} cut
  * @param {ReadonlySet<string>} ignored
  * @returns {string}
@@ -178,13 +123,7 @@ function ignoreButtons(cut, ignored) {
   /** @type {string[]} */
   const buttons = []
   for (const hit of cut.why.hits) {
-    const key =
-      hit.entry ??
-      (hit.source === 'word'
-        ? wordKey(hit.text)
-        : hit.source === 'lemma' && hit.lemma
-          ? lemmaKey(hit.lemma)
-          : null)
+    const key = hit.entry
     if (!key || seen.has(key)) continue
     seen.add(key)
     buttons.push(ignoreButton(key, entryIgnored(key, hit, ignored)))

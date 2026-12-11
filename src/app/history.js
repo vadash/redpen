@@ -69,7 +69,7 @@ function swipeIndex(message) {
  * @returns {number}
  */
 function cutCount(record) {
-  return Array.isArray(record.cuts) ? record.cuts.length : 0
+  return record.cuts.length
 }
 
 /**
@@ -240,8 +240,7 @@ export function recutTargets(chat, changedKeys, limit = 10) {
     if (!record) continue
     recorded++
     if (message.mes !== record.result) continue
-    const cuts = Array.isArray(record.cuts) ? record.cuts : []
-    const hits = cuts.flatMap((cut) => cut.why?.hits ?? [])
+    const hits = record.cuts.flatMap((cut) => cut.why?.hits ?? [])
     if (hitsIntersect(hits, changed)) targets.push({ index, message, record })
   }
   return targets
@@ -377,8 +376,8 @@ export function revertAll(messages, onRestored) {
 export function restorableCounts(messages) {
   /** @type {RestorableCounts} */
   const counts = { restorable: 0, diverged: 0, clean: 0 }
-  // Records on ineligible messages still count here (legacy records), so
-  // walk stateOf for every message rather than the eligible-only recordsOf.
+  // Walk stateOf for every message, not the eligible-only recordsOf:
+  // revertAll restores any recorded message, so counts must match it.
   for (const message of messages) {
     const { state } = stateOf(message)
     if (state === 'clean' || state === 'clean-rescan') counts.clean++
