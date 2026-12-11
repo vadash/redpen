@@ -19,7 +19,7 @@ Redpen removes slop deterministically on the client without rewriting prose or c
 
 ## Architecture & Module Map
 Pipeline order, lane contracts, per-module detail: `docs/architecture.md`.
-Read the relevant section before touching `src/cut/`, `src/scorch/`, or `src/core/markup.js`.
+Read the relevant section before changing pipeline, lane, or cut behavior under `src/`.
 Invariants in Non-negotiable priorities above bind regardless.
 
 ## Tooling & Constraints
