@@ -390,17 +390,186 @@ const CLOSE_NEXT = /[\s.,;:!?…)}\]"”»]/u
 const SENTENCE_PUNCT = /[.!?…]/u
 const CLAUSE_PUNCT = /[,.;:!?…]/u
 const DOUBLE_SPACE_AFTER = /(?<=\S)[ \t]{2,}/gu
+const CLOSING_QUOTE_CHARS = new Set(['”', '’', '»', '"'])
+const QUOTES_AND_BLANKS = /^[”’»" \t]*$/u
+const BLANK_RUN = /\n{3,}/gu
 /**
+ * Whether `at` ends a sentence inside `[0, end]`: a newline, or a
+ * sentence terminator followed (past closing quotes) by whitespace
+ * or the range end.
  * @param {string} text
- * @returns {string}
+ * @param {number} end
+ * @param {number} at
+ * @returns {boolean}
  */
-function tidy(text) {
-  return text
-    .split('\n')
-    .map((line) => line.trimEnd())
-    .join('\n')
-    .replace(/\n{3,}/gu, '\n\n')
-    .trim()
+function isSentenceBoundary(text, end, at) {
+  if (text[at] === '\n') return true
+  if (!SENTENCE_PUNCT.test(text[at])) return false
+  let next = at + 1
+  while (next < end && CLOSING_QUOTE_CHARS.has(text[next])) next++
+  return next >= end || ANY_WHITESPACE.test(text[next])
+}
+
+/**
+ * Bounds of the sentence holding `point` inside `[start, end]`: the
+ * previous terminator (kept as left context) through the next one,
+ * either bound falling back to the range edge. A terminator only
+ * bounds when what follows it (past closing quotes) is whitespace
+ * or the range end, so a spaced or decimal dot inside the sentence
+ * never splits the seam's window. Cleanup only ever rewrites
+ * inside these windows, so untouched sentences stay byte-identical.
+ * @param {string} text
+ * @param {number} start
+ * @param {number} end
+ * @param {number} point
+ * @returns {[number, number]}
+ */
+function sentenceWindow(text, start, end, point) {
+  const from = windowStart(text, start, end, point)
+  let to = end
+  for (let at = Math.max(point, start); at < end; at++) {
+    if (!isSentenceBoundary(text, end, at)) continue
+    to = at + 1
+    while (to < end && CLOSING_QUOTE_CHARS.has(text[to])) to++
+    break
+  }
+  return [from, to]
+}
+
+/**
+ * Left edge of `point`'s sentence window: the previous boundary
+ * terminator (kept as left context), extended over the sentence
+ * before it when the seam lands right after that sentence (only
+ * closing quotes and blanks between its end and the point) — such
+ * a seam joins the two sentences, and artifacts like the spaced
+ * dot in `"hello ."` sit left of it inside the joined sentence.
+ * Falls back to `start` when no boundary precedes the point.
+ * @param {string} text
+ * @param {number} start
+ * @param {number} end
+ * @param {number} point
+ * @returns {number}
+ */
+function windowStart(text, start, end, point) {
+  let from = start
+  for (let at = Math.min(point, end) - 1; at >= start; at--) {
+    if (!isSentenceBoundary(text, end, at)) continue
+    from = at
+    let prevEnd = at + 1
+    while (prevEnd < end && CLOSING_QUOTE_CHARS.has(text[prevEnd])) prevEnd++
+    if (!QUOTES_AND_BLANKS.test(text.slice(prevEnd, Math.min(point, end)))) break
+    from = start
+    for (let back = at - 1; back >= start; back--) {
+      if (isSentenceBoundary(text, end, back)) {
+        from = back
+        break
+      }
+    }
+    break
+  }
+  return from
+}
+
+/**
+ * Merged sentence windows around every collapse point in `[start, end]`.
+ * @param {string} text
+ * @param {number} start
+ * @param {number} end
+ * @param {number[]} points
+ * @returns {[number, number][]}
+ */
+function mergedWindows(text, start, end, points) {
+  /** @type {[number, number][]} */
+  const windows = points
+    .filter((point) => point >= start && point <= end)
+    .map((point) => sentenceWindow(text, start, end, point))
+    .sort((a, b) => a[0] - b[0])
+  /** @type {[number, number][]} */
+  const merged = []
+  for (const [from, to] of windows) {
+    const last = merged.at(-1)
+    if (last && from <= last[1]) last[1] = Math.max(last[1], to)
+    else merged.push([from, to])
+  }
+  return merged
+}
+
+/**
+ * Remap indexes through ordered parts covering the whole input.
+ * @param {{ from: number, to: number, out: string }[]} parts
+ * @param {number[]} points
+ * @returns {number[]}
+ */
+function remapPoints(parts, points) {
+  let outAt = 0
+  const placed = parts.map((part) => {
+    const mapped = { ...part, outAt }
+    outAt += part.out.length
+    return mapped
+  })
+  return points.map((point) => {
+    for (const part of placed) {
+      if (point >= part.from && point <= part.to)
+        return part.outAt + Math.min(point - part.from, part.out.length)
+    }
+    return outAt
+  })
+}
+
+/**
+ * Line-end and blank-run cleanup, seam-local: only lines a collapse
+ * point touches lose trailing blanks, only blank runs holding a point
+ * collapse, and leading/trailing whitespace trims only when a point
+ * lands in it. Untouched text stays byte-identical.
+ * @param {string} text
+ * @param {number[]} [cutPoints]
+ * @returns {{ text: string, cuts: number[] }}
+ */
+function tidy(text, cutPoints = []) {
+  /** @type {{ from: number, to: number, out: string }[]} */
+  const lineParts = []
+  let lineStart = 0
+  const lines = text.split('\n')
+  lines.forEach((line, at) => {
+    const from = lineStart
+    const to = from + line.length
+    const touched = cutPoints.some((point) => point >= from && point <= to)
+    lineParts.push({ from, to, out: touched ? line.trimEnd() : line })
+    if (at < lines.length - 1) lineParts.push({ from: to, to: to + 1, out: '\n' })
+    lineStart = to + 1
+  })
+  const mid = lineParts.map((part) => part.out).join('')
+  const midPoints = remapPoints(lineParts, cutPoints)
+  const lead = LEADING_BLANK.exec(mid)?.[0].length ?? 0
+  const trail = TRAILING_BLANK.exec(mid)?.[0].length ?? 0
+  const trimLead = lead > 0 && midPoints.some((point) => point <= lead)
+  const trimTrail = trail > 0 && midPoints.some((point) => point >= mid.length - trail)
+  const keptEnd = trimTrail ? mid.length - trail : mid.length
+  /** @type {{ from: number, to: number, out: string }[]} */
+  const parts = []
+  let cur = 0
+  if (trimLead) {
+    parts.push({ from: 0, to: lead, out: '' })
+    cur = lead
+  }
+  for (const run of mid.matchAll(BLANK_RUN)) {
+    const runStart = run.index
+    const runEnd = runStart + run[0].length
+    if (runStart < cur) continue
+    if (runStart >= keptEnd) break
+    if (runStart > cur) parts.push({ from: cur, to: runStart, out: mid.slice(cur, runStart) })
+    const touched = midPoints.some((point) => point >= runStart && point <= runEnd)
+    const partEnd = Math.min(runEnd, keptEnd)
+    parts.push({
+      from: runStart,
+      to: partEnd,
+      out: touched ? '\n\n' : mid.slice(runStart, partEnd),
+    })
+    cur = partEnd
+  }
+  if (cur < keptEnd) parts.push({ from: cur, to: keptEnd, out: mid.slice(cur, keptEnd) })
+  if (trimTrail) parts.push({ from: keptEnd, to: mid.length, out: '' })
+  return { text: parts.map((part) => part.out).join(''), cuts: remapPoints(parts, midPoints) }
 }
 
 /**
@@ -482,6 +651,36 @@ function pastSkip(text, skip, from) {
   }
   return at
 }
+/**
+ * Parts covering `[from, to]`: rendered sentence windows around the
+ * collapse points inside, verbatim everywhere else, so untouched
+ * sentences keep their bytes (spacing, quotes, comma placement).
+ * @param {string} text
+ * @param {number} from
+ * @param {number} to
+ * @param {number[]} cutPoints
+ * @param {(fragment: string, start: number, end: number) => string} render
+ * @returns {{ from: number, to: number, out: string }[]}
+ */
+function windowParts(text, from, to, cutPoints, render) {
+  const windows = mergedWindows(text, from, to, cutPoints)
+  if (windows.length === 0) return [{ from, to, out: text.slice(from, to) }]
+  /** @type {{ from: number, to: number, out: string }[]} */
+  const out = []
+  let cur = from
+  for (const [winFrom, winTo] of windows) {
+    if (winFrom > cur) out.push({ from: cur, to: winFrom, out: text.slice(cur, winFrom) })
+    out.push({
+      from: winFrom,
+      to: winTo,
+      out: render(text.slice(winFrom, winTo), winFrom, winTo),
+    })
+    cur = winTo
+  }
+  if (cur < to) out.push({ from: cur, to, out: text.slice(cur, to) })
+  return out
+}
+
 /**
  * @param {string} text
  * @param {string | string[]} [opaqueTags]
@@ -570,24 +769,43 @@ function clean(text, opaqueTags = [], scorchOpaque = false, cutPoints = []) {
     }
     return out
   }
+  /**
+   * Scrub parts for one narration fragment, plus the reply-tail rule:
+   * a quoted comma at a fragment end with nothing after it is an
+   * orphan when any seam exists in the reply, even in an earlier
+   * fragment (`<em>"I'm fine,"</em>` at the end).
+   * @param {number} from
+   * @param {number} to
+   * @returns {{ from: number, to: number, out: string }[]}
+   */
+  const scrubFragment = (from, to) => {
+    const list = windowParts(text, from, to, cutPoints, scrub)
+    if (cutPoints.length === 0 || !nothingAfter(to) || !nextIsSentence(to)) return list
+    const last = list.at(-1)
+    if (!last || last.to !== to) return list
+    const trailing = FRAGMENT_TRAILING_QUOTED_COMMA.exec(last.out)
+    if (trailing) last.out = last.out.slice(0, trailing.index) + trailing[1] + trailing[2]
+    return list
+  }
+
   /** @type {{ from: number, to: number, out: string }[]} */
   const parts = []
   let at = 0
   for (const [start, end] of skip) {
-    parts.push({ from: at, to: start, out: scrub(text.slice(at, start), at, start) })
+    parts.push(...scrubFragment(at, start))
     let cur = start
     for (const [opaqueStart, opaqueEnd] of opaque) {
       const from = Math.max(cur, opaqueStart, start)
       const to = Math.min(opaqueEnd, end)
       if (from >= to) continue
       if (from > cur) parts.push({ from: cur, to: from, out: text.slice(cur, from) })
-      parts.push({ from, to, out: opaqueScrub(text.slice(from, to)) })
+      parts.push(...windowParts(text, from, to, cutPoints, (fragment) => opaqueScrub(fragment)))
       cur = to
     }
     parts.push({ from: cur, to: end, out: text.slice(cur, end) })
     at = end
   }
-  parts.push({ from: at, to: text.length, out: scrub(text.slice(at), at, text.length) })
+  parts.push(...scrubFragment(at, text.length))
   let outAt = 0
   const placed = parts.map((part) => {
     const mapped = { ...part, outAt }
@@ -615,10 +833,14 @@ function clean(text, opaqueTags = [], scorchOpaque = false, cutPoints = []) {
  * of the scan so an attribute marker cannot pair or orphan.
  * @param {string} text
  * @param {string | string[]} [opaqueTags]
+ * @param {number[]} [cutPoints] Collapse points in `text` coordinates;
+ * only orphans inside a seam's sentence window drop, and the trailing
+ * double-space collapse stays inside those windows.
  * @returns {string}
  */
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: one marker scan; splitting it scatters the pairing state
-function stripOrphanEmphasis(text, opaqueTags = []) {
+function stripOrphanEmphasis(text, opaqueTags = [], cutPoints = []) {
+  if (cutPoints.length === 0) return text
   const masked = blankRanges(text, parseMarkup(text, { opaqueTags }).lane(LANES.model).tokenRanges)
   /**
    * @typedef {Object} MarkerRun
@@ -677,7 +899,9 @@ function stripOrphanEmphasis(text, opaqueTags = []) {
   }
   for (const stack of open.values()) orphans.push(...stack)
   const boundary = (run) => run.before === '' || CLAUSE_PUNCT.test(run.before)
-  const drop = orphans.filter((run) => boundary(run))
+  const windows = mergedWindows(text, 0, text.length, cutPoints)
+  const inWindow = (/** @type {number} */ at) => windows.some(([from, to]) => at >= from && at < to)
+  const drop = orphans.filter((run) => boundary(run) && inWindow(run.start))
   if (drop.length === 0) return text
   /** @type {Set<number>} */
   const gone = new Set()
@@ -686,8 +910,13 @@ function stripOrphanEmphasis(text, opaqueTags = []) {
     .split('')
     .filter((_, at) => !gone.has(at))
     .join('')
-  const trimmed = drop.some((run) => run.start === 0) ? joined.replace(LEADING_BLANK, '') : joined
-  return trimmed.replace(DOUBLE_SPACE_AFTER, ' ')
+  /** @param {number} pos */
+  const shiftOf = (pos) => [...gone].filter((at) => at < pos).length
+  const joinedWindows = windows.map(([from, to]) => [from - shiftOf(from), to - shiftOf(to)])
+  const collapsed = joined.replace(DOUBLE_SPACE_AFTER, (whole, offset) =>
+    joinedWindows.some(([from, to]) => offset + whole.length > from && offset < to) ? ' ' : whole,
+  )
+  return drop.some((run) => run.start === 0) ? collapsed.replace(LEADING_BLANK, '') : collapsed
 }
 /**
  * The one cleanup order every cut remnant passes through: prune the
@@ -705,10 +934,9 @@ function stripOrphanEmphasis(text, opaqueTags = []) {
 function cleanup(text, opaqueTags, scorchOpaque, cutPoints) {
   const pruned = pruneEmptyTagsMapped(text, { opaqueTags, cuts: cutPoints })
   const cleaned = clean(pruned.text, opaqueTags, scorchOpaque, pruned.cuts ?? [])
-  return stripOrphanEmphasis(
-    tidy(pruneEmptyTagsMapped(cleaned.text, { opaqueTags, cuts: cleaned.cuts }).text),
-    opaqueTags,
-  )
+  const repruned = pruneEmptyTagsMapped(cleaned.text, { opaqueTags, cuts: cleaned.cuts })
+  const tidied = tidy(repruned.text, repruned.cuts ?? [])
+  return stripOrphanEmphasis(tidied.text, opaqueTags, tidied.cuts)
 }
 /**
  * Post-cut sequence: remove model ranges, capitalise what a head cut orphaned, plan scorch on the remainder, remove those, capitalise what a fallen quote orphaned, run cleanup, and map scorch spans back through the model removal. A remnant that empties the reply, loses every word, or changes nothing reverts to `text`. Scorch spans split at model-removal seams in the report, so a model cut enclosed by a scorch `whole` promotion keeps its own entry.

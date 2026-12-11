@@ -15,6 +15,7 @@ import {
   wordKey,
 } from '../../src/core/ignore-store.js'
 import { assertSpanInvariant, scorch } from '../scorer.js'
+import { BODY_FIRST_PATTERNS } from '../../src/lists/list-body.js'
 
 test('mergeIgnore keeps the newer stamp per key and gone wins a tie', () => {
   const a = { 'word:file': { gone: false, ts: 1 }, 'word:smell': { gone: true, ts: 5 } }
@@ -82,7 +83,7 @@ test('fingerprintOf includes the ignore keys and the default is empty', () => {
   )
 })
 
-test('hits carry their entry for word, lemma, regex, and structural sources', async () => {
+test('hits carry their entry for word, lemma, and regex sources', async () => {
   const word = await scorch('like a legal gray area', { customWords: 'legal' })
   assert.deepEqual(word.cuts[0]?.why?.hits, [
     { text: 'legal', source: 'word', entry: 'word:legal', pack: 'custom' },
@@ -114,8 +115,12 @@ test('hits carry their entry for word, lemma, regex, and structural sources', as
   assert.deepEqual(knuckles.cuts[0]?.why?.hits, [
     {
       text: 'His knuckles turned white',
-      source: 'structural',
-      entry: 'trope:knuckles',
+      source: 'regex',
+      entry: patternKey(
+        BODY_FIRST_PATTERNS.find(
+          (pattern) => pattern.includes('knuckles\\s+(?:that') && !pattern.startsWith('/\\b,'),
+        ) ?? '',
+      ),
       pack: 'body',
     },
   ])
@@ -431,18 +436,16 @@ test('typed word ignores spare their trope sentences', async () => {
   const knucklesSentence = 'His knuckles turned white around the cup.'
   const indictmentSentence = 'You left the key, on the counter, before noon, at dawn.'
   const cases = [
-    { sentence: knucklesSentence, ignoredKeys: ['word:white knuckles'] },
-    { sentence: knucklesSentence, ignoredKeys: ['word:knuckles'] },
-    { sentence: indictmentSentence, ignoredKeys: ['word:indictment'] },
+    { sentence: knucklesSentence, ignoredKeys: ['word:white knuckles'], source: 'regex' },
+    { sentence: knucklesSentence, ignoredKeys: ['word:knuckles'], source: 'regex' },
+    { sentence: indictmentSentence, ignoredKeys: ['word:indictment'], source: 'structural' },
   ]
-  for (const { sentence, ignoredKeys } of cases) {
+  for (const { sentence, ignoredKeys, source } of cases) {
     const original = `He nods there. ${sentence} She sits down.`
     const defaults = { useDefaultWords: true, customWords: '' }
     const plain = await scorch(original, defaults, [sentence, sentence])
     assert.notEqual(plain.text, original)
-    assert.ok(
-      plain.cuts.flatMap((cut) => cut.why?.hits ?? []).some((hit) => hit.source === 'structural'),
-    )
+    assert.ok(plain.cuts.flatMap((cut) => cut.why?.hits ?? []).some((hit) => hit.source === source))
     const ignored = await scorch(original, { ...defaults, ignoredKeys }, [sentence, sentence])
     assert.equal(ignored.text, original)
     assert.deepEqual(ignored.cuts, [])

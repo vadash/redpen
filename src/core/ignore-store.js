@@ -329,7 +329,11 @@ function hitCandidateKeys(hit) {
     for (const token of tokens) {
       for (const form of [token, ...wordVariants(token)]) {
         const phrase = TROPE_PHRASES[form]
-        if (phrase) pushCrossKind(phrase)
+        if (!phrase) continue
+        pushCrossKind(phrase)
+        // White knuckles moved from a structural trope to a regex entry;
+        // a stored `trope:knuckles` ignore still spares its hits.
+        if (phrase === 'white knuckles') push('trope:knuckles')
       }
     }
   }

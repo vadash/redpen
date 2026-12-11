@@ -36,6 +36,7 @@ const QUOTE_END_PUNCTUATION = /[.!?,…]/u
 // Scorch matching: listed-word, lemma, and structural matches assembled
 // into the per-reply context the guard verdicts decide on.
 const SINGLE_WORD = /^[\p{L}\p{N}]+$/u
+const TYPED_LEMMA_PREFIX = /^[NV]:/iu
 /**
  * Whether [start, end) lies inside a label range. The end must stay
  * before the label end, so a match reaching the colon is not excluded.
@@ -122,11 +123,10 @@ function entryIsRegex(entry) {
   return found
 }
 
-// Structural tropes by name: all three structural tropes are first-hit.
+// Structural tropes by name: both structural tropes are first-hit.
 /** @type {Record<string, TierInfo>} */
 const TROPE_TIERS = {
   indictment: { tier: 'first', pack: 'legal' },
-  knuckles: { tier: 'first', pack: 'body' },
   goldfish: { tier: 'first', pack: 'body' },
 }
 
@@ -299,13 +299,26 @@ function lemmaTierInfo(match, lookup) {
 }
 
 /**
+ * Bare word behind a typed lemma (`V:file` → `file`).
+ * @param {string} typed
+ * @returns {string}
+ */
+function bareLemmaOf(typed) {
+  return typed.replace(TYPED_LEMMA_PREFIX, '')
+}
+
+/** Empty gate for annotation passes that resolve repeatFrom later. */
+const NO_GATE = new Map()
+
+/**
  * Resolves tier, pack, and gate identity on one match in place. Identity is
  * pack plus the authored entry key the match already carries: the exact
- * regex string for regex hits, the normalized surface for plain hits, the
- * typed lemma for lemma hits, and the trope name for structural hits, so
- * variants inside one authored entry share an identity and distinct
- * entries never do. An unclassified match keeps first-hit behaviour rather
- * than being silently swallowed by the gate.
+ * regex string for regex hits, the normalized surface for plain word hits,
+ * the bare lemma word for lemma hits (so a word hit and a lemma hit on
+ * one single-word entry share an identity), and the trope name for
+ * structural hits, so variants inside one authored entry share an
+ * identity and distinct entries never do. An unclassified match keeps
+ * first-hit behaviour rather than being silently swallowed by the gate.
  * @param {Match} match
  * @param {string} surface
  * @param {TierLookup} lookup
@@ -327,7 +340,10 @@ function annotateTier(match, surface, lookup, gate) {
   match.tier = info.tier
   match.pack = info.pack
   if (info.tier === 'repeat') {
-    match.gateKey = `${info.pack}|${match.entry ?? normalizeWordKey(surface)}`
+    match.gateKey =
+      match.source === 'lemma' && match.lemma
+        ? `${info.pack}|word:${bareLemmaOf(match.lemma)}`
+        : `${info.pack}|${match.entry ?? normalizeWordKey(surface)}`
     const from = gate.get(match.gateKey)
     if (from !== undefined) match.repeatFrom = from
   }
@@ -335,29 +351,42 @@ function annotateTier(match, surface, lookup, gate) {
 
 /**
  * Records the first priors index carrying a repeat-gated identity.
+ * Lemma hits also register their surface form, so a prior inflection
+ * opens the gate for a current word hit on the authored surface (and
+ * the reverse through the caller's alias set). When `needed` is given,
+ * only identities the current reply actually hit are recorded.
  * @param {Map<string, number>} gate
  * @param {Match} match
  * @param {number} at
+ * @param {string} [surface]
+ * @param {ReadonlySet<string>} [needed]
  */
-function noteGateKey(gate, match, at) {
-  if (match.tier !== 'repeat' || !match.gateKey || gate.has(match.gateKey)) return
-  gate.set(match.gateKey, at)
+function noteGateKey(gate, match, at, surface, needed) {
+  if (match.tier !== 'repeat' || !match.gateKey) return
+  if ((!needed || needed.has(match.gateKey)) && !gate.has(match.gateKey))
+    gate.set(match.gateKey, at)
+  if (match.source !== 'lemma' || !surface) return
+  const alias = `${match.pack}|word:${normalizeWordKey(surface)}`
+  if ((!needed || needed.has(alias)) && !gate.has(alias)) gate.set(alias, at)
 }
 
 /**
- * Gate identities from one prior reply, at priors index `at`. Detection
+ * Gate identities from one prior reply, at priors index `at`, restricted
+ * to `needed`: the repeat identities the current reply hit. Detection
  * mirrors current matching minus the ignore list, minus structural spans:
  * every trope in `TROPE_TIERS` is first-hit, so a structural hit could
- * never open the repeat gate. Returns a fresh map so callers can parse
- * priors concurrently and merge in priors order.
+ * never open the repeat gate. Regex matchers outside `needed` and lemma
+ * parses with no needed lemma never run. Returns a fresh map so callers
+ * can parse priors concurrently and merge in priors order.
  * @param {string} priorText
  * @param {Settings} settings
  * @param {Matcher[]} repeatMatchers
  * @param {TierLookup} lookup
  * @param {number} at
+ * @param {ReadonlySet<string>} needed
  * @returns {Promise<Map<string, number>>}
  */
-async function gateKeysOfPrior(priorText, settings, repeatMatchers, lookup, at) {
+async function gateKeysOfPrior(priorText, settings, repeatMatchers, lookup, at, needed) {
   /** @type {Map<string, number>} */
   const gate = new Map()
   if (typeof priorText !== 'string' || !priorText.trim()) return gate
@@ -366,17 +395,29 @@ async function gateKeysOfPrior(priorText, settings, repeatMatchers, lookup, at) 
     scorchOpaque: settings.scorchOpaque,
   }).lane(LANES.scorch)
   const { masked, labels } = lane
-  for (const matcher of repeatMatchers) {
+  const active = repeatMatchers.filter((matcher) => {
+    if (matcher.source !== 'regex' || !matcher.entry) return true
+    const info = lookup.regexByEntry.get(matcher.entry)
+    return info !== undefined && needed.has(`${info.pack}|${patternKey(matcher.entry)}`)
+  })
+  for (const matcher of active) {
     for (const matched of masked.matchAll(matcher.pattern)) {
       const start = matched.index
       const end = start + matched[0].length
       if (end <= start || insideLabel(labels, start, end)) continue
       const match = matcherHit(start, end, matcher.source, matcher.entry, masked.slice(start, end))
       annotateTier(match, masked.slice(start, end), lookup, gate)
-      noteGateKey(gate, match, at)
+      noteGateKey(gate, match, at, masked.slice(start, end), needed)
     }
   }
   if (lookup.repeatLemmaPack.size === 0) return gate
+  /** @type {Set<string>} */
+  const neededLemmas = new Set(
+    [...lookup.repeatLemmaPack]
+      .filter(([lemma, pack]) => needed.has(`${pack}|word:${bareLemmaOf(lemma)}`))
+      .map(([lemma]) => lemma),
+  )
+  if (neededLemmas.size === 0) return gate
   const found = textPieces(masked).filter((piece) => piece.word)
   if (found.length === 0) return gate
   const ranges = sentences(masked).filter((range) =>
@@ -391,20 +432,20 @@ async function gateKeysOfPrior(priorText, settings, repeatMatchers, lookup, at) 
   addMatches(
     labels,
     priorHits,
-    tagged.filter((piece) => lookup.repeatLemmaPack.has(piece.lemma)),
+    tagged.filter((piece) => neededLemmas.has(piece.lemma)),
     'lemma',
   )
   for (const match of priorHits) {
     annotateTier(match, masked.slice(match.start, match.end), lookup, gate)
-    noteGateKey(gate, match, at)
+    noteGateKey(gate, match, at, masked.slice(match.start, match.end), needed)
   }
   return gate
 }
 
 /**
  * Entry lemmas by tier: one cached parse per entry subset, unioned for the
- * current reply's lemma candidates. Skipped only when neither the current
- * pieces nor the priors can produce a lemma hit.
+ * current reply's lemma candidates. Skipped only when the current
+ * reply holds no word pieces.
  * @param {string[]} custom
  * @param {ReturnType<typeof tieredBuiltinWords>} tiers
  * @param {boolean} wantLemmas
@@ -454,15 +495,16 @@ async function tierLemmaSets(custom, tiers, wantLemmas) {
  * Word and regex matches for the current reply, before lemma and
  * structural candidates join. Tier groups register custom, then first-hit,
  * then repeat-gated, so the higher tier wins a shared span and entry;
- * ignored and gate-closed repeat matches drop here so neither can swallow
- * an unignored lemma on its span.
+ * ignored matches drop here so they cannot swallow an unignored lemma on
+ * their span. Repeat-gated matches keep their gate identity but stay
+ * unfiltered: the gate is resolved later, once the current reply's own
+ * repeat identities are known.
  * @param {string} masked
  * @param {ReadonlyArray<ReadonlyRange>} labels
  * @param {Matcher[]} customMatchers
  * @param {Matcher[]} firstMatchers
  * @param {Matcher[]} repeatMatchers
  * @param {TierLookup} lookup
- * @param {Map<string, number>} gate
  * @param {ReadonlySet<string>} ignored
  * @returns {Match[]}
  */
@@ -473,7 +515,6 @@ function initialMatches(
   firstMatchers,
   repeatMatchers,
   lookup,
-  gate,
   ignored,
 ) {
   const foundMatches = [...customMatchers, ...firstMatchers, ...repeatMatchers]
@@ -499,32 +540,35 @@ function initialMatches(
     )
   })
   for (const match of matches)
-    annotateTier(match, masked.slice(match.start, match.end), lookup, gate)
-  return matches.filter(
-    (match) => match.tier !== 'repeat' || (match.gateKey !== undefined && gate.has(match.gateKey)),
-  )
+    annotateTier(match, masked.slice(match.start, match.end), lookup, NO_GATE)
+  return matches
 }
 /**
- * Repeat-gate identities found in prior replies, mapped to the first priors
- * index carrying each identity. Detection mirrors current hit detection for
- * word, regex, and lemma entries, minus the ignore list: an ignored entry
- * still counts textually in priors. Structural tropes never gate (all are
- * first-hit in `TROPE_TIERS`). One prior carrying the identity opens the
- * gate for every pack.
+ * Repeat-gate identities found in prior replies, restricted to `needed`
+ * (the repeat identities the current reply hit), mapped to the first
+ * priors index carrying each identity. Detection mirrors current hit
+ * detection for word, regex, and lemma entries, minus the ignore list:
+ * an ignored entry still counts textually in priors. Structural tropes
+ * never gate (all are first-hit in `TROPE_TIERS`). One prior carrying
+ * the identity opens the gate for every pack.
  * @param {string[]} priors
  * @param {Settings} settings
  * @param {Matcher[]} repeatMatchers
  * @param {TierLookup} lookup
+ * @param {ReadonlySet<string>} needed
  * @returns {Promise<Map<string, number>>}
  */
-async function repeatGateKeys(priors, settings, repeatMatchers, lookup) {
+async function repeatGateKeys(priors, settings, repeatMatchers, lookup, needed) {
   /** @type {Map<string, number>} */
   const gate = new Map()
+  if (needed.size === 0) return gate
   if (repeatMatchers.length === 0 && lookup.repeatLemmaPack.size === 0) return gate
   // Priors parse concurrently; identities merge in priors order so each
   // key keeps its first index, exactly as sequential reading did.
   const perPrior = await Promise.all(
-    priors.map((priorText, at) => gateKeysOfPrior(priorText, settings, repeatMatchers, lookup, at)),
+    priors.map((priorText, at) =>
+      gateKeysOfPrior(priorText, settings, repeatMatchers, lookup, at, needed),
+    ),
   )
   for (const [at, local] of perPrior.entries())
     for (const key of local.keys()) if (!gate.has(key)) gate.set(key, at)
@@ -631,22 +675,69 @@ async function udForSentences(allSentences, ranges, kept, masked, udParse) {
 }
 
 /**
- * Whether one appended candidate survives the repeat gate and the ignore
- * list, judged on its frame-masked surface.
- * @param {Match} match
+ * Repeat-gate resolution once the current reply's hits are known:
+ * appended lemma/structural candidates annotate and take the ignore
+ * check (`initialMatches` hits already did), needed gate identities
+ * collect from this reply (word hits also alias their tagged lemma),
+ * priors scan only for those, and `repeatFrom` lands on survivors.
+ * @param {Match[]} matches
+ * @param {number} candidatesAt
+ * @param {ReadonlyArray<{ start: number, end: number, lemma?: string }>} tagged
  * @param {string} masked
  * @param {ReadonlySet<string>} ignored
  * @param {TierLookup} lookup
- * @param {Map<string, number>} gate
- * @returns {boolean}
+ * @param {string[]} priorTexts
+ * @param {Settings} settings
+ * @param {Matcher[]} repeatMatchers
+ * @returns {Promise<Match[]>}
  */
-function gateSurvives(match, masked, ignored, lookup, gate) {
-  const gateOpen =
-    match.tier !== 'repeat' || (match.gateKey !== undefined && gate.has(match.gateKey))
-  return (
-    gateOpen &&
-    !matchIgnored(match, masked.slice(match.start, match.end), ignored, lookup.authoredPatterns)
-  )
+async function resolveGate(
+  matches,
+  candidatesAt,
+  tagged,
+  masked,
+  ignored,
+  lookup,
+  priorTexts,
+  settings,
+  repeatMatchers,
+) {
+  for (const match of matches.slice(candidatesAt))
+    annotateTier(match, masked.slice(match.start, match.end), lookup, NO_GATE)
+  /** @type {Set<string>} */
+  const neededGateKeys = new Set()
+  /** @type {Map<Match, string>} */
+  const gateAliases = new Map()
+  for (const match of matches) {
+    if (match.tier !== 'repeat' || !match.gateKey) continue
+    neededGateKeys.add(match.gateKey)
+    if (match.source !== 'word') continue
+    const piece = tagged.find(
+      (candidate) => candidate.lemma && candidate.start < match.end && match.start < candidate.end,
+    )
+    if (!piece?.lemma) continue
+    const alias = `${match.pack}|word:${bareLemmaOf(piece.lemma)}`
+    gateAliases.set(match, alias)
+    neededGateKeys.add(alias)
+  }
+  const gate =
+    priorTexts.length > 0 && neededGateKeys.size > 0
+      ? await repeatGateKeys(priorTexts, settings, repeatMatchers, lookup, neededGateKeys)
+      : new Map()
+  return matches.filter((match, at) => {
+    if (
+      at >= candidatesAt &&
+      matchIgnored(match, masked.slice(match.start, match.end), ignored, lookup.authoredPatterns)
+    )
+      return false
+    if (match.tier !== 'repeat') return true
+    const alias = gateAliases.get(match)
+    const from =
+      (match.gateKey ? gate.get(match.gateKey) : undefined) ?? (alias ? gate.get(alias) : undefined)
+    if (from === undefined) return false
+    match.repeatFrom = from
+    return true
+  })
 }
 
 /**
@@ -677,7 +768,7 @@ async function scorchContext(text, settings, priors, udParse) {
   }).lane(LANES.scorch)
   const { masked, labels } = lane
   const found = textPieces(masked).filter((piece) => piece.word)
-  const wantLemmas = found.length > 0 || priorTexts.length > 0
+  const wantLemmas = found.length > 0
   const { customLemmas, firstLemmaPack, repeatLemmaPack, unionLemmas } = await tierLemmaSets(
     custom,
     tiers,
@@ -685,13 +776,6 @@ async function scorchContext(text, settings, priors, udParse) {
   )
   /** @type {TierLookup} */
   const lookup = { ...maps, customLemmas, firstLemmaPack, repeatLemmaPack }
-  // Gate computation runs before hit matching on the current reply and
-  // reuses the compiled repeat matchers.
-  const gate =
-    priorTexts.length > 0
-      ? await repeatGateKeys(priorTexts, settings, repeatMatchers, lookup)
-      : new Map()
-
   const ignored = new Set(settings.ignoredKeys ?? [])
   const matches = initialMatches(
     masked,
@@ -700,7 +784,6 @@ async function scorchContext(text, settings, priors, udParse) {
     firstMatchers,
     repeatMatchers,
     lookup,
-    gate,
     ignored,
   )
   // Structural trope patterns are built-ins like WORD_PATTERNS, so they
@@ -716,16 +799,17 @@ async function scorchContext(text, settings, priors, udParse) {
   })
   const candidatesAt = matches.length
   addCandidateMatches(labels, matches, tagged, structural, masked, unionLemmas, needStructural)
-  // initialMatches already annotated and ignore/gate-filtered its hits;
-  // only the appended lemma/structural candidates still need both.
-  for (const match of matches.slice(candidatesAt))
-    annotateTier(match, masked.slice(match.start, match.end), lookup, gate)
-  const kept = [
-    ...matches.slice(0, candidatesAt),
-    ...matches
-      .slice(candidatesAt)
-      .filter((match) => gateSurvives(match, masked, ignored, lookup, gate)),
-  ]
+  const kept = await resolveGate(
+    matches,
+    candidatesAt,
+    tagged,
+    masked,
+    ignored,
+    lookup,
+    priorTexts,
+    settings,
+    repeatMatchers,
+  )
   if (kept.length === 0) return null
   const ud = await udForSentences(allSentences, ranges, kept, masked, udParse)
 

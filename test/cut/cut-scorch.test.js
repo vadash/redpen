@@ -4,7 +4,7 @@ import { DEFAULTS, redpen } from '../../src/cut/cut.js'
 import { pieces } from '../../src/core/text.js'
 import { trailingQuote } from '../../src/cut/cut-text.js'
 import { patternKey } from '../../src/core/ignore-store.js'
-import { BODY_PATTERNS } from '../../src/lists/list-body.js'
+import { BODY_FIRST_PATTERNS, BODY_PATTERNS } from '../../src/lists/list-body.js'
 import { assertSpanInvariant, run, scorer, scorch } from '../scorer.js'
 const scorchPriors = (text, settings, priors) =>
   redpen(
@@ -158,7 +158,7 @@ test('scorch why records a regex hit', async () => {
   assertSpanInvariant(original, cuts)
 })
 
-test('scorch why records a structural hit', async () => {
+test('scorch why records a knuckles regex hit', async () => {
   const original = 'He nods there. His knuckles turned white around the cup. She sits down.'
   const { text, cuts } = await scorch(original, { useDefaultWords: true, customWords: '' })
   assert.equal(text, 'He nods there. She sits down.')
@@ -166,8 +166,12 @@ test('scorch why records a structural hit', async () => {
   assert.deepEqual(cuts[0].why?.hits, [
     {
       text: 'His knuckles turned white',
-      source: 'structural',
-      entry: 'trope:knuckles',
+      source: 'regex',
+      entry: patternKey(
+        BODY_FIRST_PATTERNS.find(
+          (pattern) => pattern.includes('knuckles\\s+(?:that') && !pattern.startsWith('/\\b,'),
+        ) ?? '',
+      ),
       pack: 'body',
     },
   ])

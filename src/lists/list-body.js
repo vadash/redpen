@@ -136,6 +136,10 @@ export const BODY_FIRST_PATTERNS = [
   String.raw`/\b(?:,\s*(?:and\s+)?)?(?:(?:he|she|they|i|you) )?(?:bite|bites|bit|bitten|biting|chew|chews|chewed|chewing|worry|worries|worried|worrying|gnaw|gnaws|gnawed|gnawing|nip|nips|nipped|nipping)\s+(?:(?:at|on)\s+)?(?:his|her|their|my|your)\s+(?:bottom\s+|lower\s+|upper\s+)?(?:lip|lips)\b/iu`,
   String.raw`/\b(?:,\s*(?:and\s+)?)?(?:(?:he|she|they|i|you) )?(?:pinch|pinches|pinched|pinching)\s+the bridge of (?:his|her|their|my|your) nose\b/iu`,
   String.raw`/\b(?:,\s*(?:and\s+)?)?(?:(?:he|she|they|i|you) )?(?:swallow|swallows|swallowed|swallowing|gulp|gulps|gulped|gulping)\s+past the lump in (?:his|her|their|my|your) throat\b/iu`,
+  String.raw`/\b,\s*(?:and\s+)?(?:(?:his|her|their|my|your)\s+)?knuckles\s+(?:that\s+)?(?:(?:had|has|have|is|are|was|were|be|been)\s+)?(?:turn|turns|turned|turning|go|goes|went|going|grow|grows|grew|growing|bleach|bleaches|bleached|bleaching|blanch|blanches|blanched|blanching)\s+(?:(?:dead|ghostly|chalk|stark)\s+)?(?:white|pale|bone-white|chalk-white|bone\s*-\s*(?:white|pale)|bone\s+(?:white|pale))(?:\s+(?:on|in|at|around|against|into|onto)\s+[\w'-]+(?:\s+[\w'-]+){0,2})?\b/iu`,
+  String.raw`/\b,\s*(?:and\s+)?(?:(?:his|her|their|my|your)\s+)?knuckles\s+(?:were|was|are|is)\s+(?:white|pale)(?:\s+(?:on|in|at|around|against|into|onto)\s+[\w'-]+(?:\s+[\w'-]+){0,2})?\b/iu`,
+  String.raw`/\b(?:(?:his|her|their|my|your)\s+)?knuckles\s+(?:that\s+)?(?:(?:had|has|have|is|are|was|were|be|been)\s+)?(?:turn|turns|turned|turning|go|goes|went|going|grow|grows|grew|growing|bleach|bleaches|bleached|bleaching|blanch|blanches|blanched|blanching)\s+(?:(?:dead|ghostly|chalk|stark)\s+)?(?:white|pale|bone-white|chalk-white|bone\s*-\s*(?:white|pale)|bone\s+(?:white|pale))\b/iu`,
+  String.raw`/\b(?:(?:his|her|their|my|your)\s+)?knuckles\s+(?:were|was|are|is)\s+(?:white|pale)\b/iu`,
 ]
 /** @type {string[]} */
 export const BODY_FIRST_PLAIN_WORDS = []

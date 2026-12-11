@@ -54,7 +54,7 @@ const runSentence = async (sentence) => {
 
 test('pattern cases cover every body pattern entry', () => {
   assert.equal(rows.patterns.length, BODY_PATTERNS.length + BODY_FIRST_PATTERNS.length)
-  assert.equal(rows.patterns.length, 113)
+  assert.equal(rows.patterns.length, 117)
 })
 
 patternCases('body', CARRIER, rows.patterns, runSentence)
@@ -82,7 +82,7 @@ test('body plain word cuts: sternum', async () => {
   assert.ok(!result.text.toLowerCase().includes('sternum'), result.text)
 })
 
-test('structural knuckles turned dead white cuts', async () => {
+test('knuckles turned dead white cuts', async () => {
   const text = `${CARRIER} His knuckles turned dead white around the cup.`
   const result = await runBody(text)
   assert.notEqual(result.text, text)

@@ -117,6 +117,10 @@ thumb brushed cheekbone	His thumb brushed across her cheekbone without a word.	t
 ghost of a smile	The ghost of a smile touched his mouth as he watched her.	ghost of a smile
 pinch bridge of nose comma clause	She set the mug down, pinching the bridge of her nose.	pinching the bridge of her nose
 swallowed past lump in throat	She swallowed past the lump in her throat before answering.	swallowed past the lump in her throat
+knuckles comma clause went white	She gripped the rail, and her knuckles went white on the cold rail.	her knuckles went white on the cold rail
+knuckles comma clause were pale	She paused there, her knuckles were pale on the table edge.	her knuckles were pale on the table edge
+knuckles turned bone-white	His knuckles turned bone-white around the cup.	knuckles turned bone-white
+knuckles were white	Her knuckles were white around the cup today.	knuckles were white
 ## extra
 proper-name subject	Elena bit her lip hard.	bit her lip
 running hand	Running a hand down his face, she sighed hard.	running a hand down his face

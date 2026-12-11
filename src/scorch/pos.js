@@ -45,17 +45,16 @@ let loading = null
 /** @type {string} */
 const WINK_PATH = '../../3rdparty/wink-nlp-2.4.0.mjs'
 /** @typedef {{ start: number, end: number, kind?: 'legal' | 'body', trope?: string }} MatchRange */
-// Structural slop tropes over wink terms: white knuckles and goldfish
-// mouths (body pack, kind 'body') and the courtroom indictment (legal
-// pack, kind 'legal', sole owner since the `you did …` regex left
-// lists.js). Token scans locate candidates; term scans validate spans
-// (goldfish open/close stages abort at a new subject pronoun,
-// indictment needs three comma-led locatives).
+// Structural slop tropes over wink terms: goldfish mouths (body pack,
+// kind 'body') and the courtroom indictment (legal pack, kind 'legal',
+// sole owner since the `you did …` regex left lists.js). Token scans
+// locate candidates; term scans validate spans (goldfish open/close
+// stages abort at a new subject pronoun, indictment needs three
+// comma-led locatives). White knuckles is a body regex pack entry.
 
 const OPEN_FORM = /^(?:re)?open(?:s|ed|ing)?$/u
 const CLOSE_FORM = /^clos(?:e|es|ed|ing)$/u
 const PARTICIPLE_FORM = /ed$/u
-const LEADING_DASH = /^-/u
 const FIRST_LOCATIVE = new Set(['in', 'on', 'at'])
 const SECOND_LOCATIVE = new Set(['in', 'at', 'on', 'before', 'after'])
 const PRAISE_AFTER_DID = new Set(['well', 'right', 'great', 'good', 'fine', 'best'])
@@ -83,7 +82,6 @@ const MOUTH_WORDS = new Set(['mouth', 'lips', 'jaw'])
 // `you`, so the indictment gate also needs a sentence-leading `you` plus a
 // comma-led locative. `hasStructuralHint` decides whether the scans run
 // at all; `structuralInSentence` re-checks each gate per trope.
-const KNUCKLES_HINT = /\bknuckles\b/iu
 const LEADING_YOU = /^\s*["“«*_]*\s*(?:(?:and|no|so|well)[,\s]+)?you\b/iu
 const MOUTH_HINT = /\b(?:mouth|lips|jaw)\b/iu
 const LOCATIVE_COMMA = /,\s*(?:in|on|at)\b/iu
@@ -93,11 +91,7 @@ const LOCATIVE_COMMA = /,\s*(?:in|on|at)\b/iu
  * @returns {boolean}
  */
 function hasStructuralHint(slice) {
-  return (
-    KNUCKLES_HINT.test(slice) ||
-    MOUTH_HINT.test(slice) ||
-    (LEADING_YOU.test(slice) && LOCATIVE_COMMA.test(slice))
-  )
+  return MOUTH_HINT.test(slice) || (LEADING_YOU.test(slice) && LOCATIVE_COMMA.test(slice))
 }
 const SENTENCE_TERMINATOR = /[.!?…]/u
 const NON_SPACE = /\S/u
@@ -238,70 +232,6 @@ function goldfishRange(terms, matched) {
   }
 }
 
-/** @type {ReadonlySet<string>} */
-const KNUCKLE_COLOURS = new Set(['white', 'pale', 'bone-white', 'chalk-white'])
-/** @type {ReadonlySet<string>} */
-const KNUCKLE_INTENSIFIERS = new Set(['dead', 'ghostly', 'chalk', 'stark'])
-
-/**
- * @param {string} text
- * @param {Term} term
- * @returns {string}
- */
-function knuckleWordOf(text, term) {
-  return (text.slice(term.start, term.end) || term.text).toLowerCase()
-}
-
-/**
- * End offset of the colour after a `bone` term at `at`, allowing an
- * intervening `-` term, or null when no colour follows.
- * @param {string} text
- * @param {Term[]} terms
- * @param {number} at
- * @returns {number | null}
- */
-function boneColourEnd(text, terms, at) {
-  let colour = terms[at + 1]
-  if (colour && knuckleWordOf(text, colour) === '-') colour = terms[at + 2]
-  if (!colour) return null
-  return KNUCKLE_COLOURS.has(knuckleWordOf(text, colour).replace(LEADING_DASH, ''))
-    ? colour.end
-    : null
-}
-
-/**
- * White-knuckles span for one `knuckles that? <colour-verb>` match: the
- * last matched term is the colour verb, validated on terms — a colour
- * (`white`/`pale`, single `bone-white`/`chalk-white` terms, or `bone`
- * followed by an optional `-` term then `white`/`pale`) must follow
- * within two terms, allowing intensifiers (`dead white`, `ghostly
- * pale`). The span runs from the first matched term to the colour end.
- * @param {string} text
- * @param {Term[]} terms
- * @param {Term[]} matched
- * @returns {MatchRange | null}
- */
-function knucklesRange(text, terms, matched) {
-  const [first] = matched
-  const verb = matched[matched.length - 1]
-  if (!first || !verb) return null
-  const at = terms.indexOf(verb)
-  if (at < 0) return null
-  for (let offset = 1; offset <= 2; offset++) {
-    const term = terms[at + offset]
-    if (!term) return null
-    const word = knuckleWordOf(text, term)
-    if (KNUCKLE_COLOURS.has(word)) {
-      return { start: first.start, end: term.end }
-    }
-    if (KNUCKLE_INTENSIFIERS.has(word)) continue
-    if (word !== 'bone' && word !== 'bone-') return null
-    const end = boneColourEnd(text, terms, at + offset)
-    return end === null ? null : { start: first.start, end }
-  }
-  return null
-}
-
 /**
  * Whether the term at `at` is a locative for the indictment: an allowed
  * preposition led by a comma, with a following term that is not a
@@ -440,9 +370,9 @@ function locativeEnd(text, terms, span) {
 
 /**
  * Comma-joined start of a possessive-led trope span: a comma alone
- * before the possessive (`down, her knuckles …`), or a comma before
- * a coordinating `and` there (`furious, and her knuckles …`), joins
- * the span; a comma inside a closing quote (`now," her knuckles …`)
+ * before the possessive (`down, her mouth …`), or a comma before
+ * a coordinating `and` there (`furious, and her mouth …`), joins
+ * the span; a comma inside a closing quote (`now," her mouth …`)
  * stays behind. Otherwise the possessive start stands alone.
  * @param {string} text
  * @param {Term[]} terms
@@ -484,15 +414,15 @@ function commaJoin(text, terms, at, possessive) {
 }
 
 /**
- * Extend a knuckles/goldfish span left over an immediately preceding
- * possessive (`her knuckles`, `his mouth`), including a comma before
- * the possessive when one is there (`down, her knuckles …`), and a
- * comma-led `and` before that (`furious, and her knuckles …`).
+ * Extend a goldfish span left over an immediately preceding
+ * possessive (`his mouth`), including a comma before
+ * the possessive when one is there (`down, her mouth …`), and a
+ * comma-led `and` before that (`furious, and her mouth …`).
  * Without this the possessive is kept text heading a deleted phrase,
  * which the dangling check promotes to a whole-sentence cut. For a
  * comma-led clause the span also takes a directly following
- * prepositional phrase (`go white on the sofa fabric`): kept, it
- * would strand on the preceding clause (`…, and on the sofa …`).
+ * prepositional phrase: kept, it
+ * would strand on the preceding clause.
  * @param {string} text
  * @param {Term[]} terms
  * @param {MatchRange} span
@@ -511,35 +441,9 @@ function extendOverPossessive(text, terms, span) {
 
 /** @type {string[]} */
 const STRUCTURAL_DESCRIPTIONS = [
-  'white knuckles: knuckles, optional that and an optional auxiliary (had, has, have, is, are, was, were, be, been), then a colour verb (turn, turned, turning, turns, go, went, going, goes, grow, grew, growing, grows, bleach, bleaches, bleached, bleaching, blanch, blanches, blanched or blanching forms), then white (bone-white or pale allowed for white); or knuckles were, was, are or is white or pale; a preceding possessive is included',
   'goldfish mouth: mouth, lips or jaw followed by verbs that open then close, optionally opening again, within 10 terms with no new subject (he, she, they, i, we, you, it, or a determiner/noun phrase) between, except a noun phrase governed by a preposition after the open verb (opened in shock, closed); open/close must be verbs or predicative adjectives (after a verb or the mouth term); a trailing again is included and a preceding possessive is included',
   'courtroom indictment: you plus a verb phrase opening the sentence (an and/no/so/well lead-in is allowed, adverbs and negations may follow you before the verb), followed by three comma-led prepositional locatives (first in, on or at; later ones at, on, before or after may lead with a determiner and not led by a pronoun, possessive or indefinite); discourse phrases such as in fact or at least do not count, and you did well, right, great, good, fine or best is spared',
 ]
-
-const KNUCKLES_AUX = new Set(['had', 'has', 'have', 'is', 'are', 'was', 'were', 'be', 'been'])
-const KNUCKLES_BE = new Set(['were', 'was', 'are', 'is'])
-const KNUCKLES_VERBS = new Set([
-  'turn',
-  'turned',
-  'turning',
-  'turns',
-  'go',
-  'went',
-  'going',
-  'goes',
-  'grows',
-  'grow',
-  'grew',
-  'growing',
-  'bleach',
-  'bleaches',
-  'bleached',
-  'bleaching',
-  'blanch',
-  'blanches',
-  'blanched',
-  'blanching',
-])
 
 /**
  * Terms of the run starting at `at`, extending while `follows` holds for
@@ -558,45 +462,6 @@ function followingRun(terms, at, follows) {
     matched.push(term)
   }
   return matched
-}
-
-/**
- * White-knuckles spans of one sentence slice: `knuckles that? aux?
- * colour-verb` validated by `knucklesRange`, or `knuckles be
- * white|pale` taken directly. Each span extends over a preceding
- * possessive.
- * @param {string} text
- * @param {Term[]} terms
- * @param {(at: number) => string} wordOf
- * @returns {MatchRange[]}
- */
-function knucklesSpans(text, terms, wordOf) {
-  if (!KNUCKLES_HINT.test(text)) return []
-  /** @type {MatchRange[]} */
-  const spans = []
-  for (let at = 0; at < terms.length; at++) {
-    if (wordOf(at) !== 'knuckles') continue
-    const first = /** @type {Term} */ (terms[at])
-    let verbAt = at + 1
-    if (wordOf(verbAt) === 'that') verbAt++
-    if (KNUCKLES_AUX.has(wordOf(verbAt))) verbAt++
-    if (KNUCKLES_VERBS.has(wordOf(verbAt))) {
-      const span = knucklesRange(text, terms, [first, /** @type {Term} */ (terms[verbAt])])
-      if (span) spans.push(extendOverPossessive(text, terms, span))
-    }
-    if (
-      KNUCKLES_BE.has(wordOf(at + 1)) &&
-      (wordOf(at + 2) === 'white' || wordOf(at + 2) === 'pale')
-    ) {
-      spans.push(
-        extendOverPossessive(text, terms, {
-          start: first.start,
-          end: /** @type {Term} */ (terms[at + 2]).end,
-        }),
-      )
-    }
-  }
-  return spans
 }
 
 /**
@@ -658,8 +523,7 @@ function indictmentSpans(text, terms, wordOf) {
 /**
  * Structural spans of one parsed Intl sentence slice, located by term
  * scans and validated on terms exactly as the old match views were:
- * white knuckles by `knuckles that? aux? colour-verb` (or `knuckles be
- * white|pale`), goldfish mouths by a mouth term with a following
+ * goldfish mouths by a mouth term with a following
  * adverb/adjective/verb run, indictments by `you` with a following
  * adverb/negative/verb run. `text` is the slice and `terms` its
  * slice-relative terms, so every span indexes `text` directly.
@@ -684,7 +548,6 @@ function structuralInSentence(text, terms) {
   const push = (span, kind, trope) => {
     if (span) found.push({ ...span, kind, trope })
   }
-  for (const span of knucklesSpans(text, terms, wordOf)) push(span, 'body', 'knuckles')
   for (const span of mouthSpans(text, terms, wordOf)) push(span, 'body', 'goldfish')
   for (const span of indictmentSpans(text, terms, wordOf)) push(span, 'legal', 'indictment')
   return found
