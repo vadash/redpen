@@ -22,7 +22,7 @@ test('splitList does not let an unclosed regex swallow following lines', () => {
 
 test('default pool includes dissolved aggressive words and erotica by default', () => {
   const pool = builtinWords({})
-  for (const entry of ['balance', 'receipt', 'velvet', 'filed', 'clause']) {
+  for (const entry of ['ledger', 'invoice', 'velvet', 'filed', 'clause']) {
     assert.ok(pool.includes(entry), entry)
   }
   assert.equal(new Set(pool).size, pool.length)
@@ -38,11 +38,11 @@ test('legal and clerical packs gate independently', () => {
   assert.ok(!noLegal.includes('illegal'))
   assert.ok(!noLegal.some((entry) => entry.includes('xhibit')))
   assert.ok(noLegal.includes('filed'))
-  assert.ok(noLegal.includes('balance'))
+  assert.ok(noLegal.includes('ledger'))
   const noClerical = builtinWords({ packClerical: false })
   assert.ok(!noClerical.includes('filed'))
-  assert.ok(!noClerical.includes('balance'))
-  assert.ok(!noClerical.includes('receipt'))
+  assert.ok(!noClerical.includes('ledger'))
+  assert.ok(!noClerical.includes('invoice'))
   assert.ok(noClerical.includes('clause'))
 })
 
@@ -64,7 +64,7 @@ test('each family pack gates its own entries', () => {
 })
 
 test('removed pack keys are inert', () => {
-  assert.ok(builtinWords(/** @type {any} */ ({ packAggressive: false })).includes('balance'))
+  assert.ok(builtinWords(/** @type {any} */ ({ packAggressive: false })).includes('ledger'))
   assert.ok(
     builtinWords(/** @type {any} */ ({ packQuotes: false })).some((entry) =>
       entry.includes('people|men'),
