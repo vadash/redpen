@@ -1,3 +1,6 @@
 node_modules/
 repomix-output.md
 wordlist-input/
+3rdparty/redpen-ud-electra-small-q8/finetune/.venv*/
+3rdparty/redpen-ud-electra-small-q8/finetune/ud-data/
+3rdparty/redpen-ud-electra-small-q8/finetune/*.pkl
