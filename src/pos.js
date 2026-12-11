@@ -128,24 +128,35 @@ function mainVerbOf(terms) {
  * transformed phrase sometimes retags the infinitive with a noun
  * reading, so fall back to the first term that is neither Auxiliary,
  * Particle, Adverb, nor Negative.
+ * Each phrase transforms on its own clone: `toInfinitive` collapses
+ * terms on the shared document, shifting later phrases onto earlier
+ * term indexes, so a later phrase's key collides with and overwrites
+ * the earlier main verb's entry (`gone` -> `V:muffle`).
  * @param {any} doc
  * @returns {Map<string, string>}
  */
 function infinitivesOf(doc) {
   /** @type {Map<string, string>} */
   const byIndex = new Map()
-  // One clone for the whole document, not one per verb phrase: phrases are
-  // disjoint term ranges, so transforms accumulate safely on the clone and
-  // the caller's document stays pristine for the singular transform.
-  const verbs = doc.clone().verbs()
-  const count = verbs.length
+  const count = doc.clone().verbs().length
+  // Snapshot every main verb before any transform mutates a clone.
+  /** @type {{ at: number, key: string }[]} */
+  const mains = []
   for (let at = 0; at < count; at++) {
-    const phrase = verbs.eq(at)
-    const original = phrase.json().flatMap((sentence) => sentence.terms)
+    const original = doc
+      .clone()
+      .verbs()
+      .eq(at)
+      .json()
+      .flatMap((sentence) => sentence.terms)
     const main = mainVerbOf(original)
-    if (!main) continue
-    const key = main.index.join(':')
-    const transformed = phrase
+    if (main) mains.push({ at, key: main.index.join(':') })
+  }
+  for (const { at, key } of mains) {
+    const transformed = doc
+      .clone()
+      .verbs()
+      .eq(at)
       .toInfinitive()
       .json()
       .flatMap((sentence) => sentence.terms)

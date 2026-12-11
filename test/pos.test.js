@@ -57,3 +57,12 @@ test('a plain analysis reuses the warm structural slice cache', async () => {
   assert.equal(plain.pieces[at]?.tags, structural.pieces[at]?.tags)
   assert.deepEqual(plain.structural, [])
 })
+
+test('a later verb phrase does not overwrite an earlier main verb lemma', async () => {
+  const lemmaOfWord = async (text, word) => {
+    const { pieces } = await analyzeSentences(text)
+    return pieces.find((piece) => piece.text.toLowerCase() === word)?.lemma
+  }
+  assert.equal(await lemmaOfWord('The sound has gone muffled.', 'gone'), 'V:go')
+  assert.equal(await lemmaOfWord('All I can hear is it dripping.', 'hear'), 'V:hear')
+})
