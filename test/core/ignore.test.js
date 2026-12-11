@@ -327,3 +327,131 @@ test('hitsIntersect matches entry and bare forms, never a bare kind', () => {
   )
   assert.equal(hitsIntersect([lemmaHit], []), false)
 })
+
+test('a lemma ignore spares a word hit and plural ignores spare the paired singular/plural word', async () => {
+  const cases = [
+    {
+      original: 'like a asset gray area',
+      customWords: ['asset', 'assets'],
+      ignoredKeys: ['lemma:N:asset'],
+      entry: 'word:asset',
+    },
+    {
+      original: 'like a ledger gray area',
+      customWords: ['ledger', 'ledgers'],
+      ignoredKeys: ['word:ledgers'],
+      entry: 'word:ledger',
+    },
+    {
+      original: 'like a ledgers gray area',
+      customWords: ['ledger', 'ledgers'],
+      ignoredKeys: ['word:ledger'],
+      entry: 'word:ledgers',
+    },
+  ]
+  for (const { original, customWords, ignoredKeys, entry } of cases) {
+    const plain = await scorch(original, { customWords })
+    assert.notEqual(plain.text, original)
+    assert.ok(plain.cuts.flatMap((cut) => cut.why?.hits ?? []).some((hit) => hit.entry === entry))
+    const ignored = await scorch(original, { customWords, ignoredKeys })
+    assert.equal(ignored.text, original)
+    assert.deepEqual(ignored.cuts, [])
+  }
+})
+
+test('a typed trigger phrase spares the tail-pattern sentence', async () => {
+  const original = 'She nodded slowly. That goes in my ledger right now. He sits down.'
+  const defaults = { customWords: ['/\\bthat\\s+goes\\s+in\\s+my\\s+ledger\\b[^.!?\\n]*/iu'] }
+  const plain = await scorch(original, defaults)
+  assert.notEqual(plain.text, original)
+  assert.ok(plain.cuts.length > 0)
+  const ignored = await scorch(original, {
+    ...defaults,
+    ignoredKeys: ['word:goes in my ledger'],
+  })
+  assert.equal(ignored.text, original)
+  assert.deepEqual(ignored.cuts, [])
+})
+
+test('typed word ignores spare their trope sentences', async () => {
+  const knucklesSentence = 'His knuckles turned white around the cup.'
+  const indictmentSentence = 'You left the key, on the counter, before noon, at dawn.'
+  const cases = [
+    { sentence: knucklesSentence, ignoredKeys: ['word:white knuckles'] },
+    { sentence: knucklesSentence, ignoredKeys: ['word:knuckles'] },
+    { sentence: indictmentSentence, ignoredKeys: ['word:indictment'] },
+  ]
+  for (const { sentence, ignoredKeys } of cases) {
+    const original = `He nods there. ${sentence} She sits down.`
+    const defaults = { useDefaultWords: true, customWords: '' }
+    const plain = await scorch(original, defaults, [sentence, sentence])
+    assert.notEqual(plain.text, original)
+    assert.ok(
+      plain.cuts.flatMap((cut) => cut.why?.hits ?? []).some((hit) => hit.source === 'structural'),
+    )
+    const ignored = await scorch(original, { ...defaults, ignoredKeys }, [sentence, sentence])
+    assert.equal(ignored.text, original)
+    assert.deepEqual(ignored.cuts, [])
+  }
+})
+
+test('hit candidates cover cross singular/plural, lemma cross-kind, trope phrase/id, and tail grams', () => {
+  const ledgerHit = { text: 'ledger', source: 'word', entry: 'word:ledger' }
+  const ledgersHit = { text: 'ledgers', source: 'word', entry: 'word:ledgers' }
+  for (const key of ['word:ledgers', 'ledgers', 'lemma:N:ledgers', 'lemma:N:ledger'])
+    assert.ok(hitCandidateKeys(ledgerHit).includes(key), key)
+  for (const key of ['word:ledger', 'ledger', 'lemma:N:ledger', 'lemma:N:ledgers'])
+    assert.ok(hitCandidateKeys(ledgersHit).includes(key), key)
+
+  const assetWordHit = { text: 'asset', source: 'word', entry: 'word:asset' }
+  for (const key of ['lemma:N:asset', 'lemma:V:asset', 'lemma:N:assets', 'word:assets', 'assets'])
+    assert.ok(hitCandidateKeys(assetWordHit).includes(key), key)
+
+  const assetLemmaHit = {
+    text: 'assets',
+    source: 'lemma',
+    lemma: 'N:asset',
+    entry: 'lemma:N:asset',
+  }
+  for (const key of [
+    'word:asset',
+    'word:assets',
+    'asset',
+    'assets',
+    'lemma:V:asset',
+    'lemma:N:assets',
+    'lemma:V:assets',
+  ])
+    assert.ok(hitCandidateKeys(assetLemmaHit).includes(key), key)
+
+  const knucklesHit = {
+    text: 'His knuckles turned white',
+    source: 'structural',
+    entry: 'trope:knuckles',
+  }
+  for (const key of ['trope:knuckles', 'knuckles', 'word:knuckles', 'word:white knuckles'])
+    assert.ok(hitCandidateKeys(knucklesHit).includes(key), key)
+
+  const indictmentHit = {
+    text: 'You left the key, on the counter, before noon, at dawn.',
+    source: 'structural',
+    entry: 'trope:indictment',
+  }
+  for (const key of ['trope:indictment', 'indictment', 'word:indictment'])
+    assert.ok(hitCandidateKeys(indictmentHit).includes(key), key)
+
+  const tailHit = {
+    text: 'goes in my ledger',
+    source: 'regex',
+    entry: 'pattern:/goes in my ledger/',
+  }
+  for (const key of [
+    'word:goes in my ledger',
+    'goes in my ledger',
+    'word:in my ledger',
+    'in my ledger',
+    'word:my ledger',
+    'my ledger',
+  ])
+    assert.ok(hitCandidateKeys(tailHit).includes(key), key)
+})
