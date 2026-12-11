@@ -30,7 +30,7 @@ import { BLOCK_TAGS, LANES, parseMarkup, scanMarkup } from '../core/markup.js'
 import { STRUCTURAL_DESCRIPTIONS } from '../scorch/pos.js'
 import { sentences } from '../core/text.js'
 import { DEFAULTS } from '../cut/cut.js'
-import { GUARD_ORDER } from '../cut/cut-scorch.js'
+import { GUARD_ORDER } from '../cut/cut-scorch-strands.js'
 
 /** @typedef {import('../core/types.js').Range} Range */
 /** @typedef {import('../core/types.js').WhyHit} WhyHit */

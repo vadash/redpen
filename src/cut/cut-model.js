@@ -22,7 +22,7 @@ import { CLOSING_QUOTES, LANES, OPENING_QUOTES, parseMarkup } from '../core/mark
 import { HAS_WORD, mergeRanges, sentences } from '../core/text.js'
 import { analyzeSentences } from '../scorch/pos.js'
 import { overlapsGuarded } from './cut-text.js'
-import { MIN_WORDS_KEPT } from './cut-scorch.js'
+import { MIN_WORDS_KEPT } from './cut-scorch-strands.js'
 
 /**
  * `span` rebased by `offset`: a body-relative span in the coordinates of
