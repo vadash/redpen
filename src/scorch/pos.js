@@ -601,9 +601,10 @@ function structuralInSentence(text, terms) {
       const matched = [/** @type {Term} */ (terms[at])]
       for (
         let next = at + 1;
-        isAdverb(/** @type {Term} */ (terms[next])) ||
-        isNegative(/** @type {Term} */ (terms[next])) ||
-        isVerb(/** @type {Term} */ (terms[next]));
+        next < terms.length &&
+        (isAdverb(/** @type {Term} */ (terms[next])) ||
+          isNegative(/** @type {Term} */ (terms[next])) ||
+          isVerb(/** @type {Term} */ (terms[next])));
         next++
       ) {
         matched.push(/** @type {Term} */ (terms[next]))
