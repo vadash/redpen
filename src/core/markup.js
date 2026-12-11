@@ -49,6 +49,7 @@
  * @typedef {Object} MarkupOptions
  * @property {string | string[]} [opaqueTags]
  * @property {boolean} [scorchOpaque] When false the scorch lane hides opaque contents like the model lane; default false keeps trackers untouched unless opted in.
+ * @property {number[]} [cuts] Collapse points in the text where a cut removed content (`pruneEmptyTagsMapped` only): when present, only tags containing a point may prune.
  */
 
 import { HAS_WORD, blankRanges, mergeRanges, subtractRanges } from './text.js'
@@ -599,45 +600,131 @@ function removeRanges(text, ranges) {
   const dropped = subtractRanges(mergeRanges(ranges), markup)
   return { text: dropRanges(text, dropped), dropped }
 }
+/**
+ * Whether `tag` sits inside an ancestor opaque tag's content span.
+ * @param {Tag[]} tags
+ * @param {Tag} tag
+ * @returns {boolean}
+ */
+function insideOpaqueTag(tags, tag) {
+  return tags.some(
+    (other) =>
+      other !== tag &&
+      other.opaque &&
+      tag.start >= other.openEnd &&
+      tag.end <= (other.closeStart ?? other.end),
+  )
+}
+
+/**
+ * Collapse points remapped through merged ranges removed from the text:
+ * a point before a range keeps its offset, a point inside a range lands
+ * on the range's collapse position, a point after shifts left past it.
+ * @param {number[]} points
+ * @param {Range[]} merged
+ * @returns {number[]}
+ */
+function shiftedPoints(points, merged) {
+  return points.map((point) => {
+    let shift = 0
+    for (const [start, end] of merged) {
+      if (point < start) break
+      if (point >= end) {
+        shift += end - start
+        continue
+      }
+      return start - shift
+    }
+    return point - shift
+  })
+}
+
+/**
+ * Whether `tag` may prune at all: closed content tag, not inside an
+ * ancestor opaque tag, and — when collapse `points` are supplied — its
+ * interior holds a point, so only a tag a cut emptied qualifies.
+ * @param {Tag} tag
+ * @param {Tag[]} tags
+ * @param {number[] | undefined} points
+ * @returns {boolean}
+ */
+function tagPrunable(tag, tags, points) {
+  if (
+    tag.selfClosing ||
+    tag.unclosed ||
+    (tag.opaque && tag.name !== 'div') ||
+    tag.closeStart === null
+  )
+    return false
+  if (insideOpaqueTag(tags, tag)) return false
+  const close = tag.closeStart
+  return !points || points.some((point) => point >= tag.openEnd && point <= close)
+}
+
+/**
+ * Whether `tag`'s interior holds no content once nested markup bytes are
+ * discounted, and no opaque or void child blocks pruning it.
+ * @param {string} current
+ * @param {Tag} tag
+ * @param {Tag[]} tags
+ * @param {Range[]} markupRanges
+ * @returns {boolean}
+ */
+function tagEmptied(current, tag, tags, markupRanges) {
+  const open = tag.openEnd
+  const close = tag.closeStart
+  if (close === null) return false
+  const blocked = tags.some(
+    (other) =>
+      other !== tag &&
+      other.start >= open &&
+      other.end <= close &&
+      (other.opaque || other.selfClosing),
+  )
+  if (blocked) return false
+  const markup = markupRanges
+    .filter(([start, end]) => start >= open && end <= close)
+    .map(([start, end]) => /** @type {Range} */ ([start - open, end - open]))
+  return !HAS_CONTENT.test(dropRanges(current.slice(open, close), markup))
+}
+
+/**
+ * Prune emptied content tags. A tag inside an ancestor opaque tag never
+ * prunes: an empty HUD part (a progress-fill div, an icon) is layout, not
+ * a cut remnant. When `cuts` collapse points are supplied, only a tag
+ * whose interior holds a point may prune, so a pre-existing empty tag
+ * elsewhere survives an unrelated cut; the returned points are remapped
+ * into the pruned text for the next pass.
+ * @param {string} text
+ * @param {MarkupOptions} [options]
+ * @returns {{ text: string, cuts: number[] | undefined }}
+ */
+function pruneEmptyTagsMapped(text, { opaqueTags = [], cuts } = {}) {
+  let current = text
+  /** @type {number[] | undefined} */
+  let points = cuts ? [...cuts] : undefined
+  while (true) {
+    const { tags, markupRanges } = scanMarkup(current, { opaqueTags })
+    /** @type {Range[]} */
+    const doomed = []
+    for (const tag of tags) {
+      if (tagPrunable(tag, tags, points) && tagEmptied(current, tag, tags, markupRanges))
+        doomed.push([tag.start, tag.end])
+    }
+    if (doomed.length === 0) return { text: current, cuts: points }
+    const merged = mergeRanges(doomed)
+    current = dropRanges(current, merged)
+    if (points) points = shiftedPoints(points, merged)
+  }
+}
 
 /**
  * @param {string} text
  * @param {MarkupOptions} [options]
  * @returns {string}
  */
-function pruneEmptyTags(text, { opaqueTags = [] } = {}) {
-  let current = text
-  while (true) {
-    const { tags, markupRanges } = scanMarkup(current, { opaqueTags })
-    /** @type {Range[]} */
-    const doomed = []
-    for (const tag of tags) {
-      if (
-        tag.selfClosing ||
-        tag.unclosed ||
-        (tag.opaque && tag.name !== 'div') ||
-        tag.closeStart === null
-      )
-        continue
-      const open = tag.openEnd
-      const close = tag.closeStart
-      const blocked = tags.some(
-        (other) =>
-          other !== tag &&
-          other.start >= open &&
-          other.end <= close &&
-          (other.opaque || other.selfClosing),
-      )
-      if (blocked) continue
-      const markup = markupRanges
-        .filter(([start, end]) => start >= open && end <= close)
-        .map(([start, end]) => /** @type {Range} */ ([start - open, end - open]))
-      if (!HAS_CONTENT.test(dropRanges(current.slice(open, close), markup)))
-        doomed.push([tag.start, tag.end])
-    }
-    if (doomed.length === 0) return current
-    current = dropRanges(current, doomed)
-  }
+function pruneEmptyTags(text, options = {}) {
+  return pruneEmptyTagsMapped(text, options).text
 }
 const DIGIT_CHAR = /\d/u
 const INCH_MEASURE = /\d['‘’]\d+$/u
@@ -886,6 +973,7 @@ export {
   LANES,
   parseMarkup,
   removeRanges,
+  pruneEmptyTagsMapped,
   pruneEmptyTags,
   scanMarkup,
   openTagEnd,

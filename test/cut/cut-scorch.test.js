@@ -1437,6 +1437,34 @@ test('cleanup leaves nested markup, raw blocks, and indentation inside opaque un
   )
 })
 
+test('an unrelated cut leaves empty tags and spacing inside an untouched opaque HUD alone', async () => {
+  const hud =
+    '<sola_hud><div class="hp-fill" style="width:72%"></div><i class="fa-solid fa-heart"></i>HP:  100  |  MP:  50</sola_hud>'
+  const { text } = await scorch(`${hud} She noticed the ledger today now.`, {
+    customWords: 'ledger',
+    opaqueTags: 'sola_hud',
+    scorchOpaque: false,
+  })
+  assert.equal(text, `${hud} She noticed the today now.`)
+})
+
+test('cleanup prunes only tags emptied by the cut, not pre-existing empty tags', async () => {
+  const { text } = await scorch(
+    'She kept <i class="fa-solid fa-heart"></i> warm <b>ledger</b> today now.',
+    { customWords: 'ledger' },
+  )
+  assert.equal(text, 'She kept <i class="fa-solid fa-heart"></i> warm today now.')
+})
+
+test('opaque spacing is scrubbed only when scorching inside opaque tags', async () => {
+  const { text } = await scorch('<sola_hud>HP:  legal 100</sola_hud> She sits down today.', {
+    customWords: 'legal',
+    opaqueTags: 'sola_hud',
+    scorchOpaque: true,
+  })
+  assert.equal(text, '<sola_hud>HP: 100</sola_hud> She sits down today.')
+})
+
 test('a quote inside a comment does not flip closing-quote spacing for the reply', async () => {
   const original = '<!-- a " comment --> She said "hello ." Ledger noted. He smiled warmly at her.'
   const { text } = await redpen(original, async () => [], DEFAULTS)

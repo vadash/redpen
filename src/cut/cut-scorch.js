@@ -42,7 +42,14 @@
 
 import { core, coreSpan } from './cut-model.js'
 import { lowercaseAfter, overlapsGuarded, trailingQuote } from './cut-text.js'
-import { lemmaKey, normalizeWordKey, patternKey, tropeKey, wordKey } from '../core/ignore-store.js'
+import {
+  hitCandidateKeys,
+  lemmaKey,
+  normalizeWordKey,
+  patternKey,
+  tropeKey,
+  wordKey,
+} from '../core/ignore-store.js'
 import {
   escapeLiteral,
   regexOf,
@@ -66,7 +73,6 @@ const QUOTE_END_PUNCTUATION = /[.!?,…]/u
 // Scorch matching: listed-word, lemma, and structural matches assembled
 // into the per-reply context the guard verdicts decide on.
 const SINGLE_WORD = /^[\p{L}\p{N}]+$/u
-const LEMMA_PREFIX = /^[NV]:/u
 /**
  * Whether [start, end) lies inside a label range. The end must stay
  * before the label end, so a match reaching the colon is not excluded.
@@ -279,9 +285,11 @@ function structuralEntry(span, surface) {
 
 /**
  * Whether `ignored` holds any candidate key for `match`, so a match drops
- * before decisions and guards ever see it. A bare word key also counts for
- * lemma hits on that lemma, since a settings-typed word need not know
- * which source produced the hit.
+ * before decisions and guards ever see it. Candidate keys come from
+ * `hitCandidateKeys` — the same set recut selection uses — so a
+ * settings-typed word or phrase (`word:<surface>`) stops a hit whatever
+ * its source: word, lemma, regex surface, or structural surface. A
+ * pattern or trope key still stops every hit of that entry.
  * @param {Match} match
  * @param {string} surface
  * @param {ReadonlySet<string>} ignored
@@ -289,25 +297,12 @@ function structuralEntry(span, surface) {
  */
 function matchIgnored(match, surface, ignored) {
   if (ignored.size === 0) return false
-  /** @type {string[]} */
-  const keys = [match.entry ?? '']
-  if (match.source === 'lemma' && match.lemma) {
-    const bare = match.lemma.replace(LEMMA_PREFIX, '')
-    keys.push(
-      match.lemma,
-      wordKey(bare),
-      normalizeWordKey(bare),
-      wordKey(surface),
-      normalizeWordKey(surface),
-    )
-  } else if (match.source === 'regex' && match.entry?.startsWith('pattern:')) {
-    keys.push(match.entry.slice('pattern:'.length))
-  } else if (match.source === 'structural' && match.entry?.startsWith('trope:')) {
-    keys.push(match.entry.slice('trope:'.length))
-  } else {
-    keys.push(normalizeWordKey(surface))
-  }
-  return keys.some((key) => key !== '' && ignored.has(key))
+  return hitCandidateKeys({
+    text: surface,
+    source: match.source ?? '',
+    entry: match.entry,
+    lemma: match.lemma,
+  }).some((key) => ignored.has(key))
 }
 
 /**

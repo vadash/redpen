@@ -17,7 +17,13 @@ import { lowercaseAfter, trailingQuote } from './cut-text.js'
 import { modelCuts } from './cut-model.js'
 import { plan } from './cut-scorch.js'
 import { effectiveOpaqueTags, splitList } from '../lists/lists.js'
-import { LANES, parseMarkup, pruneEmptyTags, quoteRanges, removeRanges } from '../core/markup.js'
+import {
+  LANES,
+  parseMarkup,
+  pruneEmptyTagsMapped,
+  quoteRanges,
+  removeRanges,
+} from '../core/markup.js'
 import { HAS_WORD, blankRanges, mergeRanges, subtractRanges } from '../core/text.js'
 /**
  * Index of original position `at` in the text with `dropped` removed.
@@ -365,13 +371,15 @@ function closingStraightOf(text, tokenRanges) {
 /**
  * @param {string} text
  * @param {string | string[]} [opaqueTags]
- * @returns {string}
+ * @param {boolean} [scorchOpaque] Scrub opaque spacing only when the scorch lane may cut inside opaque tags; otherwise HUD text stays verbatim.
+ * @param {number[]} [cutPoints] Collapse points to remap into cleaned coordinates.
+ * @returns {{ text: string, cuts: number[] }}
  */
-function clean(text, opaqueTags = []) {
+function clean(text, opaqueTags = [], scorchOpaque = false, cutPoints = []) {
   const lane = parseMarkup(text, { opaqueTags }).lane(LANES.model)
   const skip = lane.skipRanges
   // Token ranges stay verbatim: scrubbing them would rewrite nested markup and raw blocks inside an opaque element.
-  const opaque = subtractRanges(lane.opaqueRanges, lane.tokenRanges)
+  const opaque = scorchOpaque ? subtractRanges(lane.opaqueRanges, lane.tokenRanges) : []
   const closingStraight = closingStraightOf(text, lane.tokenRanges)
   /** @type {(value: string) => string} */
   const stripEmptyQuotes = (value) =>
@@ -401,38 +409,57 @@ function clean(text, opaqueTags = []) {
         .replace(TRAILING_BLANK, '')
     return out
   }
-  /** @type {string[]} */
+  /** @type {{ from: number, to: number, out: string }[]} */
   const parts = []
   let at = 0
   for (const [start, end] of skip) {
-    parts.push(scrub(text.slice(at, start), at, start))
+    parts.push({ from: at, to: start, out: scrub(text.slice(at, start), at, start) })
     let cur = start
     for (const [opaqueStart, opaqueEnd] of opaque) {
       const from = Math.max(cur, opaqueStart, start)
       const to = Math.min(opaqueEnd, end)
       if (from >= to) continue
-      if (from > cur) parts.push(text.slice(cur, from))
-      parts.push(opaqueScrub(text.slice(from, to)))
+      if (from > cur) parts.push({ from: cur, to: from, out: text.slice(cur, from) })
+      parts.push({ from, to, out: opaqueScrub(text.slice(from, to)) })
       cur = to
     }
-    parts.push(text.slice(cur, end))
+    parts.push({ from: cur, to: end, out: text.slice(cur, end) })
     at = end
   }
-  parts.push(scrub(text.slice(at), at, text.length))
-  return parts.join('')
+  parts.push({ from: at, to: text.length, out: scrub(text.slice(at), at, text.length) })
+  let outAt = 0
+  const placed = parts.map((part) => {
+    const mapped = { ...part, outAt }
+    outAt += part.out.length
+    return mapped
+  })
+  const out = parts.map((part) => part.out).join('')
+  const cuts = cutPoints.map((point) => {
+    for (const part of placed) {
+      if (point >= part.from && point <= part.to)
+        return part.outAt + Math.min(point - part.from, part.out.length)
+    }
+    return out.length
+  })
+  return { text: out, cuts }
 }
 /**
  * The one cleanup order every cut remnant passes through: prune the
  * tags the cuts emptied, scrub quotes and spacing, prune again in
  * case scrubbing emptied a tag, then tidy line ends. Both lanes feed
  * this sequence once, so neither lane leaves its own spacing behind.
+ * `cutPoints` are collapse points in `text` coordinates; each pass
+ * remaps them, so pre-existing empty tags outside the cuts survive.
  * @param {string} text
  * @param {string | string[]} opaqueTags
+ * @param {boolean} scorchOpaque
+ * @param {number[]} cutPoints
  * @returns {string}
  */
-function cleanup(text, opaqueTags) {
-  const pruned = pruneEmptyTags(text, { opaqueTags })
-  return tidy(pruneEmptyTags(clean(pruned, opaqueTags), { opaqueTags }))
+function cleanup(text, opaqueTags, scorchOpaque, cutPoints) {
+  const pruned = pruneEmptyTagsMapped(text, { opaqueTags, cuts: cutPoints })
+  const cleaned = clean(pruned.text, opaqueTags, scorchOpaque, pruned.cuts ?? [])
+  return tidy(pruneEmptyTagsMapped(cleaned.text, { opaqueTags, cuts: cleaned.cuts }).text)
 }
 /**
  * Post-cut sequence: remove model ranges, capitalise what a head cut orphaned, plan scorch on the remainder, remove those, capitalise what a fallen quote orphaned, run cleanup, and map scorch spans back through the model removal. A remnant that empties the reply, loses every word, or changes nothing reverts to `text`. Scorch `whole` spans that enclose a model span drop that model entry from the report.
@@ -456,8 +483,11 @@ async function applyCuts(text, model, settings, priors) {
     .filter((cut) => cut.removed)
   const scorchRanges = scorchCuts.length > 0 ? planned.ranges : []
   let cutText = intermediate
+  /** @type {Range[]} */
+  let scorchDropped = []
   if (scorchRanges.length > 0) {
     const scorchRemoval = removeRanges(intermediate, scorchRanges)
+    scorchDropped = scorchRemoval.dropped
     const attributed = capitaliseAttributions(intermediate, scorchRanges, scorchRemoval)
     cutText = capitaliseScorchHeads(intermediate, scorchRanges, {
       text: attributed,
@@ -467,7 +497,18 @@ async function applyCuts(text, model, settings, priors) {
   const cuts = reportCuts(text, model, scorchCuts, dropped)
   if (cuts.length === 0) return { text, cuts: [], spans: [], failed: false }
 
-  const result = cleanup(cutText, settings.opaqueTags ?? [])
+  // Collapse points in cutText coordinates: where each dropped segment
+  // landed after both removals. Cleanup prunes only tags holding a point.
+  const cutPoints = [
+    ...dropped.map(([from]) => shiftedIndex(scorchDropped, shiftedIndex(dropped, from))),
+    ...scorchDropped.map(([from]) => shiftedIndex(scorchDropped, from)),
+  ]
+  const result = cleanup(
+    cutText,
+    settings.opaqueTags ?? [],
+    settings.scorchOpaque ?? false,
+    cutPoints,
+  )
   if (!result) return { text, cuts: [], spans: [], failed: false }
   if (!HAS_WORD.test(result) && HAS_WORD.test(text))
     return { text, cuts: [], spans: [], failed: false }

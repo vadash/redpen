@@ -14,8 +14,14 @@ import {
   swipeIndex,
   writeRecord,
 } from './src/app/history.js'
-import { effectiveKeys, mergeIgnore, stampEntry, wordKey } from './src/core/ignore-store.js'
-import { builtinWords, effectiveOpaqueTags, splitList } from './src/lists/lists.js'
+import {
+  effectiveKeys,
+  mergeIgnore,
+  patternKey,
+  stampEntry,
+  wordKey,
+} from './src/core/ignore-store.js'
+import { builtinWords, effectiveOpaqueTags, regexOf, splitList } from './src/lists/lists.js'
 import { loadScorer } from './src/cut/model.js'
 import { adoptionEntry, clearTicCache, findTics } from './src/app/tic.js'
 import {
@@ -508,7 +514,9 @@ function addIgnoreFromInput() {
   if (!ignoreInputEl) return
   const typed = ignoreInputEl.value.trim()
   if (!typed) return
-  editIgnore(wordKey(typed), false)
+  // A `/…/flags` entry is a pattern ignore; anything else is a word or
+  // phrase ignore matching the hit surface whatever produced it.
+  editIgnore(regexOf(typed) ? patternKey(typed) : wordKey(typed), false)
   ignoreInputEl.value = ''
   renderIgnoreRows()
 }

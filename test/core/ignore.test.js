@@ -236,6 +236,39 @@ test('ignoring the raw pattern string drops the regex hit', async () => {
   assert.deepEqual(cuts, [])
 })
 
+test('a word key on the surface stops a regex hit', async () => {
+  const original = 'He smelled of ozone today now.'
+  for (const ignoredKeys of [['word:smelled'], ['smelled']]) {
+    const { text, cuts } = await scorch(original, {
+      customWords: '/smelled/',
+      ignoredKeys,
+    })
+    assert.equal(text, original)
+    assert.deepEqual(cuts, [])
+  }
+  const phrase = 'Her breath hitched in her chest today now.'
+  const stopped = await scorch(phrase, {
+    customWords: '/breath hitched/',
+    ignoredKeys: ['word:breath hitched'],
+  })
+  assert.equal(stopped.text, phrase)
+  assert.deepEqual(stopped.cuts, [])
+})
+
+test('a word key on the surface stops a structural trope hit', async () => {
+  const original = 'He nods there. His knuckles turned white around the cup. She sits down.'
+  const { text, cuts } = await scorch(
+    original,
+    {
+      useDefaultWords: true,
+      customWords: '',
+      ignoredKeys: ['word:his knuckles turned white'],
+    },
+    ['His knuckles turned white around the cup.'],
+  )
+  assert.equal(text, original)
+  assert.deepEqual(cuts, [])
+})
 test('ignoring a pattern leaves the lemma hit on the same span', async () => {
   const original = 'He smelled of ozone today now.'
   const settings = { customWords: ['smell', '/smelled/'] }

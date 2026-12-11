@@ -282,7 +282,7 @@ test('cutsBody gives entry-less hits no button', () => {
   assert.equal(cutsBody(record).includes('data-redpen-ignore-entry'), false)
 })
 
-test('a word key on the surface does not disable pattern or trope buttons', () => {
+test('a word key on the surface disables pattern and trope buttons like matchIgnored', () => {
   const record = {
     original: 'He smelled it. His knuckles turned white today.',
     spans: /** @type {[number, number][]} */ ([
@@ -313,9 +313,9 @@ test('a word key on the surface does not disable pattern or trope buttons', () =
     ]),
   }
   const wordIgnored = cutsBody(record, ['word:smelled', 'word:his knuckles turned'])
-  assert.ok(wordIgnored.includes('>Ignore pattern</button>'))
-  assert.ok(wordIgnored.includes('>Ignore trope</button>'))
-  assert.equal(wordIgnored.includes('disabled>Ignored'), false)
+  assert.equal(wordIgnored.includes('>Ignore pattern</button>'), false)
+  assert.equal(wordIgnored.includes('>Ignore trope</button>'), false)
+  assert.equal(wordIgnored.match(/disabled>Ignored/gu)?.length, 2)
   for (const ignoredKeys of [
     ['pattern:/smelled/'],
     ['/smelled/'],

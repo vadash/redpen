@@ -93,19 +93,15 @@ function ignoreButton(key, ignored) {
 }
 
 /**
- * Whether an entry button renders disabled. Pattern and trope entries
- * filter only on their prefixed key or the raw pattern or trope behind it,
- * so a word key on the hit surface must not disable their buttons; word
- * and lemma buttons use every candidate key for the hit.
+ * Whether an entry button renders disabled. Uses the same candidate keys
+ * as `matchIgnored`, so any ignore that stops this hit — its entry key, a
+ * raw pattern or trope, or a word key on the hit surface — disables it.
  * @param {string} key
  * @param {WhyHit} hit
  * @param {ReadonlySet<string>} ignored
  * @returns {boolean}
  */
 function entryIgnored(key, hit, ignored) {
-  if (key.startsWith('pattern:'))
-    return ignored.has(key) || ignored.has(key.slice('pattern:'.length))
-  if (key.startsWith('trope:')) return ignored.has(key) || ignored.has(key.slice('trope:'.length))
   return ignored.has(key) || hitCandidateKeys(hit).some((candidate) => ignored.has(candidate))
 }
 

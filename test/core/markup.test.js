@@ -140,6 +140,23 @@ test('pruneEmptyTags prunes nested empty tags and keeps void, opaque, and punctu
   )
 })
 
+test('pruneEmptyTags keeps empty tags inside an opaque ancestor', () => {
+  const hud =
+    '<sola_hud><div class="hp-fill" style="width:72%"></div><i class="fa-solid fa-heart"></i>HP</sola_hud>'
+  assert.equal(pruneEmptyTags(hud, { opaqueTags: ['sola_hud'] }), hud)
+  assert.equal(pruneEmptyTags(hud, { opaqueTags: ['sola_hud', 'div'] }), hud)
+})
+
+test('pruneEmptyTags with cut points prunes only tags holding a point', () => {
+  const after = 'pre <span class="icon"></span> mid <b></b> post <i></i>'
+  const point = after.indexOf('<b></b>') + 3
+  assert.equal(
+    pruneEmptyTags(after, { cuts: [point] }),
+    'pre <span class="icon"></span> mid  post <i></i>',
+  )
+  assert.equal(pruneEmptyTags(after, { cuts: [] }), after)
+})
+
 test('an inch mark inside dialogue does not close the quote', () => {
   const text = `"He is 5'10" tall," she said today.`
   const parsed = parseMarkup(text)
