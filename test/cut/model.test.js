@@ -8,11 +8,17 @@ import { loadScorer } from '../../src/cut/model.js'
 const score = await loadScorer(transformers)
 const reference = JSON.parse(readFileSync(new URL('../reference.json', import.meta.url), 'utf8'))
 
-test('browser-side scoring matches the PyTorch checkpoint on every reference sentence', async () => {
+test('q8 scoring keeps every reference sentence on the same side of 0.7 and 0.99', async () => {
   for (const { text, offsets, probs } of reference) {
     const expected = Math.max(...probs.filter((_, token) => offsets[token][1] > offsets[token][0]))
     const actual = Math.max(...(await score(text)).map((piece) => piece.prob))
-    assert.ok(Math.abs(actual - expected) < 1e-3, `${text}: ${actual} vs ${expected}`)
+    for (const threshold of [0.7, 0.99]) {
+      assert.equal(
+        actual >= threshold,
+        expected >= threshold,
+        `${text}: ${actual} vs ${expected} at ${threshold}`,
+      )
+    }
   }
 })
 

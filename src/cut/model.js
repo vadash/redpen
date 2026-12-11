@@ -1,10 +1,10 @@
 import { pieces } from '../core/text.js'
 
 const MAX_TOKENS = 128
-// Vendored directory name under `3rdparty/`; upstream `dempfi/redpen-slop-11m`.
+// Vendored directory name under `3rdparty/`; q8 copy of upstream `dempfi/redpen-slop-11m`.
 // A single segment keeps transformers.js treating it as a model id resolved
 // against `env.localModelPath` (see `loadScorer`).
-const MODEL = 'redpen-slop-11m'
+const MODEL = 'redpen-slop-11m-q8'
 const WINDOWS_DRIVE_PREFIX = /^\/([A-Za-z]:)/u
 
 const WINDOW_OVERLAP = 16
@@ -190,7 +190,7 @@ export async function loadScorer(transformers, { onProgress } = {}) {
   const { AutoTokenizer, AutoModelForTokenClassification, Tensor } = transformers
   const tokenizer = await AutoTokenizer.from_pretrained(MODEL)
   const network = await AutoModelForTokenClassification.from_pretrained(MODEL, {
-    dtype: 'fp32',
+    dtype: 'q8',
     progress_callback: onProgress,
   })
   const [cls, sep] = tokenizer.encode('')
