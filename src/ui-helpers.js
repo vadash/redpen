@@ -8,7 +8,7 @@
 /** @typedef {import('./types.js').WhyHit} WhyHit */
 
 import { hitCandidateKeys, lemmaKey, wordKey } from './ignore-store.js'
-import { DEFAULT_OPAQUE, DEFAULT_WORDS, splitList } from './lists.js'
+import { DEFAULT_OPAQUE, DEFAULT_WORDS, splitList } from './lists/lists.js'
 
 /**
  * Migrate a stored settings object in place and merge it over

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { DEFAULTS, redpen } from '../src/cut.js'
-import { EROTICA_PATTERNS } from '../src/list-erotica.js'
-import { assertSpanInvariant, scorer } from './scorer.js'
+import { DEFAULTS, redpen } from '../../src/cut.js'
+import { EROTICA_PATTERNS } from '../../src/lists/list-erotica.js'
+import { assertSpanInvariant, scorer } from '../scorer.js'
 
 // Q17 example tests for the erotica pack. Erotica isolated (every other
 // family pack false) and the scorer is cold (every piece scores 0.01), so

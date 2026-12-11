@@ -52,7 +52,7 @@
  */
 
 import { HAS_WORD, blankRanges, mergeRanges, subtractRanges } from './text.js'
-import { splitList } from './lists.js'
+import { splitList } from './lists/lists.js'
 
 const RAW_TAGS = new Set(['style', 'script', 'svg', 'pre', 'code'])
 // Form controls are never prose: their content stays out of the scorch

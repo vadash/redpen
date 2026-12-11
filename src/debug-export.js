@@ -16,7 +16,7 @@ import {
   QUIPS_PLAIN_WORDS,
   QUIPS_PATTERNS,
   effectiveOpaqueTags,
-} from './lists.js'
+} from './lists/lists.js'
 import { LANES, parseMarkup } from './markup.js'
 import { STRUCTURAL_DESCRIPTIONS } from './scorch-tropes.js'
 import { sentences } from './text.js'

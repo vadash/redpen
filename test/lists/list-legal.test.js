@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { DEFAULTS, redpen } from '../src/cut.js'
-import { LEGAL_PATTERNS } from '../src/list-legal.js'
-import { assertSpanInvariant, scorer } from './scorer.js'
+import { DEFAULTS, redpen } from '../../src/cut.js'
+import { LEGAL_PATTERNS } from '../../src/lists/list-legal.js'
+import { assertSpanInvariant, scorer } from '../scorer.js'
 
 // Q17 example tests for the legal pack. The scorer is cold (every piece
 // scores 0.01), so the model lane cuts nothing and only the scorch lane —

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { DEFAULTS, redpen } from '../src/cut.js'
-import { COUNTING_PATTERNS } from '../src/list-counting.js'
-import { scorer } from './scorer.js'
+import { DEFAULTS, redpen } from '../../src/cut.js'
+import { COUNTING_PATTERNS } from '../../src/lists/list-counting.js'
+import { scorer } from '../scorer.js'
 
 // Pack isolated: counting on, every other family off, cold scorer so only a
 // counting hit can cut (via scorch), never the model lane.

@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test test/*.test.js",
+    "test": "node --test \"test/**/*.test.js\"",
     "lab": "node scripts/lab.js",
     "repomix": "repomix",
     "fix": "biome check --write .",

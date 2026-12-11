@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { builtinWords, splitList, structuralPacks } from '../src/lists.js'
+import { builtinWords, splitList, structuralPacks } from '../../src/lists/lists.js'
 
 test('splitList accepts pipes, newlines, or arrays, then trims and dedupes', () => {
   assert.deepEqual(splitList('law | legal\nlegal\n\nrules'), ['law', 'legal', 'rules'])

@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { applySettings, cutWhy, cutsBody, ensureTicListsOf, ticListsOf } from '../src/ui-helpers.js'
-import { DEFAULT_OPAQUE, DEFAULT_WORDS, effectiveOpaqueTags, splitList } from '../src/lists.js'
+import {
+  DEFAULT_OPAQUE,
+  DEFAULT_WORDS,
+  effectiveOpaqueTags,
+  splitList,
+} from '../src/lists/lists.js'
 
 const INITIAL = { enabled: true, threshold: 0.95, useDefaultWords: true, customWords: '' }
 const LEGACY = ['keepOriginal', 'skipDialogue', 'notify']

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { DEFAULTS, redpen } from '../src/cut.js'
-import { QUIPS_PATTERNS } from '../src/list-quips.js'
-import { scorer } from './scorer.js'
+import { DEFAULTS, redpen } from '../../src/cut.js'
+import { QUIPS_PATTERNS } from '../../src/lists/list-quips.js'
+import { scorer } from '../scorer.js'
 
 // Quips pack isolated: every other family pack off, stub scorer cold, so a
 // cut here can only come from a QUIPS_PATTERNS entry. One test per entry,

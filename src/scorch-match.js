@@ -12,7 +12,7 @@
 /** @typedef {import('./types.js').Matcher} Matcher */
 
 import { lemmaKey, normalizeWordKey, patternKey, tropeKey, wordKey } from './ignore-store.js'
-import { builtinWords, escapeLiteral, regexOf, splitList, structuralPacks } from './lists.js'
+import { builtinWords, escapeLiteral, regexOf, splitList, structuralPacks } from './lists/lists.js'
 import { LANES, parseMarkup } from './markup.js'
 import { analyzeSentences, entryLemmas } from './pos.js'
 import { pieces, sentences } from './text.js'

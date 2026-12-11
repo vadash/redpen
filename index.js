@@ -14,7 +14,7 @@ import {
   writeRecord,
 } from './src/history.js'
 import { effectiveKeys, mergeIgnore, stampEntry, wordKey } from './src/ignore-store.js'
-import { builtinWords, effectiveOpaqueTags, splitList } from './src/lists.js'
+import { builtinWords, effectiveOpaqueTags, splitList } from './src/lists/lists.js'
 import { loadScorer } from './src/model.js'
 import { adoptionEntry, clearTicCache, findTics } from './src/tic.js'
 import {

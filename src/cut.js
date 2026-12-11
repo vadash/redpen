@@ -14,7 +14,7 @@ import {
 } from './cut-finish.js'
 import { modelCuts } from './cut-model.js'
 import { plan } from './cut-scorch.js'
-import { effectiveOpaqueTags, splitList } from './lists.js'
+import { effectiveOpaqueTags, splitList } from './lists/lists.js'
 import { removeRanges } from './markup.js'
 import { mapSpans, originalSurface } from './spans.js'
 import { HAS_WORD, mergeRanges } from './text.js'
