@@ -1,24 +1,10 @@
 // @ts-strict
 
-/** @typedef {import('../core/types.js').ReadonlyRange} ReadonlyRange */
 /** @typedef {import('../core/types.js').Sentence} Sentence */
 /** @typedef {import('../core/types.js').Match} Match */
 /** @typedef {import('../core/types.js').Piece} Piece */
 /** @typedef {import('../core/types.js').ScorchPiece} ScorchPiece */
-/**
- * @typedef {Object} ScorchContext
- * @property {string} masked
- * @property {Sentence[]} sentences
- * @property {ReadonlyArray<readonly [number, number]>} labels
- * @property {ReadonlyArray<readonly [number, number]>} opaqueRanges
- * @property {ReadonlyArray<readonly [number, number]>} cappedRanges
- * @property {ReadonlyArray<readonly [number, number]>} quotes
- * @property {Match[]} matches
- * @property {ScorchPiece[]} found
- * @property {number} fallback
- * @property {ReadonlyArray<readonly [number, number]>} guarded
- * @property {ReadonlyArray<readonly [number, number]>} tokenRanges
- */
+/** @typedef {import('../core/types.js').ScorchContext} ScorchContext */
 
 import { segmentWords } from '../core/text.js'
 

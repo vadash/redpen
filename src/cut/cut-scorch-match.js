@@ -5,23 +5,9 @@
 /** @typedef {import('../core/types.js').Settings} Settings */
 /** @typedef {import('../core/types.js').Match} Match */
 /** @typedef {import('../core/types.js').Piece} Piece */
-/** @typedef {import('../core/types.js').ScorchPiece} ScorchPiece */
 /** @typedef {import('../core/types.js').MatchSource} MatchSource */
 /** @typedef {import('../core/types.js').Matcher} Matcher */
-/**
- * @typedef {Object} ScorchContext
- * @property {string} masked
- * @property {Sentence[]} sentences
- * @property {ReadonlyArray<readonly [number, number]>} labels
- * @property {ReadonlyArray<readonly [number, number]>} opaqueRanges
- * @property {ReadonlyArray<readonly [number, number]>} cappedRanges
- * @property {ReadonlyArray<readonly [number, number]>} quotes
- * @property {Match[]} matches
- * @property {ScorchPiece[]} found
- * @property {number} fallback
- * @property {ReadonlyArray<readonly [number, number]>} guarded
- * @property {ReadonlyArray<readonly [number, number]>} tokenRanges
- */
+/** @typedef {import('../core/types.js').ScorchContext} ScorchContext */
 
 import {
   hitCandidateKeys,

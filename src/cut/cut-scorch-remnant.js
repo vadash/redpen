@@ -18,20 +18,7 @@
  * @property {boolean} remainderFails Remainder verdict: the sentence remnant after fallen quotes is no sentence at all.
  * @property {boolean} whole Sentence verdict: the removed share passes the fallback fraction (a comma-clause trim exempted), or the remnant fails a floor, dangles, or strands a verb.
  */
-/**
- * @typedef {Object} ScorchContext
- * @property {string} masked
- * @property {Sentence[]} sentences
- * @property {ReadonlyArray<readonly [number, number]>} labels
- * @property {ReadonlyArray<readonly [number, number]>} opaqueRanges
- * @property {ReadonlyArray<readonly [number, number]>} cappedRanges
- * @property {ReadonlyArray<readonly [number, number]>} quotes
- * @property {Match[]} matches
- * @property {ScorchPiece[]} found
- * @property {number} fallback
- * @property {ReadonlyArray<readonly [number, number]>} guarded
- * @property {ReadonlyArray<readonly [number, number]>} tokenRanges
- */
+/** @typedef {import('../core/types.js').ScorchContext} ScorchContext */
 
 import { core, coreSpan } from './cut-model.js'
 import { lowercaseAfter, trailingQuote } from './cut-text.js'

@@ -120,6 +120,18 @@
  * @property {string} narration
  * @property {ReadonlyArray<readonly [number, number]>} guarded
  * @property {ReadonlyArray<readonly [number, number]>} tokenRanges
+ * @typedef {Object} ScorchContext
+ * @property {string} masked
+ * @property {Sentence[]} sentences
+ * @property {ReadonlyArray<readonly [number, number]>} labels
+ * @property {ReadonlyArray<readonly [number, number]>} opaqueRanges
+ * @property {ReadonlyArray<readonly [number, number]>} cappedRanges
+ * @property {ReadonlyArray<readonly [number, number]>} quotes
+ * @property {Match[]} matches
+ * @property {ScorchPiece[]} found
+ * @property {number} fallback
+ * @property {ReadonlyArray<readonly [number, number]>} guarded
+ * @property {ReadonlyArray<readonly [number, number]>} tokenRanges
  * @typedef {((text: string) => Promise<ScoredPiece[]> | ScoredPiece[]) & { batch?: (texts: string[]) => Promise<ScoredPiece[][]> }} Score
  * @typedef {Object} SwipeInfo
  * @property {Record<string, unknown>} [extra]

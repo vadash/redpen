@@ -1,7 +1,7 @@
 // @ts-strict
 
 // The scorch decision: per-sentence partial-versus-whole verdicts over
-// the match context and guard checks below, both private in this module.
+// the match context and guard checks imported from the sibling modules.
 /** @typedef {import('../core/types.js').Range} Range */
 /** @typedef {import('../core/types.js').ReadonlyRange} ReadonlyRange */
 /** @typedef {import('../core/types.js').Sentence} Sentence */
@@ -9,21 +9,7 @@
 /** @typedef {import('../core/types.js').ScorchDecision} ScorchDecision */
 /** @typedef {import('../core/types.js').ScorchWhy} ScorchWhy */
 /** @typedef {import('../core/types.js').Match} Match */
-/** @typedef {import('../core/types.js').ScorchPiece} ScorchPiece */
-/**
- * @typedef {Object} ScorchContext
- * @property {string} masked
- * @property {Sentence[]} sentences
- * @property {ReadonlyArray<readonly [number, number]>} labels
- * @property {ReadonlyArray<readonly [number, number]>} opaqueRanges
- * @property {ReadonlyArray<readonly [number, number]>} cappedRanges
- * @property {ReadonlyArray<readonly [number, number]>} quotes
- * @property {Match[]} matches
- * @property {ScorchPiece[]} found
- * @property {number} fallback
- * @property {ReadonlyArray<readonly [number, number]>} guarded
- * @property {ReadonlyArray<readonly [number, number]>} tokenRanges
- */
+/** @typedef {import('../core/types.js').ScorchContext} ScorchContext */
 
 import { overlapsGuarded } from './cut-text.js'
 import { mergeRanges, subtractRanges } from '../core/text.js'
