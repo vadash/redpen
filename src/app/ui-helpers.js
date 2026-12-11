@@ -212,39 +212,35 @@ function cutWhy(cut) {
 }
 
 /**
- * Display entries for `cutsBody`: record cuts in span order when present,
- * else the raw spans of legacy span-only records.
- * @param {{ spans: Range[], cuts?: Cut[] }} record
- * @returns {{ span: Range, cut: Cut | null }[]}
+ * Display entries for `cutsBody`: record cuts in span order.
+ * @param {{ cuts?: Cut[] }} record
+ * @returns {{ span: Range, cut: Cut }[]}
  */
 function cutEntries(record) {
   const cuts = (record.cuts ?? []).filter((cut) => Array.isArray(cut.span))
-  return cuts.length > 0
-    ? [...cuts]
-        .sort((a, b) => a.span[0] - b.span[0] || a.span[1] - b.span[1])
-        .map((cut) => ({ span: cut.span, cut }))
-    : record.spans.map((span) => ({ span, cut: null }))
+  return [...cuts]
+    .sort((a, b) => a.span[0] - b.span[0] || a.span[1] - b.span[1])
+    .map((cut) => ({ span: cut.span, cut }))
 }
 
 /**
- * One struck span and its why-list item: with a cut, the span carries a
+ * One struck span and its why-list item: the span carries a
  * `` #number reason `` title and the item quotes a truncated excerpt of
- * what was removed, with Ignore buttons for scorch entries; span-only
- * entries render the bare struck span.
+ * what was removed, with Ignore buttons for scorch entries. Lane is the
+ * scorch predicate, so a cut colours scorch iff it carries `why`.
  * @param {string} removed
- * @param {Cut | null} cut
+ * @param {Cut} cut
  * @param {number} number
  * @param {ReadonlySet<string>} ignored
- * @returns {{ html: string, item: string | null }}
+ * @returns {{ html: string, item: string }}
  */
 function struckSpan(removed, cut, number, ignored) {
-  if (!cut)
-    return { html: `<span class="redpen-deleted">${escapeHtml(removed)}</span>`, item: null }
+  const lane = cut.why ? 'scorch' : 'model'
   const reason = cutWhy(cut)
   const excerpt = cut.removed?.trim() ? cut.removed.trim() : removed.trim()
   const shown = excerpt.length > 48 ? `${excerpt.slice(0, 48).trimEnd()}…` : excerpt
   return {
-    html: `<span class="redpen-deleted" title="${escapeHtml(`#${number} ${reason}`)}">${escapeHtml(removed)}</span>`,
+    html: `<span class="redpen-deleted redpen-deleted--${lane}" title="${escapeHtml(`#${number} ${reason}`)}">${escapeHtml(removed)}</span>`,
     item: `<li>#${number} ${escapeHtml(`"${shown}" — ${reason}`)}${ignoreButtons(cut, ignored)}</li>`,
   }
 }
@@ -253,7 +249,7 @@ function struckSpan(removed, cut, number, ignored) {
  * Cuts view body: when the record carries cuts, Model and Scorch sections
  * (both always, `None` when empty) precede the annotated original, whose
  * spans keep the same global `#number` titles the section items carry.
- * Legacy span-only records render the bare annotated diff.
+ * A record without cuts renders the plain original.
  * @param {{ original: string, spans: Range[], cuts?: Cut[] }} record
  * @param {Iterable<string>} [ignoredKeys] Effective ignore keys; matching entries render disabled.
  * @returns {string}
@@ -269,34 +265,37 @@ function cutsBody(record, ignoredKeys = []) {
     const from = Math.max(span[0], pos)
     if (from > pos) html += escapeHtml(record.original.slice(pos, from))
     const removed = record.original.slice(from, Math.max(span[1], from))
-    if (cut && removed.trim().length === 0) {
+    if (removed.trim().length === 0) {
       pos = Math.max(span[1], from)
       continue
     }
     const { html: spanHtml, item } = struckSpan(removed, cut, items.length + 1, ignored)
     html += spanHtml
-    if (item) items.push({ scorch: Boolean(cut?.why), item })
+    items.push({ scorch: Boolean(cut.why), item })
     pos = Math.max(span[1], from)
   }
   html += escapeHtml(record.original.slice(pos))
   if (items.length === 0) return html
   /**
+   * @param {string} lane
    * @param {string} title
    * @param {{ scorch: boolean, item: string }[]} sectionItems
    * @returns {string}
    */
-  const section = (title, sectionItems) =>
-    `<div class="redpen-cuts-section"><h4 class="redpen-cuts-heading">${title} (${sectionItems.length})</h4>` +
+  const section = (lane, title, sectionItems) =>
+    `<div class="redpen-cuts-section"><h4 class="redpen-cuts-heading"><span class="redpen-cuts-swatch redpen-cuts-swatch--${lane}" aria-hidden="true"></span>${title} (${sectionItems.length})</h4>` +
     (sectionItems.length > 0
       ? `<ul class="redpen-cuts-why">${sectionItems.map((entry) => entry.item).join('')}</ul>`
       : `<p class="redpen-cuts-none">None</p>`) +
     `</div>`
   return (
     section(
+      'model',
       'Model cuts',
       items.filter((entry) => !entry.scorch),
     ) +
     section(
+      'scorch',
       'Scorch cuts',
       items.filter((entry) => entry.scorch),
     ) +

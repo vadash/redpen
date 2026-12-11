@@ -635,7 +635,7 @@ function sweepOne(mesid) {
     return
   }
   const item = document.createElement('div')
-  item.className = 'mes_button fa-solid fa-scissors redpen_cuts'
+  item.className = 'mes_button fa-solid fa-pen-nib redpen_cuts'
   item.title = title
   host.append(item)
 }

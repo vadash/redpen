@@ -66,17 +66,14 @@ test('applySettings splits a stored opaqueTags wall and effectiveOpaqueTags reso
   ])
 })
 
-test('cutsBody wraps spans, escapes markup, and clamps overlaps', () => {
+test('cutsBody renders a spans-only record as the plain original', () => {
   /** @type {[number, number][]} */
   const spans = [
     [2, 9],
     [5, 12],
   ]
   const record = { original: 'a <legal> word here', spans }
-  assert.equal(
-    cutsBody(record),
-    'a <span class="redpen-deleted">&lt;legal&gt;</span><span class="redpen-deleted"> wo</span>rd here',
-  )
+  assert.equal(cutsBody(record), 'a &lt;legal&gt; word here')
   assert.equal(cutsBody({ original: 'plain & simple', spans: [] }), 'plain &amp; simple')
 })
 
@@ -116,20 +113,19 @@ test('cutsBody with cuts adds reason titles and a numbered why list in span orde
   }
   assert.equal(
     cutsBody(record),
-    '<div class="redpen-cuts-section"><h4 class="redpen-cuts-heading">Model cuts (1)</h4>' +
+    '<div class="redpen-cuts-section"><h4 class="redpen-cuts-heading"><span class="redpen-cuts-swatch redpen-cuts-swatch--model" aria-hidden="true"></span>Model cuts (1)</h4>' +
       '<ul class="redpen-cuts-why"><li>#3 &quot;Whole slop sentence here.&quot; — Model whole sentence (97%)</li></ul></div>' +
-      '<div class="redpen-cuts-section"><h4 class="redpen-cuts-heading">Scorch cuts (2)</h4>' +
+      '<div class="redpen-cuts-section"><h4 class="redpen-cuts-heading"><span class="redpen-cuts-swatch redpen-cuts-swatch--scorch" aria-hidden="true"></span>Scorch cuts (2)</h4>' +
       '<ul class="redpen-cuts-why">' +
       '<li>#1 &quot;smelled&quot; — Scorch partial: &quot;smelled&quot; (lemma smell) <button type="button" class="redpen-ignore-btn" data-redpen-ignore-entry="lemma:V:smell">Ignore &quot;smell&quot;</button></li>' +
       '<li>#2 &quot;legal&quot; — Scorch whole: &quot;legal&quot; — listed words take most of it <button type="button" class="redpen-ignore-btn" data-redpen-ignore-entry="word:legal">Ignore &quot;legal&quot;</button></li>' +
       '</ul></div>' +
-      '<span class="redpen-deleted" title="#1 Scorch partial: &quot;smelled&quot; (lemma smell)">smelled</span>' +
-      ' <span class="redpen-deleted" title="#2 Scorch whole: &quot;legal&quot; — listed words take most of it">legal</span>' +
+      '<span class="redpen-deleted redpen-deleted--scorch" title="#1 Scorch partial: &quot;smelled&quot; (lemma smell)">smelled</span>' +
+      ' <span class="redpen-deleted redpen-deleted--scorch" title="#2 Scorch whole: &quot;legal&quot; — listed words take most of it">legal</span>' +
       ' ozone. ' +
-      '<span class="redpen-deleted" title="#3 Model whole sentence (97%)">Whole slop sentence here.</span>',
+      '<span class="redpen-deleted redpen-deleted--model" title="#3 Model whole sentence (97%)">Whole slop sentence here.</span>',
   )
 })
-
 test('cutWhy formats structural and regex hits, unknown guards, and scoreless model kinds', () => {
   assert.equal(
     cutWhy({
@@ -226,7 +222,9 @@ test('cutsBody puts model then scorch sections before the annotated original, on
   }
   const body = cutsBody(record)
   assert.ok(body.indexOf('Model cuts (1)') < body.indexOf('Scorch cuts (2)'))
-  assert.ok(body.indexOf('Scorch cuts (2)') < body.indexOf('<span class="redpen-deleted"'))
+  assert.ok(
+    body.indexOf('Scorch cuts (2)') < body.indexOf('<span class="redpen-deleted redpen-deleted--'),
+  )
   assert.ok(body.includes('data-redpen-ignore-entry="lemma:V:file"'))
   assert.ok(body.includes('Ignore &quot;file&quot;'))
   assert.equal(body.match(/data-redpen-ignore-entry="lemma:V:file"/gu)?.length, 1)

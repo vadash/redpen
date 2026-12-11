@@ -436,10 +436,21 @@
   }
 }
 
+.redpen_cuts {
+  color: var(--SmartThemeQuoteColor, rgb(255, 107, 107));
+}
+
 .redpen-deleted {
-  color: var(--error-color, rgb(229, 83, 75));
   text-decoration: line-through;
   cursor: help;
+}
+
+.redpen-deleted--model {
+  color: rgb(56, 189, 248);
+}
+
+.redpen-deleted--scorch {
+  color: rgb(255, 159, 64);
 }
 
 .redpen-cuts-text {
@@ -464,6 +475,21 @@
 .redpen-cuts-heading {
   margin: 0 0 4px;
   font-size: 0.95em;
+}
+
+.redpen-cuts-swatch {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+}
+
+.redpen-cuts-swatch--model {
+  background: rgb(56, 189, 248);
+}
+
+.redpen-cuts-swatch--scorch {
+  background: rgb(255, 159, 64);
 }
 
 .redpen-cuts-none {

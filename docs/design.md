@@ -42,15 +42,16 @@ Defined once on `.redpen-settings`; components never hardcode a theme colour.
 | `--rp-accent` | `var(--SmartThemeQuoteColor, rgb(255,107,107))` | host quote colour; red fallback is the Redpen name |
 | `--rp-radius` | `8px` | sections, textareas |
 
-Body colour is `var(--SmartThemeBodyColor, rgb(221,221,221))`. The accent is the host's quote colour on purpose: both extensions recolour with the user's theme, so the series matches in every theme, light ones included. Fallbacks are `rgb()` because Biome's `noHexColors` rule rejects hex in this repo. One accent, used for icons, focus outlines, and the checked-toggle border only — no second hue anywhere (Restore is an undo and Cut whole chat is reversible, so neither earns a danger colour).
+Body colour is `var(--SmartThemeBodyColor, rgb(221,221,221))`. The accent is the host's quote colour on purpose: both extensions recolour with the user's theme, so the series matches in every theme, light ones included. Fallbacks are `rgb()` because Biome's `noHexColors` rule rejects hex in this repo. One accent, used for icons, focus outlines, and the checked-toggle border only — no second hue anywhere (Restore is an undo and Cut whole chat is reversible, so neither earns a danger colour). Popup-only exception: the deleted-span and heading-swatch colours in the cuts popup are the fixed pair Model `rgb(56, 189, 248)` / Scorch `rgb(255, 159, 64)`; the drawer one-accent rule is unchanged.
 
 ## Iconography
 
-Font Awesome solid (`fa-solid`) only, accent-coloured, `aria-hidden` — icons decorate text that already says the same thing, so a missing glyph never hides meaning. The drawer header icon is `fa-pen-nib`: the tool Redpen is named for, and the editorial mark a reader links to striking-out text. (Scissors stay for the whole-sentence toggle, where cutting is the literal action.)
+Font Awesome solid (`fa-solid`) only, accent-coloured, `aria-hidden` — icons decorate text that already says the same thing, so a missing glyph never hides meaning. The drawer header icon is `fa-pen-nib`: the tool Redpen is named for, and the editorial mark a reader links to striking-out text. Scissors remain only on the settings whole-sentence toggle, where cutting is the literal action; the per-message cuts button uses `fa-pen-nib` beside the host pencil edit button, which is accepted.
 
 | Place | Icon |
 |---|---|
 | Drawer title | `fa-pen-nib` |
+| Per-message cuts button | `fa-pen-nib`, accent-coloured via SmartThemeQuoteColor; glyph shared with drawer title |
 | Enable toggle | `fa-power-off` |
 | Tabs | `fa-brain` (Model), `fa-fire` (Scorch), `fa-sliders` (Advanced) |
 | Section titles | `fa-microchip`, `fa-fire`, `fa-tags` |
@@ -69,7 +70,7 @@ Action buttons (Cut whole chat / Restore / Export debug) deliberately carry **no
 - **Textarea** (`.rp-textarea`): field background, monospace `0.8em`, `resize: vertical`. Custom words `rows=3`, opaque tags `rows=2` — the old `rows=4`/`rows=3` bought empty space, not usability.
 - **Tic rows** (`.rp-tic-row`, built by `ticRowEl` in `index.js`): field-background cards inside the Scorch panel, phrase at `0.88em`, example as a dimmed small line, Add/Dismiss buttons split across the card foot. The rows live in the Scorch tab; the drawer-toggle refresh already re-renders them on open.
 - **Ignore list** (`.rp-ignore-row`, built by `ignoreRowEl`/`renderIgnoreRows` in `index.js`): one field-background row per effective ignore key, sorted, label by key kind (quoted bare word, typed lemma, truncated pattern with the full entry as its title, `trope <id>`), with a × remove button. The add box beside the rows takes a typed word or phrase (normalized through `wordKey`) and stamps it globally like the popup Ignore buttons; the header count span updates on every render.
-- **Cuts popup sections** (`.redpen-cuts-section`, `.redpen-ignore-btn` in `style.css`, rendered by `cutsBody` in `src/app/ui-helpers.js`): Model cuts then Scorch cuts, both headers always with `None` for an empty section, then the annotated original. Span titles and list items share one global `#number` in original-text order. Scorch items carry one Ignore button per distinct entry (`data-redpen-ignore-entry`); clicking stamps the entry ignored and flips every same-entry button in the popup to disabled `Ignored`, staying in the popup until the host Close button.
+- **Cuts popup sections** (`.redpen-cuts-section`, `.redpen-ignore-btn` in `style.css`, rendered by `cutsBody` in `src/app/ui-helpers.js`): Model cuts then Scorch cuts, both headers always with `None` for an empty section, then the annotated original. Span titles and list items share one global `#number` in original-text order. Scorch items carry one Ignore button per distinct entry (`data-redpen-ignore-entry`); clicking stamps the entry ignored and flips every same-entry button in the popup to disabled `Ignored`, staying in the popup until the host Close button. Deleted spans carry lane modifier classes (`.redpen-deleted--model` / `.redpen-deleted--scorch`) in the fixed popup colours, and each section heading carries a matching colour swatch (`.redpen-cuts-swatch--model` / `.redpen-cuts-swatch--scorch`). A record without cuts renders the plain original; there is no span-only legacy rendering.
 - **Focus**: one rule, `.redpen-settings :focus-visible`, 2px accent outline with 1px offset — tabs, sliders, checkboxes, buttons, textareas all inherit it.
 
 ## Copy rules
