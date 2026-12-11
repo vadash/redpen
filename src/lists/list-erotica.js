@@ -4,7 +4,7 @@
 // from wordlist-input/adjudicated/07-erotica-part1.md, 07-erotica-part2.md
 // and 07-erotica-part3.md (cut-only, always cut, metaphor dressing only).
 // Part 2 trap-candidates are kept below as exact plain forms; the
-// integrator adds their names to TRAP_ENTRIES in src/pos.js (see reply,
+// integrator adds their names to TRAP_ENTRIES in src/scorch/pos.js (see reply,
 // incl. `slick`, kept once here per slice instruction). Part 3 phrases
 // overlapping the body home (breath hitching, pupils blown wide, pulse,
 // knees, toes, flush) are kept here per the part 3 note and flagged

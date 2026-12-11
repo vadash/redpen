@@ -279,7 +279,7 @@ for (const [group, entry, sentence] of PLAIN_CASES) {
 }
 
 // Trap-form exactness: filed/logged are plain entries whose bases
-// are traps in src/pos.js, so they match exactly and never lemmatize. The
+// are traps in src/scorch/pos.js, so they match exactly and never lemmatize. The
 // exact forms cut; inflections that are not themselves plain entries —
 // file, log, balances, and the trimmed everyday `balance` — must not cut.
 const TRAP_EXACT_CASES = [

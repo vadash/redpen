@@ -20,7 +20,7 @@ import { assertSpanInvariant, scorer } from '../scorer.js'
 // and most part-3 examples are the adjudicated 07-erotica examples.
 // Part 3 has 37 adjudicated patterns but only 36 erotica entries: the
 // <breath-word> <hitch-verb> pattern is not converted here — it is the
-// body home (`breath hitches|hitched|hitching` in src/list-body.js), so
+// body home (`breath hitches|hitched|hitching` in src/lists/list-body.js), so
 // it is covered below as a single-home negative probe instead.
 //
 // Eight adjudicated part-3 examples missed their converted pattern
@@ -311,7 +311,7 @@ for (const [group, entry, sentence] of PLAIN_CASES) {
 // their unlisted inflections cut. Kept-phrase forms (`burned like a
 // brand`, `swallowed her moan`) still cover the slop contexts.
 // `cascade`/`drench` families stay exact-only via TRAP_ENTRIES
-// (src/pos.js): unlisted inflections do not cut by lemma, while the
+// (src/scorch/pos.js): unlisted inflections do not cut by lemma, while the
 // listed forms (`cascaded`, `drenched`) still cut exactly.
 
 const TRAP_INFLECTION_CASES = [

@@ -19,7 +19,7 @@ import { assertSpanInvariant, scorer } from '../scorer.js'
 // removed at integration). The count test pins the real length.
 //
 // Misses found on first run and resolved (each reported to Main):
-// - Pattern fixes in src/list-melodrama.js (conversion bugs, adjudicated
+// - Pattern fixes in src/lists/list-melodrama.js (conversion bugs, adjudicated
 //   examples kept verbatim):
 //   * punctuated repeat class `[.!]` -> `[.!?]`: the part 2 template
 //     `<word>? <word>? <word>?` ("Why? Why? Why?") never matched.

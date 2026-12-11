@@ -1,6 +1,6 @@
 // @ts-strict
 // Melodrama pack: triple-repeat exclamations and stock formulas.
-// Source: existing Slice A melodrama entries (src/lists.js) + adjudicated
+// Source: existing Slice A melodrama entries (src/lists/lists.js) + adjudicated
 // keeps from wordlist-input/adjudicated/05-melodrama-part1.md and
 // 05-melodrama-part2.md. Part 1 repeat words extend the two existing
 // repeat patterns; the part 1 em-dash triple and double-phrase repeats
