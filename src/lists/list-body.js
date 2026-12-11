@@ -9,22 +9,13 @@ export const BODY_PATTERNS = [
   // patterns are now optional, so proper-name subjects (Elena bit her lip)
   // and subjectless participle clauses (Running a hand down his face, ...)
   // also match. Mid-pattern pronouns stay unchanged.
-  String.raw`/\b(?:breath|breaths) (?:hitches|hitched|hitching)\b/iu`,
   String.raw`/\bhitched breath\b/iu`,
   String.raw`/\bpupils (?:blown|blew|blow) wide\b/iu`,
-  // Adjudicated muscle-in-jaw and possessive-jaw patterns folded into this
-  // existing entry (dedupe, not re-added): novel feathering/ticking/flex/
-  // pulse and drop/sag/slacken/setting branches, nerve/vein/tic subjects.
-  String.raw`/\b(?:(?:muscle|nerve|vein|tic)(?: (?:in|along) (?:his|her|their|my|your) jaw)?|jaw) (?:feathers|feathered|feathering|jumps|jumped|ticks|ticked|ticking|twitches|twitched|clenches|clenched|tightens|tightened|sets|set|setting|locks|locked|worked|works|working|flex|flexes|flexed|pulse|pulses|pulsed|slacken|slackens|slackened|drop|drops|dropped|dropping|sag|sags|sagged)(?:\s+(?:once|twice))?\b/iu`,
   String.raw`/\bclenched jaw\b/iu`,
   String.raw`/\bwhite-knuckled\b/iu`,
   String.raw`/\bknuckles\s+(?:whiten|whitens|whitened|whitening)\b/iu`,
   String.raw`/\b(?:crescents|half-moons) into (?:his|her|their|my|your) palms\b/iu`,
   String.raw`/\bthroat (?:bobs|bobbed|bobbing|worked|works|working)(?:\s+(?:once|twice))?\b/iu`,
-  // Adjudicated Adam's-apple pattern folded into this existing entry:
-  // novel jump/slide/jerk/work branches only (bob already covered here).
-  String.raw`/\bAdam['‘’]s apple (?:bobs|bobbed|bobbing|jump|jumps|jumped|slide|slides|slid|jerk|jerks|jerked|work|works|worked)\b/iu`,
-  String.raw`/\b(?:let(?:s|ting)?) out a breath (?:he|she|they|i|you) didn['‘’]t know (?:he|she|they|i|you) (?:was|were) holding\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bspine (?:straightens|straightened|stiffens|stiffened)\b/iu`,
   String.raw`/\b(?:his|her|their|my|your) (?:mouth|lips) (?:press|presses|pressed|pressing|pull|pulls|pulled|pucker|puckers|puckered|purse|purses|pursed|pursing|thin|thins|thinned|tighten|tightens|tightened) into a (?:thin|tight|hard|flat|grim) line\b/iu`,
   String.raw`/\b(?:(?:he|she|they|i|you) )?(?:bite|bites|bit|bitten|biting|chew|chews|chewed|chewing|worry|worries|worried|worrying|gnaw|gnaws|gnawed|gnawing|nip|nips|nipped|nipping)\s+(?:(?:at|on)\s+)?(?:his|her|their|my|your)\s+(?:bottom\s+|lower\s+|upper\s+)?(?:lip|lips)\b/iu`,
@@ -130,9 +121,15 @@ export const BODY_PATTERNS = [
 /** @type {string[]} */
 export const BODY_PLAIN_WORDS = ['nail-biting']
 
-// First-hit exceptions in this pack: none. Every body tell reads as a real
-// physical beat once, so only the repeated habit is slop.
+// First-hit exceptions: unambiguous AI tics cut on first sight; every
+// other body tell reads as a real physical beat once, so it stays
+// repeat-gated.
 /** @type {string[]} */
-export const BODY_FIRST_PATTERNS = []
+export const BODY_FIRST_PATTERNS = [
+  String.raw`/\b(?:breath|breaths) (?:hitches|hitched|hitching)\b/iu`,
+  String.raw`/\b(?:(?:muscle|nerve|vein|tic)(?: (?:in|along) (?:his|her|their|my|your) jaw)?|jaw) (?:feathers|feathered|feathering|jumps|jumped|ticks|ticked|ticking|twitches|twitched|clenches|clenched|tightens|tightened|sets|set|setting|locks|locked|worked|works|working|flex|flexes|flexed|pulse|pulses|pulsed|slacken|slackens|slackened|drop|drops|dropped|dropping|sag|sags|sagged)(?:\s+(?:once|twice))?\b/iu`,
+  String.raw`/\bAdam['‘’]s apple (?:bobs|bobbed|bobbing|jump|jumps|jumped|slide|slides|slid|jerk|jerks|jerked|work|works|worked)\b/iu`,
+  String.raw`/\b(?:let(?:s|ting)?) out a breath (?:he|she|they|i|you) didn['‘’]t know (?:he|she|they|i|you) (?:was|were) holding\b[^.!?\n…\u0022”»]*/iu`,
+]
 /** @type {string[]} */
 export const BODY_FIRST_PLAIN_WORDS = []

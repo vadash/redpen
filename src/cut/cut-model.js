@@ -242,6 +242,7 @@ const COORDINATORS = new Set(['and', 'but', 'or', 'nor', 'so', 'yet', 'with'])
 // First kept word of a head remainder must be able to open a sentence:
 // pronoun, determiner, preposition, subordinator, or adverb. A bare verb
 // continuation (`…, dropped to a low rasp.`) is a fragment, not a head cut.
+// `don` stands for the `don't` piece split (`don`/`'`/`t`).
 const HEAD_OPENERS = new Set([
   'he',
   'she',
@@ -250,6 +251,12 @@ const HEAD_OPENERS = new Set([
   'we',
   'i',
   'you',
+  'what',
+  'who',
+  'where',
+  'why',
+  'how',
+  'don',
   'the',
   'a',
   'an',
@@ -264,6 +271,15 @@ const HEAD_OPENERS = new Set([
   'my',
   'your',
   'our',
+  'one',
+  'two',
+  'three',
+  'many',
+  'few',
+  'several',
+  'most',
+  'more',
+  'another',
   'in',
   'on',
   'at',
@@ -281,6 +297,11 @@ const HEAD_OPENERS = new Set([
   'here',
   'then',
   'now',
+  'maybe',
+  'perhaps',
+  'instead',
+  'however',
+  'meanwhile',
   'still',
   'already',
   'just',
@@ -515,10 +536,35 @@ function headOf(scored) {
 }
 
 /**
+ * End offset of the head boundary after word `last`: past clause
+ * punctuation when present, else at the last hot word when the next
+ * word (already checked by `opensSentence`) is a bare subordinator.
+ * -1 when neither boundary holds.
+ * @param {ScoredPiece[]} scored
+ * @param {Map<ScoredPiece, number>} atWord
+ * @param {ScoredPiece[]} words
+ * @param {number} last
+ * @returns {number}
+ */
+function headBoundaryEnd(scored, atWord, words, last) {
+  const after = scored[/** @type {number} */ (atWord.get(words[last])) + 1]
+  if (after && TAIL_PUNCTUATION.has(after.text)) {
+    const { end } = after
+    return end
+  }
+  const nextWord = /** @type {ScoredPiece} */ (words[last + 1]).text.toLowerCase()
+  if (!CLAUSE_OPENERS.has(nextWord) || COORDINATORS.has(nextWord)) return -1
+  const { end } = /** @type {ScoredPiece} */ (words[last])
+  return end
+}
+
+/**
  * Every leading-clause head candidate, primary first: each clause
- * punctuation position whose leading words read hot and whose remainder
- * can open a sentence. `modelHead` commits one only when the isolated
- * remainder (or its core after a tail strip) reads clean.
+ * boundary whose leading words read hot and whose remainder can open a
+ * sentence. Boundaries are clause punctuation or a bare subordinator
+ * (`Her jaw clenched as she walked …` cuts before `as`). `modelHead`
+ * commits one only when the isolated remainder (or its core after a
+ * tail strip) reads clean.
  * @param {ScoredPiece[]} scored
  * @returns {{ start: number, end: number }[]}
  */
@@ -534,11 +580,12 @@ function headCandidates(scored) {
   const seen = new Set(found.map((span) => span.end))
   for (let last = 0; last + 1 + MIN_WORDS_KEPT <= words.length; last++) {
     if (!hot(words[last]) || !isHotRun(words.slice(0, last + 1))) continue
-    const after = scored[/** @type {number} */ (atWord.get(words[last])) + 1]
-    if (!after || !TAIL_PUNCTUATION.has(after.text) || seen.has(after.end)) continue
-    if (!opensSentence(words[last + 1])) continue
-    seen.add(after.end)
-    found.push({ start: first.start, end: after.end })
+    const next = words[last + 1]
+    if (!next || !opensSentence(next)) continue
+    const end = headBoundaryEnd(scored, atWord, words, last)
+    if (end < 0 || seen.has(end)) continue
+    seen.add(end)
+    found.push({ start: first.start, end })
   }
   return found
 }
@@ -720,7 +767,10 @@ async function modelSentence(body, score, settings, keptCredit = 0) {
     const headed = await modelHead(body, head, score, keptCredit, partial.top)
     if (headed) return headed
   }
-  return partial.hotCount * 2 > partial.wordCount ? whole : null
+  return partial.hotCount * 2 > partial.wordCount ||
+    (partial.hotCount >= 4 && partial.hotCount * 3 >= partial.wordCount)
+    ? whole
+    : null
 }
 
 /**

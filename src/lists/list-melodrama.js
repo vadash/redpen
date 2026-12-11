@@ -141,12 +141,16 @@ export const MELODRAMA_FIRST_PATTERNS = [
   String.raw`/\b(?:ok|okay|wow|alright|all right|cool|good|great|fantastic|fine|perfect)(?:[.!?,…—-]*\s+)(?:ok|okay|wow|alright|all right|cool|good|great|fantastic|fine|perfect)(?:[.!?,…—-]*\s+)(?:ok|okay|wow|alright|all right|cool|good|great|fantastic|fine|perfect)\b[.!?]?(?=["”»]|\s|$)/iu`,
 ]
 /** @type {string[]} */
-export const MELODRAMA_FIRST_PLAIN_WORDS = []
+export const MELODRAMA_FIRST_PLAIN_WORDS = [
+  'moth to a flame',
+  'moths to a flame',
+  'like a moth to a flame',
+  'time stood still',
+  'deafening silence',
+]
 
 /** @type {string[]} */
 export const MELODRAMA_PLAIN_WORDS = [
-  'moth to a flame',
-  'moths to a flame',
   'lamb to the slaughter',
   'sheep to the slaughter',
   'deer in the headlights',
@@ -200,7 +204,6 @@ export const MELODRAMA_PLAIN_WORDS = [
   'as sharp as a razor',
   'as sharp as a knife',
   'as black as night',
-  'like a moth to a flame',
   'as dark as the abyss',
   'as deep as the ocean',
   'as quiet as the grave',
@@ -234,12 +237,10 @@ export const MELODRAMA_PLAIN_WORDS = [
   'undeniable pull',
   'in slow motion',
   'as if in slow motion',
-  'time stood still',
   'the world stopped spinning',
   'the world fell away',
   'the rest of the world faded away',
   'everything else faded into the background',
-  'deafening silence',
   'silence stretched on',
   'silence spoke volumes',
   'thick enough to cut with a knife',

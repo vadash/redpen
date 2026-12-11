@@ -61,14 +61,15 @@ test('pattern cases cover every legal pattern entry', () => {
 
 patternCases('legal', CARRIER, rows.patterns, runSentence)
 
-// Trap-form exactness for legal traps now in TRAP_ENTRIES (src/scorch/pos.js):
-// sentenced and pardoned are plain legal entries whose bases must never
-// lemmatize, so the exact forms cut and the non-listed bases survive.
-// `charged` is the same shape one pack over: its plain entry and trap sit
-// in src/lists/list-erotica.js (off here), so under the legal pack alone its
-// exact legal form is the `charged with` pattern above, and the
-// non-listed inflection `charging` must not cut. `guilty` is not in
-// TRAP_ENTRIES, so it carries no trap probe.
+// Trap-form exactness for the kept legal trap in TRAP_ENTRIES
+// (src/scorch/pos.js): sentenced is a plain legal entry whose base must
+// never lemmatize, so the exact form cuts and the non-listed base
+// survives. `pardoned` is no longer trapped (its base lemmatizes and
+// cuts, so it carries no trap probe below). `charged` is the same shape
+// one pack over: its plain entry and trap sit in src/lists/list-erotica.js
+// (off here), so under the legal pack alone its exact legal form is the
+// `charged with` pattern above, and the non-listed inflection `charging`
+// must not cut. `guilty` is not in TRAP_ENTRIES, so it carries no trap probe.
 exactCases('legal', rows['trap-exact'], runSentence)
 
 unchangedCases('legal', rows.traps, runSentence, 'trap inflection does not cut')

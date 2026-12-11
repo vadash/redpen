@@ -91,8 +91,36 @@ test('a head cut leaving a copular clause is cut, a bare -ing opener and an abso
     'Her breath hitches badly, dropping her voice until she said more words today. She waits there.'
   assert.equal(await run(ing, ['Her breath hitches badly']), ing)
   const absolute =
-    'Her breath hitches badly, her lips right under your chin today now. She waits there.'
+    'Her breath hitches badly, her lips right under your chin on this cold day. She waits there.'
   assert.equal(await run(absolute, ['Her breath hitches badly']), absolute)
+})
+
+test('a head cut before a bare subordinator and a maybe opener is cut', async () => {
+  assert.equal(
+    await run('Her jaw clenched as she walked across the room today.', ['Her jaw clenched']),
+    'As she walked across the room today.',
+  )
+  assert.equal(
+    await run('Her breath hitches badly, maybe she should wait there today.', [
+      'Her breath hitches badly',
+    ]),
+    'Maybe she should wait there today.',
+  )
+  assert.equal(
+    await run("Her breath hitches badly, don't turn around today now please.", [
+      'Her breath hitches badly',
+    ]),
+    "Don't turn around today now please.",
+  )
+})
+
+test('a sentence with four hot words in nine falls whole without a clause break', async () => {
+  assert.equal(
+    await run('She waits there. Her breath hitches badly in her chest today now. She sits down.', [
+      'Her breath hitches badly',
+    ]),
+    'She waits there. She sits down.',
+  )
 })
 
 test('a flagged sentence before inline dialogue is cut', async () => {

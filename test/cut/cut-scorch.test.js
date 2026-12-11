@@ -120,9 +120,9 @@ test('scorch why records a fallen quote as a whole verdict', async () => {
 
 test('scorch why keeps fallen quote guards off a surviving outside match', async () => {
   const original =
-    'He nods first. "That is illegal." she said slowly checking ledger today now. She waits there.'
-  const { text, cuts } = await scorch(original, { customWords: 'illegal|ledger' })
-  assert.equal(text, 'He nods first. She said slowly checking today now. She waits there.')
+    'He nods first. "That is illegal." she said the words slowly today now. She waits there.'
+  const { text, cuts } = await scorch(original, { customWords: 'illegal|slowly' })
+  assert.equal(text, 'He nods first. She said the words today now. She waits there.')
   assert.equal(cuts.length, 2)
   assert.equal(cuts[0].why?.verdict, 'whole')
   assert.ok(cuts[0].why?.guards.includes('below'))
@@ -131,7 +131,7 @@ test('scorch why keeps fallen quote guards off a surviving outside match', async
   ])
   assert.equal(cuts[1].why?.verdict, 'partial')
   assert.deepEqual(cuts[1].why?.hits, [
-    { text: 'ledger', source: 'word', entry: 'word:ledger', pack: 'custom' },
+    { text: 'slowly', source: 'word', entry: 'word:slowly', pack: 'custom' },
   ])
   assertSpanInvariant(original, cuts)
 })
@@ -228,7 +228,7 @@ test('scorch lemma-matches verbs and nouns in both directions', async () => {
     ['The clauses bind the parties. He nods there today.', 'clauses', 'He nods there today.'],
     ['He has smelled the ozone today. She waits there.', 'smell', 'She waits there.'],
     ['He had to smell the ozone today now. She waits there.', 'smelled', 'She waits there.'],
-    ['He read clauses today now.', 'clause', 'He read today now.'],
+    ['He read clauses today now. She waits there.', 'clause', 'She waits there.'],
     ['He read a clause today now. She waits there.', 'clauses', 'She waits there.'],
   ]
   const results = await Promise.all(
@@ -752,10 +752,7 @@ test('a slop word before a prose colon is cut, a HUD label word is not', async (
 test('scorch packs gate their entries independently', async () => {
   const defaults = { useDefaultWords: true, customWords: '' }
   const ledger = 'He nods there. He kept the ledger at the counter today.'
-  assert.equal(
-    (await scorch(ledger, defaults)).text,
-    'He nods there. He kept at the counter today.',
-  )
+  assert.equal((await scorch(ledger, defaults)).text, 'He nods there.')
   assert.equal((await scorch(ledger, { ...defaults, packClerical: false })).text, ledger)
   const guttural = 'He nods there. She spoke in a guttural voice today now.'
   assert.equal(
@@ -1889,12 +1886,11 @@ const gatedRun = (text, priors, settings = gateSettings) =>
 const metEyes = 'He nods there. She met his eyes across the room. She sits down.'
 const metKept = 'He nods there. She sits down.'
 
-test('repeat-gated body entry passes without priors and cuts with two prior hits', async () => {
+test('repeat-gated body entry passes without priors and cuts with one prior hit', async () => {
   assert.equal((await gatedRun(metEyes, [])).text, metEyes)
   assert.equal((await gatedRun(metEyes, undefined)).text, metEyes)
   const prior = 'He held a steady gaze. She met his eyes across the room once before.'
-  assert.equal((await gatedRun(metEyes, [prior])).text, metEyes)
-  const result = await gatedRun(metEyes, [prior, prior])
+  const result = await gatedRun(metEyes, [prior])
   assert.equal(result.text, metKept)
   const hit = result.cuts[0]?.why?.hits?.find((entry) => entry.text.includes('met his eyes'))
   assert.ok(hit, 'expected a met his eyes hit')
@@ -1904,13 +1900,13 @@ test('repeat-gated body entry passes without priors and cuts with two prior hits
 test('repeat gate groups variants inside one entry, not distinct entries', async () => {
   const herPrior = 'She met her eyes across the room once before.'
   const hisPrior = 'He met his eyes across the room once before.'
-  assert.equal((await gatedRun(metEyes, [herPrior])).text, metEyes)
+  assert.equal((await gatedRun(metEyes, [herPrior])).text, metKept)
   assert.equal((await gatedRun(metEyes, [herPrior, hisPrior])).text, metKept)
   const caught = 'He nods there. Her breath caught in her throat. She sits down.'
   const hitchedPrior = 'His breath hitched when the phone rang twice.'
   assert.equal((await gatedRun(caught, [hitchedPrior, hitchedPrior])).text, caught)
   const caughtPrior = 'Her breath caught at the sound of the bell.'
-  assert.equal((await gatedRun(caught, [caughtPrior, caughtPrior])).text, metKept)
+  assert.equal((await gatedRun(caught, [caughtPrior])).text, metKept)
 })
 
 test('repeats inside the current reply alone never open the gate', async () => {
@@ -1934,10 +1930,7 @@ test('clerical entries and custom words cut on first hit without priors', async 
     packClerical: true,
   }
   const ledger = 'He nods there. He kept the ledger at the counter today. She sits down.'
-  assert.equal(
-    (await gatedRun(ledger, [], clerical)).text,
-    'He nods there. He kept at the counter today. She sits down.',
-  )
+  assert.equal((await gatedRun(ledger, [], clerical)).text, 'He nods there. She sits down.')
   const custom = {
     ...gateSettings,
     useDefaultWords: false,

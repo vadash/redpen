@@ -39,6 +39,7 @@
  * @property {string} deprel
  * @property {string} [upos]
  */
+const COMPLEMENTS = new Set(['obj', 'ccomp', 'xcomp'])
 const REATTACH = new Set(['conj', 'advcl'])
 
 /**
@@ -459,6 +460,44 @@ function strandedParticleReason(tokens, deleted, lo, hi, excluded) {
 }
 
 /**
+ * Reason to promote when a deleted `obj` or `ccomp` leaves its kept
+ * head with no surviving `obj`/`ccomp`/`xcomp` (`signed contracts`
+ * minus `contracts` leaves `signed` stranded). Null when no such
+ * dependent is deleted.
+ * @param {Array<{head: number, deprel: string, upos?: string}>} tokens
+ * @param {ReadonlySet<number>} deleted
+ * @param {number} lo
+ * @param {number} hi
+ * @param {ReadonlySet<number>} excluded
+ * @returns {string | null}
+ */
+function deletedObjectReason(tokens, deleted, lo, hi, excluded) {
+  for (let i = lo; i < hi; i++) {
+    const t = tokens[i]
+    if (!deleted.has(i) || excluded.has(i)) continue
+    const base = deprelBase(t)
+    if (base !== 'obj' && base !== 'ccomp') continue
+    const headIdx = arcHeadAt(t, lo, hi, excluded)
+    if (headIdx < 0 || deleted.has(headIdx)) continue
+    let surviving = false
+    for (let j = lo; j < hi; j++) {
+      const child = tokens[j]
+      if (
+        !deleted.has(j) &&
+        !excluded.has(j) &&
+        arcHeadAt(child, lo, hi, excluded) === headIdx &&
+        COMPLEMENTS.has(deprelBase(child))
+      ) {
+        surviving = true
+        break
+      }
+    }
+    if (!surviving) return 'deleted object of kept verb'
+  }
+  return null
+}
+
+/**
  * Promote a cut when a surviving clause loses the token it hangs from.
  * Only tokens inside the slice count. A head outside the slice counts as
  * root, so a quote fragment does not promote on a head the caller left out.
@@ -480,7 +519,8 @@ function arcRule(tokens, deleted, sliceStart = 0, sliceEnd = tokens.length, excl
     keptArcReason(tokens, deleted, lo, hi, excluded) ??
     deletedSubjectReason(tokens, deleted, lo, hi, excluded) ??
     deletedCopulaReason(tokens, deleted, lo, hi, excluded) ??
-    strandedParticleReason(tokens, deleted, lo, hi, excluded)
+    strandedParticleReason(tokens, deleted, lo, hi, excluded) ??
+    deletedObjectReason(tokens, deleted, lo, hi, excluded)
   return reason ? { promote: true, reason } : { promote: false, reason: '' }
 }
 

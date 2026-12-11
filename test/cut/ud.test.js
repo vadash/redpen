@@ -86,6 +86,37 @@ test('arcRule promotes when a deleted object strands a particle', () => {
   })
 })
 
+test('arcRule promotes when a deleted object or ccomp strands its verb', () => {
+  const obj = [
+    { head: 2, deprel: 'nsubj' },
+    { head: 0, deprel: 'root' },
+    { head: 2, deprel: 'obj' },
+  ]
+  assert.deepEqual(arcRule(obj, new Set([2])), {
+    promote: true,
+    reason: 'deleted object of kept verb',
+  })
+  const ccomp = [
+    { head: 2, deprel: 'nsubj' },
+    { head: 0, deprel: 'root' },
+    { head: 2, deprel: 'ccomp' },
+  ]
+  assert.deepEqual(arcRule(ccomp, new Set([2])), {
+    promote: true,
+    reason: 'deleted object of kept verb',
+  })
+})
+
+test('arcRule keeps a verb with a surviving complement after an object cut', () => {
+  const tokens = [
+    { head: 2, deprel: 'nsubj' },
+    { head: 0, deprel: 'root' },
+    { head: 2, deprel: 'obj' },
+    { head: 2, deprel: 'xcomp' },
+  ]
+  assert.deepEqual(arcRule(tokens, new Set([2])), { promote: false, reason: '' })
+})
+
 test('arcRule excluded tokens never judge but outside arcs still do', () => {
   const tokens = [
     { head: 2, deprel: 'nsubj' },

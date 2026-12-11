@@ -133,6 +133,12 @@ test('melodrama repeat spaced-dash triple cuts', async () => {
 // the result and appear as an exact word-sourced hit.
 plainCases('melodrama', rows.plain, runSentence)
 
+test('moth to a flame cuts on first hit without priors', async () => {
+  const text = `${CARRIER} She was drawn to him like a moth to a flame.`
+  const gated = await redpen(text, scorer([]), MELODRAMA_ONLY, [])
+  assert.equal(gated.text.includes('moth to a flame'), false)
+})
+
 test('literal dam broke does not cut even with priors', async () => {
   const text = `${CARRIER} The dam broke and water flooded the valley today.`
   const result = await runMelodrama(text)

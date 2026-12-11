@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { DEFAULTS, redpen } from '../../src/cut/cut.js'
-import { BODY_PATTERNS } from '../../src/lists/list-body.js'
+import { BODY_FIRST_PATTERNS, BODY_PATTERNS } from '../../src/lists/list-body.js'
 import { assertSpanInvariant, scorer } from '../scorer.js'
 import { patternCases, readCaseRows } from './harness.js'
 
@@ -61,7 +61,7 @@ const runSentence = async (sentence) => {
 }
 
 test('pattern cases cover every body pattern entry', () => {
-  assert.equal(rows.patterns.length, BODY_PATTERNS.length)
+  assert.equal(rows.patterns.length, BODY_PATTERNS.length + BODY_FIRST_PATTERNS.length)
   assert.equal(rows.patterns.length, 110)
 })
 
@@ -130,6 +130,12 @@ test('second-person bite-lip tell gates from a matching prior', async () => {
   const gated = await runBody(text)
   assert.equal(gated.text.includes('bit your lip'), false)
   assertSpanInvariant(text, gated.cuts)
+})
+
+test('breath hitches cuts on first hit without priors', async () => {
+  const text = `${CARRIER} Her breath hitches in her chest today.`
+  const gated = await redpen(text, scorer([]), BODY_ONLY, [])
+  assert.equal(gated.text.includes('breath hitches'), false)
 })
 
 patternCases('body', CARRIER, rows.extra, runSentence)
