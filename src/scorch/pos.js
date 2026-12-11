@@ -720,6 +720,27 @@ function isGerundForm(word, lemma) {
 }
 
 /**
+ * First token scanning back from `at` within `window`, skipping adverbs,
+ * negated particles, and optionally auxiliaries. Null when none qualifies
+ * inside the window.
+ * @param {RawToken[]} raw
+ * @param {number} at
+ * @param {number} window
+ * @param {boolean} skipAux
+ * @returns {RawToken | null}
+ */
+function prevSkipping(raw, at, window, skipAux) {
+  for (let k = at - 1; k >= 0 && at - k <= window; k--) {
+    const token = /** @type {RawToken} */ (raw[k])
+    if (token.pos === 'ADV') continue
+    if (token.pos === 'PART' && NEGATION_PART.test(token.text.toLowerCase())) continue
+    if (skipAux && token.pos === 'AUX') continue
+    return token
+  }
+  return null
+}
+
+/**
  * Previous token that can govern an infinitive or verb-phrase reading:
  * scanning back over adverbs and negations only. Null at the start or
  * past the lookback window.
@@ -728,13 +749,7 @@ function isGerundForm(word, lemma) {
  * @returns {RawToken | null}
  */
 function prevGoverning(raw, at) {
-  for (let k = at - 1; k >= 0 && at - k <= 3; k--) {
-    const token = /** @type {RawToken} */ (raw[k])
-    if (token.pos === 'ADV') continue
-    if (token.pos === 'PART' && NEGATION_PART.test(token.text.toLowerCase())) continue
-    return token
-  }
-  return null
+  return prevSkipping(raw, at, 3, false)
 }
 
 /**
@@ -745,14 +760,7 @@ function prevGoverning(raw, at) {
  * @returns {boolean}
  */
 function isVerbHead(raw, at) {
-  for (let k = at - 1; k >= 0 && at - k <= 4; k--) {
-    const token = /** @type {RawToken} */ (raw[k])
-    if (token.pos === 'ADV') continue
-    if (token.pos === 'PART' && NEGATION_PART.test(token.text.toLowerCase())) continue
-    if (token.pos === 'AUX') continue
-    return token.pos !== 'VERB'
-  }
-  return true
+  return prevSkipping(raw, at, 4, true)?.pos !== 'VERB'
 }
 
 /**
