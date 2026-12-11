@@ -1,52 +1,57 @@
 import { DEFAULTS } from './src/cut/cut.js'
-import { buildDebugExport, builtinListText, exportableCutCounts } from './src/app/debug-export.js'
+import { finalize, onMessage, openCuts, sweep } from './src/app/message-pipeline.js'
 import {
-  processAll,
   processMessage,
   priorTexts,
   recordOf,
-  recordsOf,
   recutTargets,
-  restoreMessage,
   restorableCounts,
-  revertAll,
-  stateOf,
   swipeIndex,
   writeRecord,
 } from './src/app/history.js'
-import {
-  effectiveKeys,
-  mergeIgnore,
-  patternKey,
-  stampEntry,
-  wordKey,
-} from './src/core/ignore-store.js'
-import { builtinWords, effectiveOpaqueTags, regexOf, splitList } from './src/lists/lists.js'
+import { effectiveKeys, mergeIgnore, stampEntry } from './src/core/ignore-store.js'
 import { loadScorer } from './src/cut/model.js'
-import { adoptionEntry, clearTicCache, findTics } from './src/app/tic.js'
-import {
-  applySettings,
-  cutsBody,
-  ensureTicListsOf,
-  escapeHtml,
-  ticListsOf,
-} from './src/app/ui-helpers.js'
+import { mountSettings } from './src/app/settings-ui.js'
+import { clearTicCache } from './src/app/tic.js'
+import { refreshTics, renderIgnoreRows } from './src/app/tic-ui.js'
+import { applySettings } from './src/app/ui-helpers.js'
 /** @typedef {import('./src/core/types.js').ChatMessage} ChatMessage */
 /** @typedef {import('./src/core/types.js').IgnoreMap} IgnoreMap */
 /** @typedef {import('./src/app/history.js').HistoryRecord} HistoryRecord */
+/**
+ * Shared state owned here and passed to the extracted modules, which read
+ * and write fields as `deps.x` and call host-facing helpers through the
+ * callback fields.
+ * @typedef {Object} RedpenDeps
+ * @property {HTMLButtonElement | null} processButton
+ * @property {HTMLButtonElement | null} restoreButton
+ * @property {HTMLButtonElement | null} exportButton
+ * @property {HTMLElement | null} statusEl
+ * @property {HTMLElement | null} ticsEl
+ * @property {HTMLElement | null} ignoreCountEl
+ * @property {HTMLElement | null} ignoreRowsEl
+ * @property {HTMLInputElement | null} ignoreInputEl
+ * @property {HTMLTextAreaElement | null} wordsEl
+ * @property {boolean} batchRunning
+ * @property {boolean} batchCancelled
+ * @property {boolean} chatChanged
+ * @property {number} chatEpoch
+ * @property {typeof context} context
+ * @property {typeof settings} settings
+ * @property {typeof trySave} trySave
+ * @property {typeof reportError} reportError
+ * @property {typeof loadedScorer} loadedScorer
+ * @property {typeof setStatus} setStatus
+ * @property {typeof errorToast} errorToast
+ * @property {typeof renderMessage} renderMessage
+ * @property {typeof editIgnore} editIgnore
+ * @property {typeof refreshCounts} refreshCounts
+ * @property {typeof syncIgnoreReplicas} syncIgnoreReplicas
+ */
 
 const KEY = 'redpen'
 const TRANSFORMERS = './3rdparty/transformers-4.3.2/transformers.js'
 const INITIAL = Object.freeze({ enabled: true, ...DEFAULTS })
-const PACK_KEYS = [
-  'packClerical',
-  'packLegal',
-  'packCounting',
-  'packQuips',
-  'packMelodrama',
-  'packBody',
-  'packErotica',
-]
 const context = () => globalThis.SillyTavern.getContext()
 
 function settings() {
@@ -60,39 +65,41 @@ function settings() {
 }
 
 let scorer
-/** @type {HTMLButtonElement | null} */
-let processButton = null
-/** @type {HTMLButtonElement | null} */
-let restoreButton = null
-/** @type {HTMLButtonElement | null} */
-let exportButton = null
-/** @type {HTMLElement | null} */
-let statusEl = null
-/** @type {HTMLElement | null} */
-let ticsEl = null
-/** @type {HTMLElement | null} */
-let ignoreCountEl = null
-/** @type {HTMLElement | null} */
-let ignoreRowsEl = null
-/** @type {HTMLInputElement | null} */
-let ignoreInputEl = null
-/** @type {HTMLTextAreaElement | null} */
-let wordsEl = null
-let batchRunning = false
-let ticBusy = false
-let batchCancelled = false
-let chatChanged = false
-let chatEpoch = 0
 let recutBusy = false
 /** @type {ReturnType<typeof setTimeout> | undefined} */
 let recutTimer
-/** @type {ReturnType<typeof setTimeout> | undefined} */
-let ticRefreshTimer
-let ticRefreshSeq = 0
 /** @type {Set<string>} */
 const recutQueued = new Set()
 /** Set when a queued edit removed an ignore entry: hits then cannot identify targets. */
 let recutRestored = false
+
+/** @type {RedpenDeps} */
+const deps = {
+  processButton: null,
+  restoreButton: null,
+  exportButton: null,
+  statusEl: null,
+  ticsEl: null,
+  ignoreCountEl: null,
+  ignoreRowsEl: null,
+  ignoreInputEl: null,
+  wordsEl: null,
+  batchRunning: false,
+  batchCancelled: false,
+  chatChanged: false,
+  chatEpoch: 0,
+  context,
+  settings,
+  trySave,
+  reportError,
+  loadedScorer,
+  setStatus,
+  errorToast,
+  renderMessage,
+  editIgnore,
+  refreshCounts,
+  syncIgnoreReplicas,
+}
 function loadedScorer() {
   scorer ??= (async () => {
     const transformers = await import(TRANSFORMERS)
@@ -139,12 +146,14 @@ function renderMessage(id, message) {
 }
 
 function setStatus(text) {
-  if (statusEl) statusEl.textContent = text
+  if (deps.statusEl) deps.statusEl.textContent = text
 }
 
 function appendStatus(suffix) {
-  if (!statusEl) return
-  statusEl.textContent = statusEl.textContent ? `${statusEl.textContent} · ${suffix}` : suffix
+  if (!deps.statusEl) return
+  deps.statusEl.textContent = deps.statusEl.textContent
+    ? `${deps.statusEl.textContent} · ${suffix}`
+    : suffix
 }
 
 async function trySave() {
@@ -163,23 +172,10 @@ async function trySave() {
 }
 
 function refreshCounts() {
-  if (!restoreButton) return
+  if (!deps.restoreButton) return
   const { restorable } = restorableCounts(context().chat)
-  restoreButton.textContent = `Restore (${restorable})`
-  restoreButton.disabled = restorable === 0
-}
-
-function ticLists() {
-  return ticListsOf(context().chatMetadata)
-}
-
-/**
- * @returns {{ dismissed: string[], adopted: string[] }}
- */
-function ensureTicLists() {
-  const host = context()
-  host.chatMetadata ??= {}
-  return ensureTicListsOf(host.chatMetadata)
+  deps.restoreButton.textContent = `Restore (${restorable})`
+  deps.restoreButton.disabled = restorable === 0
 }
 
 /** Live global ignore map on extension settings, created when absent.
@@ -323,7 +319,7 @@ async function recutRecent() {
 
 async function drainRecutQueue() {
   if (recutQueued.size === 0) return
-  const epoch = chatEpoch
+  const epoch = deps.chatEpoch
   const keys = [...recutQueued]
   const restored = recutRestored
   recutQueued.clear()
@@ -355,7 +351,7 @@ async function recutKeys(changedKeys, epoch, restored = false) {
   const targets = recutTargets(context().chat, changedKeys, restored)
   if (targets.length === 0) return
   const score = await loadedScorer()
-  if (epoch !== chatEpoch) return
+  if (epoch !== deps.chatEpoch) return
   /** @type {{ index: number, message: ChatMessage }[]} */
   const changed = []
   let aborted = false
@@ -369,12 +365,15 @@ async function recutKeys(changedKeys, epoch, restored = false) {
     changed.push({ index: target.index, message: target.message })
     await new Promise((wake) => setTimeout(wake, 0))
   })
-  if (aborted || changed.length === 0 || epoch !== chatEpoch) return
-  await finalize({
-    render: () => {
-      for (const { index, message } of changed) renderMessage(index, message)
+  if (aborted || changed.length === 0 || epoch !== deps.chatEpoch) return
+  await finalize(
+    {
+      render: () => {
+        for (const { index, message } of changed) renderMessage(index, message)
+      },
     },
-  })
+    deps,
+  )
 }
 
 /**
@@ -389,7 +388,7 @@ async function recutKeys(changedKeys, epoch, restored = false) {
  * @returns {Promise<'changed' | 'skip' | 'abort'>}
  */
 async function recutOne({ index, message, record }, score, options, epoch) {
-  if (epoch !== chatEpoch) return 'abort'
+  if (epoch !== deps.chatEpoch) return 'abort'
   if (context().chat[index] !== message) return 'skip'
   if (message.mes !== record.result) return 'skip'
   const mesAtStart = message.mes
@@ -403,7 +402,7 @@ async function recutOne({ index, message, record }, score, options, epoch) {
     undefined,
     priorTexts(context().chat, index),
   )
-  if (epoch !== chatEpoch) return 'abort'
+  if (epoch !== deps.chatEpoch) return 'abort'
   if (context().chat[index] !== message) return 'skip'
   if (message.mes !== mesAtStart || swipeIndex(message) !== swipeAtStart) return 'skip'
   if (status !== 'cut' && status !== 'clean') return 'skip'
@@ -416,723 +415,35 @@ async function recutOne({ index, message, record }, score, options, epoch) {
   return 'changed'
 }
 
-/**
- * @param {string} text
- * @param {() => void} onClick
- */
-function ticButton(text, onClick) {
-  const button = document.createElement('button')
-  button.type = 'button'
-  button.className = 'menu_button'
-  button.textContent = text
-  button.disabled = ticBusy
-  button.addEventListener('click', onClick)
-  return button
-}
-
-/** @param {boolean} disabled */
-function setTicButtonsDisabled(disabled) {
-  ticsEl?.querySelectorAll('button').forEach((button) => {
-    button.disabled = disabled
-  })
-}
-
-/** @param {Awaited<ReturnType<typeof findTics>>[number]} row */
-function ticRowEl(row) {
-  const block = document.createElement('div')
-  block.className = 'rp-tic-row'
-  const phrase = document.createElement('div')
-  phrase.textContent = `${row.phrase} (×${row.count} replies)`
-  const example = document.createElement('small')
-  example.textContent = row.example
-  const actions = document.createElement('div')
-  actions.className = 'rp-tic-actions'
-  actions.append(
-    ticButton('Add to list', () => void addTicToList(row)),
-    ticButton('Dismiss', () => void dismissTic(row)),
-  )
-  block.append(phrase, example, actions)
-  return block
-}
-
-/** @param {number} count */
-function ticFooterEl(count) {
-  const footer = document.createElement('div')
-  footer.className = 'rp-tic-footer'
-  const label = document.createElement('small')
-  label.textContent = `Hidden in this chat (${count})`
-  footer.append(
-    label,
-    ticButton('Clear', () => void clearTics()),
-  )
-  return footer
-}
-
-/** @param {Awaited<ReturnType<typeof findTics>>} rows */
-function renderTics(rows) {
-  if (!ticsEl) return
-  const lists = ticLists()
-  const stored = lists.dismissed.length + lists.adopted.length
-  ticsEl.textContent = ''
-  if (rows.length === 0 && stored === 0) {
-    ticsEl.hidden = true
-    return
-  }
-  ticsEl.hidden = false
-  if (rows.length > 0) {
-    const heading = document.createElement('div')
-    heading.className = 'rp-tic-heading'
-    const title = document.createElement('b')
-    title.textContent = 'Repeated phrases'
-    heading.append(title)
-    ticsEl.append(heading)
-    for (const row of rows) ticsEl.append(ticRowEl(row))
-  }
-  if (stored > 0) ticsEl.append(ticFooterEl(stored))
-}
-
-function renderTicFailure() {
-  if (!ticsEl) return
-  const line = document.createElement('div')
-  line.textContent = 'Repeated phrases unavailable right now.'
-  ticsEl.textContent = ''
-  ticsEl.append(line)
-  ticsEl.hidden = false
-}
-
-/** @param {string} key
- * @returns {HTMLDivElement}
- */
-function ignoreRowEl(key) {
-  const row = document.createElement('div')
-  row.className = 'rp-ignore-row'
-  const label = document.createElement('span')
-  label.className = 'rp-ignore-label'
-  let text = key
-  if (key.startsWith('word:')) text = `"${key.slice('word:'.length)}"`
-  else if (key.startsWith('lemma:')) text = key.slice('lemma:'.length)
-  else if (key.startsWith('pattern:')) {
-    const raw = key.slice('pattern:'.length)
-    text = raw.length > 28 ? `${raw.slice(0, 28)}…` : raw
-    label.title = raw
-  } else if (key.startsWith('trope:')) text = `trope ${key.slice('trope:'.length)}`
-  label.textContent = text
-  const remove = document.createElement('button')
-  remove.type = 'button'
-  remove.className = 'menu_button'
-  remove.textContent = '×'
-  remove.setAttribute('data-redpen-ignore-remove', key)
-  remove.setAttribute('aria-label', `Remove ${text}`)
-  remove.addEventListener('click', () => {
-    editIgnore(key, true)
-    renderIgnoreRows()
-  })
-  row.append(label, remove)
-  return row
-}
-
-function renderIgnoreRows() {
-  if (!ignoreRowsEl || !ignoreCountEl) return
-  // Callers sync first (mount, chat change, editIgnore); rendering never
-  // persists, so it reads the effective keys sync/editIgnore just set.
-  const keys = [...(settings().ignoredKeys ?? [])].sort()
-  ignoreCountEl.textContent = String(keys.length)
-  ignoreRowsEl.textContent = ''
-  ignoreRowsEl.hidden = keys.length === 0
-  for (const key of keys) ignoreRowsEl.append(ignoreRowEl(key))
-}
-
-function addIgnoreFromInput() {
-  if (!ignoreInputEl) return
-  const typed = ignoreInputEl.value.trim()
-  if (!typed) return
-  // A `/…/flags` entry is a pattern ignore; anything else is a word or
-  // phrase ignore matching the hit surface whatever produced it.
-  editIgnore(regexOf(typed) ? patternKey(typed) : wordKey(typed), false)
-  ignoreInputEl.value = ''
-  renderIgnoreRows()
-}
-
-/** Debounced tic refresh for textarea settings: every keystroke would
- * otherwise re-parse replies under new opaque tags and recompile the
- * listed matchers. Discrete toggles refresh immediately. */
-function scheduleTicRefresh() {
-  clearTimeout(ticRefreshTimer)
-  ticRefreshTimer = setTimeout(() => {
-    ticRefreshTimer = undefined
-    void refreshTics()
-  }, 300)
-}
-
-async function refreshTics() {
-  const epoch = chatEpoch
-  const seq = ++ticRefreshSeq
-  let enabled = false
-  try {
-    if (!ticsEl) return
-    const options = settings()
-    enabled = Boolean(options.enabled)
-    if (!options.enabled) {
-      ticsEl.textContent = ''
-      ticsEl.hidden = true
-      return
-    }
-    const lists = ticLists()
-    /** @type {Awaited<ReturnType<typeof findTics>>} */
-    let rows
-    try {
-      rows = await findTics(context().chat, {
-        opaqueTags: effectiveOpaqueTags(options),
-        dismissed: lists.dismissed,
-        adopted: lists.adopted,
-        listed: [...builtinWords(options), ...splitList(options.customWords)],
-      })
-    } catch (error) {
-      reportError(error, 'Redpen could not look for repeated phrases:')
-      if (epoch === chatEpoch && seq === ticRefreshSeq && options.enabled) renderTicFailure()
-      return
-    }
-    if (epoch !== chatEpoch || seq !== ticRefreshSeq || !options.enabled) return
-    renderTics(rows)
-  } catch (error) {
-    reportError(
-      error,
-      'Redpen could not look for repeated phrases:',
-      'Redpen could not look for repeated phrases.',
-    )
-    if (epoch === chatEpoch && seq === ticRefreshSeq && enabled) renderTicFailure()
-  }
-}
-
-/**
- * One save-and-refresh cycle for a tic list mutation, with one failure report.
- * @param {string} message
- * @param {string} toastText
- * @param {() => void | Promise<void>} action
- * @returns {Promise<void>}
- */
-async function ticAction(message, toastText, action) {
-  if (ticBusy) return
-  ticBusy = true
-  setTicButtonsDisabled(true)
-  try {
-    await action()
-    await trySave()
-    await refreshTics()
-  } catch (error) {
-    reportError(error, message, toastText)
-    await refreshTics()
-  } finally {
-    ticBusy = false
-    setTicButtonsDisabled(false)
-  }
-}
-
-/** @param {Awaited<ReturnType<typeof findTics>>[number]} row */
-async function addTicToList(row) {
-  await ticAction(
-    'Redpen could not add the repeated phrase to its list:',
-    'Redpen could not add the repeated phrase.',
-    () => {
-      const options = settings()
-      const listed = splitList(options.customWords)
-      const entry = adoptionEntry(row.surfaceForms)
-      const already = listed.some((item) => item.toLowerCase() === entry.toLowerCase())
-      if (!already) {
-        const next = [...listed, entry].join('\n')
-        options.customWords = next
-        if (wordsEl) wordsEl.value = next
-        context().saveSettingsDebounced()
-      }
-      const stored = ensureTicLists()
-      if (!stored.adopted.includes(row.key)) stored.adopted.push(row.key)
-    },
-  )
-}
-
-/** @param {Awaited<ReturnType<typeof findTics>>[number]} row */
-async function dismissTic(row) {
-  await ticAction(
-    'Redpen could not dismiss the repeated phrase:',
-    'Redpen could not dismiss the repeated phrase.',
-    () => {
-      const stored = ensureTicLists()
-      if (!stored.dismissed.includes(row.key)) stored.dismissed.push(row.key)
-    },
-  )
-}
-
-async function clearTics() {
-  await ticAction(
-    'Redpen could not clear the dismissed phrases:',
-    'Redpen could not clear the dismissed phrases.',
-    () => {
-      const stored = ensureTicLists()
-      stored.dismissed.length = 0
-      stored.adopted.length = 0
-    },
-  )
-}
-
-function sweepOne(mesid) {
-  const block = document.querySelector(`#chat .mes[mesid="${mesid}"]`)
-  if (!block) return
-  const host = block.querySelector('.extraMesButtons')
-  if (!host) return
-  const message = context().chat[Number(mesid)]
-  const count = message ? stateOf(message).cutCount : 0
-  const existing = host.querySelector('.redpen_cuts')
-  if (!count) {
-    existing?.remove()
-    return
-  }
-  const title = `Redpen cuts (${count})`
-  if (existing) {
-    existing.setAttribute('title', title)
-    return
-  }
-  const item = document.createElement('div')
-  item.className = 'mes_button fa-solid fa-pen-nib redpen_cuts'
-  item.title = title
-  host.append(item)
-}
-
-function sweep(id) {
-  if (id !== undefined && id !== null && id !== '') {
-    sweepOne(String(id))
-    return
-  }
-  for (const block of document.querySelectorAll('#chat .mes')) {
-    const mesid = block.getAttribute('mesid')
-    if (mesid !== null) sweepOne(mesid)
-  }
-}
-
-/**
- * Shared tail for the chat-changing flows: re-render changed blocks, report,
- * save, then refresh the cut buttons, restore count, and tic list. Callers
- * keep only their differences: `save: false` when a chat change aborted the
- * batch (nothing saved, status already carries that suffix).
- * @param {Object} tail
- * @param {() => void} [tail.render]
- * @param {string} [tail.status]
- * @param {boolean} [tail.save]
- * @param {string | number} [tail.sweepId]
- */
-async function finalize({ render, status, save = true, sweepId }) {
-  render?.()
-  if (status !== undefined) setStatus(status)
-  if (save) await trySave()
-  sweep(sweepId)
-  refreshCounts()
-  void refreshTics()
-}
-
-async function onMessage(id, type) {
-  const epoch = chatEpoch
-  const options = settings()
-  if (!options.enabled || type === 'first_message') return
-  const { chat } = context()
-  const message = chat[id]
-  const priors = priorTexts(chat, id)
-  if (!message || message.is_user || message.is_system || !message.mes) return
-
-  try {
-    const status = await processMessage(message, await loadedScorer(), options, id, type, priors)
-    // The chat may have changed while the model loaded or scored; the old
-    // message must not be rendered into, or saved over, the new chat.
-    if (epoch !== chatEpoch) return
-    // Same chat, but the slot may have been deleted or replaced while
-    // loading/scoring; never render or save the detached message.
-    if (context().chat[id] !== message) return
-    if (status === 'failed') {
-      errorToast('Redpen could not cut this reply. It was left unchanged.')
-      return
-    }
-    if (status !== 'cut' && status !== 'clean') return
-    await finalize({
-      render: () => renderMessage(id, message),
-      sweepId: id,
-    })
-  } catch (error) {
-    if (epoch !== chatEpoch) return
-    if (context().chat[id] !== message) return
-    reportError(
-      error,
-      'Redpen left the message untouched:',
-      'Redpen could not cut this reply. It was left unchanged.',
-    )
-  }
-}
-
-async function openCuts(id) {
-  const epoch = chatEpoch
-  const { chat, callGenericPopup, POPUP_TYPE, POPUP_RESULT } = context()
-  const message = chat[id]
-  if (!message) return
-  const swipeAtOpen = swipeIndex(message)
-  const { record, cutCount } = stateOf(message)
-  if (!record || cutCount === 0) return
-  // A swipe swaps `mes` and `swipe_id` on the same object, so the reference
-  // check alone cannot tell the popup's target from the new swipe.
-  const stillOpenTarget = () => {
-    const now = context().chat[id]
-    return now === message && swipeIndex(now) === swipeAtOpen
-  }
-  const html =
-    `<h3>Redpen cut ${cutCount} from this message</h3>` +
-    `<div class="redpen-cuts-text">${cutsBody(record, settings().ignoredKeys ?? [])}</div>`
-  const result = await callGenericPopup(html, POPUP_TYPE.TEXT, '', {
-    wide: true,
-    large: true,
-    allowVerticalScrolling: true,
-    okButton: 'Close',
-    customButtons: [{ text: 'Restore original', result: POPUP_RESULT.CUSTOM1 }],
-  })
-  if (result !== POPUP_RESULT.CUSTOM1 || epoch !== chatEpoch) return
-  // The slot may have been deleted, replaced, or swiped while the popup was
-  // open (same chat, so the epoch alone cannot catch it); never restore
-  // into whichever swipe now sits at `id`.
-  if (!stillOpenTarget()) return
-  let target = message
-  let restored = restoreMessage(target)
-  if (restored === 'diverged') {
-    const confirm = await callGenericPopup(
-      'This message changed since Redpen cut it. Restoring discards those changes.',
-      POPUP_TYPE.CONFIRM,
-      '',
-      { okButton: 'Restore original', cancelButton: 'Cancel' },
-    )
-    if (confirm !== POPUP_RESULT.AFFIRMATIVE || epoch !== chatEpoch) return
-    if (!stillOpenTarget()) return
-    target = context().chat[id]
-    restored = restoreMessage(target, true)
-  }
-  if (restored === 'none' || epoch !== chatEpoch) return
-  await finalize({
-    render: () => renderMessage(id, target),
-    sweepId: id,
-  })
-}
-
-async function openBuiltinList() {
-  const { callGenericPopup, POPUP_TYPE } = context()
-  const html = `<div class="redpen-cuts-text">${escapeHtml(builtinListText())}</div>`
-  await callGenericPopup(html, POPUP_TYPE.TEXT, '', {
-    wide: true,
-    large: true,
-    allowVerticalScrolling: true,
-    okButton: 'Close',
-  })
-}
-
-async function runBatch() {
-  if (batchRunning) return
-  batchRunning = true
-  batchCancelled = false
-  chatChanged = false
-  const label = processButton?.textContent
-  if (processButton) processButton.textContent = 'Cancel'
-  if (exportButton) exportButton.disabled = true
-  try {
-    let score
-    try {
-      score = await loadedScorer()
-    } catch (error) {
-      reportError(
-        error,
-        'Redpen could not load the model:',
-        'Redpen could not load the model. The chat was not changed.',
-      )
-      setStatus('Model failed to load. Nothing was cut.')
-      return
-    }
-    if (chatChanged) {
-      setStatus('Nothing saved (chat changed)')
-      return
-    }
-    // ST splices the live chat array on chat load, so the run holds its own snapshot of the message references.
-    const snapshot = [...context().chat]
-    const beforeTexts = snapshot.map((message) => message.mes)
-    const counts = await processAll(snapshot, score, settings(), {
-      cancelled: () => batchCancelled || chatChanged,
-      onProgress: async (done, total) => {
-        setStatus(`Cutting slop… ${done} of ${total}`)
-        // One macrotask per message keeps scrolling smooth and the Cancel
-        // click handler running while the whole chat processes.
-        await new Promise((wake) => setTimeout(wake, 0))
-      },
-    })
-    const attempted = counts.cut + counts.clean + counts.failed + counts.recorded
-    let text =
-      `Cut ${counts.cut} · Clean ${counts.clean} · Failed ${counts.failed}` +
-      ` · Already processed ${counts.recorded}`
-    if (counts.stopped) text += ` · Stopped at ${attempted} of ${counts.total}`
-    await finalize({
-      render: () => {
-        if (chatChanged) return
-        for (let index = 0; index < snapshot.length; index++) {
-          const message = snapshot[index]
-          if (message.mes === beforeTexts[index]) continue
-          renderMessage(index, message)
-        }
-      },
-      status: chatChanged ? `${text} · Nothing saved (chat changed)` : text,
-      save: !chatChanged,
-    })
-  } finally {
-    batchRunning = false
-    if (processButton) processButton.textContent = label ?? 'Cut whole chat'
-    if (exportButton) exportButton.disabled = false
-  }
-}
-
-function exportDebug() {
-  try {
-    const { chat } = context()
-    const items = recordsOf(chat)
-    const exportedAt = new Date().toISOString()
-    const totals = exportableCutCounts(items)
-    if (totals.cuts === 0) {
-      setStatus(
-        items.some((item) => item.cutCount > 0)
-          ? 'Existing cuts predate debug spans; re-cut to export.'
-          : 'No exportable cuts yet.',
-      )
-      return
-    }
-    const markdown = buildDebugExport({
-      items,
-      settings: settings(),
-      messages: items.length,
-    })
-    const stamp = `${exportedAt.slice(0, 10).replaceAll('-', '')}-${exportedAt.slice(11, 19).replaceAll(':', '')}`
-    const url = URL.createObjectURL(new Blob([markdown], { type: 'text/markdown;charset=utf-8' }))
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `redpen-debug-${stamp}.md`
-    link.click()
-    setTimeout(() => URL.revokeObjectURL(url), 1000)
-    setStatus(`Exported debug report: ${totals.cuts} cuts from ${totals.cutMessages} messages.`)
-  } catch (error) {
-    reportError(
-      error,
-      'Redpen could not export the debug report:',
-      'Redpen could not export the debug report.',
-    )
-  }
-}
-
-async function runRevertAll() {
-  const epoch = chatEpoch
-  const { callGenericPopup, POPUP_TYPE, POPUP_RESULT } = context()
-  const before = restorableCounts(context().chat)
-  if (!before.restorable) {
-    refreshCounts()
-    return
-  }
-  let text = `Restore ${before.restorable} messages to pre-Redpen text?`
-  if (before.diverged > 0) text += ` ${before.diverged} changed message(s) will be skipped.`
-  const result = await callGenericPopup(text, POPUP_TYPE.CONFIRM, '', {
-    okButton: 'Restore all',
-    cancelButton: 'Cancel',
-  })
-  if (result !== POPUP_RESULT.AFFIRMATIVE || epoch !== chatEpoch) return
-  const { chat } = context()
-  const restoredIds = []
-  const counts = revertAll(chat, (index) => restoredIds.push(index))
-  const status =
-    `Restored ${counts.restored} · Skipped changed ${counts.skippedChanged}` +
-    ` · Cleared clean ${counts.clearedClean}`
-  await finalize({
-    render: () => {
-      for (const id of restoredIds) renderMessage(id, chat[id])
-    },
-    status,
-  })
-}
-
-function readInput(input, percent) {
-  if (input.type === 'checkbox') return input.checked
-  if (input.tagName === 'TEXTAREA') return input.value
-  return percent ? Number(input.value) / 100 : Number(input.value)
-}
-
-/**
- * Bind every `[data-redpen]` settings input in the fetched panel to its
- * settings key, with slider readouts and the tic refresh hook.
- * @param {HTMLElement} panel
- * @param {ReturnType<typeof settings>} options
- */
-function bindSettingInputs(panel, options) {
-  const save = () => context().saveSettingsDebounced()
-  const ticSettings = new Set([
-    'enabled',
-    'customWords',
-    'customOpaqueTags',
-    'useDefaultOpaqueTags',
-    'useDefaultWords',
-    ...PACK_KEYS,
-  ])
-  for (const input of /** @type {NodeListOf<HTMLInputElement>} */ (
-    panel.querySelectorAll('[data-redpen]')
-  )) {
-    const name = input.dataset.redpen
-    if (name === undefined) continue
-    const percent = input.dataset.unit === 'percent'
-    const show = () => {
-      const label = panel.querySelector(`[data-redpen-value="${name}"]`)
-      if (label)
-        label.textContent = percent
-          ? `${Math.round(/** @type {number} */ (options[name]) * 100)}%`
-          : Number(options[name]).toFixed(3)
-    }
-    if (input.type === 'checkbox') input.checked = /** @type {boolean} */ (options[name])
-    else
-      input.value = percent
-        ? /** @type {string} */ (
-            /** @type {unknown} */ (/** @type {number} */ (options[name]) * 100)
-          )
-        : /** @type {string} */ (options[name])
-    show()
-    input.addEventListener('input', () => {
-      options[name] = readInput(input, percent)
-      show()
-      save()
-      if (ticSettings.has(name)) {
-        if (input.tagName === 'TEXTAREA') scheduleTicRefresh()
-        else void refreshTics()
-      }
-    })
-  }
-}
-
-/**
- * Dim the pack toggles while the built-in list master switch is off.
- * @param {HTMLElement} panel
- * @param {ReturnType<typeof settings>} options
- */
-function bindPackToggles(panel, options) {
-  const packInputs = PACK_KEYS.map((name) =>
-    panel.querySelector(/** @type {string} */ (`[data-redpen="${name}"]`)),
-  )
-  const syncPacks = () => {
-    for (const input of packInputs) {
-      if (input instanceof HTMLInputElement) input.disabled = !options.useDefaultWords
-    }
-  }
-  syncPacks()
-  panel.querySelector('[data-redpen="useDefaultWords"]')?.addEventListener('input', syncPacks)
-}
-
-/** @param {HTMLElement} panel */
-function bindSettingsButtons(panel) {
-  processButton = /** @type {HTMLButtonElement | null} */ (
-    panel.querySelector('[data-redpen-process]')
-  )
-  restoreButton = /** @type {HTMLButtonElement | null} */ (
-    panel.querySelector('[data-redpen-restore]')
-  )
-  exportButton = /** @type {HTMLButtonElement | null} */ (
-    panel.querySelector('[data-redpen-export]')
-  )
-  statusEl = /** @type {HTMLElement | null} */ (panel.querySelector('[data-redpen-status]'))
-  ticsEl = /** @type {HTMLElement | null} */ (panel.querySelector('[data-redpen-tics]'))
-  ignoreCountEl = /** @type {HTMLElement | null} */ (
-    panel.querySelector('[data-redpen-ignore-count]')
-  )
-  ignoreRowsEl = /** @type {HTMLElement | null} */ (
-    panel.querySelector('[data-redpen-ignore-rows]')
-  )
-  ignoreInputEl = /** @type {HTMLInputElement | null} */ (
-    panel.querySelector('[data-redpen-ignore-input]')
-  )
-  wordsEl = /** @type {HTMLTextAreaElement | null} */ (panel.querySelector('#redpen_words'))
-  processButton?.addEventListener('click', () => {
-    if (batchRunning) batchCancelled = true
-    else void runBatch()
-  })
-  restoreButton?.addEventListener('click', () => void runRevertAll())
-  exportButton?.addEventListener('click', () => exportDebug())
-  panel.querySelector('[data-redpen-ignore-add]')?.addEventListener('click', addIgnoreFromInput)
-  ignoreInputEl?.addEventListener('keydown', (event) => {
-    if (event.key !== 'Enter') return
-    event.preventDefault()
-    addIgnoreFromInput()
-  })
-  const viewListButton = panel.querySelector('[data-redpen-viewlist]')
-  viewListButton?.addEventListener('click', () => void openBuiltinList())
-}
-
-/** @param {HTMLElement} panel */
-function bindSettingsTabs(panel) {
-  const tabButtons = /** @type {NodeListOf<HTMLButtonElement>} */ (
-    panel.querySelectorAll('[data-rp-tab]')
-  )
-  for (const tabButton of tabButtons) {
-    tabButton.addEventListener('click', () => {
-      for (const other of tabButtons) {
-        const active = other === tabButton
-        other.classList.toggle('active', active)
-        other.setAttribute('aria-selected', String(active))
-        const target = other.dataset.rpTab
-        if (target) panel.querySelector(`#${target}`)?.classList.toggle('active', active)
-      }
-    })
-  }
-  const drawerToggle = panel.querySelector('.inline-drawer-toggle')
-  drawerToggle?.addEventListener('click', () => void refreshTics())
-}
-
-async function mountSettings() {
-  const host =
-    document.querySelector('#extensions_settings2') ??
-    document.querySelector('#extensions_settings')
-  if (!host) return
-  const panel = document.createElement('div')
-  panel.innerHTML = await (await fetch(new URL('./settings.html', import.meta.url))).text()
-  host.append(panel)
-
-  const options = settings()
-  bindSettingInputs(panel, options)
-  bindPackToggles(panel, options)
-  bindSettingsButtons(panel)
-  bindSettingsTabs(panel)
-  refreshCounts()
-  void refreshTics()
-  syncIgnoreReplicas()
-  renderIgnoreRows()
-}
-
 async function init() {
   const { eventSource, eventTypes } = context()
-  eventSource.on(eventTypes.MESSAGE_RECEIVED, onMessage)
+  eventSource.on(eventTypes.MESSAGE_RECEIVED, (id, type) => onMessage(id, type, deps))
   for (const type of [eventTypes.CHARACTER_MESSAGE_RENDERED, eventTypes.USER_MESSAGE_RENDERED])
-    eventSource.on(type, (id) => sweep(id))
-  eventSource.on(eventTypes.MORE_MESSAGES_LOADED, () => sweep())
+    eventSource.on(type, (id) => sweep(id, deps))
+  eventSource.on(eventTypes.MORE_MESSAGES_LOADED, () => sweep(undefined, deps))
   for (const type of [
     eventTypes.MESSAGE_SWIPED,
     eventTypes.MESSAGE_UPDATED,
     eventTypes.MESSAGE_EDITED,
   ])
     eventSource.on(type, (id) => {
-      sweep(id)
+      sweep(id, deps)
       refreshCounts()
-      void refreshTics()
+      void refreshTics(deps)
     })
   eventSource.on(eventTypes.CHAT_CHANGED, () => {
-    chatEpoch++
+    deps.chatEpoch++
     // Queued ignore edits belong to the chat they were made in; a pass for
     // the previous chat must not run against this one's records.
     recutQueued.clear()
     recutRestored = false
     syncIgnoreReplicas()
-    renderIgnoreRows()
-    if (batchRunning) chatChanged = true
-    sweep()
+    renderIgnoreRows(deps)
+    if (deps.batchRunning) deps.chatChanged = true
+    sweep(undefined, deps)
     refreshCounts()
     clearTicCache()
-    void refreshTics()
+    void refreshTics(deps)
   })
   document.addEventListener('click', (event) => {
     const { target } = event
@@ -1146,18 +457,18 @@ async function init() {
           button.disabled = true
           button.textContent = 'Ignored'
         }
-      renderIgnoreRows()
+      renderIgnoreRows(deps)
       return
     }
     const item = target.closest('.redpen_cuts')
     if (!item) return
     const mesid = item.closest('.mes')?.getAttribute('mesid')
     if (mesid === null || mesid === undefined) return
-    void openCuts(Number(mesid))
+    void openCuts(Number(mesid), deps)
   })
-  await mountSettings()
+  await mountSettings(deps)
   syncIgnoreReplicas()
-  sweep()
+  sweep(undefined, deps)
 }
 
 // The host loads this module for its side effects. A bare import has no host
