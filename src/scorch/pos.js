@@ -23,7 +23,9 @@ import {
  * @property {string} text
  * @property {number} start
  * @property {number} end
+ * @property {boolean} word always true, so a Term satisfies AnnotatedPiece for the pos-tags predicates
  * @property {string[]} tags UPOS label only, when the span aligns with the source text
+ * @property {string} lemma lowercased winkLemma
  * @property {string} pos wink Universal POS tag
  * @property {string} winkLemma
  * @property {boolean} aligned span slices back to the wink token value
@@ -101,24 +103,6 @@ const SENTENCE_TERMINATOR = /[.!?…]/u
 const NON_SPACE = /\S/u
 
 /**
- * Annotated-piece view of a wink term for the pos-tags predicates: the
- * predicates read UPOS tags plus a lemma, so a term view carries its
- * `[pos]` tags and the lowercased wink lemma.
- * @param {Term} term
- * @returns {AnnotatedPiece}
- */
-function pieceOf(term) {
-  return {
-    text: term.text,
-    start: term.start,
-    end: term.end,
-    word: true,
-    tags: term.tags,
-    lemma: term.winkLemma.toLowerCase(),
-  }
-}
-
-/**
  * Whether a piece can advance a goldfish stage: a verb piece, or an
  * `-ed` participle adjective (`mouth slowly opened, closed`); a bare
  * adjective counts only predicatively (after a verb or the mouth term:
@@ -171,17 +155,17 @@ function startsNewSubject(piece, word, first) {
  * Prepositional-object state for one goldfish-scan piece: a preposition
  * piece opens a three-term object window; object pieces (not verbs or
  * conjunctions) count down; a verb or conjunction closes the window.
- * @param {AnnotatedPiece[]} pieces term views of the sentence
- * @param {number} at index in `pieces`
+ * @param {Term[]} terms
+ * @param {number} at index in `terms`
  * @param {number} ppLeft terms left in the current window
  * @returns {{ object: boolean, left: number }}
  */
-function ppAdvance(pieces, at, ppLeft) {
-  const piece = /** @type {AnnotatedPiece} */ (pieces[at])
-  if (isPreposition(pieces, at)) return { object: false, left: 3 }
-  const object = ppLeft > 0 && !isVerb(piece) && !isConjunction(pieces, at)
+function ppAdvance(terms, at, ppLeft) {
+  const piece = /** @type {Term} */ (terms[at])
+  if (isPreposition(terms, at)) return { object: false, left: 3 }
+  const object = ppLeft > 0 && !isVerb(piece) && !isConjunction(terms, at)
   if (object) return { object, left: ppLeft - 1 }
-  if (isVerb(piece) || isConjunction(pieces, at)) return { object, left: 0 }
+  if (isVerb(piece) || isConjunction(terms, at)) return { object, left: 0 }
   return { object, left: ppLeft }
 }
 /**
@@ -195,27 +179,27 @@ function ppAdvance(pieces, at, ppLeft) {
  * its object phrase until a verb or conjunction, so they never abort.
  * `as` reads as a conjunction, not a preposition, so `opens as the door
  * closes` still aborts at `the`.
- * @param {AnnotatedPiece[]} pieces term views of the sentence
+ * @param {Term[]} terms
  * @param {number} at index of the mouth term
  * @returns {{ stage: number, lastAt: number, closeAt: number } | null}
  */
-function goldfishRun(pieces, at) {
+function goldfishRun(terms, at) {
   let stage = 0
   let lastAt = -1
   let closeAt = -1
   let ppLeft = 0
-  for (let index = at + 1; index < pieces.length && index - at <= GOLDFISH_MAX_DISTANCE; index++) {
-    const piece = /** @type {AnnotatedPiece} */ (pieces[index])
+  for (let index = at + 1; index < terms.length && index - at <= GOLDFISH_MAX_DISTANCE; index++) {
+    const piece = /** @type {Term} */ (terms[index])
     const word = piece.text.toLowerCase()
-    const pp = ppAdvance(pieces, index, ppLeft)
+    const pp = ppAdvance(terms, index, ppLeft)
     if (GOLDFISH_SUBJECTS.has(word)) {
       if (stage === 2) break
       return null
     }
     if (stage < 2 && !pp.object && startsNewSubject(piece, word, index === at + 1)) return null
     ppLeft = pp.left
-    stage = nextGoldfishStage(stage, piece, pieces[index - 1])
-    if (stage === 2 && isVerbalForm(piece, CLOSE_FORM, pieces[index - 1])) closeAt = index
+    stage = nextGoldfishStage(stage, piece, terms[index - 1])
+    if (stage === 2 && isVerbalForm(piece, CLOSE_FORM, terms[index - 1])) closeAt = index
     if (stage === 3) {
       lastAt = index
       break
@@ -232,23 +216,22 @@ function goldfishRun(pieces, at) {
  * run, so a mouth that opens and a distant drawer that opens do not join
  * into one span.
  * @param {Term[]} terms
- * @param {AnnotatedPiece[]} pieces term views of `terms`
  * @param {Term[]} matched
  * @returns {MatchRange | null}
  */
-function goldfishRange(terms, pieces, matched) {
+function goldfishRange(terms, matched) {
   const [mouth] = matched
   const at = terms.indexOf(/** @type {Term} */ (mouth))
   if (at < 0) return null
-  const run = goldfishRun(pieces, at)
+  const run = goldfishRun(terms, at)
   if (!run) return null
   let { lastAt } = run
   if (lastAt < 0) {
     if (run.stage !== 2) return null
     lastAt = run.closeAt
   }
-  const last = /** @type {AnnotatedPiece} */ (pieces[lastAt])
-  const next = pieces[lastAt + 1]
+  const last = /** @type {Term} */ (terms[lastAt])
+  const next = terms[lastAt + 1]
   return {
     start: /** @type {Term} */ (mouth).start,
     end: next?.text.toLowerCase() === 'again' ? next.end : last.end,
@@ -302,18 +285,18 @@ function knucklesRange(text, terms, matched) {
  * discourse phrase (`in fact`, `at least`) and not an indefinite or
  * possessive-led phrase (`in my arms`, `on a dare`).
  * @param {string} text
- * @param {AnnotatedPiece[]} pieces term views of the sentence
+ * @param {Term[]} terms
  * @param {number} at
  * @param {ReadonlySet<string>} allowed
  * @returns {boolean}
  */
-function isLocative(text, pieces, at, allowed) {
-  const term = /** @type {AnnotatedPiece} */ (pieces[at])
+function isLocative(text, terms, at, allowed) {
+  const term = /** @type {Term} */ (terms[at])
   const word = term.text.toLowerCase()
-  if (!allowed.has(word) || !isPreposition(pieces, at)) return false
-  const previous = /** @type {AnnotatedPiece} */ (pieces[at - 1])
+  if (!allowed.has(word) || !isPreposition(terms, at)) return false
+  const previous = /** @type {Term} */ (terms[at - 1])
   if (!text.slice(previous.end, term.start).includes(',')) return false
-  const next = pieces[at + 1]
+  const next = terms[at + 1]
   if (!next) return false
   const nextWord = next.text.toLowerCase()
   if (word === 'in' && DISCARD_AFTER_IN.has(nextWord)) return false
@@ -327,16 +310,16 @@ function isLocative(text, pieces, at, allowed) {
  * `verbAt`, or fewer when the sentence does not carry all three.
  * Discourse phrases (`in fact`, `at least`) never count.
  * @param {string} text
- * @param {AnnotatedPiece[]} pieces term views of the sentence
+ * @param {Term[]} terms
  * @param {number} verbAt
  * @returns {number[]}
  */
-function locativeIndexes(text, pieces, verbAt) {
+function locativeIndexes(text, terms, verbAt) {
   /** @type {number[]} */
   const locatives = []
-  for (let at = verbAt + 1; at < pieces.length && locatives.length < 3; at++) {
+  for (let at = verbAt + 1; at < terms.length && locatives.length < 3; at++) {
     const allowed = locatives.length === 0 ? FIRST_LOCATIVE : SECOND_LOCATIVE
-    if (isLocative(text, pieces, at, allowed)) locatives.push(at)
+    if (isLocative(text, terms, at, allowed)) locatives.push(at)
   }
   return locatives
 }
@@ -369,11 +352,10 @@ function indictmentEndAt(text, terms, fromAt) {
  * (`in my arms, before midnight`) and never fire.
  * @param {string} text
  * @param {Term[]} terms
- * @param {AnnotatedPiece[]} pieces term views of `terms`
  * @param {Term[]} matched
  * @returns {MatchRange | null}
  */
-function indictmentRange(text, terms, pieces, matched) {
+function indictmentRange(text, terms, matched) {
   const youAt = terms.indexOf(/** @type {Term} */ (matched[0]))
   if (
     youAt < 0 ||
@@ -386,7 +368,7 @@ function indictmentRange(text, terms, pieces, matched) {
     const afterDid = terms[terms.indexOf(did) + 1]?.text.toLowerCase()
     if (afterDid !== undefined && PRAISE_AFTER_DID.has(afterDid)) return null
   }
-  const locatives = locativeIndexes(text, pieces, verbAt)
+  const locatives = locativeIndexes(text, terms, verbAt)
   if (locatives.length < 3) return null
   const endAt = indictmentEndAt(text, terms, /** @type {number} */ (locatives[2]))
   return {
@@ -399,13 +381,13 @@ function indictmentRange(text, terms, pieces, matched) {
  * Span end extended over a directly following prepositional phrase
  * (`go white on the sofa fabric`), or the span end when none follows.
  * @param {string} text
- * @param {AnnotatedPiece[]} pieces term views of the sentence
+ * @param {Term[]} terms
  * @param {MatchRange} span
  * @returns {number}
  */
-function locativeEnd(text, pieces, span) {
-  const lastAt = pieces.findIndex((piece) => piece.end === span.end)
-  const next = pieces[lastAt + 1]
+function locativeEnd(text, terms, span) {
+  const lastAt = terms.findIndex((term) => term.end === span.end)
+  const next = terms[lastAt + 1]
   if (
     lastAt < 0 ||
     !next ||
@@ -414,14 +396,14 @@ function locativeEnd(text, pieces, span) {
   )
     return span.end
   let { end } = next
-  for (let index = lastAt + 2; index < pieces.length; index++) {
-    const piece = /** @type {AnnotatedPiece} */ (pieces[index])
-    const prev = /** @type {AnnotatedPiece} */ (pieces[index - 1])
+  for (let index = lastAt + 2; index < terms.length; index++) {
+    const piece = /** @type {Term} */ (terms[index])
+    const prev = /** @type {Term} */ (terms[index - 1])
     if (CLAUSE_BOUNDARY.test(text.slice(prev.end, piece.start))) break
     if (
       !(
         isDeterminer(piece) ||
-        isPossessive(pieces, index) ||
+        isPossessive(terms, index) ||
         isAdjective(piece) ||
         isNoun(piece) ||
         isPronoun(piece)
@@ -490,18 +472,17 @@ function commaJoin(text, terms, at, possessive) {
  * would strand on the preceding clause (`…, and on the sofa …`).
  * @param {string} text
  * @param {Term[]} terms
- * @param {AnnotatedPiece[]} pieces term views of `terms`
  * @param {MatchRange} span
  * @returns {MatchRange}
  */
-function extendOverPossessive(text, terms, pieces, span) {
+function extendOverPossessive(text, terms, span) {
   const at = terms.findIndex((term) => term.start === span.start)
   if (at < 1) return span
   const possessive = /** @type {Term} */ (terms[at - 1])
   if (!POSSESSIVE_WORDS.has(possessive.text.toLowerCase())) return span
   const { start, commaLed } = commaJoin(text, terms, at, possessive)
   let { end } = span
-  if (commaLed) end = locativeEnd(text, pieces, span)
+  if (commaLed) end = locativeEnd(text, terms, span)
   return { start, end }
 }
 
@@ -551,7 +532,6 @@ const KNUCKLES_VERBS = new Set([
  */
 function structuralInSentence(text, terms) {
   if (terms.length === 0) return []
-  const pieces = terms.map(pieceOf)
   /**
    * @param {number} at
    * @returns {string}
@@ -576,14 +556,14 @@ function structuralInSentence(text, terms) {
       if (KNUCKLES_AUX.has(wordOf(verbAt))) verbAt++
       if (KNUCKLES_VERBS.has(wordOf(verbAt))) {
         const span = knucklesRange(text, terms, [first, /** @type {Term} */ (terms[verbAt])])
-        push(span ? extendOverPossessive(text, terms, pieces, span) : null, 'body', 'knuckles')
+        push(span ? extendOverPossessive(text, terms, span) : null, 'body', 'knuckles')
       }
       if (
         KNUCKLES_BE.has(wordOf(at + 1)) &&
         (wordOf(at + 2) === 'white' || wordOf(at + 2) === 'pale')
       ) {
         push(
-          extendOverPossessive(text, terms, pieces, {
+          extendOverPossessive(text, terms, {
             start: first.start,
             end: /** @type {Term} */ (terms[at + 2]).end,
           }),
@@ -602,16 +582,16 @@ function structuralInSentence(text, terms) {
         let next = at + 1;
         next < terms.length &&
         (wordOf(next) === 'that' ||
-          isAdverb(/** @type {AnnotatedPiece} */ (pieces[next])) ||
-          isAdjective(/** @type {AnnotatedPiece} */ (pieces[next])) ||
-          isVerb(/** @type {AnnotatedPiece} */ (pieces[next])));
+          isAdverb(/** @type {Term} */ (terms[next])) ||
+          isAdjective(/** @type {Term} */ (terms[next])) ||
+          isVerb(/** @type {Term} */ (terms[next])));
         next++
       ) {
         matched.push(/** @type {Term} */ (terms[next]))
       }
       if (matched.length < 2) continue
-      const span = goldfishRange(terms, pieces, matched)
-      push(span ? extendOverPossessive(text, terms, pieces, span) : null, 'body', 'goldfish')
+      const span = goldfishRange(terms, matched)
+      push(span ? extendOverPossessive(text, terms, span) : null, 'body', 'goldfish')
     }
   }
   if (LEADING_YOU.test(text) && LOCATIVE_COMMA.test(text)) {
@@ -621,16 +601,15 @@ function structuralInSentence(text, terms) {
       const matched = [/** @type {Term} */ (terms[at])]
       for (
         let next = at + 1;
-        next < terms.length &&
-        (isAdverb(/** @type {AnnotatedPiece} */ (pieces[next])) ||
-          isNegative(/** @type {AnnotatedPiece} */ (pieces[next])) ||
-          isVerb(/** @type {AnnotatedPiece} */ (pieces[next])));
+        isAdverb(/** @type {Term} */ (terms[next])) ||
+        isNegative(/** @type {Term} */ (terms[next])) ||
+        isVerb(/** @type {Term} */ (terms[next]));
         next++
       ) {
         matched.push(/** @type {Term} */ (terms[next]))
       }
       if (matched.length < 2) continue
-      push(indictmentRange(text, terms, pieces, matched), 'legal', 'indictment')
+      push(indictmentRange(text, terms, matched), 'legal', 'indictment')
     }
   }
   return found
@@ -769,8 +748,10 @@ function termsOf(nlp, text) {
     text: token.text,
     start: token.start,
     end: token.end,
+    word: true,
     pos: token.pos,
     winkLemma: token.winkLemma,
+    lemma: token.winkLemma.toLowerCase(),
     aligned: token.aligned,
     head: token.pos === 'VERB' && isVerbHead(raw, at),
     tags: token.aligned ? [token.pos] : [],
@@ -804,7 +785,7 @@ function typedLemmaOf(term) {
   const lemma = term.winkLemma.toLowerCase()
   if (!lemma) return null
   if (term.pos === 'VERB') return term.head ? `V:${lemma}` : null
-  if (isNoun(pieceOf(term))) return `N:${lemma}`
+  if (isNoun(term)) return `N:${lemma}`
   return null
 }
 
