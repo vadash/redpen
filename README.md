@@ -26,7 +26,7 @@ The model scores prose outside quotes. It skips bracketed status lines such as `
 
 ### Pass 2: Scorch
 
-Scorch runs after the model, on narration and dialogue. It matches the built-in word packs, your custom words and regexes, and uses `compromise` for English grammar rules. Opaque tags stay untouched unless you turn on **Scorch inside opaque tags** under Advanced. That setting is off by default
+Scorch runs after the model, on narration and dialogue. It matches the built-in word packs, your custom words and regexes, and uses `wink-nlp` for English grammar rules. Opaque tags stay untouched unless you turn on **Scorch inside opaque tags** under Advanced. That setting is off by default
 
 Deleting one matched word in prose or dialogue can leave junk behind, such as "It's ." or "that's a  I just invented". When that happens, or when matched words pass 35% of the sentence (the Scorch fallback setting), Scorch cuts the whole sentence or quote instead
 
@@ -40,7 +40,7 @@ HUD rows work differently, and only with Scorch inside opaque tags on. A field, 
 
 ## Why English only
 
-The model was trained on English fiction and roleplay prose. Sentence splitting, stopword density floors, and `compromise` lib rules also assume English grammar. Non-English replies are ignored, so run Redpen on English chats
+The model was trained on English fiction and roleplay prose. Sentence splitting, stopword density floors, and `wink-nlp` grammar rules also assume English grammar. Non-English replies are ignored, so run Redpen on English chats
 
 ## Features and settings
 
