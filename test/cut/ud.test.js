@@ -1,0 +1,120 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+// biome-ignore lint/performance/noNamespaceImport: loadScorer takes the transformers namespace object
+import * as transformers from '@huggingface/transformers'
+import { loadScorer } from '../../src/cut/model.js'
+import { arcRule, decodeUD } from '../../src/scorch/ud-decode.js'
+
+const score = await loadScorer(transformers)
+test('arcRule promotes a kept token whose head was deleted', () => {
+  const tokens = [
+    { head: 2, deprel: 'nsubj' },
+    { head: 0, deprel: 'root' },
+    { head: 4, deprel: 'det' },
+    { head: 2, deprel: 'obj' },
+  ]
+  assert.deepEqual(arcRule(tokens, new Set([1])), {
+    promote: true,
+    reason: 'kept nsubj head deleted',
+  })
+})
+
+test('arcRule skips a punct token whose head was deleted', () => {
+  const tokens = [
+    { head: 0, deprel: 'root' },
+    { head: 1, deprel: 'punct' },
+  ]
+  assert.deepEqual(arcRule(tokens, new Set([0])), { promote: false, reason: '' })
+})
+
+test('arcRule skips a conj token that can reattach to a kept head', () => {
+  const tokens = [
+    { head: 2, deprel: 'conj' },
+    { head: 3, deprel: 'conj' },
+    { head: 0, deprel: 'root' },
+  ]
+  assert.deepEqual(arcRule(tokens, new Set([1])), { promote: false, reason: '' })
+})
+
+test('arcRule promotes when a deleted subject leaves a kept head', () => {
+  const tokens = [
+    { head: 2, deprel: 'nsubj' },
+    { head: 0, deprel: 'root' },
+    { head: 2, deprel: 'obj' },
+  ]
+  assert.deepEqual(arcRule(tokens, new Set([0])), {
+    promote: true,
+    reason: 'deleted subject of kept head',
+  })
+})
+
+test('arcRule promotes when a deleted copula leaves a subject with its predicate', () => {
+  const tokens = [
+    { head: 3, deprel: 'nsubj' },
+    { head: 3, deprel: 'cop' },
+    { head: 0, deprel: 'root' },
+  ]
+  assert.deepEqual(arcRule(tokens, new Set([1])), {
+    promote: true,
+    reason: 'deleted copula of predicate',
+  })
+})
+
+test('arcRule treats a head outside the slice as root', () => {
+  const tokens = [
+    { head: 0, deprel: 'root' },
+    { head: 1, deprel: 'nsubj' },
+    { head: 1, deprel: 'obj' },
+    { head: 0, deprel: 'root' },
+  ]
+  assert.deepEqual(arcRule(tokens, new Set([0]), 2, 4), { promote: false, reason: '' })
+})
+
+test('arcRule ignores a kept token outside the slice', () => {
+  const tokens = [
+    { head: 2, deprel: 'nsubj' },
+    { head: 0, deprel: 'root' },
+    { head: 4, deprel: 'det' },
+    { head: 0, deprel: 'root' },
+  ]
+  assert.deepEqual(arcRule(tokens, new Set([1]), 2, 4), { promote: false, reason: '' })
+})
+
+test('arcRule promotes a deleted root through the kept-head clause', () => {
+  const tokens = [
+    { head: 2, deprel: 'nsubj' },
+    { head: 0, deprel: 'root' },
+  ]
+  assert.deepEqual(arcRule(tokens, new Set([1])), {
+    promote: true,
+    reason: 'kept nsubj head deleted',
+  })
+})
+
+test('arcRule and decodeUD handle empty tokens', () => {
+  assert.deepEqual(arcRule([], new Set()), { promote: false, reason: '' })
+  assert.deepEqual(decodeUD(new Float32Array(0), /** @type {any} */ ({})), [])
+})
+
+test('udParse reads the copula parse of a simple sentence', async () => {
+  const { udParse } = score
+  assert.ok(udParse)
+  const [tokens] = await udParse(['It is legal.'])
+  const legalAt = tokens.findIndex((token) => token.text === 'legal')
+  assert.ok(legalAt >= 0)
+  assert.equal(tokens[legalAt].head, 0)
+  assert.equal(tokens[legalAt].upos, 'ADJ')
+  const cop = tokens.find((token) => token.head === legalAt + 1 && token.deprel === 'cop')
+  assert.equal(cop?.text, 'is')
+  assert.equal(cop?.upos, 'AUX')
+})
+
+test('udParse keeps offsets that round-trip on a quote-shaped sentence', async () => {
+  const { udParse } = score
+  assert.ok(udParse)
+  const text = "She types you TEXTED FIRST, that's my bit, infringement."
+  const [tokens] = await udParse([text])
+  const hit = tokens.find((token) => token.text === 'infringement')
+  assert.ok(hit)
+  assert.equal(text.slice(hit.start, hit.end), 'infringement')
+})

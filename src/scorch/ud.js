@@ -1,0 +1,187 @@
+// @ts-strict
+
+import { decodeUD, meanPool } from './ud-decode.js'
+
+/** @typedef {import('../core/types.js').UdToken} UdToken */
+/** @typedef {import('../core/types.js').UdParse} UdParse */
+/** @typedef {{ text: string, start: number, end: number }} Word */
+/** @typedef {{ words: Word[], ids: number[], spans: Array<[number, number]> }} Prepared */
+
+// A single segment keeps transformers.js treating it as a model id resolved
+// against `env.localModelPath`, set by the caller before load.
+const MODEL = 'redpen-ud-electra-small-q8'
+// Variable specifier on purpose: a literal would pull the 2.8 MB heads
+// file into the type checker's program.
+/** @type {string} */
+const HEADS_SPEC = new URL(
+  '../../3rdparty/redpen-ud-electra-small-q8/ud-heads.json',
+  import.meta.url,
+).href
+
+const TOKEN_RE = /[\w]+(?:['’][\w]+)*|[^\w\s]/gu
+const CONTRACTION = /(n['’]t|['’](?:s|re|ve|ll|m|d))$/iu
+const MAX_PIECES = 512
+const BATCH_SIZE = 8
+
+/**
+ * Split text into word and punctuation tokens with character offsets.
+ * Contractions split so each part gets its own arcs, because a merged
+ * contraction breaks the parse.
+ * @param {string} text
+ * @returns {Word[]}
+ */
+function splitWords(text) {
+  /** @type {Word[]} */
+  const out = []
+  for (const match of text.matchAll(TOKEN_RE)) {
+    const [word] = match
+    const at = match.index
+    const cut = word.search(CONTRACTION)
+    if (cut > 0) {
+      out.push({ text: word.slice(0, cut), start: at, end: at + cut })
+      out.push({ text: word.slice(cut), start: at + cut, end: at + word.length })
+    } else {
+      out.push({ text: word, start: at, end: at + word.length })
+    }
+  }
+  return out
+}
+
+/**
+ * Load head weights cross-environment. The browser can refuse a JSON
+ * module import, so a failed import falls back to fetch. A failed fetch
+ * throws to the caller.
+ * @returns {Promise<any>}
+ */
+async function loadHeads() {
+  try {
+    const loaded = await import(HEADS_SPEC, { with: { type: 'json' } })
+    return loaded.default
+  } catch {
+    const response = await fetch(HEADS_SPEC)
+    return response.json()
+  }
+}
+
+/**
+ * Piece ids and per-word spans for one text. Spans group `##`
+ * continuation pieces with the word they continue.
+ * @param {{ encode: (text: string, options?: object) => number[], tokenize: (text: string) => string[] }} tokenizer
+ * @param {number} cls
+ * @param {number} sep
+ * @param {string} text
+ * @param {Word[]} words
+ * @returns {Prepared}
+ */
+function prepareWords(tokenizer, cls, sep, text, words) {
+  const ids = tokenizer.encode(text)
+  const pieces = tokenizer.tokenize(text)
+  /** @type {Array<[number, number]> | null} */
+  let spans = null
+  if (pieces && pieces.length === ids.length - 2) {
+    /** @type {Array<[number, number]>} */
+    const grouped = []
+    let wi = -1
+    pieces.forEach((piece, p) => {
+      if (p === 0 || !piece.startsWith('##')) wi++
+      if (wi >= 0) {
+        const span = grouped[wi]
+        if (!span) grouped[wi] = [p + 1, p + 2]
+        else span[1] = p + 2
+      }
+    })
+    if (grouped.length === words.length) spans = grouped
+  }
+  if (!spans) {
+    spans = []
+    ids.length = 0
+    ids.push(cls)
+    for (const word of words) {
+      const pieceIds = tokenizer.encode(word.text, { add_special_tokens: false })
+      spans.push([ids.length, ids.length + Math.max(1, pieceIds.length)])
+      ids.push(...pieceIds)
+    }
+    ids.push(sep)
+  }
+  let kept = words
+  if (ids.length > MAX_PIECES) {
+    ids.length = MAX_PIECES
+    ids[MAX_PIECES - 1] = sep
+    const limit = MAX_PIECES - 1
+    /** @type {Array<[number, number]>} */
+    const keptSpans = []
+    kept = []
+    spans.forEach((span, i) => {
+      if (span[0] >= limit) return
+      span[1] = Math.min(span[1], limit)
+      keptSpans.push(span)
+      kept.push(words[i])
+    })
+    spans = keptSpans
+  }
+  return { words: kept, ids, spans }
+}
+/**
+ * Load the UD encoder and heads, then return the parse function. Any load
+ * or parse failure throws. There is no fallback parse.
+ * @param {typeof import('@huggingface/transformers')} transformers
+ * @returns {Promise<UdParse>}
+ */
+export async function loadUdParser(transformers) {
+  const { AutoModel, AutoTokenizer, Tensor } = transformers
+  const tokenizer = await AutoTokenizer.from_pretrained(MODEL)
+  const network = await AutoModel.from_pretrained(MODEL, { dtype: 'q8' })
+  const heads = await loadHeads()
+  const [cls, sep] = tokenizer.encode('')
+  const pad = tokenizer.pad_token_id ?? 0
+  const tensor = (values, shape) => new Tensor('int64', BigInt64Array.from(values, BigInt), shape)
+
+  /** @type {UdParse} */
+  const udParse = async (texts) => {
+    /** @type {UdToken[][]} */
+    const results = texts.map(() => [])
+    /** @type {Array<Prepared & { at: number }>} */
+    const active = []
+    texts.forEach((text, at) => {
+      const words = splitWords(text)
+      if (words.length === 0) return
+      active.push({ ...prepareWords(tokenizer, cls, sep, text, words), at })
+    })
+    const byLength = [...active].sort((a, b) => b.ids.length - a.ids.length)
+    for (let start = 0; start < byLength.length; start += BATCH_SIZE) {
+      const chunk = byLength.slice(start, start + BATCH_SIZE)
+      const maxLen = Math.max(...chunk.map((row) => row.ids.length))
+      const padRow = (row, fill) => row.concat(Array(maxLen - row.length).fill(fill))
+      // biome-ignore lint/performance/noAwaitInLoops: chunks run sequentially so only one chunk's hidden states are live at a time
+      const { last_hidden_state } = await network({
+        input_ids: tensor(
+          chunk.flatMap((row) => padRow(row.ids, pad)),
+          [chunk.length, maxLen],
+        ),
+        attention_mask: tensor(
+          chunk.flatMap((row) =>
+            padRow(
+              row.ids.map(() => 1),
+              0,
+            ),
+          ),
+          [chunk.length, maxLen],
+        ),
+      })
+      chunk.forEach((row, at) => {
+        const hidden = last_hidden_state.data.subarray(at * maxLen * 256, (at + 1) * maxLen * 256)
+        const decoded = decodeUD(meanPool(hidden, row.spans), heads)
+        results[row.at] = row.words.map((word, i) => ({
+          text: word.text,
+          start: word.start,
+          end: word.end,
+          head: decoded[i].head,
+          deprel: decoded[i].deprel,
+          upos: decoded[i].upos ?? '',
+        }))
+      })
+    }
+    return results
+  }
+  return udParse
+}

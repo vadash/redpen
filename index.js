@@ -110,6 +110,7 @@ const deps = {
   syncIgnoreReplicas,
 }
 function loadedScorer() {
+  // A rejected load stays cached, so a broken model fails once and stays failed.
   scorer ??= (async () => {
     const transformers = await import(TRANSFORMERS)
     setStatus('Loading model…')
@@ -122,10 +123,7 @@ function loadedScorer() {
     })
     if (deps.statusEl?.textContent.startsWith('Loading model')) setStatus('')
     return score
-  })().catch((error) => {
-    scorer = undefined
-    throw error
-  })
+  })()
   return scorer
 }
 

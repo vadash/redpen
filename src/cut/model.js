@@ -1,4 +1,5 @@
 import { pieces } from '../core/text.js'
+import { loadUdParser } from '../scorch/ud.js'
 
 const MAX_TOKENS = 128
 // Vendored directory name under `3rdparty/`; q8 copy of upstream `dempfi/redpen-slop-11m`.
@@ -173,15 +174,20 @@ export async function loadScorer(transformers, { onProgress } = {}) {
   // remote fallback would silently re-download from Hugging Face on a miss.
   transformers.env.allowLocalModels = true
   transformers.env.allowRemoteModels = false
+  // Caches off: a cached load would hide a missing vendored file behind a stale copy.
+  transformers.env.useBrowserCache = false
+  transformers.env.useWasmCache = false
   transformers.env.localModelPath = localModelPath()
   // Vendored ONNX Runtime WASM (asyncify pair, the transformers.js default
   // selection): without this the web build points wasmPaths at jsDelivr
   // onnxruntime-web. Browser only: under Node the onnxruntime-node backend
   // ignores it, but setting it there makes transformers.js fetch-preload
-  // file:// URLs and dump stack noise on stderr.
+  // file:// URLs and dump stack noise on stderr. A missing WASM backend
+  // in the browser fails the load instead of falling back to CDN defaults.
   const wasmRoot = `${localModelPath()}transformers-4.3.2/`
   const { wasm } = transformers.env.backends.onnx
-  if (wasm && typeof window !== 'undefined') {
+  if (typeof window !== 'undefined') {
+    if (!wasm) throw new Error('ONNX WASM backend is missing in the browser.')
     wasm.wasmPaths = {
       mjs: `${wasmRoot}ort-wasm-simd-threaded.asyncify.mjs`,
       wasm: `${wasmRoot}ort-wasm-simd-threaded.asyncify.wasm`,
@@ -199,5 +205,8 @@ export async function loadScorer(transformers, { onProgress } = {}) {
   /** @type {import('../core/types.js').Score} */
   const score = async (text) => (await batchRows(network, tensor, tokenizer, cls, sep, [text]))[0]
   score.batch = (texts) => batchRows(network, tensor, tokenizer, cls, sep, texts)
+  // Atomic: the scorer returns only when the UD parser also loads, so a
+  // missing UD model fails here and not later inside a guard.
+  score.udParse = await loadUdParser(transformers)
   return score
 }

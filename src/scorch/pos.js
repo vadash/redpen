@@ -618,21 +618,15 @@ function structuralInSentence(text, terms) {
 
 /**
  * Sole importer of the vendored wink build. The import runs on first
- * use only; a rejected load clears the cache so the next attempt retries
- * instead of serving a permanently rejected promise. The bundle
- * default-exports an instantiated wink instance, so callers parse with
- * `nlp.readDoc(text)`.
+ * use only. A rejected load stays cached, so a failed load stays failed.
+ * The bundle default-exports an instantiated wink instance, so callers
+ * parse with `nlp.readDoc(text)`.
  * @returns {Promise<any>}
  */
 async function nlpFactory() {
   loading ??= import(WINK_PATH)
-  try {
-    const loaded = await loading
-    return loaded.default
-  } catch (error) {
-    loading = null
-    throw error
-  }
+  const loaded = await loading
+  return loaded.default
 }
 
 /**
@@ -883,7 +877,7 @@ async function computeEntryLemmas(words) {
 // The word list is settings, so it barely changes between replies; keying
 // on the joined entries turns every later reply into a Map hit instead of
 // a re-parse of every entry. The promise is cached so concurrent callers
-// share one parse; a rejection evicts itself so the next call retries.
+// share one parse. A rejection stays cached, so a failed parse stays failed.
 // Bounded like `sentenceCache`: iterative editing of the word list would
 // otherwise retain every intermediate list for the session.
 const ENTRY_LEMMA_CACHE_LIMIT = 256
@@ -906,9 +900,6 @@ async function entryLemmas(words) {
       const oldest = entryLemmaCache.keys().next().value
       if (oldest !== undefined) entryLemmaCache.delete(oldest)
     }
-    cached.catch(() => {
-      if (entryLemmaCache.get(key) === cached) entryLemmaCache.delete(key)
-    })
   } else {
     // Touch to most-recently-used, mirroring `cachedSlice`.
     entryLemmaCache.delete(key)

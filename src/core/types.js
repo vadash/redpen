@@ -132,7 +132,15 @@
  * @property {number} fallback
  * @property {ReadonlyArray<readonly [number, number]>} guarded
  * @property {ReadonlyArray<readonly [number, number]>} tokenRanges
- * @typedef {((text: string) => Promise<ScoredPiece[]> | ScoredPiece[]) & { batch?: (texts: string[]) => Promise<ScoredPiece[][]> }} Score
+ * @typedef {Object} UdToken
+ * @property {string} text
+ * @property {number} start Character offset in the input text.
+ * @property {number} end Character offset in the input text.
+ * @property {number} head 0 is root. Any other value is a 1-based token id.
+ * @property {string} deprel
+ * @property {string} upos
+ * @typedef {(texts: string[]) => Promise<UdToken[][]>} UdParse
+ * @typedef {((text: string) => Promise<ScoredPiece[]> | ScoredPiece[]) & { batch?: (texts: string[]) => Promise<ScoredPiece[][]>, udParse?: UdParse }} Score
  * @typedef {Object} SwipeInfo
  * @property {Record<string, unknown>} [extra]
  * @typedef {Object} ChatMessage
