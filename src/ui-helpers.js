@@ -7,6 +7,7 @@
 /** @typedef {import('./types.js').Cut} Cut */
 /** @typedef {import('./types.js').WhyHit} WhyHit */
 
+import { hitCandidateKeys, lemmaKey, wordKey } from './ignore-store.js'
 import { DEFAULT_OPAQUE, DEFAULT_WORDS, splitList } from './lists.js'
 
 /**
@@ -123,6 +124,60 @@ function whyHitText(hit) {
 }
 
 /**
+ * One Ignore button for an entry key, disabled when the entry is already
+ * effectively ignored. Pattern entries carry the full pattern as the title
+ * because the label stays short.
+ * @param {string} key
+ * @param {boolean} ignored
+ * @returns {string}
+ */
+function ignoreButton(key, ignored) {
+  const attrs = `type="button" class="redpen-ignore-btn" data-redpen-ignore-entry="${escapeHtml(key)}"`
+  if (ignored) return `<button ${attrs} disabled>Ignored</button>`
+  if (key.startsWith('pattern:'))
+    return `<button ${attrs} title="${escapeHtml(key.slice('pattern:'.length))}">Ignore pattern</button>`
+  if (key.startsWith('trope:')) return `<button ${attrs}>Ignore trope</button>`
+  const bare = key.startsWith('word:')
+    ? key.slice('word:'.length)
+    : key.startsWith('lemma:')
+      ? key.slice('lemma:'.length).replace(LEMMA_PREFIX, '')
+      : key
+  return `<button ${attrs}>${escapeHtml(`Ignore "${bare}"`)}</button>`
+}
+
+/**
+ * Ignore buttons for one scorch cut, one per distinct entry among its hits.
+ * Legacy hits recorded before entries existed key from their surface word
+ * or their typed lemma; legacy pattern and structural hits get no button
+ * because no entry names them.
+ * @param {Cut} cut
+ * @param {ReadonlySet<string>} ignored
+ * @returns {string}
+ */
+function ignoreButtons(cut, ignored) {
+  if (!cut.why) return ''
+  /** @type {Set<string>} */
+  const seen = new Set()
+  /** @type {string[]} */
+  const buttons = []
+  for (const hit of cut.why.hits) {
+    const key =
+      hit.entry ??
+      (hit.source === 'word'
+        ? wordKey(hit.text)
+        : hit.source === 'lemma' && hit.lemma
+          ? lemmaKey(hit.lemma)
+          : null)
+    if (!key || seen.has(key)) continue
+    seen.add(key)
+    const isIgnored =
+      ignored.has(key) || hitCandidateKeys(hit).some((candidate) => ignored.has(candidate))
+    buttons.push(ignoreButton(key, isIgnored))
+  }
+  return buttons.length > 0 ? ` ${buttons.join(' ')}` : ''
+}
+
+/**
  * Plain-text reason one cut fired: model kind and percentage score, or the
  * scorch verdict with its hits and the guards that shaped the cut.
  * @param {Cut} cut
@@ -159,13 +214,15 @@ function cutEntries(record) {
 /**
  * One struck span and its why-list item: with a cut, the span carries a
  * `` #number reason `` title and the item quotes a truncated excerpt of
- * what was removed; span-only entries render the bare struck span.
+ * what was removed, with Ignore buttons for scorch entries; span-only
+ * entries render the bare struck span.
  * @param {string} removed
  * @param {Cut | null} cut
  * @param {number} number
+ * @param {ReadonlySet<string>} ignored
  * @returns {{ html: string, item: string | null }}
  */
-function struckSpan(removed, cut, number) {
+function struckSpan(removed, cut, number, ignored) {
   if (!cut)
     return { html: `<span class="redpen-deleted">${escapeHtml(removed)}</span>`, item: null }
   const reason = cutWhy(cut)
@@ -173,23 +230,25 @@ function struckSpan(removed, cut, number) {
   const shown = excerpt.length > 48 ? `${excerpt.slice(0, 48).trimEnd()}…` : excerpt
   return {
     html: `<span class="redpen-deleted" title="${escapeHtml(`#${number} ${reason}`)}">${escapeHtml(removed)}</span>`,
-    item: `<li>${escapeHtml(`"${shown}" — ${reason}`)}</li>`,
+    item: `<li>#${number} ${escapeHtml(`"${shown}" — ${reason}`)}${ignoreButtons(cut, ignored)}</li>`,
   }
 }
 
 /**
- * Cuts view body: original text with each span wrapped in a deleted
- * marker, spans clamped to forward order. When the record carries cuts,
- * each span gets a reason title and a numbered why list follows the diff
- * (same numbering); legacy span-only records render the bare diff.
+ * Cuts view body: when the record carries cuts, Model and Scorch sections
+ * (both always, `None` when empty) precede the annotated original, whose
+ * spans keep the same global `#number` titles the section items carry.
+ * Legacy span-only records render the bare annotated diff.
  * @param {{ original: string, spans: Range[], cuts?: Cut[] }} record
+ * @param {Iterable<string>} [ignoredKeys] Effective ignore keys; matching entries render disabled.
  * @returns {string}
  */
-function cutsBody(record) {
+function cutsBody(record, ignoredKeys = []) {
+  const ignored = new Set(ignoredKeys)
   const entries = cutEntries(record)
   let html = ''
   let pos = 0
-  /** @type {string[]} */
+  /** @type {{ scorch: boolean, item: string }[]} */
   const items = []
   for (const { span, cut } of entries) {
     const from = Math.max(span[0], pos)
@@ -199,14 +258,35 @@ function cutsBody(record) {
       pos = Math.max(span[1], from)
       continue
     }
-    const { html: spanHtml, item } = struckSpan(removed, cut, items.length + 1)
+    const { html: spanHtml, item } = struckSpan(removed, cut, items.length + 1, ignored)
     html += spanHtml
-    if (item) items.push(item)
+    if (item) items.push({ scorch: Boolean(cut?.why), item })
     pos = Math.max(span[1], from)
   }
   html += escapeHtml(record.original.slice(pos))
-  if (items.length > 0) html += `<ol class="redpen-cuts-why">${items.join('')}</ol>`
-  return html
+  if (items.length === 0) return html
+  /**
+   * @param {string} title
+   * @param {{ scorch: boolean, item: string }[]} sectionItems
+   * @returns {string}
+   */
+  const section = (title, sectionItems) =>
+    `<div class="redpen-cuts-section"><h4 class="redpen-cuts-heading">${title} (${sectionItems.length})</h4>` +
+    (sectionItems.length > 0
+      ? `<ul class="redpen-cuts-why">${sectionItems.map((entry) => entry.item).join('')}</ul>`
+      : `<p class="redpen-cuts-none">None</p>`) +
+    `</div>`
+  return (
+    section(
+      'Model cuts',
+      items.filter((entry) => !entry.scorch),
+    ) +
+    section(
+      'Scorch cuts',
+      items.filter((entry) => entry.scorch),
+    ) +
+    html
+  )
 }
 
 /**

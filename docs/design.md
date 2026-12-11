@@ -55,6 +55,7 @@ Font Awesome solid (`fa-solid`) only, accent-coloured, `aria-hidden` — icons d
 | Tabs | `fa-brain` (Model), `fa-fire` (Scorch), `fa-sliders` (Advanced) |
 | Section titles | `fa-microchip`, `fa-fire`, `fa-tags` |
 | Pack sub-header | `fa-list` |
+| Ignore sub-header | `fa-eye-slash` |
 | Toggles | sentences `fa-scissors`, tail `fa-arrow-right`, built-in `fa-book-open`, clerical `fa-file-lines`, legal `fa-gavel`, counting `fa-list-ol`, quips `fa-quote-left`, melodrama `fa-masks-theater`, body `fa-person`, erotica `fa-heart`, opaque tags `fa-shield-halved`, scorch-in-opaque `fa-fire` |
 
 Action buttons (Cut whole chat / Restore / Export debug) deliberately carry **no icons**: `index.js` rewrites their labels (`Restore (n)`, `Cancel` while a batch runs), so an icon span would be destroyed by `textContent` writes or stuck showing a bolt over "Cancel". Their compact text-only row still matches the series button metrics.
@@ -67,6 +68,8 @@ Action buttons (Cut whole chat / Restore / Export debug) deliberately carry **no
 - **Status bar** (`.rp-status`): the `data-redpen-status` line as a bordered surface strip at `0.82em`. `:empty` hides it, so an idle drawer shows no empty box while the model loads.
 - **Textarea** (`.rp-textarea`): field background, monospace `0.8em`, `resize: vertical`. Custom words `rows=3`, opaque tags `rows=2` — the old `rows=4`/`rows=3` bought empty space, not usability.
 - **Tic rows** (`.rp-tic-row`, built by `ticRowEl` in `index.js`): field-background cards inside the Scorch panel, phrase at `0.88em`, example as a dimmed small line, Add/Dismiss buttons split across the card foot. The rows live in the Scorch tab; the drawer-toggle refresh already re-renders them on open.
+- **Ignore list** (`.rp-ignore-row`, built by `ignoreRowEl`/`renderIgnoreRows` in `index.js`): one field-background row per effective ignore key, sorted, label by key kind (quoted bare word, typed lemma, truncated pattern with the full entry as its title, `trope <id>`), with a × remove button. The add box beside the rows takes a typed word or phrase (normalized through `wordKey`) and stamps it globally like the popup Ignore buttons; the header count span updates on every render.
+- **Cuts popup sections** (`.redpen-cuts-section`, `.redpen-ignore-btn` in `style.css`, rendered by `cutsBody` in `src/ui-helpers.js`): Model cuts then Scorch cuts, both headers always with `None` for an empty section, then the annotated original. Span titles and list items share one global `#number` in original-text order. Scorch items carry one Ignore button per distinct entry (`data-redpen-ignore-entry`); clicking stamps the entry ignored and flips every same-entry button in the popup to disabled `Ignored`, staying in the popup until the host Close button.
 - **Focus**: one rule, `.redpen-settings :focus-visible`, 2px accent outline with 1px offset — tabs, sliders, checkboxes, buttons, textareas all inherit it.
 
 ## Copy rules
@@ -80,6 +83,7 @@ Title + at most one hint sentence per control; the hint carries the fact the tit
 - `data-redpen="<settings key>"` on every input (`enabled`, `threshold`, `maxCutFraction`, `cutSentences`, `cutTails`, `scorchFallback`, `useDefaultWords`, `packClerical`, `packLegal`, `packCounting`, `packQuips`, `packMelodrama`, `packBody`, `packErotica`, `customWords`, `useDefaultOpaqueTags`, `customOpaqueTags`, `scorchOpaque`), with `data-unit="percent"` on the two percent sliders.
 - `data-redpen-value="<key>"` spans for slider readouts; ids `redpen_threshold`, `redpen_budget`, `redpen_scorch`, `redpen_words`, `redpen_opaque` for the `label for=` pairs.
 - `data-redpen-process`, `data-redpen-restore`, `data-redpen-export`, `data-redpen-status`, `data-redpen-tics`, `data-redpen-viewlist`.
+- Ignore hooks: `data-redpen-ignore-count`, `data-redpen-ignore-input` (id `redpen_ignore_input`), `data-redpen-ignore-add`, `data-redpen-ignore-rows`; rows carry `data-redpen-ignore-remove="<key>"`, popup buttons `data-redpen-ignore-entry="<key>"`.
 - Tabs: `data-rp-tab="<panel id>"` on tab buttons, `rp-panel-model|scorch|advanced` ids, `.active` as the visibility class.
 
 Renaming any of these requires changing `index.js` in the same edit.
@@ -87,7 +91,7 @@ Renaming any of these requires changing `index.js` in the same edit.
 ## Non-goals
 
 - No new settings, no Easy/Advanced complexity split, no persisted tab state (the Model tab is active on every mount, matching the old always-expanded order).
-- No change to cutting behaviour, tag safety, or popup styles: `.redpen-deleted` and `.redpen-cuts-*` in `style.css` serve the per-message cuts popup, not the drawer, and are untouched.
+- No change to cutting behaviour or tag safety. The per-message cuts popup (`.redpen-deleted`, `.redpen-cuts-*`, `.redpen-ignore-btn`) sits in the host popup, outside the `.redpen-settings` token scope, so its styles use host variables directly instead of `--rp-*` tokens; the drawer above is the token contract.
 - No copied Summaryception CSS: values were re-derived into the `rp-` namespace so the two extensions can evolve independently while looking like a series.
 
 ## Verify

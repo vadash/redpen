@@ -208,6 +208,28 @@
             <small class="rp-hint">One per line, or separated by |. Matching is case-insensitive and whole-word. Wrap an entry in /…/flags (e.g. /strike one/iu) to match it as a regex instead.</small>
           </div>
 
+          <div class="rp-row">
+            <div class="rp-field-header">
+              <span class="rp-tuning-title">
+                <span class="fa-solid fa-eye-slash" aria-hidden="true"></span>
+                <span>Ignore list (<span data-redpen-ignore-count>0</span>)</span>
+              </span>
+            </div>
+            <div class="rp-ignore-add">
+              <input
+                id="redpen_ignore_input"
+                class="rp-ignore-input"
+                type="text"
+                data-redpen-ignore-input
+                placeholder="word or phrase to stop cutting"
+                aria-label="Word or phrase to stop cutting"
+              >
+              <button type="button" class="menu_button" data-redpen-ignore-add>Add</button>
+            </div>
+            <small class="rp-hint">Entries here are never cut, in this chat or any other.</small>
+            <div class="rp-ignore-rows" data-redpen-ignore-rows hidden></div>
+          </div>
+
           <div class="rp-tics" data-redpen-tics hidden></div>
         </section>
       </div>

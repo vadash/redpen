@@ -364,6 +364,57 @@
   flex: none;
 }
 
+.rp-ignore-add {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.rp-ignore-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 6px 7px;
+  border: 1px solid var(--rp-border);
+  border-radius: var(--rp-radius);
+  background: var(--rp-field);
+  color: var(--SmartThemeBodyColor, rgb(221, 221, 221));
+  font-family: monospace;
+  font-size: 0.8em;
+}
+
+.rp-ignore-add .menu_button {
+  flex: none;
+}
+
+.rp-ignore-rows:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 7px;
+}
+
+.rp-ignore-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 7px;
+  border: 1px solid var(--rp-border);
+  border-radius: 7px;
+  background: var(--rp-field);
+  font-size: 0.88em;
+  line-height: 1.25;
+}
+
+.rp-ignore-label {
+  overflow-wrap: anywhere;
+}
+
+.rp-ignore-row .menu_button {
+  flex: none;
+  min-height: 22px;
+}
+
 @media (max-width: 520px) {
   .rp-tab-button {
     min-height: 30px;
@@ -397,11 +448,41 @@
 }
 
 .redpen-cuts-why {
-  margin: 12px 0 0;
+  margin: 4px 0 0;
   padding-left: 1.5em;
   text-align: left;
 }
 
 .redpen-cuts-why li {
   margin: 4px 0;
+}
+
+.redpen-cuts-section {
+  margin-bottom: 12px;
+}
+
+.redpen-cuts-heading {
+  margin: 0 0 4px;
+  font-size: 0.95em;
+}
+
+.redpen-cuts-none {
+  margin: 4px 0;
+  opacity: 0.7;
+}
+
+.redpen-ignore-btn {
+  margin-left: 4px;
+  padding: 1px 7px;
+  border: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.25));
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font-size: 0.82em;
+  cursor: pointer;
+}
+
+.redpen-ignore-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
 }

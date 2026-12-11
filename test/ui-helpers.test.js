@@ -105,15 +105,17 @@ test('cutsBody with cuts adds reason titles and a numbered why list in span orde
   }
   assert.equal(
     cutsBody(record),
-    '<span class="redpen-deleted" title="#1 Scorch partial: &quot;smelled&quot; (lemma smell)">smelled</span>' +
+    '<div class="redpen-cuts-section"><h4 class="redpen-cuts-heading">Model cuts (1)</h4>' +
+      '<ul class="redpen-cuts-why"><li>#3 &quot;Whole slop sentence here.&quot; — Model whole sentence (97%)</li></ul></div>' +
+      '<div class="redpen-cuts-section"><h4 class="redpen-cuts-heading">Scorch cuts (2)</h4>' +
+      '<ul class="redpen-cuts-why">' +
+      '<li>#1 &quot;smelled&quot; — Scorch partial: &quot;smelled&quot; (lemma smell) <button type="button" class="redpen-ignore-btn" data-redpen-ignore-entry="lemma:V:smell">Ignore &quot;smell&quot;</button></li>' +
+      '<li>#2 &quot;legal&quot; — Scorch whole: &quot;legal&quot; — listed words take most of it <button type="button" class="redpen-ignore-btn" data-redpen-ignore-entry="word:legal">Ignore &quot;legal&quot;</button></li>' +
+      '</ul></div>' +
+      '<span class="redpen-deleted" title="#1 Scorch partial: &quot;smelled&quot; (lemma smell)">smelled</span>' +
       ' <span class="redpen-deleted" title="#2 Scorch whole: &quot;legal&quot; — listed words take most of it">legal</span>' +
       ' ozone. ' +
-      '<span class="redpen-deleted" title="#3 Model whole sentence (97%)">Whole slop sentence here.</span>' +
-      '<ol class="redpen-cuts-why">' +
-      '<li>&quot;smelled&quot; — Scorch partial: &quot;smelled&quot; (lemma smell)</li>' +
-      '<li>&quot;legal&quot; — Scorch whole: &quot;legal&quot; — listed words take most of it</li>' +
-      '<li>&quot;Whole slop sentence here.&quot; — Model whole sentence (97%)</li>' +
-      '</ol>',
+      '<span class="redpen-deleted" title="#3 Model whole sentence (97%)">Whole slop sentence here.</span>',
   )
 })
 
@@ -165,4 +167,133 @@ test('ensureTicListsOf creates and repairs lists on the metadata object', () => 
   assert.equal(lists, metadata.redpen)
   const broken = /** @type {any} */ ({ redpen: { dismissed: 1 } })
   assert.deepEqual(ensureTicListsOf(broken), { dismissed: [], adopted: [] })
+})
+
+test('cutsBody puts model then scorch sections before the annotated original, one button per distinct entry', () => {
+  const original = 'filed balance struck. Whole slop sentence here. done now'
+  const record = {
+    original,
+    spans: /** @type {[number, number][]} */ ([
+      [0, 5],
+      [6, 20],
+      [22, 47],
+    ]),
+    cuts: /** @type {import('../src/types.js').Cut[]} */ ([
+      {
+        kind: 'sentence',
+        score: 0.99,
+        removed: 'Whole slop sentence here.',
+        span: /** @type {[number, number]} */ ([22, 47]),
+      },
+      {
+        kind: 'scorch',
+        removed: 'balance struck',
+        span: /** @type {[number, number]} */ ([6, 20]),
+        why: {
+          hits: [
+            { text: 'balance struck', source: 'regex', entry: 'pattern:/balance "struck"/iu' },
+            { text: 'balance struck', source: 'structural', entry: 'trope:goldfish' },
+          ],
+          verdict: 'whole',
+          guards: [],
+        },
+      },
+      {
+        kind: 'scorch',
+        removed: 'filed',
+        span: /** @type {[number, number]} */ ([0, 5]),
+        why: {
+          hits: [
+            { text: 'filed', source: 'lemma', lemma: 'V:file', entry: 'lemma:V:file' },
+            { text: 'filed', source: 'lemma', lemma: 'V:file', entry: 'lemma:V:file' },
+          ],
+          verdict: 'partial',
+          guards: [],
+        },
+      },
+    ]),
+  }
+  const body = cutsBody(record)
+  assert.ok(body.indexOf('Model cuts (1)') < body.indexOf('Scorch cuts (2)'))
+  assert.ok(body.indexOf('Scorch cuts (2)') < body.indexOf('<span class="redpen-deleted"'))
+  assert.ok(body.includes('data-redpen-ignore-entry="lemma:V:file"'))
+  assert.ok(body.includes('Ignore &quot;file&quot;'))
+  assert.equal(body.match(/data-redpen-ignore-entry="lemma:V:file"/gu)?.length, 1)
+  assert.ok(body.includes('data-redpen-ignore-entry="pattern:/balance &quot;struck&quot;/iu"'))
+  assert.ok(body.includes('title="/balance &quot;struck&quot;/iu"'))
+  assert.ok(body.includes('>Ignore pattern</button>'))
+  assert.ok(body.includes('data-redpen-ignore-entry="trope:goldfish"'))
+  assert.ok(body.includes('>Ignore trope</button>'))
+  assert.ok(body.includes('title="#1 Scorch partial:'))
+  assert.ok(body.includes('title="#3 Model whole sentence (99%)"'))
+})
+
+test('cutsBody always renders both section headers, None when a section is empty', () => {
+  const scorchOnly = {
+    original: 'legal words stay here today',
+    spans: /** @type {[number, number][]} */ ([[0, 5]]),
+    cuts: /** @type {import('../src/types.js').Cut[]} */ ([
+      {
+        kind: 'scorch',
+        removed: 'legal',
+        span: /** @type {[number, number]} */ ([0, 5]),
+        why: {
+          hits: [{ text: 'legal', source: 'word', entry: 'word:legal' }],
+          verdict: 'partial',
+          guards: [],
+        },
+      },
+    ]),
+  }
+  const body = cutsBody(scorchOnly)
+  assert.ok(body.includes('Model cuts (0)'))
+  assert.ok(body.includes('Scorch cuts (1)'))
+  assert.ok(body.includes('<p class="redpen-cuts-none">None</p>'))
+})
+
+test('cutsBody renders an already ignored entry as a disabled Ignored button', () => {
+  const record = {
+    original: 'filed away today now here',
+    spans: /** @type {[number, number][]} */ ([[0, 5]]),
+    cuts: /** @type {import('../src/types.js').Cut[]} */ ([
+      {
+        kind: 'scorch',
+        removed: 'filed',
+        span: /** @type {[number, number]} */ ([0, 5]),
+        why: {
+          hits: [{ text: 'filed', source: 'lemma', lemma: 'V:file', entry: 'lemma:V:file' }],
+          verdict: 'partial',
+          guards: [],
+        },
+      },
+    ]),
+  }
+  for (const ignoredKeys of [['lemma:V:file'], ['word:file'], ['file']]) {
+    const body = cutsBody(record, ignoredKeys)
+    assert.ok(body.includes('data-redpen-ignore-entry="lemma:V:file" disabled>Ignored</button>'))
+  }
+  assert.ok(cutsBody(record, ['word:other']).includes('>Ignore &quot;file&quot;</button>'))
+})
+
+test('cutsBody gives legacy regex and structural hits no button', () => {
+  const record = {
+    original: 'legal words stay here today',
+    spans: /** @type {[number, number][]} */ ([[0, 5]]),
+    cuts: /** @type {import('../src/types.js').Cut[]} */ ([
+      {
+        kind: 'scorch',
+        removed: 'legal',
+        span: /** @type {[number, number]} */ ([0, 5]),
+        why: {
+          hits: [
+            { text: 'legal', source: 'regex' },
+            { text: 'legal', source: 'structural' },
+          ],
+          verdict: 'partial',
+          guards: [],
+        },
+      },
+    ]),
+  }
+  assert.equal(cutsBody(record).includes('data-redpen-ignore-entry'), false)
 })

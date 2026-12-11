@@ -13,7 +13,7 @@ import {
   swipeIndex,
   writeRecord,
 } from './src/history.js'
-import { effectiveKeys, mergeIgnore, stampEntry } from './src/ignore-store.js'
+import { effectiveKeys, mergeIgnore, stampEntry, wordKey } from './src/ignore-store.js'
 import { builtinWords, effectiveOpaqueTags, splitList } from './src/lists.js'
 import { loadScorer } from './src/model.js'
 import { adoptionEntry, clearTicCache, findTics } from './src/tic.js'
@@ -66,6 +66,12 @@ let exportButton = null
 let statusEl = null
 /** @type {HTMLElement | null} */
 let ticsEl = null
+/** @type {HTMLElement | null} */
+let ignoreCountEl = null
+/** @type {HTMLElement | null} */
+let ignoreRowsEl = null
+/** @type {HTMLInputElement | null} */
+let ignoreInputEl = null
 /** @type {HTMLTextAreaElement | null} */
 let wordsEl = null
 let batchRunning = false
@@ -225,7 +231,6 @@ function syncIgnoreReplicas() {
  * @param {string} key
  * @param {boolean} gone
  */
-// biome-ignore lint/correctness/noUnusedVariables: entry point for the ignore controls, which reach this module internal
 function editIgnore(key, gone) {
   const merged = stampEntry(syncIgnoreReplicas(), key, gone)
   writeIgnoreReplicas(merged)
@@ -427,6 +432,55 @@ function renderTicFailure() {
   ticsEl.textContent = ''
   ticsEl.append(line)
   ticsEl.hidden = false
+}
+
+/** @param {string} key
+ * @returns {HTMLDivElement}
+ */
+function ignoreRowEl(key) {
+  const row = document.createElement('div')
+  row.className = 'rp-ignore-row'
+  const label = document.createElement('span')
+  label.className = 'rp-ignore-label'
+  let text = key
+  if (key.startsWith('word:')) text = `"${key.slice('word:'.length)}"`
+  else if (key.startsWith('lemma:')) text = key.slice('lemma:'.length)
+  else if (key.startsWith('pattern:')) {
+    const raw = key.slice('pattern:'.length)
+    text = raw.length > 28 ? `${raw.slice(0, 28)}…` : raw
+    label.title = raw
+  } else if (key.startsWith('trope:')) text = `trope ${key.slice('trope:'.length)}`
+  label.textContent = text
+  const remove = document.createElement('button')
+  remove.type = 'button'
+  remove.className = 'menu_button'
+  remove.textContent = '×'
+  remove.setAttribute('data-redpen-ignore-remove', key)
+  remove.setAttribute('aria-label', `Remove ${text}`)
+  remove.addEventListener('click', () => {
+    editIgnore(key, true)
+    renderIgnoreRows()
+  })
+  row.append(label, remove)
+  return row
+}
+
+function renderIgnoreRows() {
+  if (!ignoreRowsEl || !ignoreCountEl) return
+  const keys = effectiveKeys(syncIgnoreReplicas()).sort()
+  ignoreCountEl.textContent = String(keys.length)
+  ignoreRowsEl.textContent = ''
+  ignoreRowsEl.hidden = keys.length === 0
+  for (const key of keys) ignoreRowsEl.append(ignoreRowEl(key))
+}
+
+function addIgnoreFromInput() {
+  if (!ignoreInputEl) return
+  const typed = ignoreInputEl.value.trim()
+  if (!typed) return
+  editIgnore(wordKey(typed), false)
+  ignoreInputEl.value = ''
+  renderIgnoreRows()
 }
 
 async function refreshTics() {
@@ -637,7 +691,7 @@ async function openCuts(id) {
   if (!record || cutCount === 0) return
   const html =
     `<h3>Redpen cut ${cutCount} from this message</h3>` +
-    `<div class="redpen-cuts-text">${cutsBody(record)}</div>`
+    `<div class="redpen-cuts-text">${cutsBody(record, settings().ignoredKeys ?? [])}</div>`
   const result = await callGenericPopup(html, POPUP_TYPE.TEXT, '', {
     wide: true,
     large: true,
@@ -818,6 +872,7 @@ function readInput(input, percent) {
   return percent ? Number(input.value) / 100 : Number(input.value)
 }
 
+// biome-ignore lint/complexity/noExcessiveLinesPerFunction: mountSettings is the one binding pass for the fetched template, so its hooks stay together
 async function mountSettings() {
   const host =
     document.querySelector('#extensions_settings2') ??
@@ -886,6 +941,15 @@ async function mountSettings() {
   )
   statusEl = /** @type {HTMLElement | null} */ (panel.querySelector('[data-redpen-status]'))
   ticsEl = /** @type {HTMLElement | null} */ (panel.querySelector('[data-redpen-tics]'))
+  ignoreCountEl = /** @type {HTMLElement | null} */ (
+    panel.querySelector('[data-redpen-ignore-count]')
+  )
+  ignoreRowsEl = /** @type {HTMLElement | null} */ (
+    panel.querySelector('[data-redpen-ignore-rows]')
+  )
+  ignoreInputEl = /** @type {HTMLInputElement | null} */ (
+    panel.querySelector('[data-redpen-ignore-input]')
+  )
   wordsEl = /** @type {HTMLTextAreaElement | null} */ (panel.querySelector('#redpen_words'))
   processButton?.addEventListener('click', () => {
     if (batchRunning) batchCancelled = true
@@ -893,6 +957,12 @@ async function mountSettings() {
   })
   restoreButton?.addEventListener('click', () => void runRevertAll())
   exportButton?.addEventListener('click', () => exportDebug())
+  panel.querySelector('[data-redpen-ignore-add]')?.addEventListener('click', addIgnoreFromInput)
+  ignoreInputEl?.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter') return
+    event.preventDefault()
+    addIgnoreFromInput()
+  })
   const viewListButton = panel.querySelector('[data-redpen-viewlist]')
   viewListButton?.addEventListener('click', () => void openBuiltinList())
   const tabButtons = /** @type {NodeListOf<HTMLButtonElement>} */ (
@@ -913,6 +983,8 @@ async function mountSettings() {
   drawerToggle?.addEventListener('click', () => void refreshTics())
   refreshCounts()
   void refreshTics()
+  syncIgnoreReplicas()
+  renderIgnoreRows()
 }
 
 async function init() {
@@ -934,6 +1006,7 @@ async function init() {
   eventSource.on(eventTypes.CHAT_CHANGED, () => {
     chatEpoch++
     syncIgnoreReplicas()
+    renderIgnoreRows()
     if (batchRunning) chatChanged = true
     sweep()
     refreshCounts()
@@ -943,6 +1016,18 @@ async function init() {
   document.addEventListener('click', (event) => {
     const { target } = event
     if (!(target instanceof Element)) return
+    const ignoreButton = target.closest('[data-redpen-ignore-entry]')
+    if (ignoreButton instanceof HTMLButtonElement && ignoreButton.dataset.redpenIgnoreEntry) {
+      const entry = ignoreButton.dataset.redpenIgnoreEntry
+      editIgnore(entry, false)
+      for (const button of document.querySelectorAll('[data-redpen-ignore-entry]'))
+        if (button instanceof HTMLButtonElement && button.dataset.redpenIgnoreEntry === entry) {
+          button.disabled = true
+          button.textContent = 'Ignored'
+        }
+      renderIgnoreRows()
+      return
+    }
     const item = target.closest('.redpen_cuts')
     if (!item) return
     const mesid = item.closest('.mes')?.getAttribute('mesid')
