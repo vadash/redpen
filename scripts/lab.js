@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { DEFAULTS, redpen } from '../src/cut/cut.js'
 import { priorTexts, recordOf } from '../src/app/history.js'
 import { scanMarkup } from '../src/core/markup.js'
-import { buildDebugExport } from '../src/app/debug-export.js'
+import { buildDebugExport, exportableCutCounts } from '../src/app/debug-export.js'
 import { loadScorer } from '../src/cut/model.js'
 import process from 'node:process'
 const USAGE =
@@ -194,22 +194,17 @@ try {
     }
   }
   if (debugOut) {
+    const debugItemsTyped = /** @type {Parameters<typeof buildDebugExport>[0]['items']} */ (
+      debugItems
+    )
     const out = buildDebugExport({
-      items: /** @type {Parameters<typeof buildDebugExport>[0]['items']} */ (debugItems),
+      items: debugItemsTyped,
       settings,
       messages,
-      exportedAt: new Date().toISOString(),
     })
-    // Token-lean for LLM import: compact JSON, and no builtinListText (the
-    // multi-KB word-list dump the plugin export carries; each cut's why.hits
-    // already name the matched entries).
-    const lean = JSON.stringify(out, (key, value) =>
-      key === 'builtinListText' ? undefined : value,
-    )
-    await writeFile(debugOut, `${lean}\n`, 'utf8')
-    console.log(
-      `debug export: ${debugOut} (${out.summary.cuts} cuts in ${out.summary.cutMessages} messages)`,
-    )
+    await writeFile(debugOut, out, 'utf8')
+    const totals = exportableCutCounts(debugItemsTyped)
+    console.log(`debug export: ${debugOut} (${totals.cuts} cuts in ${totals.cutMessages} messages)`)
   }
 } catch (error) {
   console.error('Lab failed:', error)

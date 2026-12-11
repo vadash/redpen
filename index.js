@@ -1,5 +1,5 @@
 import { DEFAULTS } from './src/cut/cut.js'
-import { buildDebugExport, builtinListText } from './src/app/debug-export.js'
+import { buildDebugExport, builtinListText, exportableCutCounts } from './src/app/debug-export.js'
 import {
   processAll,
   processMessage,
@@ -892,13 +892,8 @@ function exportDebug() {
     const { chat } = context()
     const items = recordsOf(chat)
     const exportedAt = new Date().toISOString()
-    const result = buildDebugExport({
-      items,
-      settings: settings(),
-      messages: items.length,
-      exportedAt,
-    })
-    if (result.entries.length === 0) {
+    const totals = exportableCutCounts(items)
+    if (totals.cuts === 0) {
       setStatus(
         items.some((item) => item.cutCount > 0)
           ? 'Existing cuts predate debug spans; re-cut to export.'
@@ -906,18 +901,19 @@ function exportDebug() {
       )
       return
     }
+    const markdown = buildDebugExport({
+      items,
+      settings: settings(),
+      messages: items.length,
+    })
     const stamp = `${exportedAt.slice(0, 10).replaceAll('-', '')}-${exportedAt.slice(11, 19).replaceAll(':', '')}`
-    const url = URL.createObjectURL(
-      new Blob([JSON.stringify(result)], { type: 'application/json' }),
-    )
+    const url = URL.createObjectURL(new Blob([markdown], { type: 'text/markdown;charset=utf-8' }))
     const link = document.createElement('a')
     link.href = url
-    link.download = `redpen-debug-${stamp}.json`
+    link.download = `redpen-debug-${stamp}.md`
     link.click()
     setTimeout(() => URL.revokeObjectURL(url), 1000)
-    setStatus(
-      `Exported debug report: ${result.summary.cuts} cuts from ${result.summary.cutMessages} messages.`,
-    )
+    setStatus(`Exported debug report: ${totals.cuts} cuts from ${totals.cutMessages} messages.`)
   } catch (error) {
     reportError(
       error,
