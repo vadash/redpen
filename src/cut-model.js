@@ -20,7 +20,7 @@
 
 import { LANES, parseMarkup } from './markup.js'
 import { HAS_WORD, mergeRanges, sentences } from './text.js'
-import { analyzeSentences } from './pos.js'
+import { analyzeSentences } from './scorch/pos.js'
 import {
   MIN_WORDS_KEPT,
   core,

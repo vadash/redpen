@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { DEFAULT_WORDS, splitList } from '../src/lists/lists.js'
-import { analyzeSentences, entryLemmas } from '../src/pos.js'
+import { DEFAULT_WORDS, splitList } from '../../src/lists/lists.js'
+import { analyzeSentences, entryLemmas } from '../../src/scorch/pos.js'
 
 const SINGLE_WORD = /^[\p{L}\p{N}]+$/u
 

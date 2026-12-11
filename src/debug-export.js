@@ -18,7 +18,7 @@ import {
   effectiveOpaqueTags,
 } from './lists/lists.js'
 import { LANES, parseMarkup } from './markup.js'
-import { STRUCTURAL_DESCRIPTIONS } from './scorch-tropes.js'
+import { STRUCTURAL_DESCRIPTIONS } from './scorch/scorch-tropes.js'
 import { sentences } from './text.js'
 
 /** @typedef {import('./types.js').Range} Range */

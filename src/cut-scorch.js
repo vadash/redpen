@@ -12,8 +12,14 @@
 /** @typedef {import('./types.js').ScorchContext} ScorchContext */
 
 import { core, coreSpan, lowercaseAfter, overlapsGuarded, trailingQuote } from './cut-text.js'
-import { guardNames, guardsOf, partialVerdict, piecesIn, removedBy } from './scorch-guards.js'
-import { scorchContext } from './scorch-match.js'
+import {
+  guardNames,
+  guardsOf,
+  partialVerdict,
+  piecesIn,
+  removedBy,
+} from './scorch/scorch-guards.js'
+import { scorchContext } from './scorch/scorch-match.js'
 import { contains, mergeRanges, sentences, subtractRanges } from './text.js'
 const QUOTE_END_PUNCTUATION = /[.!?,…]/u
 

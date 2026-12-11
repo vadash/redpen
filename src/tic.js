@@ -47,7 +47,7 @@
 import { eligible } from './history.js'
 import { escapeLiteral, regexOf, splitList } from './lists/lists.js'
 import { LANES, parseMarkup } from './markup.js'
-import { analyzeSentences } from './pos.js'
+import { analyzeSentences } from './scorch/pos.js'
 import { isStopWord, pieces, segmentWords, sentences } from './text.js'
 
 const WINDOW = 10

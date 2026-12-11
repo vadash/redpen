@@ -1,10 +1,10 @@
 // @ts-strict
 
-import { pieces, sentences } from './text.js'
+import { pieces, sentences } from '../text.js'
 import { hasStructuralHint, structuralInSentence } from './scorch-tropes.js'
 
-/** @typedef {import('./types.js').Piece} Piece */
-/** @typedef {import('./types.js').AnnotatedPiece} AnnotatedPiece */
+/** @typedef {import('../types.js').Piece} Piece */
+/** @typedef {import('../types.js').AnnotatedPiece} AnnotatedPiece */
 
 /**
  * @typedef {Object} Term
@@ -26,7 +26,7 @@ import { hasStructuralHint, structuralInSentence } from './scorch-tropes.js'
 let loading = null
 // Variable specifier on purpose — a literal pulls the vendored build into tsc's program.
 /** @type {string} */
-const COMPROMISE_PATH = '../3rdparty/compromise-14.21.0.mjs'
+const COMPROMISE_PATH = '../../3rdparty/compromise-14.21.0.mjs'
 /** @typedef {{ start: number, end: number, kind?: 'legal' | 'body', trope?: string }} MatchRange */
 
 /**

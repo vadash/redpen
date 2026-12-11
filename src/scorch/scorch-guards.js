@@ -3,17 +3,17 @@
 // leaves a readable remnant (floors, dangling function words, stranded
 // copula/subject/verb, comma-clause trim) or promotes to a whole cut.
 
-/** @typedef {import('./types.js').Range} Range */
-/** @typedef {import('./types.js').Piece} Piece */
-/** @typedef {import('./types.js').Sentence} Sentence */
-/** @typedef {import('./types.js').ScorchPiece} ScorchPiece */
-/** @typedef {import('./types.js').Remnant} Remnant */
-/** @typedef {import('./types.js').PartialVerdict} PartialVerdict */
-/** @typedef {import('./types.js').Match} Match */
-/** @typedef {import('./types.js').ScorchContext} ScorchContext */
+/** @typedef {import('../types.js').Range} Range */
+/** @typedef {import('../types.js').Piece} Piece */
+/** @typedef {import('../types.js').Sentence} Sentence */
+/** @typedef {import('../types.js').ScorchPiece} ScorchPiece */
+/** @typedef {import('../types.js').Remnant} Remnant */
+/** @typedef {import('../types.js').PartialVerdict} PartialVerdict */
+/** @typedef {import('../types.js').Match} Match */
+/** @typedef {import('../types.js').ScorchContext} ScorchContext */
 
-import { MIN_CONTENT_WORDS_KEPT, MIN_WORDS_KEPT } from './cut-text.js'
-import { isStopWord, segmentWords } from './text.js'
+import { MIN_CONTENT_WORDS_KEPT, MIN_WORDS_KEPT } from '../cut-text.js'
+import { isStopWord, segmentWords } from '../text.js'
 // A kept function word left heading a deleted noun phrase (`lost her`,
 // `broke the`) is not a sentence. Tags decide, with the plain words as a
 // fallback for mis-tagged phrasal particles (`waited on …`). `her` rests on
