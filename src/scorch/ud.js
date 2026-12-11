@@ -138,7 +138,7 @@ export async function loadUdParser(transformers) {
   const heads = await loadHeads()
   const [cls, sep] = tokenizer.encode('')
   const pad = tokenizer.pad_token_id ?? 0
-  const tensor = (values, shape) => new Tensor('int64', BigInt64Array.from(values, BigInt), shape)
+  const tensor = (values, shape) => new Tensor('int64', values, shape)
 
   /** @type {Map<string, number[]>} */
   const wordCache = new Map()
@@ -158,22 +158,21 @@ export async function loadUdParser(transformers) {
       for (let start = 0; start < byLength.length; start += BATCH_SIZE) {
         const chunk = byLength.slice(start, start + BATCH_SIZE)
         const maxLen = Math.max(...chunk.map((row) => row.ids.length))
-        const padRow = (row, fill) => row.concat(Array(maxLen - row.length).fill(fill))
+        const total = chunk.length * maxLen
+        const inputIds = new BigInt64Array(total)
+        const attentionMask = new BigInt64Array(total)
+        chunk.forEach((row, at) => {
+          const base = at * maxLen
+          row.ids.forEach((id, i) => {
+            inputIds[base + i] = BigInt(id)
+            attentionMask[base + i] = 1n
+          })
+          for (let i = row.ids.length; i < maxLen; i++) inputIds[base + i] = BigInt(pad)
+        })
         // biome-ignore lint/performance/noAwaitInLoops: chunks run sequentially so only one chunk's hidden states are live at a time
         const { last_hidden_state } = await network({
-          input_ids: tensor(
-            chunk.flatMap((row) => padRow(row.ids, pad)),
-            [chunk.length, maxLen],
-          ),
-          attention_mask: tensor(
-            chunk.flatMap((row) =>
-              padRow(
-                row.ids.map(() => 1),
-                0,
-              ),
-            ),
-            [chunk.length, maxLen],
-          ),
+          input_ids: tensor(inputIds, [chunk.length, maxLen]),
+          attention_mask: tensor(attentionMask, [chunk.length, maxLen]),
         })
         chunk.forEach((row, at) => {
           const hidden = last_hidden_state.data.subarray(at * maxLen * 256, (at + 1) * maxLen * 256)

@@ -10,12 +10,7 @@ export const BODY_PATTERNS = [
   // and subjectless participle clauses (Running a hand down his face, ...)
   // also match. Mid-pattern pronouns stay unchanged.
   String.raw`/\bhitched breath\b/iu`,
-  String.raw`/\bpupils (?:blown|blew|blow) wide\b/iu`,
-  String.raw`/\bclenched jaw\b/iu`,
-  String.raw`/\bwhite-knuckled\b/iu`,
-  String.raw`/\bknuckles\s+(?:whiten|whitens|whitened|whitening)\b/iu`,
   String.raw`/\b(?:crescents|half-moons) into (?:his|her|their|my|your) palms\b/iu`,
-  String.raw`/\bthroat (?:bobs|bobbed|bobbing|worked|works|working)(?:\s+(?:once|twice))?\b/iu`,
   String.raw`/\bspine (?:straightens|straightened|stiffens|stiffened)\b/iu`,
   String.raw`/\b(?:his|her|their|my|your) (?:mouth|lips) (?:press|presses|pressed|pressing|pull|pulls|pulled|pucker|puckers|puckered|purse|purses|pursed|pursing|thin|thins|thinned|tighten|tightens|tightened) into a (?:thin|tight|hard|flat|grim) line\b/iu`,
   String.raw`/\b(?:(?:he|she|they|i|you) )?(?:bite|bites|bit|bitten|biting|chew|chews|chewed|chewing|worry|worries|worried|worrying|gnaw|gnaws|gnawed|gnawing|nip|nips|nipped|nipping)\s+(?:(?:at|on)\s+)?(?:his|her|their|my|your)\s+(?:bottom\s+|lower\s+|upper\s+)?(?:lip|lips)\b/iu`,
@@ -26,7 +21,6 @@ export const BODY_PATTERNS = [
   String.raw`/\b(?:(?:he|she|they|i|you) )?(?:suck|sucks|sucked|sucking)\s+(?:his|her|their|my|your) teeth\b/iu`,
   String.raw`/\b(?:(?:he|she|they|i|you) )?(?:grit|grits|gritted|gritting|grind|grinds|ground|grinding|gnash|gnashes|gnashed)\s+(?:his|her|their|my|your)\s+(?:teeth|molars)\b/iu`,
   String.raw`/\b(?:his|her|their|my|your) (?:mouth|throat)\s+(?:go|goes|went|run|runs|ran|turn|turns|turned|feel|feels|felt) dry\b/iu`,
-  String.raw`/\b(?:the\s+)?(?:corner|corners) of (?:his|her|their|my|your) (?:mouth|lips)\s+(?:twitch|twitches|twitched|twitching|quirk|quirks|quirked|curl|curls|curled|tilt|tilts|tilted|turn|turns|turned|dip|dips|dipped)\b/iu`,
   String.raw`/\b(?:(?:he|she|they|i|you) )?(?:force|forces|forced|forcing|paste|pastes|pasted|plaster|plasters|plastered|stretch|stretches|stretched)\s+a\s+(?:tight|thin|weak|brittle|hollow|fake|practiced)\s+smile\s+(?:onto|across)\s+(?:his|her|their|my|your)\s+(?:lips|face)\b/iu`,
   String.raw`/\b(?:his|her|their|my|your) (?:eyes|gaze)\s+(?:widen|widens|widened|widening|go|goes|went|grow|grows|grew|snap|snaps|snapped|flare|flares|flared)\s+(?:wide|round|big)\b/iu`,
   String.raw`/\b(?:his|her|their|my|your) eyes\s+(?:narrow|narrows|narrowed|narrowing|slit|slits|slitted|squint|squints|squinted|hood|hoods|hooded)\b/iu`,
@@ -114,7 +108,6 @@ export const BODY_PATTERNS = [
   String.raw`/\b(?:jolt|jolted|jolting)\s+through\s+(?:him|her|them|his|her|their)\s+(?:body|spine|chest|veins|nerves)\b/iu`,
   String.raw`/\b(?:his|her|their|my|your)\s+(?:muscles|shoulders|body|skin|jaw)\s+(?:went|was|were|felt|grew|seemed)\s+taut\b/iu`,
   String.raw`/\bsculpted\s+(?:body|abs|arms|arm|chest|back|physique|frame|shoulders)\b/iu`,
-  String.raw`/\bwhite knuckles\b/iu`,
   String.raw`/\bsomething\s+(?:settled|settles|settling|twisted|twists|twisting|loosened|loosens|shifted|shifts|tightened|tightens)\s+in\s+(?:(?:his|her|their|my|your)\s+)?(?:ribs|chest|sternum)\b/iu`,
   String.raw`/\b(?:removed|removing|pulled|pulling|pried|prying|took|taking)\s+(?:his|her|their|my|your)\s+fingers(?:\s+off)?\s+one by one\b/iu`,
 ]
@@ -130,6 +123,13 @@ export const BODY_FIRST_PATTERNS = [
   String.raw`/\b(?:(?:muscle|nerve|vein|tic)(?: (?:in|along) (?:his|her|their|my|your) jaw)?|jaw) (?:feathers|feathered|feathering|jumps|jumped|ticks|ticked|ticking|twitches|twitched|clenches|clenched|tightens|tightened|sets|set|setting|locks|locked|worked|works|working|flex|flexes|flexed|pulse|pulses|pulsed|slacken|slackens|slackened|drop|drops|dropped|dropping|sag|sags|sagged)(?:\s+(?:once|twice))?\b/iu`,
   String.raw`/\bAdam['‘’]s apple (?:bobs|bobbed|bobbing|jump|jumps|jumped|slide|slides|slid|jerk|jerks|jerked|work|works|worked)\b/iu`,
   String.raw`/\b(?:let(?:s|ting)?) out a breath (?:he|she|they|i|you) didn['‘’]t know (?:he|she|they|i|you) (?:was|were) holding\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\bpupils (?:blown|blew|blow) wide\b/iu`,
+  String.raw`/\bclenched jaw\b/iu`,
+  String.raw`/\bwhite-knuckled\b/iu`,
+  String.raw`/\bknuckles\s+(?:whiten|whitens|whitened|whitening)\b/iu`,
+  String.raw`/\bthroat (?:bobs|bobbed|bobbing|worked|works|working)(?:\s+(?:once|twice))?\b/iu`,
+  String.raw`/\b(?:the\s+)?(?:corner|corners) of (?:his|her|their|my|your) (?:mouth|lips)\s+(?:twitch|twitches|twitched|twitching|quirk|quirks|quirked|curl|curls|curled|tilt|tilts|tilted|turn|turns|turned|dip|dips|dipped)\b/iu`,
+  String.raw`/\bwhite knuckles\b/iu`,
 ]
 /** @type {string[]} */
 export const BODY_FIRST_PLAIN_WORDS = []

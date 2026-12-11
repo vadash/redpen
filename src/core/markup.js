@@ -180,6 +180,7 @@ const BOOLEAN_ATTRS = new Set([
 ])
 const ATTR_TOKEN = /^([A-Za-z_][A-Za-z0-9_:.-]*?)(?:=("[^"]*"|'[^']*'|[^\s"'=<>`]+))?\/?$/u
 const WS_CHAR = /\s/u
+const PARA_LEAD_CHAR = /[^\s*_]/u
 const UNPAIRED_BOUNDARY = /[\s,.;:!?)\]}…—–]/u
 const WS_RUN = /\s+/u
 const ATTR_NAME_END = /[A-Za-z0-9_-]$/u
@@ -1036,13 +1037,27 @@ function blankLineAt(text, at) {
  * @returns {string}
  */
 function paragraphLead(text, at) {
-  let next = at + 1
-  while (next < text.length) {
+  const from = text.slice(at + 1)
+  const start = from.search(PARA_LEAD_CHAR)
+  return start < 0 ? '' : (from[start] ?? '')
+}
+
+/**
+ * Whether the paragraph after the blank line at `at` carries the quote
+ * to a close attached to its last word, rather than opening a new utterance.
+ * @param {string} text
+ * @param {number} at
+ * @returns {boolean}
+ */
+function paragraphCarriesQuote(text, at) {
+  for (let next = at + 1; next < text.length; next++) {
+    if (blankLineAt(text, next)) return false
     const char = text[next] ?? ''
-    if (!WS_CHAR.test(char) && char !== '*' && char !== '_') break
-    next++
+    if (char === '"') return !WS_CHAR.test(text[next - 1] ?? ' ')
+    if (CLOSING_QUOTES.has(char)) return true
+    if (OPENING_QUOTES.has(char)) return false
   }
-  return text[next] ?? ''
+  return false
 }
 
 /**
@@ -1051,7 +1066,8 @@ function paragraphLead(text, at) {
  * closes the previous span at the reopening quote instead of carrying it.
  * A blank line whose next paragraph does not reopen the quote closes the
  * span there, so one unclosed quote cannot swallow following narration
- * paragraphs.
+ * paragraphs, unless that paragraph carries the quote to a close
+ * attached to its last word.
  * A quote left open at EOF names no range: a stray `"` (an inch mark, a
  * missed close) would otherwise turn the whole narration tail into dialogue.
  * @param {string} text
@@ -1070,13 +1086,13 @@ function quoteRanges(text, statuses = []) {
       (text[open] === '"' || OPENING_QUOTES.has(text[open] ?? '')) &&
       blankLineAt(text, at) &&
       !statuses.some(([start, end]) => {
-        const lineStart = at + 1
+        const lineStart = text[at] === '\r' && text[at + 1] === '\n' ? at + 2 : at + 1
         const lineEnd = text.indexOf('\n', lineStart)
         return start < lineEnd && end > lineStart
       })
     ) {
       const lead = paragraphLead(text, at)
-      if (lead !== '"' && !OPENING_QUOTES.has(lead)) {
+      if (lead !== '"' && !OPENING_QUOTES.has(lead) && !paragraphCarriesQuote(text, at)) {
         found.push([open, at])
         open = -1
         continue

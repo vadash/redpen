@@ -41,6 +41,7 @@
  */
 const COMPLEMENTS = new Set(['obj', 'ccomp', 'xcomp'])
 const REATTACH = new Set(['conj', 'advcl'])
+const CONJUNCTS = new Set(['conj'])
 
 /**
  * @param {number} x
@@ -350,7 +351,7 @@ function deprelBase(t) {
  * never promotes unless a kept coordinator still points at it (the
  * `cc` of a surviving conjunct strands when its first conjunct dies).
  * Null when no token in the slice promotes this way.
- * @param {Array<{head: number, deprel: string, upos?: string}>} tokens
+ * @param {Array<{head: number, text?: string, deprel: string, upos?: string}>} tokens
  * @param {ReadonlySet<number>} deleted
  * @param {number} lo
  * @param {number} hi
@@ -360,7 +361,15 @@ function deprelBase(t) {
 function keptArcReason(tokens, deleted, lo, hi, excluded) {
   for (let i = lo; i < hi; i++) {
     const t = tokens[i]
-    if (deleted.has(i) || excluded.has(i) || t.deprel === 'punct' || t.upos === 'PUNCT') continue
+    if (
+      deleted.has(i) ||
+      excluded.has(i) ||
+      t.deprel === 'punct' ||
+      t.upos === 'PUNCT' ||
+      t.text === '*' ||
+      t.text === '_'
+    )
+      continue
     const headIdx = arcHeadAt(t, lo, hi, excluded)
     if (headIdx < 0 || !deleted.has(headIdx)) continue
     const headTok = tokens[headIdx]
@@ -368,7 +377,12 @@ function keptArcReason(tokens, deleted, lo, hi, excluded) {
     if (REATTACH.has(deprelBase(t)) && reHead >= 0 && !deleted.has(reHead)) {
       const strandedCc = tokens.some(
         (child, k) =>
-          !deleted.has(k) && arcHeadAt(child, lo, hi, excluded) === i && deprelBase(child) === 'cc',
+          k >= lo &&
+          k < hi &&
+          !excluded.has(k) &&
+          !deleted.has(k) &&
+          arcHeadAt(child, lo, hi, excluded) === i &&
+          deprelBase(child) === 'cc',
       )
       if (!strandedCc) continue
     }
@@ -450,6 +464,9 @@ function strandedParticleReason(tokens, deleted, lo, hi, excluded) {
     if (headIdx < 0 || deleted.has(headIdx)) continue
     const stranded = tokens.some(
       (child, k) =>
+        k >= lo &&
+        k < hi &&
+        !excluded.has(k) &&
         !deleted.has(k) &&
         arcHeadAt(child, lo, hi, excluded) === headIdx &&
         (child.deprel === 'compound:prt' || child.deprel === 'prt'),
@@ -460,9 +477,32 @@ function strandedParticleReason(tokens, deleted, lo, hi, excluded) {
 }
 
 /**
+ * Whether token `headIdx` has a kept, non-excluded child in the slice
+ * whose deprel base is in `bases`.
+ * @param {Array<{head: number, deprel: string, upos?: string}>} tokens
+ * @param {ReadonlySet<number>} deleted
+ * @param {number} lo
+ * @param {number} hi
+ * @param {ReadonlySet<number>} excluded
+ * @param {number} headIdx
+ * @param {ReadonlySet<string>} bases
+ * @returns {boolean}
+ */
+function hasKeptChildOf(tokens, deleted, lo, hi, excluded, headIdx, bases) {
+  for (let j = lo; j < hi; j++) {
+    const child = tokens[j]
+    if (deleted.has(j) || excluded.has(j)) continue
+    if (arcHeadAt(child, lo, hi, excluded) === headIdx && bases.has(deprelBase(child))) return true
+  }
+  return false
+}
+
+/**
  * Reason to promote when a deleted `obj` or `ccomp` leaves its kept
  * head with no surviving `obj`/`ccomp`/`xcomp` (`signed contracts`
- * minus `contracts` leaves `signed` stranded). Null when no such
+ * minus `contracts` leaves `signed` stranded) and no surviving `conj`
+ * child of the deleted object itself (`kept ledgers and journals`
+ * minus `ledgers and` reattaches `journals`). Null when no such
  * dependent is deleted.
  * @param {Array<{head: number, deprel: string, upos?: string}>} tokens
  * @param {ReadonlySet<number>} deleted
@@ -479,19 +519,9 @@ function deletedObjectReason(tokens, deleted, lo, hi, excluded) {
     if (base !== 'obj' && base !== 'ccomp') continue
     const headIdx = arcHeadAt(t, lo, hi, excluded)
     if (headIdx < 0 || deleted.has(headIdx)) continue
-    let surviving = false
-    for (let j = lo; j < hi; j++) {
-      const child = tokens[j]
-      if (
-        !deleted.has(j) &&
-        !excluded.has(j) &&
-        arcHeadAt(child, lo, hi, excluded) === headIdx &&
-        COMPLEMENTS.has(deprelBase(child))
-      ) {
-        surviving = true
-        break
-      }
-    }
+    const surviving =
+      hasKeptChildOf(tokens, deleted, lo, hi, excluded, headIdx, COMPLEMENTS) ||
+      hasKeptChildOf(tokens, deleted, lo, hi, excluded, i, CONJUNCTS)
     if (!surviving) return 'deleted object of kept verb'
   }
   return null

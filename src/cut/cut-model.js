@@ -239,6 +239,12 @@ const CLAUSE_OPENERS = new Set([
 // home`), not an independent clause, so it sits with the coordinators:
 // a tail starting at `with` needs clause punctuation before it.
 const COORDINATORS = new Set(['and', 'but', 'or', 'nor', 'so', 'yet', 'with'])
+// Temporal subordinators may open a head remainder only when the cut
+// passes the subordinator itself: keeping `as`/`while`/`when` leaves a
+// fragment, and dropping causal or conditional subordinators inverts
+// causality and conditions, so those never split.
+const TEMPORAL_SUBORDINATORS = new Set(['as', 'while', 'when', 'whenever'])
+const AS_CONTINUATIONS = new Set(['if', 'though', 'soon', 'long', 'to'])
 // First kept word of a head remainder must be able to open a sentence:
 // pronoun, determiner, preposition, subordinator, or adverb. A bare verb
 // continuation (`…, dropped to a low rasp.`) is a fragment, not a head cut.
@@ -532,14 +538,17 @@ function headOf(scored) {
   if (!after || !TAIL_PUNCTUATION.has(after.text)) return null
   const remainder = words[last + 1]
   if (!remainder || !opensSentence(remainder)) return null
-  return { start: first.start, end: after.end }
+  const end = headBoundaryEnd(scored, atWord, words, last)
+  if (end < 0 || words.filter((word) => word.start >= end).length < MIN_WORDS_KEPT) return null
+  return { start: first.start, end }
 }
 
 /**
- * End offset of the head boundary after word `last`: past clause
- * punctuation when present, else at the last hot word when the next
- * word (already checked by `opensSentence`) is a bare subordinator.
- * -1 when neither boundary holds.
+ * End offset of the head boundary after word `last`: past a temporal
+ * subordinator when the following word can open the remainder, past
+ * clause punctuation otherwise. -1 when neither boundary holds, and
+ * always -1 before a non-temporal subordinator or coordinator, whose
+ * remainder would be a dependent fragment.
  * @param {ScoredPiece[]} scored
  * @param {Map<ScoredPiece, number>} atWord
  * @param {ScoredPiece[]} words
@@ -547,24 +556,29 @@ function headOf(scored) {
  * @returns {number}
  */
 function headBoundaryEnd(scored, atWord, words, last) {
-  const after = scored[/** @type {number} */ (atWord.get(words[last])) + 1]
-  if (after && TAIL_PUNCTUATION.has(after.text)) {
-    const { end } = after
-    return end
+  const next = words[last + 1]
+  if (!next) return -1
+  const nextWord = next.text.toLowerCase()
+  if (TEMPORAL_SUBORDINATORS.has(nextWord)) {
+    const following = words[last + 2]
+    if (!following || !opensSentence(following)) return -1
+    if (nextWord === 'as' && AS_CONTINUATIONS.has(following.text.toLowerCase())) return -1
+    return next.end
   }
-  const nextWord = /** @type {ScoredPiece} */ (words[last + 1]).text.toLowerCase()
-  if (!CLAUSE_OPENERS.has(nextWord) || COORDINATORS.has(nextWord)) return -1
-  const { end } = /** @type {ScoredPiece} */ (words[last])
-  return end
+  if (CLAUSE_OPENERS.has(nextWord)) return -1
+  const after = scored[/** @type {number} */ (atWord.get(words[last])) + 1]
+  if (after && TAIL_PUNCTUATION.has(after.text)) return after.end
+  return -1
 }
 
 /**
  * Every leading-clause head candidate, primary first: each clause
  * boundary whose leading words read hot and whose remainder can open a
- * sentence. Boundaries are clause punctuation or a bare subordinator
- * (`Her jaw clenched as she walked …` cuts before `as`). `modelHead`
- * commits one only when the isolated remainder (or its core after a
- * tail strip) reads clean.
+ * sentence. Boundaries are clause punctuation or a bare temporal
+ * subordinator cut past itself (`Her jaw clenched as she walked …`
+ * keeps `She walked …`); non-temporal subordinators never split.
+ * `modelHead` commits one only when the isolated remainder (or its
+ * core after a tail strip) reads clean.
  * @param {ScoredPiece[]} scored
  * @returns {{ start: number, end: number }[]}
  */
@@ -609,12 +623,36 @@ const ING_BASE_VERBS = new Set([
 ])
 
 /**
+ * Irregular past-only surfaces: a subjectless, aux-less root in one of
+ * these forms is a fragment (`finally sat down`), never an imperative.
+ */
+const PAST_ONLY_VERBS = new Set([
+  'sat',
+  'stood',
+  'fell',
+  'went',
+  'came',
+  'kept',
+  'held',
+  'took',
+  'felt',
+  'saw',
+  'knew',
+  'left',
+  'made',
+  'said',
+  'told',
+  'gave',
+])
+
+/**
  * Whether the root token at `rootAt` opens a clause with a finite verb.
  * A copular predicate root (`legal` in `It is legal`) accepts through its cop
  * child. A verb or auxiliary root accepts when it carries an aux/cop
  * child, its surface is a base `-ing` verb (`Bring …`), or its surface is
  * not otherwise a bare `-ing` form (`dropping …` with no aux rejects).
- * A noun-phrase root (`her lips right under …`) rejects.
+ * A subjectless past-tense root rejects as a fragment. A noun-phrase
+ * root (`her lips right under …`) rejects.
  * @param {UdToken[]} tokens
  * @param {number} rootAt
  * @returns {boolean}
@@ -626,7 +664,13 @@ function rootHasVerb(tokens, rootAt) {
   if (children.some((token) => token.deprel === 'cop')) return true
   if (root.upos !== 'VERB' && root.upos !== 'AUX') return false
   const auxLike = children.some((token) => token.deprel.startsWith('aux'))
+  const hasSubject = children.some((token) => {
+    const [base] = token.deprel.split(':')
+    return base === 'nsubj' || base === 'csubj' || base === 'expl'
+  })
   const surface = root.text.toLowerCase()
+  if (!auxLike && !hasSubject && (surface.endsWith('ed') || PAST_ONLY_VERBS.has(surface)))
+    return false
   return auxLike || ING_BASE_VERBS.has(surface) || !surface.endsWith('ing')
 }
 
@@ -767,8 +811,8 @@ async function modelSentence(body, score, settings, keptCredit = 0) {
     const headed = await modelHead(body, head, score, keptCredit, partial.top)
     if (headed) return headed
   }
-  return partial.hotCount * 2 > partial.wordCount ||
-    (partial.hotCount >= 4 && partial.hotCount * 3 >= partial.wordCount)
+  return partial.hotCount * 2 >= partial.wordCount ||
+    (partial.hotCount >= 3 && partial.hotCount * 3 >= partial.wordCount)
     ? whole
     : null
 }

@@ -96,7 +96,7 @@ function accumulateProbs(probs, owner, logits, base) {
  * logits sliced back per row. One reply-wide pad would stretch every
  * short sentence to the longest window's length.
  * @param {(input: object) => Promise<{ logits: { data: ArrayLike<number> } }>} network
- * @param {(values: number[], shape: number[]) => object} tensor
+ * @param {(values: BigInt64Array, shape: number[]) => object} tensor
  * @param {{ encode: (text: string, options?: object) => number[], pad_token_id?: number }} tokenizer
  * @param {number} cls
  * @param {number} sep
@@ -114,31 +114,23 @@ async function batchRows(network, tensor, tokenizer, cls, sep, texts) {
   for (let start = 0; start < byLength.length; start += chunkSize) {
     const chunk = byLength.slice(start, start + chunkSize)
     const maxLen = Math.max(...chunk.map((row) => row.ids.length))
-    const padRow = (row, fill) => row.concat(Array(maxLen - row.length).fill(fill))
+    const total = chunk.length * maxLen
+    const inputIds = new BigInt64Array(total)
+    const attentionMask = new BigInt64Array(total)
+    const tokenTypeIds = new BigInt64Array(total)
+    chunk.forEach((row, at) => {
+      const base = at * maxLen
+      row.ids.forEach((id, i) => {
+        inputIds[base + i] = BigInt(id)
+        attentionMask[base + i] = 1n
+      })
+      for (let i = row.ids.length; i < maxLen; i++) inputIds[base + i] = BigInt(pad)
+    })
     // biome-ignore lint/performance/noAwaitInLoops: chunks run sequentially so only one chunk's logits are live at a time
     const { logits } = await network({
-      input_ids: tensor(
-        chunk.flatMap((row) => padRow(row.ids, pad)),
-        [chunk.length, maxLen],
-      ),
-      attention_mask: tensor(
-        chunk.flatMap((row) =>
-          padRow(
-            row.ids.map(() => 1),
-            0,
-          ),
-        ),
-        [chunk.length, maxLen],
-      ),
-      token_type_ids: tensor(
-        chunk.flatMap((row) =>
-          padRow(
-            row.ids.map(() => 0),
-            0,
-          ),
-        ),
-        [chunk.length, maxLen],
-      ),
+      input_ids: tensor(inputIds, [chunk.length, maxLen]),
+      attention_mask: tensor(attentionMask, [chunk.length, maxLen]),
+      token_type_ids: tensor(tokenTypeIds, [chunk.length, maxLen]),
     })
     chunk.forEach((row, at) => {
       accumulateProbs(probs[row.text], row.owner, logits.data, at * maxLen * 2)
@@ -200,7 +192,7 @@ export async function loadScorer(transformers, { onProgress } = {}) {
     progress_callback: onProgress,
   })
   const [cls, sep] = tokenizer.encode('')
-  const tensor = (values, shape) => new Tensor('int64', BigInt64Array.from(values, BigInt), shape)
+  const tensor = (values, shape) => new Tensor('int64', values, shape)
 
   /** @type {import('../core/types.js').Score} */
   const score = async (text) => (await batchRows(network, tensor, tokenizer, cls, sep, [text]))[0]

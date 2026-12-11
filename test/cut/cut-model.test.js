@@ -98,7 +98,7 @@ test('a head cut leaving a copular clause is cut, a bare -ing opener and an abso
 test('a head cut before a bare subordinator and a maybe opener is cut', async () => {
   assert.equal(
     await run('Her jaw clenched as she walked across the room today.', ['Her jaw clenched']),
-    'As she walked across the room today.',
+    'She walked across the room today.',
   )
   assert.equal(
     await run('Her breath hitches badly, maybe she should wait there today.', [
@@ -297,7 +297,7 @@ test('scores under the threshold cut nothing', async () => {
 })
 
 test('a tail is kept when cutting it would leave fewer than three words', async () => {
-  const text = 'He nods, jaw tight. Then he opens the door and walks out into the rain.'
+  const text = 'He nods, jaw tight indeed. Then he opens the door and walks out into the rain.'
   assert.equal(await run(text, ['jaw tight']), text)
 })
 
