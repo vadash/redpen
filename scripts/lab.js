@@ -2,7 +2,7 @@ import { readFile, readdir, stat, writeFile } from 'node:fs/promises'
 import { glob } from 'node:fs/promises'
 import { join } from 'node:path'
 import { DEFAULTS, redpen } from '../src/cut/cut.js'
-import { recordOf } from '../src/app/history.js'
+import { priorTexts, recordOf } from '../src/app/history.js'
 import { scanMarkup } from '../src/core/markup.js'
 import { buildDebugExport } from '../src/app/debug-export.js'
 import { loadScorer } from '../src/cut/model.js'
@@ -82,47 +82,53 @@ function tagBalance(text) {
   return { open, close, balanced: open === close }
 }
 
+/** @typedef {import('../src/core/types.js').ChatMessage} ChatMessage */
+
 /**
  * @param {string} source one `.jsonl` chat export
- * @returns {{ texts: string[], priorTexts: string[], skipped: number }}
+ * @returns {{ texts: string[], parsed: ChatMessage[], targets: number[], skipped: number }}
  */
 function textsOf(source) {
   const texts = []
-  const priorTexts = []
+  /** @type {ChatMessage[]} */
+  const parsed = []
+  const targets = []
   let skipped = 0
-  let ordinal = -1
   for (const line of source.split(LINE_SPLIT)) {
     if (!line.trim()) continue
-    ordinal++
+    /** @type {ChatMessage} */
+    let message
     try {
-      const message = JSON.parse(line)
-      const record = message ? recordOf(message) : null
-      // Target text keeps the legacy replay selection unchanged. Prior
-      // counting sources follow the valid-record rule instead: the recorded
-      // original only while displayed text still equals the recorded result.
-      const text = message ? (record?.original ?? message.mes) : undefined
-      const prior =
-        message && record && message.mes === record.result ? record.original : message?.mes
-      // Eligible semantics mirror the app: the first message in a file is
-      // the greeting, and user, system, and blank messages never count.
-      if (
-        !message ||
-        ordinal === 0 ||
-        message.is_user ||
-        message.is_system ||
-        typeof text !== 'string' ||
-        !text.trim()
-      ) {
-        skipped++
-        continue
-      }
-      texts.push(text)
-      priorTexts.push(typeof prior === 'string' ? prior : text)
+      message = JSON.parse(line)
     } catch {
       skipped++
+      continue
     }
+    if (!message || typeof message !== 'object') {
+      skipped++
+      continue
+    }
+    const parsedIndex = parsed.length
+    parsed.push(message)
+    // Target text keeps the legacy replay selection unchanged. Priors are
+    // computed later by the app's priorTexts over `parsed` (aligned by
+    // `targets`), so eligibility and the valid-record source rule have
+    // exactly one owner.
+    const text = recordOf(message)?.original ?? message.mes
+    if (
+      parsedIndex === 0 ||
+      message.is_user ||
+      message.is_system ||
+      typeof text !== 'string' ||
+      !text.trim()
+    ) {
+      skipped++
+      continue
+    }
+    texts.push(text)
+    targets.push(parsedIndex)
   }
-  return { texts, priorTexts, skipped }
+  return { texts, parsed, targets, skipped }
 }
 
 const byKind = new Map()
@@ -143,7 +149,7 @@ try {
     const paths = await filesOf(input)
     for (const path of paths) {
       files++
-      const { texts, priorTexts: priorSources, skipped } = textsOf(await readFile(path, 'utf8'))
+      const { texts, parsed, targets, skipped } = textsOf(await readFile(path, 'utf8'))
       skippedTotal += skipped
       if (!summaryOnly && paths.length > 1) console.log(`\n== ${path} (${texts.length} messages)`)
       for (const [index, text] of texts.entries()) {
@@ -153,7 +159,7 @@ try {
           text,
           score,
           settings,
-          priorSources.slice(Math.max(0, index - 5), index),
+          priorTexts(parsed, targets[index] ?? 0),
         )
         const balance = tagBalance(after)
         if (after !== text) changed++

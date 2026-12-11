@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
 import { buildDebugExport, builtinListText } from '../../src/app/debug-export.js'
+import { MELODRAMA_FIRST_PATTERNS, MELODRAMA_PATTERNS } from '../../src/lists/list-melodrama.js'
 
 const SETTINGS = {
   enabled: true,
@@ -282,4 +283,20 @@ test('builtinListText contains plain entries, patterns, structural lines and the
   assert.ok(text.includes('=== Legal pack ==='))
   assert.ok(text.includes('=== Body pack ==='))
   assert.ok(text.includes('=== Structural tropes ==='))
+})
+
+test('builtinListText separates first-hit and repeat-gated melodrama entries', () => {
+  const text = builtinListText()
+  const packAt = text.indexOf('=== Melodrama pack ===')
+  const firstHitAt = text.indexOf('first-hit:', packAt)
+  const repeatAt = text.indexOf('repeat-gated:', packAt)
+  const bodyAt = text.indexOf('=== Body pack ===', packAt)
+  assert.ok(packAt >= 0 && firstHitAt > packAt && repeatAt > firstHitAt && bodyAt > repeatAt)
+  const [firstEntry] = MELODRAMA_FIRST_PATTERNS
+  const [repeatEntry] = MELODRAMA_PATTERNS
+  assert.ok(firstEntry && repeatEntry)
+  const firstEntryAt = text.indexOf(firstEntry)
+  const repeatEntryAt = text.indexOf(repeatEntry)
+  assert.ok(firstEntryAt > firstHitAt && firstEntryAt < repeatAt, 'first-hit entry under first-hit')
+  assert.ok(repeatEntryAt > repeatAt && repeatEntryAt < bodyAt, 'repeat entry under repeat-gated')
 })

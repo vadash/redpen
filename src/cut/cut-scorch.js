@@ -365,27 +365,21 @@ function noteGateKey(gate, match, at) {
 }
 
 /**
- * Gate identities from one prior reply, noted into `gate` at priors index
- * `at`. Detection mirrors current matching minus the ignore list.
+ * Gate identities from one prior reply, at priors index `at`. Detection
+ * mirrors current matching minus the ignore list. Returns a fresh map so
+ * callers can parse priors concurrently and merge in priors order.
  * @param {string} priorText
  * @param {Settings} settings
  * @param {Matcher[]} repeatMatchers
  * @param {TierLookup} lookup
  * @param {boolean} bodyPackOn
- * @param {Map<string, number>} gate
  * @param {number} at
- * @returns {Promise<void>}
+ * @returns {Promise<Map<string, number>>}
  */
-async function notePriorGateKeys(
-  priorText,
-  settings,
-  repeatMatchers,
-  lookup,
-  bodyPackOn,
-  gate,
-  at,
-) {
-  if (typeof priorText !== 'string' || !priorText.trim()) return
+async function gateKeysOfPrior(priorText, settings, repeatMatchers, lookup, bodyPackOn, at) {
+  /** @type {Map<string, number>} */
+  const gate = new Map()
+  if (typeof priorText !== 'string' || !priorText.trim()) return gate
   const lane = parseMarkup(priorText, {
     opaqueTags: settings.opaqueTags,
     scorchOpaque: settings.scorchOpaque,
@@ -401,9 +395,9 @@ async function notePriorGateKeys(
       noteGateKey(gate, match, at)
     }
   }
-  if (lookup.repeatLemmaPack.size === 0 && !bodyPackOn) return
+  if (lookup.repeatLemmaPack.size === 0 && !bodyPackOn) return gate
   const found = textPieces(masked).filter((piece) => piece.word)
-  if (found.length === 0) return
+  if (found.length === 0) return gate
   const ranges = sentences(masked).filter((range) =>
     found.some((piece) => piece.start >= range.start && piece.start < range.end),
   )
@@ -435,6 +429,7 @@ async function notePriorGateKeys(
     annotateTier(match, masked.slice(match.start, match.end), lookup, gate)
     noteGateKey(gate, match, at)
   }
+  return gate
 }
 
 /**
@@ -460,12 +455,17 @@ async function tierLemmaSets(custom, firstWords, tiers, wantLemmas) {
   const firstLemmas = await lemmaSetOf(firstWords)
   /** @type {Map<string, string>} */
   const repeatLemmaPack = new Map()
-  for (const pack of [...new Set(tiers.repeat.map(({ pack: owner }) => owner))]) {
-    // biome-ignore lint/performance/noAwaitInLoops: pack lemma parses are cached and pack order decides identity winners
-    const packLemmas = await lemmaSetOf(
-      tiers.repeat.filter(({ pack: owner }) => owner === pack).map(({ entry }) => entry),
-    )
-    for (const typed of packLemmas)
+  const packs = [...new Set(tiers.repeat.map(({ pack: owner }) => owner))]
+  const packLemmasList = await Promise.all(
+    packs.map((pack) =>
+      lemmaSetOf(
+        tiers.repeat.filter(({ pack: owner }) => owner === pack).map(({ entry }) => entry),
+      ),
+    ),
+  )
+  // Pack order decides identity winners, so apply results in pack order.
+  for (const [at, pack] of packs.entries()) {
+    for (const typed of packLemmasList[at] ?? [])
       if (!repeatLemmaPack.has(typed)) repeatLemmaPack.set(typed, pack)
   }
   const unionLemmas = new Set([...customLemmas, ...firstLemmas, ...repeatLemmaPack.keys()])
@@ -537,10 +537,15 @@ async function repeatGateKeys(priors, settings, repeatMatchers, lookup, bodyPack
   /** @type {Map<string, number>} */
   const gate = new Map()
   if (repeatMatchers.length === 0 && lookup.repeatLemmaPack.size === 0 && !bodyPackOn) return gate
-  for (const [at, priorText] of priors.entries()) {
-    // biome-ignore lint/performance/noAwaitInLoops: priors are read in order so each identity keeps its first priors index
-    await notePriorGateKeys(priorText, settings, repeatMatchers, lookup, bodyPackOn, gate, at)
-  }
+  // Priors parse concurrently; identities merge in priors order so each
+  // key keeps its first index, exactly as sequential reading did.
+  const perPrior = await Promise.all(
+    priors.map((priorText, at) =>
+      gateKeysOfPrior(priorText, settings, repeatMatchers, lookup, bodyPackOn, at),
+    ),
+  )
+  for (const [at, local] of perPrior.entries())
+    for (const key of local.keys()) if (!gate.has(key)) gate.set(key, at)
   return gate
 }
 
