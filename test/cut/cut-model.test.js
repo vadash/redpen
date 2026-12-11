@@ -2,7 +2,14 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { DEFAULTS, redpen } from '../../src/cut/cut.js'
 import { pieces } from '../../src/core/text.js'
-import { assertSpanInvariant, batchedScorer, modelRun, run, scorer } from '../scorer.js'
+import {
+  assertSpanInvariant,
+  batchedScorer,
+  fakeUdParse,
+  modelRun,
+  run,
+  scorer,
+} from '../scorer.js'
 
 const bothText =
   "Heart hammering against her ribs, she locked the door, letting out a breath she didn't know she was holding."
@@ -50,6 +57,13 @@ test('a head cut leaving a verb-phrase fragment is left alone, a quantified subj
   assert.equal(
     await run('Her voice drops, nothing comes out today.', ['Her voice drops']),
     'Nothing comes out today.',
+  )
+})
+
+test('a head cut leaving a base -ing imperative is cut', async () => {
+  assert.equal(
+    await run('Her voice drops, Bring the cup here today now.', ['Her voice drops']),
+    'Bring the cup here today now.',
   )
 })
 
@@ -486,6 +500,45 @@ test('a UD asset failure in a head remainder aborts instead of failing open', as
     ),
     (error) => error === assetError,
   )
+})
+
+test('a head remainder accepts a verb root behind a punct root', async () => {
+  const udParse = async (/** @type {string[]} */ texts) =>
+    texts.map((text) =>
+      text.startsWith('Take')
+        ? [
+            { text: ',', start: 0, end: 1, head: 0, deprel: 'punct', upos: 'PUNCT' },
+            { text: 'Take', start: 1, end: 5, head: 0, deprel: 'root', upos: 'VERB' },
+            { text: 'cup', start: 6, end: 9, head: 2, deprel: 'obj', upos: 'NOUN' },
+          ]
+        : [],
+    )
+  const score = scorer(['Her voice drops'], 0.999, udParse)
+  const result = await redpen('Her voice drops, Take the cup here today now.', score, {
+    ...DEFAULTS,
+    useDefaultWords: false,
+    customWords: '',
+    maxCutFraction: 1,
+  })
+  assert.equal(result.text, 'Take the cup here today now.')
+})
+
+test('head remainder UD checks batch into one parse call', async () => {
+  /** @type {string[][]} */
+  const calls = []
+  const counting = (/** @type {string[]} */ texts) => {
+    calls.push([...texts])
+    return fakeUdParse(texts)
+  }
+  const score = scorer(['Her breath hitches, she drops badly'], 0.999, counting)
+  const result = await redpen(
+    'Her breath hitches, she drops badly, it is legal here today now.',
+    score,
+    { ...DEFAULTS, useDefaultWords: false, customWords: '', maxCutFraction: 1 },
+  )
+  assert.equal(result.text, 'She drops badly, it is legal here today now.')
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0]?.length, 2)
 })
 
 test('a tail at a bare with-opener is kept, after clause punctuation is cut', async () => {

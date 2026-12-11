@@ -311,6 +311,25 @@ test('hit candidates cover entry, bare word, and raw pattern or trope forms', ()
   )
 })
 
+test('hit candidates cover consonant-y verb past forms both ways', () => {
+  assert.ok(
+    hitCandidateKeys({ text: 'classified', source: 'word', entry: 'word:classify' }).includes(
+      'word:classify',
+    ),
+  )
+  assert.ok(
+    hitCandidateKeys({ text: 'classify', source: 'word', entry: 'word:classify' }).includes(
+      'word:classified',
+    ),
+  )
+  assert.ok(
+    hitCandidateKeys({ text: 'denied', source: 'word', entry: 'word:deny' }).includes('word:deny'),
+  )
+  assert.ok(
+    hitCandidateKeys({ text: 'deny', source: 'word', entry: 'word:deny' }).includes('word:denied'),
+  )
+})
+
 test('hitsIntersect matches entry and bare forms, never a bare kind', () => {
   const lemmaHit = { text: 'filed', source: 'lemma', lemma: 'V:file', entry: 'lemma:V:file' }
   for (const changed of [['lemma:V:file'], ['word:file'], ['file'], ['V:file']])

@@ -17,6 +17,7 @@
 /** @typedef {{ kind: 'sentence', score: number } | { kind: 'tail' | 'head', score: number, start: number, end: number } | { kind: 'both', score: number, head: { start: number, end: number }, tail: { start: number, end: number } }} SentenceDecision */
 /** @typedef {import('../core/types.js').ReadonlyRange} ReadonlyRange */
 /** @typedef {import('../core/types.js').UdParse} UdParse */
+/** @typedef {import('../core/types.js').UdToken} UdToken */
 
 import { CLOSING_QUOTES, LANES, OPENING_QUOTES, parseMarkup } from '../core/markup.js'
 import { HAS_WORD, mergeRanges, sentences } from '../core/text.js'
@@ -543,30 +544,53 @@ function headCandidates(scored) {
 }
 
 /**
- * Whether the kept remainder after a head span opens a clause with a
- * finite verb, judged by the UD root of the remainder text. A copular
- * predicate root (`legal` in `It is legal`) accepts through its cop
- * child. A verb or auxiliary root accepts when it carries an aux/cop
- * child or its surface is not a bare `-ing` form (`dropping …` with no
- * aux rejects). A noun-phrase root (`her lips right under …`) rejects.
- * @param {string} body
- * @param {ScoredPiece[]} remainder
- * @param {UdParse} [udParse]
- * @returns {Promise<boolean>}
+ * Base verbs whose surface ends in `ing` without being a gerund
+ * (`Bring the cup.`): a bare `-ing` root rejects as a fragment, these accept.
  */
-async function remainderHasVerb(body, remainder, udParse) {
-  const [first] = remainder
-  if (!first) return false
-  if (!udParse) throw new Error('redpen: score.udParse is required for a head remainder check')
-  const [tokens] = await udParse([body.slice(first.start)])
-  const rootAt = tokens.findIndex((token) => token.head === 0)
-  if (rootAt < 0) return false
+const ING_BASE_VERBS = new Set([
+  'bring',
+  'cling',
+  'fling',
+  'ring',
+  'sing',
+  'sling',
+  'spring',
+  'sting',
+  'string',
+  'swing',
+  'wring',
+])
+
+/**
+ * Whether the root token at `rootAt` opens a clause with a finite verb.
+ * A copular predicate root (`legal` in `It is legal`) accepts through its cop
+ * child. A verb or auxiliary root accepts when it carries an aux/cop
+ * child, its surface is a base `-ing` verb (`Bring …`), or its surface is
+ * not otherwise a bare `-ing` form (`dropping …` with no aux rejects).
+ * A noun-phrase root (`her lips right under …`) rejects.
+ * @param {UdToken[]} tokens
+ * @param {number} rootAt
+ * @returns {boolean}
+ */
+function rootHasVerb(tokens, rootAt) {
   const root = tokens[rootAt]
+  if (!root || root.deprel === 'punct' || root.upos === 'PUNCT') return false
   const children = tokens.filter((token) => token.head === rootAt + 1)
   if (children.some((token) => token.deprel === 'cop')) return true
   if (root.upos !== 'VERB' && root.upos !== 'AUX') return false
   const auxLike = children.some((token) => token.deprel.startsWith('aux'))
-  return auxLike || !root.text.toLowerCase().endsWith('ing')
+  const surface = root.text.toLowerCase()
+  return auxLike || ING_BASE_VERBS.has(surface) || !surface.endsWith('ing')
+}
+
+/**
+ * Whether any root of a remainder parse opens a clause with a finite verb.
+ * The MST may root several tokens; punctuation roots never count.
+ * @param {UdToken[]} tokens
+ * @returns {boolean}
+ */
+function tokensHaveVerb(tokens) {
+  return tokens.some((token, at) => token.head === 0 && rootHasVerb(tokens, at))
 }
 
 /**
@@ -649,19 +673,25 @@ async function partialCuts(body, scored, settings, keptCredit, udParse) {
     settings.cutTails
   const tails = partiallyHot ? tailCandidates(scored, keptCredit) : []
   const headSpans = partiallyHot ? headCandidates(scored) : []
-  const heads = (
-    await Promise.all(
-      headSpans.map(async (span) =>
-        (await remainderHasVerb(
-          body,
-          words.filter((w) => w.start >= span.end),
-          udParse,
-        ))
-          ? span
-          : null,
-      ),
-    )
-  ).flatMap((span) => (span ? [span] : []))
+  const remainders = headSpans.map((span) => words.filter((w) => w.start >= span.end))
+  const texts = remainders.map((remainder) => {
+    const [first] = remainder
+    return first ? body.slice(first.start) : null
+  })
+  /** @type {Map<number, UdToken[]>} */
+  const parses = new Map()
+  const live = texts.flatMap((text, at) => (text === null ? [] : [{ text, at }]))
+  if (live.length > 0) {
+    if (!udParse) throw new Error('redpen: score.udParse is required for a head remainder check')
+    const parsed = await udParse(live.map((entry) => entry.text))
+    live.forEach((entry, at) => {
+      parses.set(entry.at, parsed[at] ?? [])
+    })
+  }
+  const heads = headSpans.filter((_, at) => {
+    const tokens = parses.get(at)
+    return tokens ? tokensHaveVerb(tokens) : false
+  })
   return { top, wordCount: words.length, hotCount: hotWords.length, tails, heads }
 }
 

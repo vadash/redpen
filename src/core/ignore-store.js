@@ -8,6 +8,7 @@
 
 import pluralize from '../../3rdparty/pluralize-esm-9.0.5.mjs'
 const TYPED_LEMMA = /^([NV]):(.*)$/iu
+const CONSONANT_Y = /[^aeiou]y$/u
 
 /**
  * @param {string} text
@@ -141,6 +142,7 @@ function verbForms(stem) {
   forms.add(pluralOf(stem))
   forms.add(endsE ? `${stem}d` : `${stem}ed`)
   forms.add(`${stem}${last}ed`)
+  if (CONSONANT_Y.test(stem)) forms.add(`${stem.slice(0, -1)}ied`)
   forms.add(endsE ? `${stem.slice(0, -1)}ing` : `${stem}ing`)
   forms.add(`${stem}${last}ing`)
   return [...forms]
@@ -162,10 +164,15 @@ function verbStems(word) {
     if (stem.length > 2 && stem.charAt(stem.length - 1) === stem.charAt(stem.length - 2))
       stems.add(stem.slice(0, -1))
   }
-  if (word.length > 4 && word.endsWith('ing')) addStem(word.slice(0, -3))
+  if (word.length > 3 && word.endsWith('ied')) addStem(`${word.slice(0, -3)}y`)
+  else if (word.length > 4 && word.endsWith('ing')) addStem(word.slice(0, -3))
   else if (word.length > 3 && word.endsWith('ed')) addStem(word.slice(0, -2))
   return stems
 }
+
+const WORD_VARIANT_CACHE_LIMIT = 1024
+/** @type {Map<string, string[]>} */
+const wordVariantCache = new Map()
 
 /**
  * Singular and plural forms of a single word, plus its verb family:
@@ -177,6 +184,8 @@ function verbStems(word) {
 function wordVariants(word) {
   const normalized = normalizeWordKey(word)
   if (!normalized) return []
+  const cached = wordVariantCache.get(normalized)
+  if (cached) return cached
   /** @type {Set<string>} */
   const variants = new Set([normalized])
   const singulars = singularsOf(normalized)
@@ -186,7 +195,14 @@ function wordVariants(word) {
     if (plural) variants.add(plural)
     for (const stem of verbStems(singular)) for (const form of verbForms(stem)) variants.add(form)
   }
-  return [...variants]
+  const result = [...variants]
+  while (wordVariantCache.size >= WORD_VARIANT_CACHE_LIMIT) {
+    const oldest = wordVariantCache.keys().next().value
+    if (oldest === undefined) break
+    wordVariantCache.delete(oldest)
+  }
+  wordVariantCache.set(normalized, result)
+  return result
 }
 
 /**
@@ -213,9 +229,15 @@ function hitCandidateKeys(hit) {
   if (!hit.entry) return []
   /** @type {string[]} */
   const keys = []
+  /** @type {Set<string>} */
+  const seen = new Set()
   /** @param {string[]} add */
   const push = (...add) => {
-    for (const key of add) if (key && !keys.includes(key)) keys.push(key)
+    for (const key of add) {
+      if (!key || seen.has(key)) continue
+      seen.add(key)
+      keys.push(key)
+    }
   }
   /**
    * Cross-kind candidates for one word/phrase variant. -- the word, its bare

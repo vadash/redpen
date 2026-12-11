@@ -39,7 +39,7 @@
  * @property {string} deprel
  * @property {string} [upos]
  */
-const REATTACH = new Set(['conj', 'advcl', 'acl'])
+const REATTACH = new Set(['conj', 'advcl'])
 
 /**
  * @param {number} x
@@ -319,16 +319,18 @@ function decodeUD(wordVecs, H) {
 }
 
 /**
- * Head index of `t` inside `[lo, hi)`, or -1 when the head is root
- * or outside the slice.
+ * Head index of `t` inside `[lo, hi)`, or -1 when the head is root,
+ * outside the slice, or excluded from the slice.
  * @param {{head: number}} t
  * @param {number} lo
  * @param {number} hi
+ * @param {ReadonlySet<number>} [excluded]
  * @returns {number}
  */
-function arcHeadAt(t, lo, hi) {
+function arcHeadAt(t, lo, hi, excluded) {
   if (t.head === 0) return -1
   const at = t.head - 1
+  if (excluded?.has(at)) return -1
   return at >= lo && at < hi ? at : -1
 }
 
@@ -344,22 +346,31 @@ function deprelBase(t) {
 /**
  * Reason to promote when a kept token hangs from a deleted head and
  * cannot reattach: a reattach-kind dependent with a surviving head
- * never promotes. Null when no token in the slice promotes this way.
- * @param {Array<{head: number, deprel: string}>} tokens
+ * never promotes unless a kept coordinator still points at it (the
+ * `cc` of a surviving conjunct strands when its first conjunct dies).
+ * Null when no token in the slice promotes this way.
+ * @param {Array<{head: number, deprel: string, upos?: string}>} tokens
  * @param {ReadonlySet<number>} deleted
  * @param {number} lo
  * @param {number} hi
+ * @param {ReadonlySet<number>} excluded
  * @returns {string | null}
  */
-function keptArcReason(tokens, deleted, lo, hi) {
+function keptArcReason(tokens, deleted, lo, hi, excluded) {
   for (let i = lo; i < hi; i++) {
     const t = tokens[i]
-    if (deleted.has(i) || t.deprel === 'punct') continue
-    const headIdx = arcHeadAt(t, lo, hi)
+    if (deleted.has(i) || excluded.has(i) || t.deprel === 'punct' || t.upos === 'PUNCT') continue
+    const headIdx = arcHeadAt(t, lo, hi, excluded)
     if (headIdx < 0 || !deleted.has(headIdx)) continue
     const headTok = tokens[headIdx]
-    const reHead = arcHeadAt(headTok, lo, hi)
-    if (REATTACH.has(deprelBase(t)) && reHead >= 0 && !deleted.has(reHead)) continue
+    const reHead = arcHeadAt(headTok, lo, hi, excluded)
+    if (REATTACH.has(deprelBase(t)) && reHead >= 0 && !deleted.has(reHead)) {
+      const strandedCc = tokens.some(
+        (child, k) =>
+          !deleted.has(k) && arcHeadAt(child, lo, hi, excluded) === i && deprelBase(child) === 'cc',
+      )
+      if (!strandedCc) continue
+    }
     return `kept ${t.deprel} head deleted`
   }
   return null
@@ -368,17 +379,18 @@ function keptArcReason(tokens, deleted, lo, hi) {
 /**
  * Reason to promote when a deleted subject belongs to a kept head.
  * Null when no deleted token in the slice is such a subject.
- * @param {Array<{head: number, deprel: string}>} tokens
+ * @param {Array<{head: number, deprel: string, upos?: string}>} tokens
  * @param {ReadonlySet<number>} deleted
  * @param {number} lo
  * @param {number} hi
+ * @param {ReadonlySet<number>} excluded
  * @returns {string | null}
  */
-function deletedSubjectReason(tokens, deleted, lo, hi) {
+function deletedSubjectReason(tokens, deleted, lo, hi, excluded) {
   for (let i = lo; i < hi; i++) {
     const t = tokens[i]
-    if (!deleted.has(i)) continue
-    const headIdx = arcHeadAt(t, lo, hi)
+    if (!deleted.has(i) || excluded.has(i)) continue
+    const headIdx = arcHeadAt(t, lo, hi, excluded)
     if (headIdx < 0 || deleted.has(headIdx)) continue
     if (deprelBase(t) === 'nsubj' || deprelBase(t) === 'csubj')
       return 'deleted subject of kept head'
@@ -390,23 +402,58 @@ function deletedSubjectReason(tokens, deleted, lo, hi) {
  * Reason to promote when a deleted copula belongs to a predicate with
  * a kept subject. Null when no deleted token in the slice is such a
  * copula.
- * @param {Array<{head: number, deprel: string}>} tokens
+ * @param {Array<{head: number, deprel: string, upos?: string}>} tokens
  * @param {ReadonlySet<number>} deleted
  * @param {number} lo
  * @param {number} hi
+ * @param {ReadonlySet<number>} excluded
  * @returns {string | null}
  */
-function deletedCopulaReason(tokens, deleted, lo, hi) {
+function deletedCopulaReason(tokens, deleted, lo, hi, excluded) {
   for (let i = lo; i < hi; i++) {
     const t = tokens[i]
-    if (!deleted.has(i) || t.deprel !== 'cop') continue
-    const headIdx = arcHeadAt(t, lo, hi)
+    if (!deleted.has(i) || excluded.has(i) || t.deprel !== 'cop') continue
+    const headIdx = arcHeadAt(t, lo, hi, excluded)
     if (headIdx < 0 || deleted.has(headIdx)) continue
     for (let j = lo; j < hi; j++) {
       const s = tokens[j]
-      if (arcHeadAt(s, lo, hi) === headIdx && deprelBase(s) === 'nsubj' && !deleted.has(j))
+      if (
+        arcHeadAt(s, lo, hi, excluded) === headIdx &&
+        deprelBase(s) === 'nsubj' &&
+        !deleted.has(j)
+      )
         return 'deleted copula of predicate'
     }
+  }
+  return null
+}
+
+/**
+ * Reason to promote when a deleted object or oblique strands a kept
+ * phrasal particle of the same verb (`picked up the cup` minus `cup`
+ * leaves `picked up`). Null when no such particle survives.
+ * @param {Array<{head: number, deprel: string, upos?: string}>} tokens
+ * @param {ReadonlySet<number>} deleted
+ * @param {number} lo
+ * @param {number} hi
+ * @param {ReadonlySet<number>} excluded
+ * @returns {string | null}
+ */
+function strandedParticleReason(tokens, deleted, lo, hi, excluded) {
+  for (let i = lo; i < hi; i++) {
+    const t = tokens[i]
+    if (!deleted.has(i) || excluded.has(i)) continue
+    const base = deprelBase(t)
+    if (base !== 'obj' && base !== 'obl') continue
+    const headIdx = arcHeadAt(t, lo, hi, excluded)
+    if (headIdx < 0 || deleted.has(headIdx)) continue
+    const stranded = tokens.some(
+      (child, k) =>
+        !deleted.has(k) &&
+        arcHeadAt(child, lo, hi, excluded) === headIdx &&
+        (child.deprel === 'compound:prt' || child.deprel === 'prt'),
+    )
+    if (stranded) return 'particle stranded by deleted object'
   }
   return null
 }
@@ -415,20 +462,25 @@ function deletedCopulaReason(tokens, deleted, lo, hi) {
  * Promote a cut when a surviving clause loses the token it hangs from.
  * Only tokens inside the slice count. A head outside the slice counts as
  * root, so a quote fragment does not promote on a head the caller left out.
- * @param {Array<{head: number, deprel: string}>} tokens 0-based, head 0=root else 1-based
+ * `excluded` indices (fallen quotes inside the slice) never judge as
+ * dependents and count as outside heads, while kept tokens either side
+ * of an excluded run still judge arcs between themselves.
+ * @param {Array<{head: number, deprel: string, upos?: string}>} tokens 0-based, head 0=root else 1-based
  * @param {ReadonlySet<number>} deleted 0-based token indices proposed for deletion
  * @param {number} [sliceStart] first token index of the slice
  * @param {number} [sliceEnd] slice end, exclusive
+ * @param {ReadonlySet<number>} [excluded] token indices left out of the slice
  * @returns {{promote: boolean, reason: string}}
  */
-function arcRule(tokens, deleted, sliceStart = 0, sliceEnd = tokens.length) {
+function arcRule(tokens, deleted, sliceStart = 0, sliceEnd = tokens.length, excluded = new Set()) {
   if (tokens.length === 0) return { promote: false, reason: '' }
   const lo = Math.max(0, sliceStart)
   const hi = Math.min(tokens.length, sliceEnd)
   const reason =
-    keptArcReason(tokens, deleted, lo, hi) ??
-    deletedSubjectReason(tokens, deleted, lo, hi) ??
-    deletedCopulaReason(tokens, deleted, lo, hi)
+    keptArcReason(tokens, deleted, lo, hi, excluded) ??
+    deletedSubjectReason(tokens, deleted, lo, hi, excluded) ??
+    deletedCopulaReason(tokens, deleted, lo, hi, excluded) ??
+    strandedParticleReason(tokens, deleted, lo, hi, excluded)
   return reason ? { promote: true, reason } : { promote: false, reason: '' }
 }
 

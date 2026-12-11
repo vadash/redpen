@@ -18,9 +18,10 @@ const HEADS_SPEC = new URL(
   import.meta.url,
 ).href
 
-const TOKEN_RE = /[\w]+(?:['’][\w]+)*|[^\w\s]/gu
+const TOKEN_RE = /[\p{L}\p{M}\p{N}_]+(?:['’][\p{L}\p{M}\p{N}_]+)*|[^\s\p{L}\p{M}\p{N}_]/gu
 const CONTRACTION = /(n['’]t|['’](?:s|re|ve|ll|m|d))$/iu
 const MAX_PIECES = 512
+const WORD_CACHE_LIMIT = 4096
 const BATCH_SIZE = 8
 
 /**
@@ -59,50 +60,52 @@ async function loadHeads() {
     return loaded.default
   } catch {
     const response = await fetch(HEADS_SPEC)
+    if (!response.ok)
+      throw new Error(`redpen: failed to load UD heads (${response.status} ${response.statusText})`)
     return response.json()
   }
 }
 
 /**
- * Piece ids and per-word spans for one text. Spans group `##`
- * continuation pieces with the word they continue.
- * @param {{ encode: (text: string, options?: object) => number[], tokenize: (text: string) => string[] }} tokenizer
+ * @param {Map<string, number[]>} cache
+ * @param {string} word
+ * @param {number[]} pieceIds
+ */
+function rememberIds(cache, word, pieceIds) {
+  cache.set(word, pieceIds)
+  while (cache.size > WORD_CACHE_LIMIT) {
+    const oldest = cache.keys().next().value
+    if (oldest === undefined) break
+    cache.delete(oldest)
+  }
+}
+/**
+ * Piece ids and per-word spans for one text. Each word encodes alone
+ * (cached per surface): a whole-sentence encode cannot align its
+ * pieces with `splitWords` on contractions, and a word whose pieces
+ * encode to nothing (bare symbol, variation selector) gets an empty
+ * span at the current offset so later spans never shift.
+ * @param {{ encode: (text: string, options?: object) => number[] }} tokenizer
  * @param {number} cls
  * @param {number} sep
- * @param {string} text
  * @param {Word[]} words
+ * @param {Map<string, number[]>} cache word surface to piece ids
  * @returns {Prepared}
  */
-function prepareWords(tokenizer, cls, sep, text, words) {
-  const ids = tokenizer.encode(text)
-  const pieces = tokenizer.tokenize(text)
-  /** @type {Array<[number, number]> | null} */
-  let spans = null
-  if (pieces && pieces.length === ids.length - 2) {
-    /** @type {Array<[number, number]>} */
-    const grouped = []
-    let wi = -1
-    pieces.forEach((piece, p) => {
-      if (p === 0 || !piece.startsWith('##')) wi++
-      if (wi >= 0) {
-        const span = grouped[wi]
-        if (!span) grouped[wi] = [p + 1, p + 2]
-        else span[1] = p + 2
-      }
-    })
-    if (grouped.length === words.length) spans = grouped
-  }
-  if (!spans) {
-    spans = []
-    ids.length = 0
-    ids.push(cls)
-    for (const word of words) {
-      const pieceIds = tokenizer.encode(word.text, { add_special_tokens: false })
-      spans.push([ids.length, ids.length + Math.max(1, pieceIds.length)])
-      ids.push(...pieceIds)
+function prepareWords(tokenizer, cls, sep, words, cache) {
+  const ids = [cls]
+  /** @type {Array<[number, number]>} */
+  const spans = []
+  for (const word of words) {
+    let pieceIds = cache.get(word.text)
+    if (!pieceIds) {
+      pieceIds = tokenizer.encode(word.text, { add_special_tokens: false })
+      rememberIds(cache, word.text, pieceIds)
     }
-    ids.push(sep)
+    spans.push([ids.length, ids.length + pieceIds.length])
+    ids.push(...pieceIds)
   }
+  ids.push(sep)
   let kept = words
   if (ids.length > MAX_PIECES) {
     ids.length = MAX_PIECES
@@ -117,7 +120,8 @@ function prepareWords(tokenizer, cls, sep, text, words) {
       keptSpans.push(span)
       kept.push(words[i])
     })
-    spans = keptSpans
+    spans.length = 0
+    spans.push(...keptSpans)
   }
   return { words: kept, ids, spans }
 }
@@ -136,6 +140,8 @@ export async function loadUdParser(transformers) {
   const pad = tokenizer.pad_token_id ?? 0
   const tensor = (values, shape) => new Tensor('int64', BigInt64Array.from(values, BigInt), shape)
 
+  /** @type {Map<string, number[]>} */
+  const wordCache = new Map()
   /** @type {UdParse} */
   const udParse = async (texts) => {
     try {
@@ -146,7 +152,7 @@ export async function loadUdParser(transformers) {
       texts.forEach((text, at) => {
         const words = splitWords(text)
         if (words.length === 0) return
-        active.push({ ...prepareWords(tokenizer, cls, sep, text, words), at })
+        active.push({ ...prepareWords(tokenizer, cls, sep, words, wordCache), at })
       })
       const byLength = [...active].sort((a, b) => b.ids.length - a.ids.length)
       for (let start = 0; start < byLength.length; start += BATCH_SIZE) {
@@ -195,3 +201,4 @@ export async function loadUdParser(transformers) {
   }
   return udParse
 }
+export { prepareWords, splitWords }

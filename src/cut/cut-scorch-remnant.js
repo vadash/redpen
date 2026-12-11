@@ -130,7 +130,10 @@ function trimsCommaClause(sentence, context, inSentence) {
  * as deleted, so a comma-clause trim cannot promote from inside the
  * clause it removes, even beside a non-comma match. `sliceExcludes`
  * drops token ranges from the slice (fallen quotes leave the outside
- * remainder judged on outside tokens only).
+ * remainder judged on outside tokens only): excluded indices go to
+ * `arcRule` directly, so an excluded quote token can never promote the
+ * outside remainder, while outside tokens either side of the quote
+ * still judge arcs between themselves.
  * @param {Sentence} range
  * @param {ScorchContext} context
  * @param {Match[]} removed
@@ -149,9 +152,14 @@ function arcPromotes(range, context, removed, sliceExcludes = []) {
   const slice = []
   /** @type {Set<number>} */
   const deleted = new Set()
+  /** @type {Set<number>} */
+  const excluded = new Set()
   tokens.forEach((token, index) => {
     if (token.start < range.start || token.end > range.end) return
-    if (sliceExcludes.some(([start, end]) => token.start >= start && token.end <= end)) return
+    if (sliceExcludes.some(([start, end]) => token.start >= start && token.end <= end)) {
+      excluded.add(index)
+      return
+    }
     slice.push(index)
     const hit = removed.some(
       (match) =>
@@ -163,16 +171,9 @@ function arcPromotes(range, context, removed, sliceExcludes = []) {
     if (hit) deleted.add(index)
   })
   if (slice.length === 0) return false
-  // Excluded ranges break the slice into runs: judge each run on its own
-  // tokens so an excluded quote token between two outside runs can never
-  // promote through a deleted outside head.
-  let [from] = slice
-  for (let pos = 1; pos <= slice.length; pos++) {
-    if (pos < slice.length && slice[pos] === slice[pos - 1] + 1) continue
-    if (arcRule(tokens, deleted, from, (slice[pos - 1] ?? 0) + 1).promote) return true
-    from = slice[pos]
-  }
-  return false
+  const from = slice[0] ?? 0
+  const to = (slice.at(-1) ?? 0) + 1
+  return arcRule(tokens, deleted, from, to, excluded).promote
 }
 
 /**

@@ -676,8 +676,18 @@ function structuralInSentence(text, terms) {
  */
 async function nlpFactory() {
   loading ??= import(WINK_PATH)
-  const loaded = await loading
-  return loaded.default
+  try {
+    const loaded = await loading
+    return loaded.default
+  } catch (error) {
+    // Asset failures carry one marker so callers abort instead of
+    // failing open on a missing parse, matching the UD loader.
+    if (error !== null && typeof error === 'object') {
+      const marked = /** @type {{ code?: string }} */ (error)
+      if (marked.code === undefined) marked.code = 'REDPEN_ASSET'
+    }
+    throw error
+  }
 }
 
 /**

@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import * as transformers from '@huggingface/transformers'
 import { loadScorer } from '../../src/cut/model.js'
 import { arcRule, decodeUD } from '../../src/scorch/ud-decode.js'
+import { prepareWords, splitWords } from '../../src/scorch/ud.js'
 
 const score = await loadScorer(transformers)
 test('arcRule promotes a kept token whose head was deleted', () => {
@@ -34,6 +35,110 @@ test('arcRule skips a conj token that can reattach to a kept head', () => {
     { head: 0, deprel: 'root' },
   ]
   assert.deepEqual(arcRule(tokens, new Set([1])), { promote: false, reason: '' })
+})
+
+test('arcRule promotes a conjunct stranded behind its coordinator', () => {
+  const tokens = [
+    { head: 2, deprel: 'nsubj' },
+    { head: 0, deprel: 'root' },
+    { head: 2, deprel: 'obj' },
+    { head: 5, deprel: 'cc' },
+    { head: 3, deprel: 'conj' },
+    { head: 2, deprel: 'advmod' },
+  ]
+  assert.deepEqual(arcRule(tokens, new Set([2])), {
+    promote: true,
+    reason: 'kept conj head deleted',
+  })
+})
+
+test('arcRule promotes an acl whose noun head was deleted', () => {
+  const tokens = [
+    { head: 2, deprel: 'nsubj' },
+    { head: 0, deprel: 'root' },
+    { head: 2, deprel: 'obj' },
+    { head: 3, deprel: 'acl:relcl' },
+  ]
+  assert.deepEqual(arcRule(tokens, new Set([2])), {
+    promote: true,
+    reason: 'kept acl:relcl head deleted',
+  })
+})
+
+test('arcRule skips a PUNCT token mislabeled dep', () => {
+  const tokens = [
+    { head: 0, deprel: 'root' },
+    { head: 1, deprel: 'dep', upos: 'PUNCT' },
+  ]
+  assert.deepEqual(arcRule(tokens, new Set([0])), { promote: false, reason: '' })
+})
+
+test('arcRule promotes when a deleted object strands a particle', () => {
+  const tokens = [
+    { head: 2, deprel: 'nsubj' },
+    { head: 0, deprel: 'root' },
+    { head: 2, deprel: 'compound:prt' },
+    { head: 2, deprel: 'obj' },
+  ]
+  assert.deepEqual(arcRule(tokens, new Set([3])), {
+    promote: true,
+    reason: 'particle stranded by deleted object',
+  })
+})
+
+test('arcRule excluded tokens never judge but outside arcs still do', () => {
+  const tokens = [
+    { head: 2, deprel: 'nsubj' },
+    { head: 0, deprel: 'root' },
+    { head: 2, deprel: 'obj' },
+    { head: 2, deprel: 'dep' },
+    { head: 6, deprel: 'cc' },
+    { head: 3, deprel: 'conj' },
+  ]
+  assert.deepEqual(arcRule(tokens, new Set([2]), 0, 6, new Set([3])), {
+    promote: true,
+    reason: 'kept conj head deleted',
+  })
+  const hanging = [
+    { head: 0, deprel: 'root' },
+    { head: 1, deprel: 'obj' },
+    { head: 2, deprel: 'nsubj' },
+  ]
+  assert.deepEqual(arcRule(hanging, new Set(), 0, 3, new Set([1])), {
+    promote: false,
+    reason: '',
+  })
+})
+
+test('splitWords keeps accented letters inside one token', () => {
+  const text = "José drank café, naïve O'Brien didn't."
+  const words = splitWords(text)
+  assert.deepEqual(
+    words.map((word) => word.text),
+    ['José', 'drank', 'café', ',', 'naïve', "O'Brien", 'did', "n't", '.'],
+  )
+  for (const word of words) assert.equal(text.slice(word.start, word.end), word.text)
+})
+
+test('prepareWords keeps spans aligned past a zero-piece word', () => {
+  /** @type {Record<string, number[]>} */
+  const idsOf = { She: [11], '❤': [12], '\uFE0F': [], waited: [13] }
+  const tokenizer = { encode: (/** @type {string} */ text) => idsOf[text] ?? [99] }
+  /** @type {Map<string, number[]>} */
+  const cache = new Map()
+  const prepared = prepareWords(tokenizer, 101, 102, splitWords('She \u2764\uFE0F waited.'), cache)
+  assert.deepEqual(prepared.ids, [101, 11, 12, 13, 99, 102])
+  assert.deepEqual(prepared.spans, [
+    [1, 2],
+    [2, 3],
+    [3, 3],
+    [3, 4],
+    [4, 5],
+  ])
+  assert.deepEqual(
+    prepared.words.map((word) => word.text),
+    ['She', '❤', '\uFE0F', 'waited', '.'],
+  )
 })
 
 test('arcRule promotes when a deleted subject leaves a kept head', () => {
@@ -135,4 +240,22 @@ test('arcRule promotes the Kennedi C32 cut at redeem', async () => {
   const hit = tokens.findIndex((token) => token.text === 'redeem')
   assert.ok(hit >= 0)
   assert.equal(arcRule(tokens, new Set([hit])).promote, true)
+})
+
+test('udParse keeps accented words as single tokens', async () => {
+  assert.ok(score.udParse)
+  const text = 'José drank café au lait today.'
+  const [tokens] = await score.udParse([text])
+  assert.ok(tokens.some((token) => token.text === 'José'))
+  const cafe = tokens.find((token) => token.text === 'café')
+  assert.ok(cafe)
+  assert.equal(text.slice(cafe.start, cafe.end), 'café')
+})
+
+test('udParse round-trips offsets past an emoji variation selector', async () => {
+  assert.ok(score.udParse)
+  const text = 'She waited \u2764\uFE0F there today.'
+  const [tokens] = await score.udParse([text])
+  for (const token of tokens) assert.equal(text.slice(token.start, token.end), token.text)
+  assert.ok(tokens.some((token) => token.text === 'there'))
 })
