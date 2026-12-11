@@ -247,7 +247,9 @@ function scheduleRecut(changedKeys) {
 
 /**
  * Drain queued ignore edits into re-cuts. Keys queued while a pass runs are
- * picked up by the loop, so no edit is lost to the busy guard.
+ * picked up by the loop, so no edit is lost to the busy guard. A batch
+ * aborted by a chat change or a failure is requeued and the timer re-armed,
+ * so its keys retry after the debounce instead of stranding.
  */
 async function recutRecent() {
   if (recutBusy) return
@@ -257,15 +259,24 @@ async function recutRecent() {
     while (epoch === chatEpoch && recutQueued.size > 0) {
       const keys = [...recutQueued]
       recutQueued.clear()
-      // biome-ignore lint/performance/noAwaitInLoops: queued batches run in order so stamps apply in edit order
-      await recutKeys(keys, epoch)
+      try {
+        // biome-ignore lint/performance/noAwaitInLoops: queued batches run in order so stamps apply in edit order
+        await recutKeys(keys, epoch)
+      } catch (error) {
+        for (const key of keys) recutQueued.add(key)
+        reportError(
+          error,
+          'Redpen could not re-cut recent messages:',
+          'Redpen could not re-cut recent messages.',
+        )
+        break
+      }
+      if (epoch !== chatEpoch) {
+        for (const key of keys) recutQueued.add(key)
+        break
+      }
     }
-  } catch (error) {
-    reportError(
-      error,
-      'Redpen could not re-cut recent messages:',
-      'Redpen could not re-cut recent messages.',
-    )
+    if (recutQueued.size > 0) scheduleRecut([])
   } finally {
     recutBusy = false
   }
@@ -316,11 +327,13 @@ async function recutKeys(changedKeys, epoch) {
 async function recutOne({ index, message, record }, score, options, epoch) {
   if (epoch !== chatEpoch) return 'abort'
   if (context().chat[index] !== message) return 'skip'
+  if (message.mes !== record.result) return 'skip'
   const mesAtStart = message.mes
   const swipeAtStart = swipeIndex(message)
   const probe = { mes: record.original }
   const status = await processMessage(probe, score, options, index)
   if (epoch !== chatEpoch) return 'abort'
+  if (context().chat[index] !== message) return 'skip'
   if (message.mes !== mesAtStart || swipeIndex(message) !== swipeAtStart) return 'skip'
   if (status !== 'cut' && status !== 'clean') return 'skip'
   if (probe.mes === mesAtStart) return 'skip'
