@@ -187,6 +187,7 @@ const COPULA_WORDS = new Set(['is', 'are', 'was', 'were', 'be', 'been', 'being',
 const COPULA_PREFIX = /^(?:seem|feel|look|sound)/u
 const CONTRACTION_FRAGMENTS = new Set(['s', 're', 'm'])
 const NP_CONTINUATION_TAGS = new Set(['Noun', 'Adjective', 'Adverb', 'Ordinal', 'Value', 'Date'])
+const NP_OBJECT_TAGS = new Set(['Noun', 'Pronoun', 'Ordinal', 'Value', 'Date', 'Gerund'])
 
 /**
  * Whether a kept piece can be a copula heading a predicate: a `Copula`
@@ -324,7 +325,7 @@ function strandsSubject(sentence, context, inSentence, match) {
       candidate.tags.some((tag) => tag === 'Noun' || tag === 'Pronoun'),
   )
   if (!removedNoun) return false
-  const [clauseStart] = clauseBounds(context, sentence, match.start, match.end)
+  const [clauseStart, clauseEnd] = clauseBounds(context, sentence, match.start, match.end)
   const before = found.filter(
     (candidate) =>
       candidate.start >= clauseStart &&
@@ -332,6 +333,28 @@ function strandsSubject(sentence, context, inSentence, match) {
       !removedBy(candidate, inSentence),
   )
   if (strandsVerblessClause(sentence, context, match, before, after)) return true
+  // The match deleted the clause-initial subject (a kept coordinator
+  // before it is no subject) and the remainder opens with a
+  // preposition phrase: `Her chest heaves [in the bra …]`,
+  // `… and she tips her head [to give you …]`. No kept finite verb in
+  if (after.tags.includes('Preposition') || after.text.toLowerCase() === 'to') {
+    const keptSubject = before.some(
+      (candidate) =>
+        candidate.tags.includes('Verb') ||
+        (candidate.tags.includes('Pronoun') && !candidate.tags.includes('Possessive')),
+    )
+    if (!keptSubject) {
+      const keptInClause = found.filter(
+        (candidate) =>
+          candidate.start >= clauseStart &&
+          candidate.end <= clauseEnd &&
+          candidate.start >= sentence.start &&
+          candidate.end <= sentence.end &&
+          !removedBy(candidate, inSentence),
+      )
+      if (!hasFiniteVerb(keptInClause)) return true
+    }
+  }
   if (!after.tags.some((tag) => tag === 'Verb' || tag === 'Auxiliary')) return false
   if (isHomographAdjunct(before, after)) return true
   if (before.some((candidate) => candidate.tags.includes('Verb'))) return false
@@ -405,6 +428,14 @@ function strandsFollowing(sentence, context, inSentence, match, piece, head) {
   // (`that's a  I just invented`, `The bill snaps shut`) strands it.
   // Time adverbials tag as Date in compromise and continue it.
   if (detLike && !after.tags.some((tag) => NP_CONTINUATION_TAGS.has(tag))) return true
+  // A preposition head needs a noun-shaped object: `one of [loosely]`
+  // strands `of` before the adverb.
+  if (
+    !detLike &&
+    head.tags.includes('Preposition') &&
+    !after.tags.some((tag) => NP_OBJECT_TAGS.has(tag))
+  )
+    return true
   // A plural noun/verb ambiguous word tagged as a noun (`the receipt
   // finishes printing` tags `finishes` as a noun compound) hides the
   // verb: the remainder has no finite verb before a kept gerund.

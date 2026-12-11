@@ -204,6 +204,24 @@ function isHotRun(run) {
     run.every((piece) => hot(piece) || TAIL_FILLER.has(piece.text.toLowerCase()))
   )
 }
+/**
+ * Start of a clause-opener tail. A coordinator right before the opener
+ * belongs to the tail too: cutting at `when` would strand `…, and.`
+ * behind it, so the start walks back over the coordinator (and the
+ * punctuation before it, when there is one).
+ * @param {ScoredPiece[]} scored
+ * @param {ScoredPiece[]} words
+ * @param {number} w
+ * @param {ScoredPiece} first
+ * @returns {number}
+ */
+function openerTailStart(scored, words, w, first) {
+  const prevWord = words[w - 1]
+  if (!prevWord || !COORDINATORS.has(prevWord.text.toLowerCase())) return first.start
+  const beforePrev = scored[scored.indexOf(prevWord) - 1]
+  if (beforePrev && TAIL_PUNCTUATION.has(beforePrev.text)) return beforePrev.start
+  return prevWord.start
+}
 
 /**
  * Tail span starting at word index `w`, or null when the suffix after `w`
@@ -224,7 +242,7 @@ function tailSpanAt(scored, words, w) {
   if (before && TAIL_PUNCTUATION.has(before.text)) return { start: before.start, end }
   const firstWord = first.text.toLowerCase()
   if (CLAUSE_OPENERS.has(firstWord) && !COORDINATORS.has(firstWord))
-    return { start: first.start, end }
+    return { start: openerTailStart(scored, words, w, first), end }
   const opener = words[w - 1]
   const openerWord = opener?.text.toLowerCase()
   if (opener && openerWord && (CLAUSE_OPENERS.has(openerWord) || openerWord === 'with')) {
