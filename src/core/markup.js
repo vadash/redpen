@@ -970,6 +970,7 @@ function frozenRanges(ranges) {
 }
 
 export {
+  BLOCK_TAGS,
   LANES,
   parseMarkup,
   removeRanges,

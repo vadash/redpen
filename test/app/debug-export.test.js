@@ -321,6 +321,29 @@ test('remainder: tail model cut shows the surviving head; head and whole cuts om
   assert.equal(wholeDoc.includes('→'), false)
 })
 
+test('remainder: partial cut with empty survivor still emits the remainder line', () => {
+  const original = 'The quick clause survived intact.'
+  const doc = exportWith([
+    item(
+      0,
+      0,
+      record(original, [
+        {
+          kind: 'scorch',
+          removed: original,
+          span: sentenceSpan(original, original),
+          why: {
+            hits: [{ text: 'quick', source: 'word', entry: 'word:quick', pack: 'body' }],
+            verdict: 'partial',
+            guards: [],
+          },
+        },
+      ]),
+    ),
+  ])
+  assert.ok(doc.includes('C1 scorch partial body word:quick\n→ ""'))
+})
+
 test('tags: inline stripped, br becomes newline, block tags become blank line', () => {
   const brOriginal = 'First <em>line</em> here.<br>Second line follows.'
   const secondAt = brOriginal.indexOf('Second')
@@ -385,6 +408,26 @@ test('stream: a span overlapping no sentence stands alone', () => {
 
   assert.ok(doc.includes('⟦C1⟧hidden words stay⟦/⟧'))
   assert.ok(doc.includes('C1 scorch whole body word:hidden'))
+})
+
+test('stream: ownerless span inside an emitted group still stands alone', () => {
+  const original = SENTENCES.join(' ')
+  const [, firstEnd] = sentenceSpan(original, SENTENCES[1])
+  const [threeAt] = sentenceSpan(original, SENTENCES[2])
+  const doc = exportWith([
+    item(
+      0,
+      0,
+      record(original, [
+        { kind: 'sentence', score: 0.9, removed: 'Three', span: [threeAt, threeAt + 5] },
+        { kind: 'sentence', score: 0.9, removed: ' ', span: [firstEnd, firstEnd + 1] },
+      ]),
+    ),
+  ])
+
+  assert.ok(doc.includes('…\n⟦C1⟧⟦/⟧'))
+  assert.equal(doc.split('⟦C1⟧').length - 1, 1)
+  assert.ok(doc.includes('⟦C2⟧Three⟦/⟧'))
 })
 
 test('dictionary: patterns used twice get Pn lines, single-use stays inline, per-cut dedup counts once', () => {
@@ -588,7 +631,7 @@ test('summary: whole/partial, repeat-gated, guards and distinct-pack counts', ()
                 },
               ],
               verdict: 'partial',
-              guards: ['below'],
+              guards: ['below', 'dangling'],
               keptPieces: 1,
               keptContent: 1,
             },
@@ -601,7 +644,7 @@ test('summary: whole/partial, repeat-gated, guards and distinct-pack counts', ()
 
   assert.ok(
     doc.includes(
-      'redpen v9.0.0 · messages=3 cutMessages=1 cuts=2 · scorch=2 · whole=1 partial=1 · repeat-gated=1\nguards: fraction=1 below=1 dangling=1 · packs: clerical=1 legal=2',
+      'redpen v9.0.0 · messages=3 cutMessages=1 cuts=2 · scorch=2 · whole=1 partial=1 · repeat-gated=1\nguards: dangling=2 fraction=1 below=1 · packs: legal=2 clerical=1 counting=0 quips=0 melodrama=0 body=0 erotica=0 custom=0',
     ),
   )
 })

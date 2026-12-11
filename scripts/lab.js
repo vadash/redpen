@@ -204,7 +204,9 @@ try {
     })
     await writeFile(debugOut, out, 'utf8')
     const totals = exportableCutCounts(debugItemsTyped)
-    console.log(`debug export: ${debugOut} (${totals.cuts} cuts in ${totals.cutMessages} messages)`)
+    console.log(
+      `debug export: ${debugOut} (${totals.cuts} cuts in ${totals.cutMessages} messages, ${new Date().toISOString()})`,
+    )
   }
 } catch (error) {
   console.error('Lab failed:', error)

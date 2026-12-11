@@ -26,9 +26,10 @@ import {
   effectiveOpaqueTags,
   splitList,
 } from '../lists/lists.js'
-import { LANES, parseMarkup, scanMarkup } from '../core/markup.js'
+import { BLOCK_TAGS, LANES, parseMarkup, scanMarkup } from '../core/markup.js'
 import { STRUCTURAL_DESCRIPTIONS } from '../scorch/pos.js'
 import { sentences } from '../core/text.js'
+import { DEFAULTS } from '../cut/cut.js'
 
 /** @typedef {import('../core/types.js').Range} Range */
 /** @typedef {import('../core/types.js').WhyHit} WhyHit */
@@ -53,25 +54,7 @@ import { sentences } from '../core/text.js'
  * @property {ExportItem[]} items
  * @property {ExportSettings} settings Partial settings allowed: absent fields fall back to engine defaults in the settings line.
  * @property {number} messages Scanned message count, printed as-is.
- * @typedef {Object} ExportSettings
- * @property {number} [threshold]
- * @property {number} [maxCutFraction]
- * @property {number} [scorchFallback]
- * @property {boolean} [cutSentences]
- * @property {boolean} [cutTails]
- * @property {boolean} [useDefaultWords]
- * @property {boolean} [scorchOpaque]
- * @property {string[]} [ignoredKeys]
- * @property {string | string[]} [opaqueTags]
- * @property {boolean} [useDefaultOpaqueTags]
- * @property {string | string[]} [customOpaqueTags]
- * @property {boolean} [packClerical]
- * @property {boolean} [packLegal]
- * @property {boolean} [packCounting]
- * @property {boolean} [packQuips]
- * @property {boolean} [packMelodrama]
- * @property {boolean} [packBody]
- * @property {boolean} [packErotica]
+ * @typedef {Partial<import('../core/types.js').Settings>} ExportSettings
  * @typedef {Object} NumberedCut
  * @property {number} num Global C# in span order per reply, input order across replies.
  * @property {string} kind
@@ -106,11 +89,6 @@ const PROMPT = [
   'For every cut decide correct (slop, or fragment left by a word cut) or wrong (good prose cut, or broken remainder).',
   'Reply ONLY with the WRONG list first — `C#: <one-line reason>` — then `ok: <count>`. Cite C# exactly; invent no cuts.',
 ]
-// Literal copies of the engine defaults so a partial settings object still
-// renders a complete numerics line without importing the cut engine here.
-const DEFAULT_THRESHOLD = 0.95
-const DEFAULT_MAX_FRACTION = 0.3
-const DEFAULT_FALLBACK = 0.35
 const KIND_ORDER = ['sentence', 'tail', 'head', 'both', 'scorch']
 const PACK_ORDER = [
   'clerical',
@@ -135,48 +113,6 @@ const PACK_SETTING_KEYS = [
 // Guard names in why-report order for the summary line; why lines keep the
 // stored order, which the producer already emits in this order.
 const GUARD_ORDER = ['fraction', 'below', 'dangling', 'verb-stranded', 'hud-capped', 'comma-trim']
-// Mirrors the block tag set in markup so a block edge becomes a blank line
-// in the stream; `br` is handled separately as a single newline.
-const BLOCK_TAGS = new Set([
-  'address',
-  'article',
-  'aside',
-  'blockquote',
-  'dd',
-  'details',
-  'div',
-  'dl',
-  'dt',
-  'fieldset',
-  'figcaption',
-  'figure',
-  'footer',
-  'form',
-  'h1',
-  'h2',
-  'h3',
-  'h4',
-  'h5',
-  'h6',
-  'header',
-  'hr',
-  'li',
-  'main',
-  'nav',
-  'ol',
-  'p',
-  'pre',
-  'section',
-  'summary',
-  'table',
-  'tbody',
-  'td',
-  'tfoot',
-  'th',
-  'thead',
-  'tr',
-  'ul',
-])
 // Stands in for a `<br>` newline while remainder whitespace collapses, so
 // only br newlines survive collapsing (original newlines do not).
 const BR_SENTINEL = '\u0001'
@@ -369,11 +305,11 @@ function overlapsSentence(sentence, span) {
  * @param {Sentence[]} found
  * @param {TagPiece[]} pieces
  * @param {Range} span
- * @returns {string}
+ * @returns {string | null} Null when no sentence overlaps; empty when nothing survives.
  */
 function remainderOf(original, found, pieces, span) {
   const sentence = found.find((candidate) => overlapsSentence(candidate, span))
-  if (!sentence) return ''
+  if (!sentence) return null
   const raw = sliceWalk(original, sentence.start, sentence.end, pieces, null, span, true)
   let trimmed = raw.replace(/\s+/gu, ' ')
   while (trimmed.startsWith(BR_SENTINEL) || trimmed.startsWith(' ')) trimmed = trimmed.slice(1)
@@ -423,31 +359,26 @@ function emittedRuns(found, numbered) {
 /**
  * The reply stream: sentences touched by any cut plus one neighbour on
  * each side, each sentence once, disjoint groups separated by a standalone
- * gap line. A cut overlapping no sentence stands alone (unless it falls in
- * the whitespace inside an emitted group, where the walk marks it inline).
+ * gap line. A cut overlapping no sentence stands alone on its own line.
  * @param {PreparedReply} reply
  * @returns {string}
  */
 function streamOf(reply) {
   const { found, numbered, original, pieces } = reply
+  const owned = numbered.filter((cut) =>
+    found.some((sentence) => overlapsSentence(sentence, cut.span)),
+  )
   /** @type {Array<{ start: number, text: string }>} */
   const groups = []
-  /** @type {Range[]} */
-  const groupRanges = []
   for (const [firstIndex, lastIndex] of emittedRuns(found, numbered)) {
     const first = found[firstIndex]
     const last = found[lastIndex]
     if (!first || !last) continue
-    groupRanges.push([first.start, last.end])
-    const text = tidyStream(
-      sliceWalk(original, first.start, last.end, pieces, numbered, null, false),
-    )
+    const text = tidyStream(sliceWalk(original, first.start, last.end, pieces, owned, null, false))
     if (text) groups.push({ start: first.start, text })
   }
   for (const cut of numbered) {
-    if (found.some((sentence) => overlapsSentence(sentence, cut.span))) continue
-    const insideGroup = groupRanges.some(([start, end]) => start < cut.span[1] && cut.span[0] < end)
-    if (insideGroup) continue
+    if (owned.includes(cut)) continue
     const raw = sliceWalk(original, cut.span[0], cut.span[1], pieces, null, null, false)
     groups.push({ start: cut.span[0], text: `⟦C${cut.num}⟧${tidyStream(raw)}⟦/⟧` })
   }
@@ -538,7 +469,7 @@ function whyLinesOf(reply, dictionary, fallback) {
       (cut.kind === 'scorch' && cut.why?.verdict === 'partial') || cut.kind === 'tail'
     if (!wantsRemainder) continue
     const remainder = remainderOf(reply.original, reply.found, reply.pieces, cut.span)
-    if (remainder) lines.push(`→ "${remainder}"`)
+    if (remainder !== null) lines.push(`→ "${remainder}"`)
   }
   return lines
 }
@@ -553,6 +484,31 @@ function orderedKeys(counts, order) {
   const known = order.filter((key) => counts.has(key))
   const rest = [...counts.keys()].filter((key) => !order.includes(key)).sort()
   return [...known, ...rest]
+}
+
+/**
+ * Counts joined in descending count order, ties by `order` position then
+ * name. With `includeAll`, every name in `order` appears even at zero.
+ * @param {ReadonlyMap<string, number>} counts
+ * @param {string[]} order
+ * @param {boolean} includeAll
+ * @returns {string}
+ */
+function rankedCounts(counts, order, includeAll) {
+  const names = includeAll
+    ? [...order, ...[...counts.keys()].filter((key) => !order.includes(key))]
+    : [...counts.keys()]
+  const rank = (/** @type {string} */ key) => {
+    const at = order.indexOf(key)
+    return at < 0 ? order.length : at
+  }
+  return names
+    .sort(
+      (a, b) =>
+        (counts.get(b) ?? 0) - (counts.get(a) ?? 0) || rank(a) - rank(b) || a.localeCompare(b),
+    )
+    .map((key) => `${key}=${counts.get(key) ?? 0}`)
+    .join(' ')
 }
 
 /**
@@ -572,9 +528,9 @@ function countText(counts, order) {
  */
 function settingsLineOf(settings) {
   const parts = [
-    `thr=${numOr(settings.threshold, DEFAULT_THRESHOLD).toFixed(2)}`,
-    `maxFrac=${numOr(settings.maxCutFraction, DEFAULT_MAX_FRACTION).toFixed(2)}`,
-    `fallback=${numOr(settings.scorchFallback, DEFAULT_FALLBACK).toFixed(2)}`,
+    `thr=${numOr(settings.threshold, DEFAULTS.threshold).toFixed(2)}`,
+    `maxFrac=${numOr(settings.maxCutFraction, DEFAULTS.maxCutFraction).toFixed(2)}`,
+    `fallback=${numOr(settings.scorchFallback, DEFAULTS.scorchFallback).toFixed(2)}`,
   ]
   const packsOff = PACK_SETTING_KEYS.filter(([key]) => settings[key] === false).map(
     ([, name]) => name,
@@ -677,7 +633,7 @@ export function exportableCutCounts(items) {
  */
 export function buildDebugExport(input) {
   const settings = settingsOf(input.settings)
-  const fallback = numOr(settings.scorchFallback, DEFAULT_FALLBACK)
+  const fallback = numOr(settings.scorchFallback, DEFAULTS.scorchFallback)
   const opaqueTags = effectiveOpaqueTags(settings)
   /** @type {PreparedReply[]} */
   const replies = []
@@ -729,10 +685,10 @@ export function buildDebugExport(input) {
   /** @type {string[]} */
   const secondLine = []
   if (tally.guardCounts.size > 0) {
-    secondLine.push(`guards: ${countText(tally.guardCounts, GUARD_ORDER)}`)
+    secondLine.push(`guards: ${rankedCounts(tally.guardCounts, GUARD_ORDER, false)}`)
   }
   if (tally.packCounts.size > 0)
-    secondLine.push(`packs: ${countText(tally.packCounts, PACK_ORDER)}`)
+    secondLine.push(`packs: ${rankedCounts(tally.packCounts, PACK_ORDER, true)}`)
   if (secondLine.length > 0) lines.push(secondLine.join(' · '))
   lines.push(settingsLineOf(settings))
   if (dictionary.size > 0) {
