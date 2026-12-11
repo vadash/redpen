@@ -361,22 +361,18 @@ const PATTERN_CASES = [
   ['pupils dilated', 'His pupils dilated in the dim light.', 'pupils dilated'],
   ['glassy eyes', 'Her glassy eyes stared past him.', 'glassy eyes'],
   ['eyes looked glassy', 'His eyes looked glassy in the photograph.', 'eyes looked glassy'],
-  ['she sighed', 'She sighed as she folded the letter.', 'she sighed'],
-  ['she shuddered', 'She shuddered at the touch of his hand.', 'she shuddered'],
   ['hands trembled', 'His hands trembled as he signed the paper.', 'hands trembled'],
-  ['she blushed', 'She blushed when he mentioned the letter.', 'she blushed'],
-  ['he sweated', 'He sweated through his shirt in the heat.', 'he sweated'],
   ['palms were sweaty', 'His palms were sweaty as he reached for the key.', 'palms were sweaty'],
   ['heart fluttered', 'Her heart fluttered when she saw him.', 'heart fluttered'],
   ['went limp', 'She went limp in his arms.', 'went limp'],
-  ['jolted through', 'Pain jolted through her arm.', 'jolted through'],
+  ['jolted through her spine', 'Pain jolted through her spine.', 'jolted through her spine'],
   ['muscles went taut', 'His muscles went taut under his shirt.', 'muscles went taut'],
   ['sculpted body', 'His sculpted body gleamed in the light.', 'sculpted body'],
 ]
 
 test('pattern cases cover every body pattern entry', () => {
   assert.equal(PATTERN_CASES.length, BODY_PATTERNS.length)
-  assert.equal(PATTERN_CASES.length, 111)
+  assert.equal(PATTERN_CASES.length, 107)
 })
 
 for (const [label, sentence, anchor] of PATTERN_CASES) {
