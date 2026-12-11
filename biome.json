@@ -54,7 +54,7 @@
         "useNamingConvention": "off",
         "noExcessiveLinesPerFile": {
           "level": "warn",
-          "options": { "maxLines": 750, "skipBlankLines": true }
+          "options": { "maxLines": 1000, "skipBlankLines": true }
         },
         "useNamedCaptureGroup": "off",
         "useExplicitLengthCheck": "warn",

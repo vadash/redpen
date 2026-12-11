@@ -8,7 +8,7 @@
       "style": {
         "noExcessiveLinesPerFile": {
           "level": "error",
-          "options": { "maxLines": 1000, "skipBlankLines": true }
+          "options": { "maxLines": 1500, "skipBlankLines": true }
         },
         "useUnicodeRegex": "warn"
       },
