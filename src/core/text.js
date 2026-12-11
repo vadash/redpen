@@ -5,7 +5,7 @@
 /** @typedef {import('./types.js').Piece} Piece */
 /** @typedef {import('./types.js').Sentence} Sentence */
 
-import { eng } from '../3rdparty/stopwords-eng-3.1.5.js'
+import { eng } from '../../3rdparty/stopwords-eng-3.1.5.js'
 /** @type {Intl.Segmenter | undefined} */
 let SENTENCE_SEGMENTER
 

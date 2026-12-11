@@ -2,14 +2,14 @@
 
 // The scorch decision: per-sentence partial-versus-whole verdicts over
 // the match context (scorch-match.js) and guard checks (scorch-guards.js).
-/** @typedef {import('../types.js').Range} Range */
-/** @typedef {import('../types.js').ReadonlyRange} ReadonlyRange */
-/** @typedef {import('../types.js').Sentence} Sentence */
-/** @typedef {import('../types.js').Settings} Settings */
-/** @typedef {import('../types.js').ScorchDecision} ScorchDecision */
-/** @typedef {import('../types.js').ScorchWhy} ScorchWhy */
-/** @typedef {import('../types.js').Match} Match */
-/** @typedef {import('../types.js').ScorchContext} ScorchContext */
+/** @typedef {import('../core/types.js').Range} Range */
+/** @typedef {import('../core/types.js').ReadonlyRange} ReadonlyRange */
+/** @typedef {import('../core/types.js').Sentence} Sentence */
+/** @typedef {import('../core/types.js').Settings} Settings */
+/** @typedef {import('../core/types.js').ScorchDecision} ScorchDecision */
+/** @typedef {import('../core/types.js').ScorchWhy} ScorchWhy */
+/** @typedef {import('../core/types.js').Match} Match */
+/** @typedef {import('../core/types.js').ScorchContext} ScorchContext */
 
 import { core, coreSpan, lowercaseAfter, overlapsGuarded, trailingQuote } from './cut-text.js'
 import {
@@ -20,7 +20,7 @@ import {
   removedBy,
 } from '../scorch/scorch-guards.js'
 import { scorchContext } from '../scorch/scorch-match.js'
-import { contains, mergeRanges, sentences, subtractRanges } from '../text.js'
+import { contains, mergeRanges, sentences, subtractRanges } from '../core/text.js'
 const QUOTE_END_PUNCTUATION = /[.!?,…]/u
 
 /**

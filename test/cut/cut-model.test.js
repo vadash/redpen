@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { DEFAULTS, redpen } from '../../src/cut/cut.js'
-import { pieces } from '../../src/text.js'
+import { pieces } from '../../src/core/text.js'
 import { assertSpanInvariant, batchedScorer, modelRun, run, scorer } from '../scorer.js'
 
 const bothText =

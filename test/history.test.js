@@ -564,7 +564,7 @@ test('processAll stops between messages when cancelled', async () => {
   assert.equal(recordOf(third), null)
 })
 
-/** @param {string} result @param {Array<import('../src/types.js').WhyHit> | null} hits @returns {{ mes: string, is_user: boolean }} */
+/** @param {string} result @param {Array<import('../src/core/types.js').WhyHit> | null} hits @returns {{ mes: string, is_user: boolean }} */
 function recordedMessage(result, hits, original = `${result} original tail`) {
   const message = { mes: result, is_user: false }
   writeRecord(message, {

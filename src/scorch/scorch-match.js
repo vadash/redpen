@@ -2,20 +2,20 @@
 // Scorch matching: listed-word, lemma, and structural matches assembled
 // into the per-reply context the guard verdicts decide on.
 
-/** @typedef {import('../types.js').Range} Range */
-/** @typedef {import('../types.js').ReadonlyRange} ReadonlyRange */
-/** @typedef {import('../types.js').Piece} Piece */
-/** @typedef {import('../types.js').Settings} Settings */
-/** @typedef {import('../types.js').MatchSource} MatchSource */
-/** @typedef {import('../types.js').Match} Match */
-/** @typedef {import('../types.js').ScorchContext} ScorchContext */
-/** @typedef {import('../types.js').Matcher} Matcher */
+/** @typedef {import('../core/types.js').Range} Range */
+/** @typedef {import('../core/types.js').ReadonlyRange} ReadonlyRange */
+/** @typedef {import('../core/types.js').Piece} Piece */
+/** @typedef {import('../core/types.js').Settings} Settings */
+/** @typedef {import('../core/types.js').MatchSource} MatchSource */
+/** @typedef {import('../core/types.js').Match} Match */
+/** @typedef {import('../core/types.js').ScorchContext} ScorchContext */
+/** @typedef {import('../core/types.js').Matcher} Matcher */
 
-import { lemmaKey, normalizeWordKey, patternKey, tropeKey, wordKey } from '../ignore-store.js'
+import { lemmaKey, normalizeWordKey, patternKey, tropeKey, wordKey } from '../core/ignore-store.js'
 import { builtinWords, escapeLiteral, regexOf, splitList, structuralPacks } from '../lists/lists.js'
-import { LANES, parseMarkup } from '../markup.js'
+import { LANES, parseMarkup } from '../core/markup.js'
 import { analyzeSentences, entryLemmas } from './pos.js'
-import { pieces, sentences } from '../text.js'
+import { pieces, sentences } from '../core/text.js'
 const SINGLE_WORD = /^[\p{L}\p{N}]+$/u
 const LEMMA_PREFIX = /^[NV]:/u
 /**

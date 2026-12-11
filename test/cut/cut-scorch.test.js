@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { DEFAULTS, redpen } from '../../src/cut/cut.js'
-import { pieces } from '../../src/text.js'
+import { pieces } from '../../src/core/text.js'
 import { trailingQuote } from '../../src/cut/cut-text.js'
 import { assertSpanInvariant, run, scorch } from '../scorer.js'
 

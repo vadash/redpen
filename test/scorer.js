@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { DEFAULTS, redpen } from '../src/cut/cut.js'
-import { pieces } from '../src/text.js'
+import { pieces } from '../src/core/text.js'
 
 const scorer =
   (hot, prob = 0.999) =>

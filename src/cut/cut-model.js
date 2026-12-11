@@ -2,24 +2,24 @@
 
 // The model lane: scored-piece spans (tail, head, whole sentence), the
 // per-sentence decision, and the batched pre-score behind `modelCuts`.
-/** @typedef {import('../types.js').Range} Range */
-/** @typedef {import('../types.js').Score} Score */
-/** @typedef {import('../types.js').ScoredPiece} ScoredPiece */
-/** @typedef {import('../types.js').Sentence} Sentence */
-/** @typedef {import('../types.js').Span} Span */
-/** @typedef {import('../types.js').Core} Core */
-/** @typedef {import('../types.js').Settings} Settings */
-/** @typedef {import('../types.js').ModelContext} ModelContext */
-/** @typedef {import('../types.js').ScorchPiece} ScorchPiece */
-/** @typedef {import('../types.js').AnnotatedPiece} AnnotatedPiece */
-/** @typedef {import('../types.js').ScorchDecision} ScorchDecision */
-/** @typedef {import('../types.js').Match} Match */
-/** @typedef {import('../types.js').ScorchContext} ScorchContext */
-/** @typedef {import('../types.js').ModelDecision} ModelDecision */
+/** @typedef {import('../core/types.js').Range} Range */
+/** @typedef {import('../core/types.js').Score} Score */
+/** @typedef {import('../core/types.js').ScoredPiece} ScoredPiece */
+/** @typedef {import('../core/types.js').Sentence} Sentence */
+/** @typedef {import('../core/types.js').Span} Span */
+/** @typedef {import('../core/types.js').Core} Core */
+/** @typedef {import('../core/types.js').Settings} Settings */
+/** @typedef {import('../core/types.js').ModelContext} ModelContext */
+/** @typedef {import('../core/types.js').ScorchPiece} ScorchPiece */
+/** @typedef {import('../core/types.js').AnnotatedPiece} AnnotatedPiece */
+/** @typedef {import('../core/types.js').ScorchDecision} ScorchDecision */
+/** @typedef {import('../core/types.js').Match} Match */
+/** @typedef {import('../core/types.js').ScorchContext} ScorchContext */
+/** @typedef {import('../core/types.js').ModelDecision} ModelDecision */
 /** @typedef {{ kind: 'sentence', score: number } | { kind: 'tail' | 'head', score: number, start: number, end: number } | { kind: 'both', score: number, head: { start: number, end: number }, tail: { start: number, end: number } }} SentenceDecision */
 
-import { LANES, parseMarkup } from '../markup.js'
-import { HAS_WORD, mergeRanges, sentences } from '../text.js'
+import { LANES, parseMarkup } from '../core/markup.js'
+import { HAS_WORD, mergeRanges, sentences } from '../core/text.js'
 import { analyzeSentences } from '../scorch/pos.js'
 import {
   MIN_WORDS_KEPT,
@@ -29,7 +29,7 @@ import {
   sentenceRange,
   tailRange,
 } from './cut-text.js'
-import { offsetSpan, restoreSpan } from '../spans.js'
+import { offsetSpan, restoreSpan } from '../core/spans.js'
 
 const SPAN_FLOOR = 0.5
 const STILL_SLOP = 0.7

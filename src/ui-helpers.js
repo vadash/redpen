@@ -3,11 +3,11 @@
 // body rendering, and tic list metadata reads/writes. Host access
 // (context(), saving) stays in index.js; these take plain objects.
 
-/** @typedef {import('./types.js').Range} Range */
-/** @typedef {import('./types.js').Cut} Cut */
-/** @typedef {import('./types.js').WhyHit} WhyHit */
+/** @typedef {import('./core/types.js').Range} Range */
+/** @typedef {import('./core/types.js').Cut} Cut */
+/** @typedef {import('./core/types.js').WhyHit} WhyHit */
 
-import { hitCandidateKeys, lemmaKey, wordKey } from './ignore-store.js'
+import { hitCandidateKeys, lemmaKey, wordKey } from './core/ignore-store.js'
 import { DEFAULT_OPAQUE, DEFAULT_WORDS, splitList } from './lists/lists.js'
 
 /**

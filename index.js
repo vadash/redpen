@@ -13,7 +13,7 @@ import {
   swipeIndex,
   writeRecord,
 } from './src/history.js'
-import { effectiveKeys, mergeIgnore, stampEntry, wordKey } from './src/ignore-store.js'
+import { effectiveKeys, mergeIgnore, stampEntry, wordKey } from './src/core/ignore-store.js'
 import { builtinWords, effectiveOpaqueTags, splitList } from './src/lists/lists.js'
 import { loadScorer } from './src/cut/model.js'
 import { adoptionEntry, clearTicCache, findTics } from './src/tic.js'
@@ -24,8 +24,8 @@ import {
   escapeHtml,
   ticListsOf,
 } from './src/ui-helpers.js'
-/** @typedef {import('./src/types.js').ChatMessage} ChatMessage */
-/** @typedef {import('./src/types.js').IgnoreMap} IgnoreMap */
+/** @typedef {import('./src/core/types.js').ChatMessage} ChatMessage */
+/** @typedef {import('./src/core/types.js').IgnoreMap} IgnoreMap */
 /** @typedef {import('./src/history.js').HistoryRecord} HistoryRecord */
 
 const KEY = 'redpen'

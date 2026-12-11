@@ -2,11 +2,11 @@
 
 // The finishing pass: capitalise what a cut orphaned and run the one
 // cleanup order. Span mapping between lane views lives in spans.js.
-/** @typedef {import('../types.js').Range} Range */
+/** @typedef {import('../core/types.js').Range} Range */
 
 import { clean, lowercaseAfter, tidy, trailingQuote } from './cut-text.js'
-import { pruneEmptyTags } from '../markup.js'
-import { shiftedIndex } from '../spans.js'
+import { pruneEmptyTags } from '../core/markup.js'
+import { shiftedIndex } from '../core/spans.js'
 
 /**
  * `out` with the letter at original index `letterAt` uppercased. Removal keeps markup bytes inside a range, so only the dropped ranges before the letter shift its index in `out`.

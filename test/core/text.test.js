@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { pieces, sentences } from '../src/text.js'
+import { pieces, sentences } from '../../src/core/text.js'
 
 test('pieces split words and punctuation the way BERT does, with offsets', () => {
   assert.deepEqual(

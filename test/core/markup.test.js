@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { LANES, parseMarkup, pruneEmptyTags, removeRanges } from '../src/markup.js'
-import { sentences } from '../src/text.js'
-import { run } from './scorer.js'
+import { LANES, parseMarkup, pruneEmptyTags, removeRanges } from '../../src/core/markup.js'
+import { sentences } from '../../src/core/text.js'
+import { run } from '../scorer.js'
 
 test('parse with scorchOpaque blanks opaque for the model but not for scorch', () => {
   const parsed = parseMarkup('<sola_hud>x</sola_hud> hi', {

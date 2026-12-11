@@ -83,7 +83,7 @@ test('cutsBody with cuts adds reason titles and a numbered why list in span orde
       [8, 13],
       [21, 46],
     ]),
-    cuts: /** @type {import('../src/types.js').Cut[]} */ ([
+    cuts: /** @type {import('../src/core/types.js').Cut[]} */ ([
       {
         kind: 'sentence',
         score: 0.967,
@@ -183,7 +183,7 @@ test('cutsBody puts model then scorch sections before the annotated original, on
       [6, 20],
       [22, 47],
     ]),
-    cuts: /** @type {import('../src/types.js').Cut[]} */ ([
+    cuts: /** @type {import('../src/core/types.js').Cut[]} */ ([
       {
         kind: 'sentence',
         score: 0.99,
@@ -237,7 +237,7 @@ test('cutsBody always renders both section headers, None when a section is empty
   const scorchOnly = {
     original: 'legal words stay here today',
     spans: /** @type {[number, number][]} */ ([[0, 5]]),
-    cuts: /** @type {import('../src/types.js').Cut[]} */ ([
+    cuts: /** @type {import('../src/core/types.js').Cut[]} */ ([
       {
         kind: 'scorch',
         removed: 'legal',
@@ -260,7 +260,7 @@ test('cutsBody renders an already ignored entry as a disabled Ignored button', (
   const record = {
     original: 'filed away today now here',
     spans: /** @type {[number, number][]} */ ([[0, 5]]),
-    cuts: /** @type {import('../src/types.js').Cut[]} */ ([
+    cuts: /** @type {import('../src/core/types.js').Cut[]} */ ([
       {
         kind: 'scorch',
         removed: 'filed',
@@ -284,7 +284,7 @@ test('cutsBody gives legacy regex and structural hits no button', () => {
   const record = {
     original: 'legal words stay here today',
     spans: /** @type {[number, number][]} */ ([[0, 5]]),
-    cuts: /** @type {import('../src/types.js').Cut[]} */ ([
+    cuts: /** @type {import('../src/core/types.js').Cut[]} */ ([
       {
         kind: 'scorch',
         removed: 'legal',
@@ -310,7 +310,7 @@ test('a word key on the surface does not disable pattern or trope buttons', () =
       [3, 10],
       [20, 41],
     ]),
-    cuts: /** @type {import('../src/types.js').Cut[]} */ ([
+    cuts: /** @type {import('../src/core/types.js').Cut[]} */ ([
       {
         kind: 'scorch',
         removed: 'smelled',

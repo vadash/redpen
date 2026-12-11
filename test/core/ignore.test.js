@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { DEFAULTS, fingerprintOf } from '../src/cut/cut.js'
+import { DEFAULTS, fingerprintOf } from '../../src/cut/cut.js'
 import {
   effectiveKeys,
   hitCandidateKeys,
@@ -12,8 +12,8 @@ import {
   stampEntry,
   tropeKey,
   wordKey,
-} from '../src/ignore-store.js'
-import { assertSpanInvariant, scorch } from './scorer.js'
+} from '../../src/core/ignore-store.js'
+import { assertSpanInvariant, scorch } from '../scorer.js'
 
 test('mergeIgnore keeps the newer stamp per key and gone wins a tie', () => {
   const a = { 'word:file': { gone: false, ts: 1 }, 'word:smell': { gone: true, ts: 5 } }

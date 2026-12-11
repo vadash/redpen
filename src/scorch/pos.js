@@ -1,10 +1,10 @@
 // @ts-strict
 
-import { pieces, sentences } from '../text.js'
+import { pieces, sentences } from '../core/text.js'
 import { hasStructuralHint, structuralInSentence } from './scorch-tropes.js'
 
-/** @typedef {import('../types.js').Piece} Piece */
-/** @typedef {import('../types.js').AnnotatedPiece} AnnotatedPiece */
+/** @typedef {import('../core/types.js').Piece} Piece */
+/** @typedef {import('../core/types.js').AnnotatedPiece} AnnotatedPiece */
 
 /**
  * @typedef {Object} Term
