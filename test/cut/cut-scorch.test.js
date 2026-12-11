@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { DEFAULTS, redpen } from '../../src/cut/cut.js'
+import { pieces } from '../../src/core/text.js'
 import { trailingQuote } from '../../src/cut/cut-text.js'
 import { patternKey } from '../../src/core/ignore-store.js'
 import { BODY_PATTERNS } from '../../src/lists/list-body.js'
@@ -1248,6 +1249,61 @@ test('a scorch cut at a sentence opening capitalises the orphaned lowercase lett
     ).text,
     'She moved the cup, today now please.',
   )
+})
+
+test('a fallen quote does not promote the outside remainder through its excluded tokens', async () => {
+  // Custom tree: the quote root `illegal` hangs parataxis from the outside
+  // reporting verb `noted`, which an outside match deletes. Kept outside
+  // tokens hang from `left`, so only the excluded quote tokens in a
+  // contiguous slice could promote the remainder to a whole sentence.
+  /** @type {Array<[number, string, string]>} [head token index or -1, deprel, upos] per piece */
+  const heads = [
+    [1, 'nsubj', 'PRON'],
+    [5, 'conj', 'VERB'],
+    [1, 'advmod', 'ADV'],
+    [1, 'advmod', 'ADV'],
+    [5, 'cc', 'CCONJ'],
+    [-1, 'root', 'VERB'],
+    [5, 'advmod', 'ADV'],
+    [5, 'advmod', 'ADV'],
+    [5, 'advmod', 'ADV'],
+    [5, 'punct', ''],
+    [13, 'punct', ''],
+    [13, 'nsubj', 'PRON'],
+    [13, 'cop', 'AUX'],
+    [16, 'parataxis', 'ADJ'],
+    [13, 'punct', ''],
+    [13, 'punct', ''],
+    [5, 'conj', 'VERB'],
+    [16, 'advmod', 'ADV'],
+    [16, 'advmod', 'ADV'],
+    [16, 'advmod', 'ADV'],
+    [16, 'advmod', 'ADV'],
+    [16, 'punct', ''],
+  ]
+  const customUd = async (/** @type {string[]} */ texts) =>
+    texts.map((slice) =>
+      pieces(slice).map((piece, at) => ({
+        text: piece.text,
+        start: piece.start,
+        end: piece.end,
+        head: (heads[at]?.[0] ?? 5) < 0 ? 0 : (heads[at]?.[0] ?? 5) + 1,
+        deprel: heads[at]?.[1] ?? 'dep',
+        upos: heads[at]?.[2] ?? '',
+      })),
+    )
+  const original =
+    'He nods there. She smiled today now and left quietly today now, "That is illegal." noted slowly today now please. She sits down.'
+  const { text } = await redpen(original, scorer([], 0.999, customUd), {
+    ...DEFAULTS,
+    useDefaultWords: false,
+    customWords: 'illegal|She smiled today now and|noted slowly today now please',
+    opaqueTags: [],
+  })
+  assert.equal(text.includes('illegal'), false, text)
+  assert.ok(text.includes('quietly today now'), text)
+  assert.ok(text.startsWith('He nods there.'), text)
+  assert.ok(text.endsWith('She sits down.'), text)
 })
 
 test('fallen quotes take the condemned quote whole and spare viable remainders', async () => {

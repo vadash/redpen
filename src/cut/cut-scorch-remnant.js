@@ -163,7 +163,16 @@ function arcPromotes(range, context, removed, sliceExcludes = []) {
     if (hit) deleted.add(index)
   })
   if (slice.length === 0) return false
-  return arcRule(tokens, deleted, slice[0], (slice.at(-1) ?? 0) + 1).promote
+  // Excluded ranges break the slice into runs: judge each run on its own
+  // tokens so an excluded quote token between two outside runs can never
+  // promote through a deleted outside head.
+  let [from] = slice
+  for (let pos = 1; pos <= slice.length; pos++) {
+    if (pos < slice.length && slice[pos] === slice[pos - 1] + 1) continue
+    if (arcRule(tokens, deleted, from, (slice[pos - 1] ?? 0) + 1).promote) return true
+    from = slice[pos]
+  }
+  return false
 }
 
 /**
