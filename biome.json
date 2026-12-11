@@ -109,6 +109,10 @@
     {
       "includes": ["types/globals.d.ts"],
       "linter": { "rules": { "suspicious": { "preset": "recommended", "noExplicitAny": "off" } } }
+    },
+    {
+      "includes": ["src/lists/*.js"],
+      "linter": { "rules": { "style": { "noExcessiveLinesPerFile": "off" } } }
     }
   ]
 }

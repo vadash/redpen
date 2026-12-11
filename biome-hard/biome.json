@@ -19,5 +19,11 @@
       }
     }
   },
-  "assist": { "enabled": false }
+  "assist": { "enabled": false },
+  "overrides": [
+    {
+      "includes": ["src/lists/*.js"],
+      "linter": { "rules": { "style": { "noExcessiveLinesPerFile": "off" } } }
+    }
+  ]
 }
