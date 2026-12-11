@@ -1,0 +1,11 @@
+# Swipe history and cut-time provenance
+
+**Retain pre-cut `original` per swipe, not cuts-only anchors.** Post-cut whitespace, quote, and empty-tag cleanup shifts offsets so cuts-only anchors against the final text go stale. Each reply stores `{ original, result, cuts, spans, fingerprint }` per active swipe (`swipe_info` mirrored to `extra.redpen`).
+
+**Slot ownership and rescan rules.**
+- When `mes !== record.result` and an earlier swipe slot carries the same record, the active slot is a host-cloned stale copy and treats the swipe as unprocessed.
+- Clean records (`cuts.length === 0`) auto-rescan from `original` on settings drift while unedited; cut records never re-scan implicitly (restore first) so manual edits are never overwritten.
+- `continue`/`append` receipts extending `record.result` rebuild `original + suffix` and re-cut whole so cross-boundary sentences/quotes stay intact.
+- Async callers re-verify `chatEpoch`, slot identity, `mes`, and active `swipe_id` before committing writes.
+
+**Plumb cut reasons at cut time for Markdown debug export.** `why` records `pack`, `repeatFrom`, and remnant guard numbers at cut time because later settings drift makes them unrecoverable. Debug export renders one uncapped Markdown document for an LLM judge rather than JSON (which duplicated ~65% shared context and exposed raw offsets without surrounding text).

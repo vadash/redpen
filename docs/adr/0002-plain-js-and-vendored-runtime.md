@@ -1,0 +1,7 @@
+# Plain ES modules and vendored offline runtime
+
+**No build step; typecheck and lint shipped JS in place.** SillyTavern loads extension ES modules directly in the browser, so compiling TypeScript is rejected to avoid committing generated build artifacts. `tsc --noEmit` (`checkJs` + JSDoc) and Biome run directly against source files. File-size limits use a second hard-tier Biome config because one config cannot express both warn and error thresholds for the same rule.
+
+**Everything vendored locally; asset failures are fatal.** All JS libraries, model weights, UD heads, and ONNX WASM ship in `3rdparty/` with remote downloads and caches disabled. One sanctioned exception uses a dev-time script to bundle `wink-nlp` and extract its stopword list into single static files so runtime loads plain ES modules with zero CDN reliance. A failed asset load (`REDPEN_ASSET`) throws and stays poisoned until reload—never retried or degraded silently, since a missing vendored file is a broken install.
+
+**Native `Intl.Segmenter` with custom quote/piece scanners.** Sentence and word (`segmentWords`) boundaries use `Intl.Segmenter('en')`; NLP sentence/quote libraries were rejected because they merge across quotes and blank lines and drop raw character offsets. Quote pairing (`quoteRanges`) and token pieces (`pieces`) stay custom for offset alignment. `pos.js` isolates `wink` behind a non-literal dynamic import so `tsc` does not pull the vendored bundle into its type program.

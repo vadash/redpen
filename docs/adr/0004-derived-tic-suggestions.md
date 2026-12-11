@@ -1,0 +1,7 @@
+# Derived tic suggestions
+
+**Recompute on demand; never persist suggestions.** Tics derive statelessly from the last 10 eligible replies (bounded in-memory cache cleared on chat change) so swipes, edits, and restores cannot leave stale suggestion lists in chat files.
+
+**Suppress per chat; adopt globally.** Dismissed and adopted keys live per chat in `chatMetadata` so a character habit in one chat does not silence another, while approved tics append to global `customWords`. Suppression checks only first-hit builtins and `customWords` so repeat-gated phrases still surface.
+
+**Compile variants to regex instead of a second runtime lane.** Multi-variant tics compile into surface-aligned `/.../iu` regexes inside `customWords`, letting Scorch match inflections and minor variations directly without a separate runtime skeleton matcher.
