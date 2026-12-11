@@ -171,7 +171,9 @@ function tagPiecesOf(text, opaqueTags) {
   const pieces = []
   for (const tag of tags) {
     /** @type {TagPiece['kind']} */
-    const kind = tag.name === 'br' ? 'br' : BLOCK_TAGS.has(tag.name) ? 'block' : 'inline'
+    let kind = 'inline'
+    if (tag.name === 'br') kind = 'br'
+    else if (BLOCK_TAGS.has(tag.name)) kind = 'block'
     pieces.push({ start: tag.start, end: tag.openEnd, kind })
     if (tag.closeEnd !== null) {
       pieces.push({ start: tag.closeStart ?? tag.end, end: tag.closeEnd, kind })

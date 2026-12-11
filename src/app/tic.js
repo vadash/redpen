@@ -483,15 +483,12 @@ export async function findTics(messages, options = {}) {
     if (eligible(message, at)) eligibleIndexes.push(at)
   })
   const found = await collectOccurrences(messages, eligibleIndexes.slice(-WINDOW), opaqueTags)
-  const candidates = [...found.values()].filter(
-    (occurrence) =>
-      occurrence.replies.size >=
-      (occurrence.length === 1
-        ? MIN_UNIGRAM_REPLIES
-        : occurrence.length === 2 && !occurrence.whole
-          ? MIN_BIGRAM_REPLIES
-          : MIN_REPLIES),
-  )
+  const candidates = [...found.values()].filter((occurrence) => {
+    let minimum = MIN_REPLIES
+    if (occurrence.length === 1) minimum = MIN_UNIGRAM_REPLIES
+    else if (occurrence.length === 2 && !occurrence.whole) minimum = MIN_BIGRAM_REPLIES
+    return occurrence.replies.size >= minimum
+  })
   return rowsFrom(candidates, options)
 }
 

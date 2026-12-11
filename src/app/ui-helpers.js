@@ -84,11 +84,9 @@ function ignoreButton(key, ignored) {
   if (key.startsWith('pattern:'))
     return `<button ${attrs} title="${escapeHtml(key.slice('pattern:'.length))}">Ignore pattern</button>`
   if (key.startsWith('trope:')) return `<button ${attrs}>Ignore trope</button>`
-  const bare = key.startsWith('word:')
-    ? key.slice('word:'.length)
-    : key.startsWith('lemma:')
-      ? key.slice('lemma:'.length).replace(LEMMA_PREFIX, '')
-      : key
+  let bare = key
+  if (key.startsWith('word:')) bare = key.slice('word:'.length)
+  else if (key.startsWith('lemma:')) bare = key.slice('lemma:'.length).replace(LEMMA_PREFIX, '')
   return `<button ${attrs}>${escapeHtml(`Ignore "${bare}"`)}</button>`
 }
 
