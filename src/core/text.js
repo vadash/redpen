@@ -5,7 +5,7 @@
 /** @typedef {import('./types.js').Piece} Piece */
 /** @typedef {import('./types.js').Sentence} Sentence */
 
-import { eng } from '../../3rdparty/stopwords-eng-3.1.5.js'
+import { winkStopwords } from '../../3rdparty/wink-stopwords.mjs'
 /** @type {Intl.Segmenter | undefined} */
 let SENTENCE_SEGMENTER
 
@@ -114,10 +114,9 @@ function sentences(text) {
 }
 
 // Content density counts only non-stopwords, so a remnant of pure function
-// words (`That's a.`) is not a sentence. The vendored list carries
-// he/him/his/her but no she/herself/its; complete those paradigms.
-const STOPWORDS = new Set(eng)
-for (const pronoun of ['she', 'hers', 'herself', 'its']) STOPWORDS.add(pronoun)
+// words (`That's a.`) is not a sentence. The base set is wink-derived;
+// contraction handling in isStopWord retains the irregular negatives.
+const STOPWORDS = new Set(winkStopwords)
 
 /**
  * Whether a word segment is a function word: in the stopword set as-is, or

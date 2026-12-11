@@ -95,26 +95,26 @@ test('ignores repetition that appears only inside opaque tags', async () => {
 test('fires for a whole two-token sentence repeated across three replies', async () => {
   const messages = [
     { mes: 'Hello.' },
-    { mes: 'Noted down.' },
-    { mes: 'Noted down.' },
-    { mes: 'Noted down.' },
+    { mes: 'Noted today.' },
+    { mes: 'Noted today.' },
+    { mes: 'Noted today.' },
   ]
   assert.deepEqual(await findTics(messages), [
     row({
-      key: 'V:note down',
-      phrase: 'Noted down',
-      surfaceForms: ['Noted down'],
-      example: 'Noted down.',
+      key: 'V:note today',
+      phrase: 'Noted today',
+      surfaceForms: ['Noted today'],
+      example: 'Noted today.',
     }),
   ])
 })
 
 test('an embedded two-word phrase needs four replies, a whole-sentence one needs three', async () => {
   const sentences = [
-    'She noted down the time carefully.',
-    'She noted down the door firmly.',
-    'She noted down his name softly.',
-    'She noted down the cup slowly.',
+    'She noted today the time carefully.',
+    'She noted today the door firmly.',
+    'She noted today his name softly.',
+    'She noted today the cup slowly.',
   ]
   const embedded = (count) => [
     { mes: 'Hello.' },
@@ -122,7 +122,7 @@ test('an embedded two-word phrase needs four replies, a whole-sentence one needs
   ]
   assert.deepEqual(await findTics(embedded(3)), [])
   const rows = await findTics(embedded(4))
-  assert.ok(rows.some((found) => found.phrase.toLowerCase().includes('noted down')))
+  assert.ok(rows.some((found) => found.phrase.toLowerCase().includes('noted today')))
 })
 
 test('drops a proper noun without breaking the phrase that follows it', async () => {
@@ -302,9 +302,9 @@ test('adopts a regex alternating the aligned slots that varied', async () => {
 test('adopts the plain phrase when every occurrence surfaces identically', async () => {
   const messages = [
     { mes: 'Hello.' },
-    { mes: 'Noted down.' },
-    { mes: 'Noted down.' },
-    { mes: 'Noted down.' },
+    { mes: 'Noted today.' },
+    { mes: 'Noted today.' },
+    { mes: 'Noted today.' },
   ]
   const rows = await findTics(messages)
   assert.equal(rows.length, 1)

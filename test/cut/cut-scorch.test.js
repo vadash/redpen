@@ -203,7 +203,7 @@ test('scorch why stores pack and guard values for a custom hit', async () => {
   assert.equal(cuts[0].why?.hits[0]?.pack, 'custom')
   assert.equal(cuts[0].why?.fraction, 0.2)
   assert.equal(cuts[0].why?.keptPieces, 4)
-  assert.equal(cuts[0].why?.keptContent, 2)
+  assert.equal(cuts[0].why?.keptContent, 3)
 })
 
 test('scorch why stores pack and guard values for structural hits', async () => {
@@ -212,7 +212,7 @@ test('scorch why stores pack and guard values for structural hits', async () => 
   assert.equal(knuckles.cuts[0]?.why?.hits[0]?.pack, 'body')
   assert.equal(knuckles.cuts[0]?.why?.fraction, 4 / 7)
   assert.equal(knuckles.cuts[0]?.why?.keptPieces, 3)
-  assert.equal(knuckles.cuts[0]?.why?.keptContent, 2)
+  assert.equal(knuckles.cuts[0]?.why?.keptContent, 1)
   const indictmentText =
     'He nods there. You left the key, on the counter, before noon, at dawn. She sits down.'
   const indictment = await scorch(indictmentText, { useDefaultWords: true, customWords: '' })
@@ -1283,12 +1283,12 @@ test('a knuckles clause after a closing quote keeps the quote mark', async () =>
   const defaults = { useDefaultWords: true, customWords: '' }
   assert.equal(
     (
-      await scorchPriors('"Put that down right now," her knuckles turned white.', defaults, [
+      await scorchPriors('"Set that down right now," her knuckles turned white.', defaults, [
         'His knuckles turned white around the cup.',
         'His knuckles turned white around the cup.',
       ])
     ).text,
-    '"Put that down right now".',
+    '"Set that down right now".',
   )
 })
 

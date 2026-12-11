@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { pieces, sentences } from '../../src/core/text.js'
+import { isStopWord, pieces, sentences } from '../../src/core/text.js'
 
 test('pieces split words and punctuation the way BERT does, with offsets', () => {
   assert.deepEqual(
@@ -25,5 +25,25 @@ test('sentences trim leading space, skip blank segments, and follow Intl splits'
       expected,
       text,
     )
+  }
+})
+
+test('isStopWord uses the wink-derived base set with contraction decomposition', () => {
+  for (const word of [
+    'she',
+    'hers',
+    'herself',
+    'its',
+    'above',
+    'back',
+    'again',
+    "shan't",
+    "didn't",
+    "that's",
+  ]) {
+    assert.equal(isStopWord(word), true, word)
+  }
+  for (const word of ['came', 'come', 'got', 'like', 'said', 'way']) {
+    assert.equal(isStopWord(word), false, word)
   }
 })

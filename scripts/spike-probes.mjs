@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs'
 import { isStopWord, pieces, sentences } from '../src/core/text.js'
 import { analyzeSentences, entryLemmas } from '../src/scorch/pos.js'
-import { eng } from '../3rdparty/stopwords-eng-3.1.5.js'
+import { winkStopwords } from '../3rdparty/wink-stopwords.mjs'
 
 const KENNEDI = 'C:/projects/_rp/_presets/SLOP/Kennedi SLOP.jsonl'
 const WORD_CHAR = /[A-Za-z]/u
@@ -198,9 +198,10 @@ console.log('LISTDIFF')
 // Base sets only. isStopWord() contraction handling (n't strip, apostrophe
 // base, irregular list) sits on top of whichever base set W2 picks, and the
 // stored wink set carries no apostrophe forms at all (see PATCHES).
-/** @type {Set<string>} current redpen base set: vendored eng plus pronoun patches */
-const current = new Set(eng)
-for (const pronoun of ['she', 'hers', 'herself', 'its']) current.add(pronoun)
+// W2 swapped the base set to the wink-generated list; diff now reads
+// generated-vs-stored instead of eng-vs-wink.
+/** @type {Set<string>} current redpen base set: wink-generated list */
+const current = new Set(winkStopwords)
 /** @type {string[]} */
 const closedWinkOnly = [...winkStored].filter((word) => !current.has(word)).sort()
 /** @type {string[]} */
@@ -223,7 +224,7 @@ const lexemeHash = core.features.lexeme.hash
 for (const word of ['she', 'hers', 'herself', 'its']) {
   const at = lexemeHash[word]
   console.log(
-    `  ${word} eng=${eng.includes(word)} winkStored=${winkStored.has(word)} winkNormal=${at === undefined ? '(absent)' : lexemes[normalIndexOf(at)]} winkRuntime=${winkRuntime.has(word)}`,
+    `  ${word} base=${winkStopwords.includes(word)} winkStored=${winkStored.has(word)} winkNormal=${at === undefined ? '(absent)' : lexemes[normalIndexOf(at)]} winkRuntime=${winkRuntime.has(word)}`,
   )
 }
 for (const word of ["won't", "can't", "shan't", "ain't", 'wont', 'cant', 'shant', 'aint']) {
