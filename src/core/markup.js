@@ -282,6 +282,18 @@ function fenceLines(text) {
 }
 
 /**
+ * @param {Tag[]} stack
+ * @param {string} name
+ * @returns {number}
+ */
+function innermostTagIndex(stack, name) {
+  for (let at = stack.length - 1; at >= 0; at--) {
+    if (stack[at]?.name === name) return at
+  }
+  return -1
+}
+
+/**
  * @param {string} text
  * @param {MarkupOptions} [options]
  * @returns {ScanResult}
@@ -337,13 +349,7 @@ function scanMarkup(text, { opaqueTags = [] } = {}) {
       const end = start + close[0].length
       const name = close[1].toLowerCase()
       markupRanges.push([start, end])
-      let index = -1
-      for (let at2 = stack.length - 1; at2 >= 0; at2--) {
-        if (stack[at2]?.name === name) {
-          index = at2
-          break
-        }
-      }
+      const index = innermostTagIndex(stack, name)
       if (index < 0) {
         strayCloses++
         at = end
