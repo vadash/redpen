@@ -19,7 +19,7 @@ import { scorer } from '../scorer.js'
 // `not one/a single`, bare `everyone else`, `nobody ever`, and the
 // `doesn't work like/that way` frame) were deleted in the frequency-gate
 // calibration, and the everyday `more like ... than` resemblance
-// comparative in the Slice 2 audit. Count test pins the real 49.
+// comparative in the Slice 2 audit. Count test pins the real 53.
 
 const settings = {
   ...DEFAULTS,
@@ -107,11 +107,15 @@ const cases = [
     'There is a fine line between courage and recklessness.',
   ],
   ['thin line between love and hate', 'There is a thin line between love and hate here.'],
+  ['you cant just', '"You can\'t just say that here today."'],
+  ['you dont get to', '"You don\'t get to decide that today."'],
+  ['heres the thing', '"Here\'s the thing about today now."'],
+  ['i havent decided', '"I haven\'t decided on that yet today."'],
 ]
 
 test('one test case per QUIPS_PATTERNS entry', () => {
   assert.equal(cases.length, QUIPS_PATTERNS.length)
-  assert.equal(cases.length, 49)
+  assert.equal(cases.length, 53)
 })
 
 for (const [index, [label, sentence]] of cases.entries()) {

@@ -620,6 +620,14 @@ const PATTERN_CASES = [
     'Grief threatened to consume her.',
     'threatened to consume her',
   ],
+  ['shadows dancing', 'The shadows dancing on the wall flickered.', 'shadows dancing'],
+  ['almost a whisper', 'He lowered his voice, almost a whisper.', 'almost a whisper'],
+  [
+    'with the particular',
+    'He watched her with the particular patience of a man who had waited years.',
+    'with the particular patience of',
+  ],
+  ['affirmation trio', '"Ok wow alright."', 'ok wow alright'],
 ]
 
 test('pattern cases cover every melodrama pattern entry', () => {
@@ -981,4 +989,28 @@ test('double single-word repeat does not cut (triple only)', async () => {
   const text = `${CARRIER} Okay, okay, I hear you.`
   const result = await runMelodrama(text)
   assert.deepEqual(result, { text, cuts: [], spans: [], failed: false })
+})
+
+test('melodrama repeat mixed-punctuation triple cuts', async () => {
+  const text = `${CARRIER} Okay. Okay, okay.`
+  const result = await runMelodrama(text)
+  assert.notEqual(result.text, text)
+  assert.ok(result.text.startsWith(CARRIER), result.text)
+  assert.ok(
+    !result.text.toLowerCase().includes('okay. okay, okay'),
+    'slop span survived: okay. okay, okay',
+  )
+  assertSpanInvariant(text, result.cuts)
+})
+
+test('melodrama repeat quadruple cuts', async () => {
+  const text = `${CARRIER} Cool. Cool cool cool cool.`
+  const result = await runMelodrama(text)
+  assert.notEqual(result.text, text)
+  assert.ok(result.text.startsWith(CARRIER), result.text)
+  assert.ok(
+    !result.text.toLowerCase().includes('cool. cool cool cool cool'),
+    'slop span survived: cool. cool cool cool cool',
+  )
+  assertSpanInvariant(text, result.cuts)
 })

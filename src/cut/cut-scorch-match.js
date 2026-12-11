@@ -119,13 +119,12 @@ function entryIsRegex(entry) {
   return found
 }
 
-// Structural tropes by name: indictment is first-hit under legal, while
-// knuckles and goldfish are repeat-gated body habits.
+// Structural tropes by name: all three structural tropes are first-hit.
 /** @type {Record<string, TierInfo>} */
 const TROPE_TIERS = {
   indictment: { tier: 'first', pack: 'legal' },
-  knuckles: { tier: 'repeat', pack: 'body' },
-  goldfish: { tier: 'repeat', pack: 'body' },
+  knuckles: { tier: 'first', pack: 'body' },
+  goldfish: { tier: 'first', pack: 'body' },
 }
 
 /**

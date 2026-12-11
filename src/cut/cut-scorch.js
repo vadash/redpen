@@ -12,7 +12,7 @@
 /** @typedef {import('../core/types.js').ScorchContext} ScorchContext */
 
 import { overlapsGuarded } from './cut-text.js'
-import { mergeRanges, subtractRanges } from '../core/text.js'
+import { HAS_WORD, mergeRanges, subtractRanges } from '../core/text.js'
 import { scorchContext } from './cut-scorch-match.js'
 import { guardsOf, piecesIn, removedBy } from './cut-scorch-strands.js'
 import {
@@ -154,6 +154,142 @@ function scorchPlanned(context) {
   return planned
 }
 
+const NUMERIC_FRAGMENT_WORDS = new Set([
+  'one',
+  'two',
+  'three',
+  'four',
+  'five',
+  'six',
+  'seven',
+  'eight',
+  'nine',
+  'ten',
+  'eleven',
+  'twelve',
+  'thirteen',
+  'fourteen',
+  'fifteen',
+  'sixteen',
+  'seventeen',
+  'eighteen',
+  'nineteen',
+  'twenty',
+  'thirty',
+  'forty',
+  'fifty',
+  'sixty',
+  'seventy',
+  'eighty',
+  'ninety',
+  'hundred',
+  'thousand',
+  'twice',
+  'once',
+  'dozen',
+])
+
+const NUMERIC_FRAGMENT_SHAPE =
+  /^[\s"'‘’“”*`_~([{]*[\p{L}\p{N}]+(?:\s+[\p{L}\p{N}]+)?\s*[.!?…]+[\s"'’”*`_~)\]}]*$/u
+
+const DIGIT = /\d/u
+
+/**
+ * @param {ScorchContext} context
+ * @param {Sentence} sentence
+ * @returns {boolean}
+ */
+function isNumericFragment(context, sentence) {
+  if (!NUMERIC_FRAGMENT_SHAPE.test(context.masked.slice(sentence.start, sentence.end))) return false
+  if (context.labels.some(([start, end]) => start < sentence.end && sentence.start < end))
+    return false
+  const pieces = piecesIn(context, sentence.start, sentence.end)
+  if (pieces.length === 0 || pieces.length > 2) return false
+  return pieces.some(
+    (piece) => NUMERIC_FRAGMENT_WORDS.has(piece.text.toLowerCase()) || DIGIT.test(piece.text),
+  )
+}
+
+/**
+ * @param {ScorchContext} context
+ * @param {number} position
+ * @returns {number}
+ */
+function quoteAt(context, position) {
+  return context.quotes.findIndex(([start, end]) => start <= position && position < end)
+}
+
+/**
+ * @param {ScorchContext} context
+ * @param {ScorchDecision[]} planned
+ * @returns {void}
+ */
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: numeric-fragment extension sequentially checks neighbouring sentences, gaps, guards, quotes, and coverage before extending
+function extendOverNumericFragments(context, planned) {
+  let extended = false
+  for (const decision of planned) {
+    if (!decision.whole || decision.ranges.length === 0) continue
+    const sentenceIndex = context.sentences.findIndex((sentence) =>
+      decision.ranges.some(([start, end]) => start < sentence.end && sentence.start < end),
+    )
+    if (sentenceIndex < 0) continue
+    for (const direction of [1, -1]) {
+      const candidate = context.sentences[sentenceIndex + direction]
+      if (!candidate || !isNumericFragment(context, candidate)) continue
+      const edge =
+        direction > 0
+          ? Math.max(...decision.ranges.map(([, end]) => end))
+          : Math.min(...decision.ranges.map(([start]) => start))
+      const gapStart = direction > 0 ? edge : candidate.end
+      const gapEnd = direction > 0 ? candidate.start : edge
+      if (gapEnd < gapStart) continue
+      const gap = context.masked.slice(gapStart, gapEnd)
+      if (gap.includes('\n') || HAS_WORD.test(gap)) continue
+      const spanStart = Math.min(gapStart, candidate.start)
+      const spanEnd = Math.max(gapEnd, candidate.end)
+      const blocked = [...context.guarded, ...context.tokenRanges].some(
+        ([start, end]) => start < spanEnd && spanStart < end,
+      )
+      if (blocked) continue
+      const decisionPosition = direction > 0 ? edge - 1 : edge
+      const candidatePosition =
+        direction > 0 ? candidate.start : Math.max(candidate.start, candidate.end - 1)
+      if (quoteAt(context, decisionPosition) !== quoteAt(context, candidatePosition)) continue
+      const alreadyCovered = planned.some(
+        (other) =>
+          other !== decision &&
+          other.ranges.some(([start, end]) => start < candidate.end && candidate.start < end),
+      )
+      if (alreadyCovered) continue
+      decision.ranges = mergeRanges([...decision.ranges, [candidate.start, candidate.end]])
+      extended = true
+    }
+  }
+  if (!extended) return
+  // Quote-completion: once a numeric fragment extends a whole cut to the
+  // last sentence of a quote, the whole quote goes with it so no dangling
+  // quote marks survive around the removed sentences.
+  for (const decision of planned) {
+    if (!decision.whole || decision.ranges.length === 0) continue
+    for (const [quoteStart, quoteEnd] of context.quotes) {
+      const overlapsQuote = decision.ranges.some(
+        ([start, end]) => start < quoteEnd && quoteStart < end,
+      )
+      if (!overlapsQuote) continue
+      const sentencesInQuote = context.sentences.filter(
+        (sentence) => quoteStart < sentence.end && sentence.start < quoteEnd,
+      )
+      if (sentencesInQuote.length === 0) continue
+      const plannedRanges = mergeRanges(planned.flatMap((entry) => entry.ranges))
+      const quoteFullyCovered = sentencesInQuote.every((sentence) =>
+        coversAll(plannedRanges, piecesIn(context, sentence.start, sentence.end)),
+      )
+      if (!quoteFullyCovered) continue
+      decision.ranges = mergeRanges([...decision.ranges, [quoteStart, quoteEnd]])
+    }
+  }
+}
+
 /**
  * Scorch ranges and why payloads for `text`, aligned by index and kept
  * apart from removal so both lanes apply in one owned sequence.
@@ -167,6 +303,7 @@ async function plan(text, settings, surface, priors) {
   const context = await scorchContext(text, settings, priors)
   if (!context) return { ranges: [], whys: [] }
   const planned = scorchPlanned(context)
+  extendOverNumericFragments(context, planned)
 
   // Keep the last sentence when removal would take every word, so redpen never reverts the whole reply.
   let ranges = mergeRanges(planned.flatMap((entry) => entry.ranges))

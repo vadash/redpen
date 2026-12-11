@@ -37,7 +37,11 @@ const runClerical = (text) => redpen(text, scorer([]), CLERICAL_ONLY)
 // slot filler, so it must sit inside the regex hit whenever the pattern fires.
 const PATTERN_CASES = [
   ['that goes in my ledger', 'That goes in my ledger of grudges.', 'that goes in my ledger'],
-  ["it's arithmetic", "It's arithmetic, nothing more mysterious than that.", "it's arithmetic"],
+  [
+    "it's arithmetic",
+    "It's pure cold arithmetic, nothing more mysterious than that.",
+    "it's pure cold arithmetic",
+  ],
   ['mental note', 'She made a mental note of his ring.', 'mental note'],
   ['added it to my ledger', 'She added it to my ledger without a word.', 'added it to my ledger'],
   ['taking notes', 'He was taking notes on everything she said.', 'taking notes'],
@@ -202,6 +206,12 @@ const PATTERN_CASES = [
     'itemized every slight in the back of her mind',
   ],
   ['item one:', 'Item one: the door, left unlocked again.', 'item one:'],
+  [
+    'felt pure arithmetic',
+    'She felt pure arithmetic creep into her chest today.',
+    'felt pure arithmetic',
+  ],
+  ['log that away', '"Log that away." She nodded there today.', 'log that away'],
 ]
 
 test('pattern cases cover every clerical pattern entry', () => {

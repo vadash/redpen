@@ -111,7 +111,6 @@ test('hits carry their entry for word, lemma, regex, and structural sources', as
       source: 'structural',
       entry: 'trope:knuckles',
       pack: 'body',
-      repeatFrom: 0,
     },
   ])
 })

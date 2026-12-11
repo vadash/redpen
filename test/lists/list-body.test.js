@@ -368,11 +368,22 @@ const PATTERN_CASES = [
   ['jolted through her spine', 'Pain jolted through her spine.', 'jolted through her spine'],
   ['muscles went taut', 'His muscles went taut under his shirt.', 'muscles went taut'],
   ['sculpted body', 'His sculpted body gleamed in the light.', 'sculpted body'],
+  ['white knuckles', 'She waited with white knuckles around the cup.', 'white knuckles'],
+  [
+    'something settled in his chest',
+    'Something settled in his chest as the door closed.',
+    'something settled in his chest',
+  ],
+  [
+    'removed fingers one by one',
+    'He removed his fingers one by one from hers.',
+    'removed his fingers one by one',
+  ],
 ]
 
 test('pattern cases cover every body pattern entry', () => {
   assert.equal(PATTERN_CASES.length, BODY_PATTERNS.length)
-  assert.equal(PATTERN_CASES.length, 107)
+  assert.equal(PATTERN_CASES.length, 110)
 })
 
 for (const [label, sentence, anchor] of PATTERN_CASES) {

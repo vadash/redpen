@@ -123,6 +123,9 @@ export const BODY_PATTERNS = [
   String.raw`/\b(?:jolt|jolted|jolting)\s+through\s+(?:him|her|them|his|her|their)\s+(?:body|spine|chest|veins|nerves)\b/iu`,
   String.raw`/\b(?:his|her|their|my|your)\s+(?:muscles|shoulders|body|skin|jaw)\s+(?:went|was|were|felt|grew|seemed)\s+taut\b/iu`,
   String.raw`/\bsculpted\s+(?:body|abs|arms|arm|chest|back|physique|frame|shoulders)\b/iu`,
+  String.raw`/\bwhite knuckles\b/iu`,
+  String.raw`/\bsomething\s+(?:settled|settles|settling|twisted|twists|twisting|loosened|loosens|shifted|shifts|tightened|tightens)\s+in\s+(?:(?:his|her|their|my|your)\s+)?(?:ribs|chest|sternum)\b/iu`,
+  String.raw`/\b(?:removed|removing|pulled|pulling|pried|prying|took|taking)\s+(?:his|her|their|my|your)\s+fingers(?:\s+off)?\s+one by one\b/iu`,
 ]
 /** @type {string[]} */
 export const BODY_PLAIN_WORDS = ['nail-biting']

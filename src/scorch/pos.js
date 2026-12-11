@@ -32,13 +32,14 @@ const COMPROMISE_PATH = '../../3rdparty/compromise-14.21.0.mjs'
 // indictment (legal pack, kind 'legal', sole owner since the
 // `you did …` regex left lists.js). Match views locate candidates;
 // term scans validate spans (goldfish open/close stages abort at a
-// new subject pronoun, indictment needs two comma-led locatives).
+// new subject pronoun, indictment needs three comma-led locatives).
 
 const OPEN_FORM = /^(?:re)?open(?:s|ed|ing)?$/u
 const CLOSE_FORM = /^clos(?:e|es|ed|ing)$/u
 const PARTICIPLE_FORM = /ed$/u
+const LEADING_DASH = /^-/u
 const FIRST_LOCATIVE = new Set(['in', 'on', 'at'])
-const SECOND_LOCATIVE = new Set(['at', 'on', 'before', 'after'])
+const SECOND_LOCATIVE = new Set(['in', 'at', 'on', 'before', 'after'])
 const PRAISE_AFTER_DID = new Set(['well', 'right', 'great', 'good', 'fine', 'best'])
 const TROPE_LOCATIONS = new Set(['on', 'in', 'at', 'around', 'against', 'into', 'onto'])
 const CLAUSE_BOUNDARY = /[,.;:!?…]/u
@@ -54,29 +55,11 @@ const DISCARD_AFTER_IN = new Set([
   'vain',
 ])
 const DISCARD_AFTER_AT = new Set(['least', 'once', 'all', 'first'])
-// A later locative led by a determiner, pronoun, possessive or indefinite
-// (`at the table`, `at him`, `in my arms`, `on a dare`) is ordinary prose
-// placement, not the indictment cadence.
-const DISCARD_SECOND = new Set([
-  'the',
-  'this',
-  'that',
-  'him',
-  'her',
-  'them',
-  'a',
-  'an',
-  'my',
-  'your',
-  'his',
-  'their',
-  'its',
-  'our',
-])
 const POSSESSIVE_WORDS = new Set(['her', 'his', 'their', 'my', 'your', 'its', 'our'])
 const INDICTMENT_LEAD = new Set(['and', 'no', 'so', 'well'])
 const GOLDFISH_MAX_DISTANCE = 10
 const GOLDFISH_SUBJECTS = new Set(['he', 'she', 'they', 'i', 'we', 'you', 'it'])
+const MOUTH_WORDS = new Set(['mouth', 'lips', 'jaw'])
 // Per-trope prefilter before the structural matchers: most sentences hold
 // none of the trope nouns, and in 2nd-person RP nearly every sentence holds
 // `you`, so the indictment gate also needs a sentence-leading `you` plus a
@@ -125,16 +108,20 @@ function matchTermLists(view, byKey) {
 /**
  * Whether a term can advance a goldfish stage: a `Verb` term, or an
  * `-ed` participle compromise tags Adjective (`mouth slowly opened,
- * closed`). A bare adjective `close` never counts.
+ * closed`); a bare adjective counts only predicatively (after a verb or the mouth term: `fell open`, `mouth open, closed`); a bare adjective elsewhere (`a sound close to a sob`) never counts.
  * @param {Term} term
  * @param {RegExp} form
+ * @param {Term | undefined} prev
  * @returns {boolean}
  */
-function isVerbalForm(term, form) {
+function isVerbalForm(term, form, prev) {
   if (!form.test(term.text.toLowerCase())) return false
   return (
     term.tags.includes('Verb') ||
-    (term.tags.includes('Adjective') && PARTICIPLE_FORM.test(term.text.toLowerCase()))
+    (term.tags.includes('Adjective') &&
+      (PARTICIPLE_FORM.test(term.text.toLowerCase()) ||
+        prev?.tags.includes('Verb') ||
+        MOUTH_WORDS.has(prev?.text.toLowerCase() ?? '')))
   )
 }
 /**
@@ -145,12 +132,13 @@ function isVerbalForm(term, form) {
  * advances to stage 3 and extends it.
  * @param {number} stage
  * @param {Term} term
+ * @param {Term | undefined} prev
  * @returns {number}
  */
-function nextGoldfishStage(stage, term) {
-  if (stage === 0) return isVerbalForm(term, OPEN_FORM) ? 1 : 0
-  if (stage === 1) return isVerbalForm(term, CLOSE_FORM) ? 2 : 1
-  return isVerbalForm(term, OPEN_FORM) ? 3 : 2
+function nextGoldfishStage(stage, term, prev) {
+  if (stage === 0) return isVerbalForm(term, OPEN_FORM, prev) ? 1 : 0
+  if (stage === 1) return isVerbalForm(term, CLOSE_FORM, prev) ? 2 : 1
+  return isVerbalForm(term, OPEN_FORM, prev) ? 3 : 2
 }
 /**
  * Whether a term starts a new subject phrase: determiner, noun or pronoun
@@ -190,8 +178,8 @@ function goldfishRun(terms, at) {
       return null
     }
     if (stage < 2 && startsNewSubject(term, word, index === at + 1)) return null
-    stage = nextGoldfishStage(stage, term)
-    if (stage === 2 && isVerbalForm(term, CLOSE_FORM)) closeAt = index
+    stage = nextGoldfishStage(stage, term, terms[index - 1])
+    if (stage === 2 && isVerbalForm(term, CLOSE_FORM, terms[index - 1])) closeAt = index
     if (stage === 3) {
       lastAt = index
       break
@@ -232,6 +220,47 @@ function goldfishRange(terms, matched) {
 }
 
 /**
+ * White-knuckles span for one `knuckles that? <colour-verb>` match: the
+ * last matched term is the colour verb, validated on terms — the next
+ * term must be `white`/`pale`, a single `bone-white` term, or `bone`
+ * followed by an optional `-` term then `white`/`pale`. The span runs
+ * from the first matched term to the end of the colour term.
+ * @param {string} text
+ * @param {Term[]} terms
+ * @param {Term[]} matched
+ * @returns {MatchRange | null}
+ */
+function knucklesRange(text, terms, matched) {
+  const [first] = matched
+  const verb = matched[matched.length - 1]
+  if (!first || !verb) return null
+  const at = terms.indexOf(verb)
+  if (at < 0) return null
+  /**
+   * @param {Term} term
+   * @returns {string}
+   */
+  const wordOf = (term) => (text.slice(term.start, term.end) || term.text).toLowerCase()
+  /**
+   * @param {string} candidate
+   * @returns {boolean}
+   */
+  const isColour = (candidate) => candidate === 'white' || candidate === 'pale'
+  const next = terms[at + 1]
+  if (!next) return null
+  const word = wordOf(next)
+  if (isColour(word) || word === 'bone-white') {
+    return { start: first.start, end: next.end }
+  }
+  if (word !== 'bone' && word !== 'bone-') return null
+  let colour = terms[at + 2]
+  if (colour && wordOf(colour) === '-') colour = terms[at + 3]
+  if (!colour) return null
+  if (!isColour(wordOf(colour).replace(LEADING_DASH, ''))) return null
+  return { start: first.start, end: colour.end }
+}
+
+/**
  * Whether the term at `at` is a locative for the indictment: an allowed
  * preposition led by a comma, with a following term that is not a
  * discourse phrase (`in fact`, `at least`) and not an indefinite or
@@ -240,11 +269,9 @@ function goldfishRange(terms, matched) {
  * @param {Term[]} terms
  * @param {number} at
  * @param {ReadonlySet<string>} allowed
- * @param {boolean} [second] whether this is a later locative, which
- * also rejects determiner/pronoun-led phrases (`at the table`)
  * @returns {boolean}
  */
-function isLocative(text, terms, at, allowed, second = false) {
+function isLocative(text, terms, at, allowed) {
   const term = /** @type {Term} */ (terms[at])
   const word = term.text.toLowerCase()
   if (!allowed.has(word) || !term.tags.includes('Preposition')) return false
@@ -256,7 +283,6 @@ function isLocative(text, terms, at, allowed, second = false) {
   if (word === 'in' && DISCARD_AFTER_IN.has(nextWord)) return false
   if (word === 'at' && DISCARD_AFTER_AT.has(nextWord)) return false
   if (nextWord === 'a' || nextWord === 'an' || POSSESSIVE_WORDS.has(nextWord)) return false
-  if (second && DISCARD_SECOND.has(nextWord)) return false
   return true
 }
 
@@ -274,7 +300,7 @@ function locativeIndexes(text, terms, verbAt) {
   const locatives = []
   for (let at = verbAt + 1; at < terms.length && locatives.length < 3; at++) {
     const allowed = locatives.length === 0 ? FIRST_LOCATIVE : SECOND_LOCATIVE
-    if (isLocative(text, terms, at, allowed, locatives.length > 0)) locatives.push(at)
+    if (isLocative(text, terms, at, allowed)) locatives.push(at)
   }
   return locatives
 }
@@ -446,9 +472,9 @@ function extendOverPossessive(text, terms, span) {
 
 /** @type {string[]} */
 const STRUCTURAL_DESCRIPTIONS = [
-  'white knuckles: knuckles, optional that, then turn, turned, turning, go, went, bleach or blanched, then white; a preceding possessive is included',
-  'goldfish mouth: mouth, lips or jaw followed by verbs that open then close, optionally opening again, within 10 terms with no new subject (he, she, they, i, we, you, it, or a determiner/noun phrase) between; open/close must be verbs; a trailing again is included and a preceding possessive is included',
-  'courtroom indictment: you plus a verb phrase opening the sentence (an and/no/so/well lead-in is allowed), followed by three comma-led prepositional locatives (first in, on or at; later ones at, on, before or after and not led by a determiner, pronoun, possessive or indefinite); discourse phrases such as in fact or at least do not count, and you did well, right, great, good, fine or best is spared',
+  'white knuckles: knuckles, optional that, then turn, turned, turning, go, went, bleach or blanched, then white (bone-white or pale allowed for white); a preceding possessive is included',
+  'goldfish mouth: mouth, lips or jaw followed by verbs that open then close, optionally opening again, within 10 terms with no new subject (he, she, they, i, we, you, it, or a determiner/noun phrase) between; open/close must be verbs or predicative adjectives (after a verb or the mouth term); a trailing again is included and a preceding possessive is included',
+  'courtroom indictment: you plus a verb phrase opening the sentence (an and/no/so/well lead-in is allowed), followed by three comma-led prepositional locatives (first in, on or at; later ones at, on, before or after may lead with a determiner and not led by a pronoun, possessive or indefinite); discourse phrases such as in fact or at least do not count, and you did well, right, great, good, fine or best is spared',
 ]
 
 /**
@@ -474,21 +500,25 @@ function structuralInSentence(text, terms, doc) {
   }
   if (KNUCKLES_HINT.test(text)) {
     collect(
-      'knuckles that? (turn|turned|turning|go|went|bleach|blanched) white',
+      'knuckles that? (turn|turned|turning|go|went|bleach|blanched)',
       'body',
       'knuckles',
-      (matched) =>
-        extendOverPossessive(text, terms, {
-          start: /** @type {Term} */ (matched[0]).start,
-          end: /** @type {Term} */ (matched[matched.length - 1]).end,
-        }),
+      (matched) => {
+        const span = knucklesRange(text, terms, matched)
+        return span ? extendOverPossessive(text, terms, span) : null
+      },
     )
   }
   if (MOUTH_HINT.test(text)) {
-    collect('(mouth|lips|jaw) (that|#Adverb)* #Verb+', 'body', 'goldfish', (matched) => {
-      const span = goldfishRange(terms, matched)
-      return span ? extendOverPossessive(text, terms, span) : null
-    })
+    collect(
+      '(mouth|lips|jaw) (that|#Adverb|#Adjective)* (#Verb|#Adjective)+',
+      'body',
+      'goldfish',
+      (matched) => {
+        const span = goldfishRange(terms, matched)
+        return span ? extendOverPossessive(text, terms, span) : null
+      },
+    )
   }
   if (LEADING_YOU.test(text) && LOCATIVE_COMMA.test(text)) {
     collect('you #Verb+', 'legal', 'indictment', (matched) => indictmentRange(text, terms, matched))

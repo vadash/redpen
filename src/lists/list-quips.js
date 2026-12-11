@@ -53,6 +53,10 @@ export const QUIPS_PATTERNS = [
   String.raw`/\btug-of-war\s+between\s+[\w'-]+(?:\s+[\w'-]+){0,2}\s+and\s+[\w'-]+\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bfine\s+line\s+between\s+[\w'-]+(?:\s+[\w'-]+){0,2}\s+and\s+[\w'-]+\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bthin\s+line\s+between\s+[\w'-]+(?:\s+[\w'-]+){0,2}\s+and\s+[\w'-]+\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\byou\s+can['‘’]t\s+just\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\byou\s+don['‘’]t\s+get\s+to\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\bhere['‘’]s\s+the\s+thing\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\bi\s+haven['‘’]t\s+decided\b[^.!?\n…\u0022”»]*/iu`,
 ]
 
 /** @type {string[]} */
@@ -85,6 +89,7 @@ export const QUIPS_PLAIN_WORDS = [
   'caught between a rock and a hard place',
   'head versus heart',
   'heart and mind at war',
+  "chef's kiss",
 ]
 
 // First-hit exceptions in this pack: none. Every remaining quips entry is a

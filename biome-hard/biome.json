@@ -9,13 +9,27 @@
         "noExcessiveLinesPerFile": {
           "level": "error",
           "options": { "maxLines": 1000, "skipBlankLines": true }
-        }
+        },
+        "useUnicodeRegex": "warn"
       },
       "complexity": {
         "noExcessiveLinesPerFunction": {
           "level": "error",
           "options": { "maxLines": 100, "skipBlankLines": true }
+        },
+        "noExcessiveCognitiveComplexity": {
+          "level": "warn",
+          "options": { "maxAllowedComplexity": 18 }
         }
+      },
+      "performance": {
+        "noAwaitInLoops": "warn",
+        "noDelete": "warn",
+        "noBarrelFile": "warn"
+      },
+      "suspicious": {
+        "noConsole": "warn",
+        "noAssignInExpressions": "warn"
       }
     }
   },

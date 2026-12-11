@@ -276,7 +276,7 @@ export const CLERICAL_PLAIN_WORDS = [
 /** @type {string[]} */
 export const CLERICAL_PATTERNS = [
   String.raw`/\bthat\s+goes\s+in\s+my\s+ledger\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\bit['‘’]s\s+arithmetic\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\b(?:it['‘’]s(?:\s+[\w'-]+){0,3}?|(?:that|there)['‘’]s(?:\s+[\w'-]+){1,3}?)\s+arithmetic\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bmental\s+note\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\badded\s+(?:it|that)\s+to\s+(?:my|the)\s+ledger\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\btak(?:e|es|ing)\s+notes\b[^.!?\n…\u0022”»]*/iu`,
@@ -313,4 +313,6 @@ export const CLERICAL_PATTERNS = [
   String.raw`/\btransferred\s+[^.!?\n…\u0022”»]+?\s+to\s+the\s+(?:mental|back|quiet)\s+(?:archive|vault|ledger)\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(?:itemized|cataloged|listed)\s+every\s+[^.!?\n…\u0022”»]+?\s+in\s+(?:the\s+back\s+of\s+(?:his|her|my|their)\s+mind|(?:the|his|her|my|their)\s+(?:mind|heart|ledger))\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bitem\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s*:\s*[^.!?\n…\u0022”»]+/iu`,
+  String.raw`/\b(?:(?:it|that|there)\s+)?(?:felt|feels|feel|was|were|is|are|seemed|seems|became|becomes|seems\s+like)\s+(?:like\s+)?(?:[\w'-]+\s+){1,3}?arithmetic\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\b(?:(?:log|file|record)\s+(?:that|it|this|them)(?:\s+(?:away|down|in|up))?|note\s+(?:that|it|this|them)\s+down)\b[^.!?\n…\u0022”»]*/iu`,
 ]

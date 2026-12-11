@@ -162,10 +162,7 @@ test('scorch why records a regex hit', async () => {
 
 test('scorch why records a structural hit', async () => {
   const original = 'He nods there. His knuckles turned white around the cup. She sits down.'
-  const { text, cuts } = await scorchPriors(original, { useDefaultWords: true, customWords: '' }, [
-    original,
-    original,
-  ])
+  const { text, cuts } = await scorch(original, { useDefaultWords: true, customWords: '' })
   assert.equal(text, 'He nods there. She sits down.')
   assert.equal(cuts.length, 1)
   assert.deepEqual(cuts[0].why?.hits, [
@@ -174,7 +171,6 @@ test('scorch why records a structural hit', async () => {
       source: 'structural',
       entry: 'trope:knuckles',
       pack: 'body',
-      repeatFrom: 0,
     },
   ])
   assert.equal(cuts[0].why?.verdict, 'whole')
@@ -212,12 +208,8 @@ test('scorch why stores pack and guard values for a custom hit', async () => {
 
 test('scorch why stores pack and guard values for structural hits', async () => {
   const knucklesText = 'He nods there. His knuckles turned white around the cup. She sits down.'
-  const knuckles = await scorchPriors(knucklesText, { useDefaultWords: true, customWords: '' }, [
-    knucklesText,
-    knucklesText,
-  ])
+  const knuckles = await scorch(knucklesText, { useDefaultWords: true, customWords: '' })
   assert.equal(knuckles.cuts[0]?.why?.hits[0]?.pack, 'body')
-  assert.equal(knuckles.cuts[0]?.why?.hits[0]?.repeatFrom, 0)
   assert.equal(knuckles.cuts[0]?.why?.fraction, 4 / 7)
   assert.equal(knuckles.cuts[0]?.why?.keptPieces, 3)
   assert.equal(knuckles.cuts[0]?.why?.keptContent, 2)
@@ -737,16 +729,14 @@ test('structural patterns cut goldfish-mouth and white-knuckles sentences', asyn
     'His jaw opens and closes and opens again.',
     'His mouth slowly opened, closed, and opened again.',
     'His mouth that opens, closes and opens again.',
+    'Her mouth fell open, closed, and opened again.',
+    'His mouth open, closed, and opened again.',
     'His knuckles turned white around the cup.',
+    'Her knuckles turned bone-white around the cup.',
     'His knuckles that turn white gripped the cup.',
   ]
   const results = await Promise.all(
-    tropes.map((trope) =>
-      scorchPriors(`He nods there. ${trope} She sits down.`, defaults, [
-        `He nods there. ${trope} She sits down.`,
-        `He nods there. ${trope} She sits down.`,
-      ]),
-    ),
+    tropes.map((trope) => scorch(`He nods there. ${trope} She sits down.`, defaults)),
   )
   results.forEach((result) => {
     assert.equal(result.text, kept)
@@ -787,6 +777,8 @@ test('structural indictment cuts every verb, spare praise and uncommaed prose', 
     '"You left the key, on the counter, before noon, at dawn."',
     'And you left the key, on the counter, before noon, at dawn.',
     'No, you left the key, on the counter, before noon, at dawn.',
+    'You left it, in the kitchen, on the table, at noon today.',
+    'You did it, on Monday, in June, at dawn.',
   ]
   const results = await Promise.all(
     tropes.map((trope) => scorch(`He nods there. ${trope} She sits down.`, defaults)),
@@ -821,6 +813,21 @@ test('an indictment ending in an ellipsis keeps its attribution', async () => {
       )
     ).text,
     'He nods first. She said slowly today now. She waits there.',
+  )
+})
+
+test('scorch whole cut extends over adjacent numeric fragment', async () => {
+  const defaults = { useDefaultWords: true, customWords: '' }
+  const kept = 'He nods there. She sits down.'
+  for (const trope of [
+    '"That\'s three times now. THREE. I counted."',
+    '"Three seconds. I counted, that\'s a problem."',
+  ]) {
+    assert.equal((await scorch(`He nods there. ${trope} She sits down.`, defaults)).text, kept)
+  }
+  assert.equal(
+    (await scorch('He nods there. "Logged." No. She sits down.', defaults)).text,
+    'He nods there. No. She sits down.',
   )
 })
 
@@ -1719,15 +1726,11 @@ test('an ignored repeat-gated entry does not cut; unignoring keeps textual prior
   assert.equal((await gatedRun(metEyes, prior)).text, metKept)
 })
 
-test('knuckles and goldfish tropes are repeat-gated; indictment is first-hit', async () => {
+test('knuckles and goldfish tropes are first-hit; indictment is first-hit', async () => {
   const knuckles = 'He nods there. His knuckles turned white around the cup. She sits down.'
-  assert.equal((await gatedRun(knuckles, [])).text, knuckles)
-  const knucklePrior = 'Her knuckles went white on the rail before.'
-  assert.equal((await gatedRun(knuckles, [knucklePrior, knucklePrior])).text, metKept)
+  assert.equal((await gatedRun(knuckles, [])).text, metKept)
   const goldfish = 'He nods there. Her mouth opens, then closes, then opens again. She sits down.'
-  assert.equal((await gatedRun(goldfish, [])).text, goldfish)
-  const goldfishPrior = 'His jaw opens and closes in disbelief.'
-  assert.equal((await gatedRun(goldfish, [goldfishPrior, goldfishPrior])).text, metKept)
+  assert.equal((await gatedRun(goldfish, [])).text, metKept)
   const legal = { ...gateSettings, packBody: false, packLegal: true }
   const indictment =
     'He nods there. You left the key, on the counter, before noon, at dawn. She sits down.'
