@@ -1,6 +1,6 @@
 # legal pack test cases. One case per line, TAB-separated fields.
 # Add a case by adding a line; delete a case by deleting its line.
-# Sections: patterns (3 fields), trap-exact (2 fields), traps (1 field).
+# Sections: patterns (3 fields), plain (2 fields), extra (3 fields), trap-exact (2 fields), traps (1 field).
 
 ## patterns
 exhibit letter	Exhibit C: the muddy footprints trailing all the way to the fridge.	exhibit c
@@ -99,3 +99,17 @@ charged with	He was charged with caring too much today.
 ## traps
 The sentence was long and harsh today now.
 Charging the battery took all afternoon today now.
+
+## plain
+hereby	You are hereby banned from touching the thermostat.
+the case is closed	As far as I'm concerned, the case is closed.
+load-bearing	That flimsy excuse was load-bearing for his entire alibi.
+contract	She treated every casual promise like a contract.
+jurisdiction	Deciding what I eat for dinner is outside your jurisdiction.
+precedent	Letting him stay up late sets a dangerous precedent.
+pursuant to	The key was returned pursuant to the house rules.
+aforementioned	The aforementioned house rules applied to everyone there.
+
+## extra
+exhibit number	Exhibit 1: the mud tracked straight across the rug.	exhibit 1
+rule four comma	Rule four, nobody touches the coffee pot before noon.	rule four

@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { DEFAULTS, redpen } from '../../src/cut/cut.js'
 import { LEGAL_PATTERNS } from '../../src/lists/list-legal.js'
 import { scorer } from '../scorer.js'
-import { exactCases, patternCases, readCaseRows, unchangedCases } from './harness.js'
+import { exactCases, patternCases, plainCases, readCaseRows, unchangedCases } from './harness.js'
 
 // Q17 example tests for the legal pack. The scorer is cold (every piece
 // scores 0.01), so the model lane cuts nothing and only the scorch lane —
@@ -47,7 +47,7 @@ const runLegal = (text) => redpen(text, scorer([]), LEGAL_ONLY)
 
 // The span is the pattern's fixed head plus its first slot filler, so it
 // must sit inside the regex hit whenever the pattern fires.
-const rows = readCaseRows('legal', { patterns: 3, 'trap-exact': 2, traps: 1 })
+const rows = readCaseRows('legal', { patterns: 3, plain: 2, extra: 3, 'trap-exact': 2, traps: 1 })
 
 const runSentence = async (sentence) => {
   const text = `${CARRIER} ${sentence}`
@@ -60,6 +60,8 @@ test('pattern cases cover every legal pattern entry', () => {
 })
 
 patternCases('legal', CARRIER, rows.patterns, runSentence)
+patternCases('legal', CARRIER, rows.extra, runSentence, 'extra cuts')
+plainCases('legal', rows.plain, runSentence)
 
 // Trap-form exactness for the kept legal trap in TRAP_ENTRIES
 // (src/scorch/pos.js): sentenced is a plain legal entry whose base must

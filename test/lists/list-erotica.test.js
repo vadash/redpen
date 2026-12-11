@@ -24,23 +24,12 @@ import { patternCases, plainCases, readCaseRows, unchangedCases } from './harnes
 // body home (`breath hitches|hitched|hitching` in src/lists/list-body.js), so
 // it is covered below as a single-home negative probe instead.
 //
-// Eight adjudicated part-3 examples missed their converted pattern
-// (verified by probing redpen with a cold scorer): each inserts a word
-// between slot elements that the restricted slot lexicon does not
-// allow, so the example — not the pattern — was replaced with the slot
-// template's own form, keeping the adjudicated core image:
-// - core fluttered: "with desperate anticipation" -> "with anticipation"
-// - eyes glazed: "with reckless need" -> "with need"
-// - nerve sang: "beneath his worshipful touch" -> "beneath his touch"
-// - mouth devoured: "devoured hers" (bare possessive pronoun, no body
-//   part slot) -> "devoured her mouth"
-// - swallowed moan: "her broken moans" -> "her moan"
-// - aftershocks: "through her trembling thighs" -> "through her thighs"
-// - pulse hammered: "hammered wildly against" -> "hammered against"
-// - breath ghosted: "over the curve of her collarbone"
-//   -> "over her collarbone"
-// Broadening the patterns with a generic optional-adjective slot would
-// defeat the part-3 restricted-lexicon instruction, so no src fix.
+// Eight adjudicated part-3 examples originally missed their converted
+// pattern (each inserts a word between slot elements). The patterns now
+// admit one optional adjective/adverb in those slots (`with <adj>
+// feeling slot, hammered-adverb-against, standalone possessive objects,
+// plural moans, `the curve of` before the possessive), so the original
+// examples run as `extra` cases in cases/erotica.txt.
 const CARRIER = 'He nods slowly.'
 
 const EROTICA_ONLY = {
@@ -60,7 +49,7 @@ const runErotica = (text) => redpen(text, scorer([]), EROTICA_ONLY, [text])
 
 // [label, example sentence, distinctive span]. The span is the pattern's
 // fixed text, so it must sit inside the regex hit whenever it fires.
-const rows = readCaseRows('erotica', { patterns: 3, plain: 2, traps: 1, negative: 1 })
+const rows = readCaseRows('erotica', { patterns: 3, plain: 2, traps: 1, negative: 1, extra: 3 })
 
 const runSentence = async (sentence) => {
   const text = `${CARRIER} ${sentence}`
@@ -72,6 +61,7 @@ test('pattern cases cover every erotica pattern entry', () => {
 })
 
 patternCases('erotica', CARRIER, rows.patterns, runSentence)
+patternCases('erotica', CARRIER, rows.extra, runSentence, 'extra cuts')
 
 // Representative plain entries per adjudicated group, plus the
 // pre-existing Slice A plain entries, as entry<TAB>sentence lines in

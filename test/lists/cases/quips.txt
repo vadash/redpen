@@ -1,6 +1,6 @@
 # quips pack test cases. One case per line, TAB-separated fields.
 # Add a case by adding a line; delete a case by deleting its line.
-# Sections: patterns (1 field).
+# Sections: patterns (1 field), extra (1 field), plain (2 fields).
 
 ## patterns
 Most people would just accept that now.
@@ -56,3 +56,23 @@ There is a thin line between love and hate here.
 "You don't get to decide that today."
 "Here's the thing about today now."
 "I haven't decided on that yet today."
+No one has ever spoken to me like that before.
+"That's not nothing, even if you pretend it is."
+"Do you know what you just did?"
+"Here's what we're going to do about tonight."
+"You made a mess of this, and you know it."
+"Don't think I didn't notice how fast you changed the subject."
+"Fair warning, I am not going to play along with that."
+"I'm keeping it."
+
+## extra
+"Full disclosure, I never planned on keeping that promise."
+"That's the whole job."
+"Here's how this works when you stay here."
+
+## plain
+chef's kiss	That timing at the door was an absolute chef's kiss.
+by the book	He insisted on running the whole inspection by the book.
+guilty conscience	You only brought flowers because of a guilty conscience.
+beyond a shadow of a doubt	She knew beyond a shadow of a doubt he was hiding the key.
+smoking gun	That torn receipt on the table was the smoking gun.

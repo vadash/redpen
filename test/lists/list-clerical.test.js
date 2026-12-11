@@ -36,7 +36,13 @@ const runClerical = (text) => redpen(text, scorer([]), CLERICAL_ONLY)
 // that predate adjudication and the counted-item pattern carry hand-written
 // faithful examples. The span is the pattern's fixed head plus its first
 // slot filler, so it must sit inside the regex hit whenever the pattern fires.
-const rows = readCaseRows('clerical', { patterns: 3, plain: 2, 'trap-exact': 2, traps: 1 })
+const rows = readCaseRows('clerical', {
+  patterns: 3,
+  plain: 2,
+  'trap-exact': 2,
+  traps: 1,
+  extra: 3,
+})
 
 const runSentence = async (sentence) => {
   const text = `${CARRIER} ${sentence}`
@@ -48,6 +54,7 @@ test('pattern cases cover every clerical pattern entry', () => {
 })
 
 patternCases('clerical', CARRIER, rows.patterns, runSentence)
+patternCases('clerical', CARRIER, rows.extra, runSentence, 'extra cuts')
 
 // Representative plain entries per adjudicated group, plus the pre-existing
 // Slice A plain entries, as entry<TAB>sentence lines in cases/clerical.txt.

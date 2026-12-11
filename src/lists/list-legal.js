@@ -76,6 +76,10 @@ const LEGAL_PLAIN_WORDS = [
   'sued',
   'load-bearing',
   'load bearing',
+  'hereby',
+  'pursuant to',
+  'aforementioned',
+  'the case is closed',
   'abet',
   'abetted',
   'abetting',
@@ -628,11 +632,11 @@ const LEGAL_PLAIN_WORDS = [
 ]
 /** @type {string[]} */
 const LEGAL_PATTERNS = [
-  String.raw`/\b[Ee]xhibit\s+[A-Z]\b(?![a-z])[^.!?\n…\u0022”»]*/u`,
+  String.raw`/\b[Ee]xhibit\s+(?:[A-Z]|\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b(?![a-z])[^.!?\n…\u0022”»]*/u`,
   String.raw`/\bthere\s+are\s+(?:rules|laws)\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bfor\s+future\s+reference\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(?:in|into|going\s+in)\s+the\s+vault\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\brule\s+(?:number\s+)?(?:one|two|three|1|2|3)\b\s*[:.,—][^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\brule\s+(?:number\s+)?(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\b\s*[:.,—][^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bjustifiable\s+homicide\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bmalice\s+aforethought\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bmitigating\s+(?:circumstances?|factors?)\b[^.!?\n…\u0022”»]*/iu`,
@@ -650,7 +654,7 @@ const LEGAL_PATTERNS = [
   String.raw`/\baccused\s+of\s+[^.!?\n…\u0022”»]*?\s+in\s+the\s+first\s+degree\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bacquitted\s+of\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bact(?:s|ing)?\s+as\s+judge\s+and\s+jury\s+over\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\b[Aa]dmitted\s+into\s+evidence\s+as\s+[Ee]xhibit\s+[A-Z]\b(?![a-z])[^.!?\n…\u0022”»]*/u`,
+  String.raw`/\b[Aa]dmitted\s+into\s+evidence\s+as\s+[Ee]xhibit\s+(?:[A-Z]|\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b(?![a-z])[^.!?\n…\u0022”»]*/u`,
   String.raw`/\bagainst\s+the\s+law\s+to\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bairtight\s+alibi\s+for\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bappeal\s+[^.!?\n…\u0022”»]*?\s+decision\s+to\b[^.!?\n…\u0022”»]*/iu`,

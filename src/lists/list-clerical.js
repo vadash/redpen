@@ -272,12 +272,15 @@ export const CLERICAL_PLAIN_WORDS = [
   'tally-marks',
   'checking them off',
   'marking them down',
+  'vellum',
+  'structural integrity',
+  'provenance',
 ]
 /** @type {string[]} */
 export const CLERICAL_PATTERNS = [
   String.raw`/\bthat\s+goes\s+in\s+my\s+ledger\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(?:it['‘’]s(?:\s+[\w'-]+){0,3}?|(?:that|there)['‘’]s(?:\s+[\w'-]+){1,3}?)\s+arithmetic\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\bmental\s+note\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\b(?:(?:made|makes|make|making|took|takes|take|taking)\s+a\s+(?:mental\s+)?note(?:\s+of)?|mental\s+note)\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\badded\s+(?:it|that)\s+to\s+(?:my|the)\s+ledger\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\btak(?:e|es|ing)\s+notes\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/(?<!\b(?:the|a|an|this|that|my|his|her|their|your)\s)\b(?:filed|files?|cataloged|catalogs?|indexed|index(?:es)?|logged|logs?|classified|classif(?:y|ies))\b(?:\s+[^.!?\n…\u0022”»]+?)?\s+under\s+[^.!?\n…\u0022”»]+/iu`,
@@ -300,7 +303,7 @@ export const CLERICAL_PATTERNS = [
   String.raw`/\b(?:slipped|tucked|filed)\s+[^.!?\n…\u0022”»]+?\s+into\s+(?:a|the)\s+(?:mental|back)\s+(?:folder|drawer|cabinet|archive)\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\ba\s+(?:\w+\s+)?(?:footnote|postscript|addendum|appendix)\s+to\s+[^.!?\n…\u0022”»]+/iu`,
   String.raw`/\bthe\s+(?:sum\s+total|bottom\s+line|net\s+result)\s+of\s+[^.!?\n…\u0022”»]+/iu`,
-  String.raw`/\b(?:do|did|doing)\s+the\s+(?:emotional|mental|cold)\s+(?:math|arithmetic|calculus)\s+on\s+[^.!?\n…\u0022”»]+/iu`,
+  String.raw`/\b(?:(?:do|does|did|doing|check|checks|checking)\s+the\s+(?:(?:emotional|mental|cold)\s+)?(?:math|arithmetic|calculus)|by\s+my\s+(?:(?:emotional|mental|cold)\s+)?math)\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(?:compound|compounding)\s+interest\s+(?:on|in|for)\s+[^.!?\n…\u0022”»]+/iu`,
   String.raw`/\b(?:opened|closed)\s+(?:the|a)\s+(?:file|dossier|books|account)\s+on\s+[^.!?\n…\u0022”»]+/iu`,
   String.raw`/\b(?:counted|tallied|tabulated)(?:\s+[^.!?\n…\u0022”»]+?)?\s+(?:against|toward|in\s+favor\s+of)\s+[^.!?\n…\u0022”»]+/iu`,
@@ -315,4 +318,7 @@ export const CLERICAL_PATTERNS = [
   String.raw`/\bitem\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s*:\s*[^.!?\n…\u0022”»]+/iu`,
   String.raw`/\b(?:(?:it|that|there)\s+)?(?:felt|feels|feel|was|were|is|are|seemed|seems|became|becomes|seems\s+like)\s+(?:like\s+)?(?:[\w'-]+\s+){1,3}?arithmetic\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(?:(?:log|file|record)\s+(?:that|it|this|them)(?:\s+(?:away|down|in|up))?|note\s+(?:that|it|this|them)\s+down)\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\b(?:costs?|costing)\s+(?:you\s+)?(?:nothing|something)\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\b(?:costs?\s+more\s+than|pays?\s+the\s+cost)\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\b(?:is|was|['‘’]s)\s+a\s+luxury\b[^.!?\n…\u0022”»]*/iu`,
 ]

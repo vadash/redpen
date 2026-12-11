@@ -134,6 +134,18 @@ almost a whisper	He lowered his voice, almost a whisper.	almost a whisper
 with the particular	He watched her with the particular patience of a man who had waited years.	with the particular patience of
 affirmation trio	"Ok wow alright."	ok wow alright
 
+for a long beat	Silence stretched between them for a long beat before he spoke.	for a long beat
+the space between them	The space between them hummed with everything left unsaid.	the space between them
+scent reached her before	His scent reached her before he even crossed the threshold.	scent reached her before
+like a stone into water	The words sank like a stone dropping into still water.	like a stone dropping into still water
+hit like a physical blow	The truth hit him like a physical blow across the ribs.	hit him like a physical blow
+sucked air out of room	His sudden arrival sucked all the air out of the room.	sucked all the air out of the room
+voice went flat	Her voice went flat as she closed the folder.	voice went flat
+something refused to name	She felt something cold she refused to name.	refused to name
+stay just stay	"Stay... just... stay," she whispered against his sleeve.	stay... just... stay
+dressed up as	That is cruelty dressed up as mercy.	dressed up as
+did that thing again	Her mouth did that thing again whenever she was hiding something.	did that thing again
+the kind of that	He was the kind of man that never explained himself.	the kind of man that
 ## extra
 repeat comma triple: okay	Okay, okay, okay, you have to hear me out.	okay, okay, okay
 repeat comma triple: wait	Wait, wait, wait, you have to hear me out.	wait, wait, wait
@@ -177,6 +189,10 @@ repeat double phrase: hold on	Hold on, hold on, I am coming.	hold on, hold on
 repeat double phrase: don't move	Don't move, don't move a muscle.	don't move, don't move
 repeat double phrase: trust me	Trust me, trust me, I have a plan.	trust me, trust me
 repeat double phrase: shut up	Shut up, shut up, he is still talking.	shut up, shut up
+caught between two	She was caught between two rival factions.	caught between two rival factions
+in that moment no comma	In that moment she knew everything had changed.	in that moment
+quadruple cool repeat	Cool. Cool cool cool cool.	cool cool cool cool
+quadruple wait repeat	Wait, wait, wait, wait, listen to me.	wait, wait, wait, wait
 
 ## plain
 like a moth to a flame	She was drawn to him like a moth to a flame.
@@ -208,3 +224,17 @@ written in the stars	Their meeting was written in the stars.
 cruel irony	It was a cruel irony that he was locked out.
 heart-wrenching	It was a heart-wrenching goodbye.
 falling apart at the seams	His whole life felt like falling apart at the seams.
+practiced ease	He moved through the crowd with practiced ease.
+practiced calm	She answered every question with practiced calm.
+practiced efficiency	He repaired the gate with practiced efficiency.
+finding purchase	Her boots slipped on the wet stone, struggling at finding purchase.
+found purchase	His fingers finally found purchase along the rough ledge.
+on borrowed time	They both knew they were living on borrowed time.
+stolen moments	Their whole summer had been built out of stolen moments.
+the mask slipped	For half a second, the mask slipped and showed his fear.
+all-consuming	The grief became an all-consuming weight in the house.
+earth-shattering	It was not an earth-shattering secret, just a quiet lie.
+soul-crushing	The silence after the verdict felt soul-crushing.
+gut-wrenching	Leaving the key on the table was a gut-wrenching choice.
+came undone	All her careful composure came undone at the doorway.
+etched in stone	Nothing they agreed on tonight was etched in stone.

@@ -7,7 +7,7 @@ breathless	His voice turned breathless in the quiet room.	breathless
 desire blazed	Desire blazed between them in the doorway.	desire blazed
 eyes blazed with lust	Her eyes blazed with lust in the doorway.	eyes blazed with lust
 molten lava in her veins	Molten lava in her veins burned as she swayed.	molten lava in her veins
-mewl	The hungry kitten mewled beside the warm stove.	mewled
+mewl	A soft mewl slipped from her throat against his mouth.	mewl
 sexual tension	The sexual tension between them was hard to ignore.	sexual tension
 voice thick with desire	His voice was thick with desire as he leaned closer.	voice was thick with desire
 voice dropped an octave	Her voice dropped an octave, gravelly and low.	voice dropped an octave
@@ -45,6 +45,11 @@ air thick with hunger	The bedroom air grew thick with unspoken hunger.	air grew 
 completely boneless	He kissed her until she was completely boneless.	she was completely boneless
 core ached for friction	Her swollen core ached desperately for friction.	core ached desperately for friction
 breath ghosted over her collarbone	His hot breath ghosted over her collarbone.	breath ghosted over her collarbone
+claimed her lips	He stepped close and claimed her lips before she could speak.	claimed her lips
+rolled his hips	He rolled his hips lazily against hers in the dark.	rolled his hips
+like a prayer	He whispered her name against her throat like a prayer.	like a prayer
+scent of ozone	The sharp scent of ozone clung to his skin after the storm.	scent of ozone
+ravaged his mouth	He ravaged his mouth without pause.	ravaged his mouth
 
 ## plain
 guttural	A guttural laugh rolled across the stage.
@@ -150,3 +155,13 @@ She wore a green velvet gown to the winter ball.
 She washed the porcelain cup in the sink.
 The campfire embers faded beside the tents.
 The starving child devoured the meal at noon.
+
+## extra
+core fluttered with desperate anticipation	Her core fluttered with desperate anticipation.	core fluttered with desperate anticipation
+eyes glazed with reckless need	Her eyes were glazed with reckless need.	eyes were glazed with reckless need
+nerve sang beneath worshipful touch	Every nerve ending sang beneath his worshipful touch.	nerve ending sang beneath his worshipful touch
+mouth devoured hers	His mouth devoured hers.	mouth devoured hers
+swallowed her broken moans	He swallowed her broken moans.	swallowed her broken moans
+aftershocks through trembling thighs	Sweet aftershocks rippled through her trembling thighs.	aftershocks rippled through her trembling thighs
+pulse hammered wildly	Her pulse hammered wildly against his lips.	pulse hammered wildly against his lips
+breath ghosted over curve of collarbone	His hot breath ghosted over the curve of her collarbone.	breath ghosted over the curve of her collarbone

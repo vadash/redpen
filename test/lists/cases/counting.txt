@@ -25,8 +25,8 @@ He had hit four warnings without blinking.
 We're at five interruptions now.
 We're up to eight bad jokes.
 He counted off four painful seconds of silence.
-She counted to ten under her breath before turning around.
-I had counted nine glances toward the door.
+She counted to eleven under her breath before turning around.
+I had counted twelve glances toward the door.
 She counted every flinch, every twitch, every swallowed word.
 She counted seven micro-expressions before he spoke.
 He wasn't sure why, but he was keeping count of the lies.
@@ -97,3 +97,10 @@ She kept a mental tick for every time he looked away.
 Another shrug to add to the count.
 That wasn't three lies, it was four.
 He told himself he wasn't counting, except he was at six already.
+
+## extra
+I counted eight before she finally looked up.
+I counted the steps all the way back to the gate.
+She counted twelve seconds of silence before answering.
+He was up to eleven excuses before dinner even started.
+First: you lied to me; second: you expected me to thank you.

@@ -2,11 +2,8 @@
 // Quips pack: contrastive one-liners.
 /** @type {string[]} */
 export const QUIPS_PATTERNS = [
-  String.raw`/\bmost\s+(?:people|men|women|guys|girls)\s+would\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\banyone\s+else\s+would\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bmost\s+(?:(?:people|men|women|guys|girls|folks)\s+(?:wouldn['‘’]t(?:\s+even)?|couldn['‘’]t|can['‘’]t|won['‘’]t|don['‘’]t|didn['‘’]t|never|just|only|aren['‘’]t|are\s+too\s+(?:\w+\s+){1,3}?to)|folks\s+would)\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bfor\s+most\s+(?:people|men|women|guys|girls|folks)\s*,[^.!?\n…\u0022”»]*\b(?:is|would\s+be)\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\banybody\s+else\s+would\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bany(?:one|body)\s+(?:in\s+(?:(?:his|her|their|your|my)\s+shoes|their\s+right\s+mind)\s+would|with\s+(?:\w+\s+){1,3}?(?:would|could))\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bany\s+(?:sane|normal|ordinary|decent)\s+\w+\s+would\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bany\s+other\s+\w+\s+would\b[^.!?\n…\u0022”»]*/iu`,
@@ -32,12 +29,6 @@ export const QUIPS_PATTERNS = [
   String.raw`/\b(?:it['‘’]s\s+not|that['‘’]s\s+not|that\s+isn['‘’]t)\s+(?:your|his|her|their)\s+call\b[^.!?\n…\u0022”»]*/iu`,
   // Tight-contrast token class drops the adjudicated stray `[` (invalid
   // nested class under `u`); word/apostrophe/hyphen semantics unchanged.
-  String.raw`/\b(?:(?:it['‘’]s\s+)?not\s+just|(?:is|was)n['‘’]t\s+just)\s+(?:[\w'‘’-]+\s+){0,3}[\w'‘’-]+\s*[,;—-]\s*it(?:['‘’]s|\s+(?:is|was))\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\b(?:(?:is|was|are|were)n['‘’]t|that['‘’]s\s+not|that\s+isn['‘’]t)\s+(?:[\w'‘’-]+\s+){0,3}[\w'‘’-]+\s*[,;—-]\s*(?:that['‘’]s|it(?:['‘’]s|\s+(?:is|was)))\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\bless\s+(?:like\s+|about\s+|of\s+a\s+)?(?:a\s+)?(?:[\w'‘’-]+\s+){0,2}[\w'‘’-]+\s*(?:,\s*|\s+and\s+)more\s+(?:like\s+|about\s+|of\s+a\s+)?(?:a\s+)?(?:[\w'‘’-]+\s+){0,2}[\w'‘’-]+\b/iu`,
-  String.raw`/\bnot\s+so\s+much\s+(?:[\w'‘’-]+\s+){0,3}[\w'‘’-]+\s+as\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\bnothing\s+like\s+(?:[\w'‘’-]+\s+){0,3}[\w'‘’-]+\s*,\s*everything\s+like\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\bnever\s+(?:[\w'‘’-]+\s+){0,3}[\w'‘’-]+\s*,\s*always\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\byou\s+(?:have\s+no\s+say|don['‘’]t\s+get\s+(?:a\s+)?(?:say|vote))\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bwho\s+(?:put|made)\s+you\s+(?:in\s+charge|judge)\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(?:who\s+asked\s+you|(?:nobody|no\s+one)\s+asked\s+you)\b[^.!?\n…\u0022”»]*/iu`,
@@ -55,8 +46,13 @@ export const QUIPS_PATTERNS = [
   String.raw`/\bthin\s+line\s+between\s+[\w'-]+(?:\s+[\w'-]+){0,2}\s+and\s+[\w'-]+\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\byou\s+can['‘’]t\s+just\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\byou\s+don['‘’]t\s+get\s+to\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\bhere['‘’]s\s+the\s+thing\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\bi\s+haven['‘’]t\s+decided\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\bhere['‘’]s\s+(?:what(?:['‘’]s\s+going\s+to\s+happen|\s+we['‘’]re\s+going\s+to\s+do)|how\s+this\s+works)\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\s*[,—-]\s*and you know it\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\bdon['‘’]t think i (?:didn['‘’]t|haven['‘’]t) notice\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\b(?:fair warning|full disclosure)\s*,[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\b(?:no one|nobody)(?:['‘’]s)?\s+(?:has\s+)?ever\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\b(?:that|it)['‘’]s\s+not nothing\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\bdo you know what you (?:just\s+)?did\b[^.!?\n…\u0022”»]*/iu`,
 ]
 
 /** @type {string[]} */
@@ -89,12 +85,26 @@ export const QUIPS_PLAIN_WORDS = [
   'caught between a rock and a hard place',
   'head versus heart',
   'heart and mind at war',
-  "chef's kiss",
 ]
 
-// First-hit exceptions in this pack: none. Every remaining quips entry is a
-// usable dialogue formula once, so the habit across replies is the slop.
+// First-hit exceptions in this pack: the contrastive formulas attested as
+// first-use slop in the thread, plus the two whole-utterance quips.
+// Every other quips entry is a usable dialogue formula once, so the habit
+// across replies is the slop.
 /** @type {string[]} */
-export const QUIPS_FIRST_PATTERNS = []
+export const QUIPS_FIRST_PATTERNS = [
+  String.raw`/\bmost\s+(?:people|men|women|guys|girls)\s+would\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\banyone\s+else\s+would\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\banybody\s+else\s+would\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\b(?:(?:it['‘’]s\s+)?not\s+just|(?:is|was)n['‘’]t\s+just)\s+(?:[\w'‘’-]+\s+){0,3}[\w'‘’-]+\s*[,;—-]\s*it(?:['‘’]s|\s+(?:is|was))\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\b(?:(?:is|was|are|were)n['‘’]t|that['‘’]s\s+not|that\s+isn['‘’]t)\s+(?:[\w'‘’-]+\s+){0,3}[\w'‘’-]+\s*[,;—-]\s*(?:that['‘’]s|it(?:['‘’]s|\s+(?:is|was)))\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\bless\s+(?:like\s+|about\s+|of\s+a\s+)?(?:a\s+)?(?:[\w'‘’-]+\s+){0,2}[\w'‘’-]+\s*(?:,\s*|\s+and\s+)more\s+(?:like\s+|about\s+|of\s+a\s+)?(?:a\s+)?(?:[\w'‘’-]+\s+){0,2}[\w'‘’-]+\b/iu`,
+  String.raw`/\bnot\s+so\s+much\s+(?:[\w'‘’-]+\s+){0,3}[\w'‘’-]+\s+as\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\bnothing\s+like\s+(?:[\w'‘’-]+\s+){0,3}[\w'‘’-]+\s*,\s*everything\s+like\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\bnever\s+(?:[\w'‘’-]+\s+){0,3}[\w'‘’-]+\s*,\s*always\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\bhere['‘’]s\s+the\s+thing\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\bi\s+haven['‘’]t\s+decided\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\b(?:i['‘’]m keeping it|that['‘’]s the whole job)(?:[.!?…]+["”»]?|["”»])\s*(?![a-z])/iu`,
+]
 /** @type {string[]} */
-export const QUIPS_FIRST_PLAIN_WORDS = []
+export const QUIPS_FIRST_PLAIN_WORDS = ["chef's kiss"]

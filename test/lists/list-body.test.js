@@ -19,20 +19,12 @@ import { patternCases, readCaseRows } from './harness.js'
 // KEEP-PATTERNS section of 06-body.md; the 12 patterns that predate
 // adjudication (breath hitches through spine straightens) and the 19
 // KEEP-PHRASES folds (catches her breath through sculpted body) carry
-// hand-written faithful examples. Seven adjudicated examples do not match
-// their own pattern and are replaced with faithful ones:
-// - tongue (#17): "darted out to wet her lips" — pattern needs
-//   across/over/against after the verb; replaced with "swept over".
-// - pulse (#45): "A pulse fluttered rapidly in her throat" — bare "A" plus
-//   the adverb "rapidly" break the possessive + immediate-preposition shape.
-// - blew breath (#52): "a long, shaky breath" — comma and two adjectives
-//   break the single-adjective slot.
-// - lungs (#55): "burned as if she had forgotten how to breathe" — pattern
-//   needs the verb directly before "to work|expand|breathe".
-// - shiver (#64): "A cold shiver ran..." — "cold" breaks the article slot.
-// - wiped palms (#71): "his damp palms" — "damp" breaks the possessive slot.
-// - heat neck (#85): "up the back of her neck" — "the back of" breaks the
-//   preposition + possessive shape.
+// tongue (#17), pulse (#45), blew breath (#52), lungs (#55), shiver (#64),
+// wiped palms (#71) and heat neck (#85) adjudicated examples originally
+// missed their patterns; the patterns now admit those slots (to-wet
+// tongue, article/adverb pulse, 0-2 breath adjectives, bare lungs verb,
+// shiver adjectives, damp palms, back-of neck), so the original
+// examples run as `extra` cases below.
 // Merged entries keep one case: #4 covers the adjudicated muscle-in-jaw and
 // jaw-dropped examples, #10 the Adam's-apple bob, and #95 both the
 // cheeks-flushed-pink and ears-burned-red phrases.
@@ -62,7 +54,7 @@ const runSentence = async (sentence) => {
 
 test('pattern cases cover every body pattern entry', () => {
   assert.equal(rows.patterns.length, BODY_PATTERNS.length + BODY_FIRST_PATTERNS.length)
-  assert.equal(rows.patterns.length, 110)
+  assert.equal(rows.patterns.length, 112)
 })
 
 patternCases('body', CARRIER, rows.patterns, runSentence)
@@ -81,6 +73,20 @@ test('body plain word cuts: nail-biting', async () => {
     'no word hit for nail-biting',
   )
   assertSpanInvariant(text, result.cuts)
+})
+
+test('body plain word cuts: sternum', async () => {
+  const text = `${CARRIER} A dull ache pressed right behind his sternum.`
+  const result = await runBody(text)
+  assert.notEqual(result.text, text)
+  assert.ok(!result.text.toLowerCase().includes('sternum'), result.text)
+})
+
+test('structural knuckles turned dead white cuts', async () => {
+  const text = `${CARRIER} His knuckles turned dead white around the cup.`
+  const result = await runBody(text)
+  assert.notEqual(result.text, text)
+  assert.ok(!result.text.toLowerCase().includes('knuckles turned dead white'), result.text)
 })
 
 test('structural goldfish sentence cuts', async () => {

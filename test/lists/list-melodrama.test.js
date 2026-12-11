@@ -187,10 +187,6 @@ test('melodrama repeat quadruple cuts', async () => {
   const text = `${CARRIER} Cool. Cool cool cool cool.`
   const result = await runMelodrama(text)
   assert.notEqual(result.text, text)
-  assert.ok(result.text.startsWith(CARRIER), result.text)
-  assert.ok(
-    !result.text.toLowerCase().includes('cool. cool cool cool cool'),
-    'slop span survived: cool. cool cool cool cool',
-  )
+  assert.equal(result.text, CARRIER)
   assertSpanInvariant(text, result.cuts)
 })

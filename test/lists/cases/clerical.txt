@@ -43,6 +43,9 @@ itemized every slight in the back of her mind	She itemized every slight in the b
 item one:	Item one: the door, left unlocked again.	item one:
 felt pure arithmetic	She felt pure arithmetic creep into her chest today.	felt pure arithmetic
 log that away	"Log that away." She nodded there today.	log that away
+costs you nothing	It costs you nothing to tell the truth once.	costs you nothing
+cost more than	Holding a grudge costs more than staying angry felt.	costs more than
+is a luxury	That's a luxury neither of us can afford right now.	a luxury
 
 ## plain
 accountant	The accountant reviewed every line twice that morning.
@@ -60,6 +63,9 @@ debt of gratitude	He carried a debt of gratitude he never named.
 mental checklist	His mental checklist had a hundred small items.
 invoice	The invoice was due at the end of the month.
 paper trail	Every payment left a paper trail behind it.
+vellum	The invitation felt as stiff and pale as old vellum.
+structural integrity	That excuse did nothing for the structural integrity of his story.
+provenance	He questioned the provenance of every rumor in town.
 
 ## trap-exact
 filed	She filed the letter without reading it.
@@ -70,3 +76,9 @@ She will file the papers tomorrow morning.
 He made a log of the trip in his notebook.
 She balances the checkbook every Sunday morning.
 She checked the balance twice before paying.
+
+## extra
+made a mental note of	She made a mental note of the scratch beside the lock.	made a mental note of
+took a note of	She took a note of the scratch beside the lock.	took a note of
+do the math	You don't need a degree to do the math on why he left early.	do the math
+by my math	By my math, he had lied three times already.	by my math

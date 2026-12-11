@@ -238,12 +238,44 @@ function goldfishRange(terms, matched) {
   }
 }
 
+/** @type {ReadonlySet<string>} */
+const KNUCKLE_COLOURS = new Set(['white', 'pale', 'bone-white', 'chalk-white'])
+/** @type {ReadonlySet<string>} */
+const KNUCKLE_INTENSIFIERS = new Set(['dead', 'ghostly', 'chalk', 'stark'])
+
+/**
+ * @param {string} text
+ * @param {Term} term
+ * @returns {string}
+ */
+function knuckleWordOf(text, term) {
+  return (text.slice(term.start, term.end) || term.text).toLowerCase()
+}
+
+/**
+ * End offset of the colour after a `bone` term at `at`, allowing an
+ * intervening `-` term, or null when no colour follows.
+ * @param {string} text
+ * @param {Term[]} terms
+ * @param {number} at
+ * @returns {number | null}
+ */
+function boneColourEnd(text, terms, at) {
+  let colour = terms[at + 1]
+  if (colour && knuckleWordOf(text, colour) === '-') colour = terms[at + 2]
+  if (!colour) return null
+  return KNUCKLE_COLOURS.has(knuckleWordOf(text, colour).replace(LEADING_DASH, ''))
+    ? colour.end
+    : null
+}
+
 /**
  * White-knuckles span for one `knuckles that? <colour-verb>` match: the
- * last matched term is the colour verb, validated on terms — the next
- * term must be `white`/`pale`, a single `bone-white` term, or `bone`
- * followed by an optional `-` term then `white`/`pale`. The span runs
- * from the first matched term to the end of the colour term.
+ * last matched term is the colour verb, validated on terms — a colour
+ * (`white`/`pale`, single `bone-white`/`chalk-white` terms, or `bone`
+ * followed by an optional `-` term then `white`/`pale`) must follow
+ * within two terms, allowing intensifiers (`dead white`, `ghostly
+ * pale`). The span runs from the first matched term to the colour end.
  * @param {string} text
  * @param {Term[]} terms
  * @param {Term[]} matched
@@ -255,28 +287,19 @@ function knucklesRange(text, terms, matched) {
   if (!first || !verb) return null
   const at = terms.indexOf(verb)
   if (at < 0) return null
-  /**
-   * @param {Term} term
-   * @returns {string}
-   */
-  const wordOf = (term) => (text.slice(term.start, term.end) || term.text).toLowerCase()
-  /**
-   * @param {string} candidate
-   * @returns {boolean}
-   */
-  const isColour = (candidate) => candidate === 'white' || candidate === 'pale'
-  const next = terms[at + 1]
-  if (!next) return null
-  const word = wordOf(next)
-  if (isColour(word) || word === 'bone-white') {
-    return { start: first.start, end: next.end }
+  for (let offset = 1; offset <= 2; offset++) {
+    const term = terms[at + offset]
+    if (!term) return null
+    const word = knuckleWordOf(text, term)
+    if (KNUCKLE_COLOURS.has(word)) {
+      return { start: first.start, end: term.end }
+    }
+    if (KNUCKLE_INTENSIFIERS.has(word)) continue
+    if (word !== 'bone' && word !== 'bone-') return null
+    const end = boneColourEnd(text, terms, at + offset)
+    return end === null ? null : { start: first.start, end }
   }
-  if (word !== 'bone' && word !== 'bone-') return null
-  let colour = terms[at + 2]
-  if (colour && wordOf(colour) === '-') colour = terms[at + 3]
-  if (!colour) return null
-  if (!isColour(wordOf(colour).replace(LEADING_DASH, ''))) return null
-  return { start: first.start, end: colour.end }
+  return null
 }
 
 /**

@@ -28,10 +28,9 @@ const embed = (sentence) => `He nods there. ${sentence} She sits down.`
 
 // One adjudicated example per COUNTING_PATTERNS entry, in pattern order
 // (wordlist-input/adjudicated/03-counting.md; the redistributed entries at
-// the head of the pack use their existing cut-scorch examples). Two
-// examples fell outside the one-ten slot and were replaced with in-slot
-// numbers: "twelve glances" -> "nine glances", "to eleven" -> "to six".
-const rows = readCaseRows('counting', { patterns: 1 })
+// numbers: "twelve glances" and "to eleven" now parse via the widened
+// eleven-to-twenty/dozen slots.
+const rows = readCaseRows('counting', { patterns: 1, extra: 1 })
 
 test('one adjudicated example per counting pattern', () => {
   assert.equal(rows.patterns.length, COUNTING_PATTERNS.length)
@@ -41,6 +40,16 @@ wrappedCases('counting', rows.patterns, async (sentence) => ({
   actual: await redpen(embed(sentence), cold, settings),
   expected: kept,
 }))
+
+wrappedCases(
+  'counting',
+  rows.extra,
+  async (sentence) => ({
+    actual: await redpen(embed(sentence), cold, settings),
+    expected: kept,
+  }),
+  'extra cuts',
+)
 
 test('plural counting frames and full second clauses cut', async () => {
   for (const sentence of [

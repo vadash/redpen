@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { DEFAULTS, redpen } from '../../src/cut/cut.js'
-import { QUIPS_PATTERNS } from '../../src/lists/list-quips.js'
+import { QUIPS_FIRST_PATTERNS, QUIPS_PATTERNS } from '../../src/lists/list-quips.js'
 import { scorer } from '../scorer.js'
-import { readCaseRows, wrappedCases } from './harness.js'
+import { plainCases, readCaseRows, wrappedCases } from './harness.js'
 
 // Quips pack isolated: every other family pack off, stub scorer cold, so a
 // cut here can only come from a QUIPS_PATTERNS entry. One test per entry,
@@ -19,8 +19,8 @@ import { readCaseRows, wrappedCases } from './harness.js'
 // Five general-English false positives (comparative `more <word> than`,
 // `not one/a single`, bare `everyone else`, `nobody ever`, and the
 // `doesn't work like/that way` frame) were deleted in the frequency-gate
-// calibration, and the everyday `more like ... than` resemblance
-// comparative in the Slice 2 audit. Count test pins the real 53.
+// comparative in the Slice 2 audit. Count test pins patterns plus
+// first-hit exceptions (49 + 12 = 61).
 
 const settings = {
   ...DEFAULTS,
@@ -45,11 +45,11 @@ const run = async (sentence) => {
   return (await redpen(text, scorer([]), settings, [text])).text
 }
 
-const rows = readCaseRows('quips', { patterns: 1 })
+const rows = readCaseRows('quips', { patterns: 1, extra: 1, plain: 2 })
 
-test('one test case per QUIPS_PATTERNS entry', () => {
-  assert.equal(rows.patterns.length, QUIPS_PATTERNS.length)
-  assert.equal(rows.patterns.length, 53)
+test('one test case per quips pattern entry (both tiers)', () => {
+  assert.equal(rows.patterns.length, QUIPS_PATTERNS.length + QUIPS_FIRST_PATTERNS.length)
+  assert.equal(rows.patterns.length, 61)
 })
 
 wrappedCases('quips', rows.patterns, async (sentence) => {
@@ -59,6 +59,24 @@ wrappedCases('quips', rows.patterns, async (sentence) => {
   const actual = await redpen(text, scorer([]), settings, [text])
   return { actual, expected: kept }
 })
+
+wrappedCases(
+  'quips',
+  rows.extra,
+  async (sentence) => {
+    const text = `He nods there. ${sentence} She sits down.`
+    const actual = await redpen(text, scorer([]), settings, [text])
+    return { actual, expected: kept }
+  },
+  'extra cuts',
+)
+
+const runPlainSentence = async (sentence) => {
+  const text = `He nods there. ${sentence} She sits down.`
+  return { text, result: await redpen(text, scorer([]), settings, [text]) }
+}
+
+plainCases('quips', rows.plain, runPlainSentence)
 
 test('packQuips off spares a quip sentence', async () => {
   const text = 'He nods there. Most people would just accept that now. She sits down.'

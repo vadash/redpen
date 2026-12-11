@@ -114,6 +114,8 @@ white knuckles	She waited with white knuckles around the cup.	white knuckles
 something settled in his chest	Something settled in his chest as the door closed.	something settled in his chest
 removed fingers one by one	He removed his fingers one by one from hers.	removed his fingers one by one
 
+thumb brushed cheekbone	His thumb brushed across her cheekbone without a word.	thumb brushed across her cheekbone
+ghost of a smile	The ghost of a smile touched his mouth as he watched her.	ghost of a smile
 ## extra
 proper-name subject	Elena bit her lip hard.	bit her lip
 running hand	Running a hand down his face, she sighed hard.	running a hand down his face
@@ -123,3 +125,16 @@ gnawing lip	Gnawing at her lip, she waited there.	gnawing at her lip
 nipping lip	Nipping at her lip, she waited there.	nipping at her lip
 crimson neck	Crimson crept up her neck slowly.	crimson crept up her neck
 scarlet face	Scarlet spread across his face.	scarlet spread across his face
+eyes dropped to lips	His eyes dropped to her lips before she finished speaking.	eyes dropped to
+eyes flicked down	His eyes flicked down to the ring on her finger.	eyes flicked down
+gaze fell to mouth	Her gaze fell to his mouth in the doorway.	gaze fell to
+something warm unfurled in chest	Something warm unfurled in her chest as he stepped closer.	something warm unfurled in her chest
+heart splintered	Her heart splintered quietly at the sound of the latch.	heart splintered
+tongue darted out to wet lips	Her tongue darted out to wet her lips.	tongue darted out to wet her lips
+pulse fluttered rapidly	A pulse fluttered rapidly in her throat.	pulse fluttered rapidly in her throat
+blew out a long, shaky breath	She blew out a long, shaky breath and sat down.	blew out a long, shaky breath
+lungs burned as if	Her lungs burned as if she had forgotten how to breathe.	lungs burned
+cold shiver ran down spine	A cold shiver ran down his spine.	cold shiver ran down his spine
+wiped damp palms	He wiped his damp palms on his jeans.	wiped his damp palms
+heat up the back of neck	Heat crept up the back of her neck.	heat crept up the back of her neck
+let out a breath bare	She let out a breath and sat down.	let out a breath
