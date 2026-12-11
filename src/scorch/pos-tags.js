@@ -175,7 +175,7 @@ function governingAt(pieces, at) {
     if (!piece) continue
     const pos = uposOf(piece)
     if (pos === 'ADV') continue
-    if (pos === 'PART' && NEGATION_PART.test(wordOf(piece))) continue
+    if (pos === 'PART' && isNegative(piece)) continue
     return piece
   }
   return null
