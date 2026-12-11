@@ -5,6 +5,8 @@
 /** @typedef {import('./types.js').IgnoreEntry} IgnoreEntry */
 /** @typedef {import('./types.js').IgnoreMap} IgnoreMap */
 /** @typedef {import('./types.js').WhyHit} WhyHit */
+
+import pluralize from '../../3rdparty/pluralize-esm-9.0.5.mjs'
 const TYPED_LEMMA = /^([NV]):(.*)$/iu
 
 /**
@@ -92,10 +94,6 @@ function stampEntry(map, key, gone, ts = Date.now()) {
 /** Token regex: letter/marks sequences (apostrophes kept inside a token); all other punctuation is dropped. */
 const WORD_TOKENS = /[\p{L}\p{M}\p{N}]+(?:['’][\p{L}\p{M}\p{N}]+)*/gu
 
-const ES_ENDING = /(?:s|x|z|ch|sh|o)es$/u
-const SIBILANT_ENDING = /(?:s|x|z|ch|sh)$/u
-const VOWEL = /[aeiou]/u
-
 /** Trope phrases keyed by a distinctive token/variant appearing in hit text or a trope id. */
 const TROPE_PHRASES = {
   knuckle: 'white knuckles',
@@ -103,52 +101,27 @@ const TROPE_PHRASES = {
 }
 
 /**
- * Singular forms of a plural word: ies→y, es-strip, and s-strip
- * (guarded against ss/us endings).
+ * Singular form of a plural word from the pluralizer, which owns
+ * irregular pairs (`knives`/`knife`, `teeth`/`tooth`). Singular inputs
+ * such as `glass` and `bus` come back unchanged, so they yield no
+ * singular candidate instead of a stripped stem.
  * @param {string} normalized
  * @returns {string[]}
  */
 function singularsOf(normalized) {
-  /** @type {string[]} */
-  const singulars = []
-  if (normalized.length > 3 && normalized.endsWith('ies')) {
-    singulars.push(`${normalized.slice(0, -3)}y`)
-  } else {
-    if (normalized.length > 2 && ES_ENDING.test(normalized)) {
-      singulars.push(normalized.slice(0, -2))
-    }
-    if (
-      normalized.length > 1 &&
-      normalized.endsWith('s') &&
-      !normalized.endsWith('ss') &&
-      !normalized.endsWith('us')
-    ) {
-      const stripped = normalized.slice(0, -1)
-      if (!singulars.includes(stripped)) singulars.push(stripped)
-    }
-  }
-  return singulars
+  if (!normalized) return []
+  const singular = pluralize.singular(normalized)
+  return singular && singular !== normalized ? [singular] : []
 }
 
 /**
- * Plural form of a singular word: consonant-y→ies, +es after s/x/z/ch/sh,
- * else +s. An empty word yields `''`.
+ * Plural form of a singular word from the pluralizer. An empty word
+ * yields `''`.
  * @param {string} singular
  * @returns {string}
  */
 function pluralOf(singular) {
-  if (!singular) return ''
-  if (
-    singular.length > 1 &&
-    singular.endsWith('y') &&
-    !VOWEL.test(singular.charAt(singular.length - 2))
-  ) {
-    return `${singular.slice(0, -1)}ies`
-  }
-  if (SIBILANT_ENDING.test(singular)) {
-    return `${singular}es`
-  }
-  return `${singular}s`
+  return singular ? pluralize.plural(singular) : ''
 }
 
 /**
@@ -196,9 +169,8 @@ function verbStems(word) {
 
 /**
  * Singular and plural forms of a single word, plus its verb family:
- * ies→y, es-strip, and s-strip (guarded against ss/us endings) for
- * plurals; +s, +es after s/x/z/ch/sh, and consonant-y→ies for singulars;
- * and the regular verb inflections of every stem above.
+ * pluralizer singular/plural pairs (including irregulars), and the
+ * regular verb inflections of every stem derived from them.
  * @param {string} word
  * @returns {string[]}
  */

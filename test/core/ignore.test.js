@@ -470,3 +470,27 @@ test('ignore candidates cover verb inflections and single words inside phrases',
   assert.ok(ignoreKeysEquivalent('word:accused', 'lemma:V:accuse'))
   assert.equal(ignoreKeysEquivalent('pattern:/x/iu', 'word:x'), false)
 })
+
+test('hit candidates cover irregular singular/plural pairs in both directions', () => {
+  const knifeHit = { text: 'knife', source: 'word', entry: 'word:knife' }
+  for (const key of ['word:knives', 'knives', 'lemma:N:knives', 'lemma:N:knife'])
+    assert.ok(hitCandidateKeys(knifeHit).includes(key), key)
+  const knivesHit = { text: 'knives', source: 'word', entry: 'word:knives' }
+  for (const key of ['word:knife', 'knife', 'lemma:N:knife', 'lemma:N:knives'])
+    assert.ok(hitCandidateKeys(knivesHit).includes(key), key)
+  const toothHit = { text: 'tooth', source: 'word', entry: 'word:tooth' }
+  for (const key of ['word:teeth', 'teeth', 'lemma:N:teeth'])
+    assert.ok(hitCandidateKeys(toothHit).includes(key), key)
+  const teethHit = { text: 'teeth', source: 'word', entry: 'word:teeth' }
+  for (const key of ['word:tooth', 'tooth', 'lemma:N:tooth'])
+    assert.ok(hitCandidateKeys(teethHit).includes(key), key)
+})
+
+test('hit candidates never strip ss/us singular words to a shorter stem', () => {
+  const glassHit = { text: 'glass', source: 'word', entry: 'word:glass' }
+  assert.equal(hitCandidateKeys(glassHit).includes('word:glas'), false)
+  assert.equal(hitCandidateKeys(glassHit).includes('glas'), false)
+  const busHit = { text: 'bus', source: 'word', entry: 'word:bus' }
+  assert.equal(hitCandidateKeys(busHit).includes('word:bu'), false)
+  assert.equal(hitCandidateKeys(busHit).includes('bu'), false)
+})
