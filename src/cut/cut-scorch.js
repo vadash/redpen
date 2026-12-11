@@ -246,6 +246,38 @@ function addMatches(labels, matches, candidates, source) {
 }
 
 /**
+ * One word or regex hit: regex entries keep their authored pattern key,
+ * plain hits key by surface. Shared by current matching and prior gate
+ * detection so the two cannot drift.
+ * @param {number} start
+ * @param {number} end
+ * @param {MatchSource} source
+ * @param {string | undefined} authoredEntry Exact regex entry as written; present on regex matchers.
+ * @param {string} surface
+ * @returns {Match}
+ */
+function matcherHit(start, end, source, authoredEntry, surface) {
+  return {
+    start,
+    end,
+    source,
+    entry: source === 'regex' && authoredEntry ? patternKey(authoredEntry) : wordKey(surface),
+  }
+}
+
+/**
+ * Entry key for one structural span: the trope key when the span names a
+ * trope, the surface word key otherwise. Shared by current matching and
+ * prior gate detection.
+ * @param {{ start: number, end: number, trope?: string }} span
+ * @param {string} surface
+ * @returns {string}
+ */
+function structuralEntry(span, surface) {
+  return span.trope ? tropeKey(span.trope) : wordKey(surface)
+}
+
+/**
  * Whether `ignored` holds any candidate key for `match`, so a match drops
  * before decisions and guards ever see it. A bare word key also counts for
  * lemma hits on that lemma, since a settings-typed word need not know
@@ -357,16 +389,13 @@ async function repeatGateKeys(priors, settings, repeatMatchers, lookup, bodyPack
         const start = matched.index
         const end = start + matched[0].length
         if (end <= start || insideLabel(labels, start, end)) continue
-        /** @type {Match} */
-        const match = {
+        const match = matcherHit(
           start,
           end,
-          source: matcher.source,
-          entry:
-            matcher.source === 'regex' && matcher.entry
-              ? patternKey(matcher.entry)
-              : wordKey(masked.slice(start, end)),
-        }
+          matcher.source,
+          matcher.entry,
+          masked.slice(start, end),
+        )
         annotateTier(match, masked.slice(start, end), lookup, gate)
         note(match, at)
       }
@@ -382,30 +411,28 @@ async function repeatGateKeys(priors, settings, repeatMatchers, lookup, bodyPack
       packs: { legal: false, body: bodyPackOn },
       pieces: found,
     })
-    for (const piece of tagged) {
-      if (!lookup.repeatLemmaPack.has(piece.lemma)) continue
-      if (insideLabel(labels, piece.start, piece.end)) continue
-      /** @type {Match} */
-      const match = {
-        start: piece.start,
-        end: piece.end,
-        source: 'lemma',
-        entry: lemmaKey(piece.lemma),
-        lemma: piece.lemma,
-      }
-      annotateTier(match, masked.slice(piece.start, piece.end), lookup, gate)
-      note(match, at)
-    }
-    for (const span of structural) {
-      if (!span.trope || insideLabel(labels, span.start, span.end)) continue
-      /** @type {Match} */
-      const match = {
-        start: span.start,
-        end: span.end,
-        source: 'structural',
-        entry: tropeKey(span.trope),
-      }
-      annotateTier(match, masked.slice(span.start, span.end), lookup, gate)
+    /** @type {Match[]} */
+    const priorHits = []
+    addMatches(
+      labels,
+      priorHits,
+      tagged.filter((piece) => lookup.repeatLemmaPack.has(piece.lemma)),
+      'lemma',
+    )
+    addMatches(
+      labels,
+      priorHits,
+      structural
+        .filter((span) => span.trope)
+        .map((span) => ({
+          start: span.start,
+          end: span.end,
+          entry: structuralEntry(span, masked.slice(span.start, span.end)),
+        })),
+      'structural',
+    )
+    for (const match of priorHits) {
+      annotateTier(match, masked.slice(match.start, match.end), lookup, gate)
       note(match, at)
     }
   }
@@ -487,15 +514,7 @@ async function scorchContext(text, settings, priors = []) {
       [...masked.matchAll(matcher.pattern)].map((match) => {
         const start = match.index
         const end = start + match[0].length
-        return {
-          start,
-          end,
-          source: matcher.source,
-          entry:
-            matcher.source === 'regex' && matcher.entry
-              ? patternKey(matcher.entry)
-              : wordKey(masked.slice(start, end)),
-        }
+        return matcherHit(start, end, matcher.source, matcher.entry, masked.slice(start, end))
       }),
     )
     .filter((match) => match.end > match.start && !insideLabel(labels, match.start, match.end))
@@ -547,7 +566,7 @@ async function scorchContext(text, settings, priors = []) {
       matches,
       structural.map((span) => ({
         ...span,
-        entry: span.trope ? tropeKey(span.trope) : wordKey(masked.slice(span.start, span.end)),
+        entry: structuralEntry(span, masked.slice(span.start, span.end)),
       })),
       'structural',
     )

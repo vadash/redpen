@@ -84,10 +84,11 @@ function tagBalance(text) {
 
 /**
  * @param {string} source one `.jsonl` chat export
- * @returns {{ texts: string[], skipped: number }}
+ * @returns {{ texts: string[], priorTexts: string[], skipped: number }}
  */
 function textsOf(source) {
   const texts = []
+  const priorTexts = []
   let skipped = 0
   let ordinal = -1
   for (const line of source.split(LINE_SPLIT)) {
@@ -95,7 +96,13 @@ function textsOf(source) {
     ordinal++
     try {
       const message = JSON.parse(line)
-      const text = message ? (recordOf(message)?.original ?? message.mes) : undefined
+      const record = message ? recordOf(message) : null
+      // Target text keeps the legacy replay selection unchanged. Prior
+      // counting sources follow the valid-record rule instead: the recorded
+      // original only while displayed text still equals the recorded result.
+      const text = message ? (record?.original ?? message.mes) : undefined
+      const prior =
+        message && record && message.mes === record.result ? record.original : message?.mes
       // Eligible semantics mirror the app: the first message in a file is
       // the greeting, and user, system, and blank messages never count.
       if (
@@ -110,11 +117,12 @@ function textsOf(source) {
         continue
       }
       texts.push(text)
+      priorTexts.push(typeof prior === 'string' ? prior : text)
     } catch {
       skipped++
     }
   }
-  return { texts, skipped }
+  return { texts, priorTexts, skipped }
 }
 
 const byKind = new Map()
@@ -135,7 +143,7 @@ try {
     const paths = await filesOf(input)
     for (const path of paths) {
       files++
-      const { texts, skipped } = textsOf(await readFile(path, 'utf8'))
+      const { texts, priorTexts: priorSources, skipped } = textsOf(await readFile(path, 'utf8'))
       skippedTotal += skipped
       if (!summaryOnly && paths.length > 1) console.log(`\n== ${path} (${texts.length} messages)`)
       for (const [index, text] of texts.entries()) {
@@ -145,7 +153,7 @@ try {
           text,
           score,
           settings,
-          texts.slice(Math.max(0, index - 5), index),
+          priorSources.slice(Math.max(0, index - 5), index),
         )
         const balance = tagBalance(after)
         if (after !== text) changed++
