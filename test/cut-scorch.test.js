@@ -36,6 +36,19 @@ test('scorch why records a partial word hit with no guards', async () => {
   assertSpanInvariant(original, cuts)
 })
 
+test('a match trailing into a block tag edge does not record the tag', async () => {
+  const original =
+    'She lowers it slowly today now. She brings it to her own frame<details><summary>note</summary>inside text</details> after tail words stay.'
+  const { text, cuts } = await scorch(original, {
+    customWords: String.raw`/\bto\s+her\s+own\s+frame[^.!?\n]*/iu`,
+  })
+  assert.equal(cuts.length, 1)
+  assert.equal(cuts[0].why?.hits[0]?.text, 'to her own frame')
+  assert.equal(cuts[0].removed.includes('<details'), false)
+  assert.equal(text.includes('<details><summary>'), true)
+  assertSpanInvariant(original, cuts)
+})
+
 test('scorch why records a promoted whole sentence with the fraction guard', async () => {
   const original = 'He nods. Her legal claim stands firm.'
   const { text, cuts } = await scorch(original, { customWords: 'legal claim' })

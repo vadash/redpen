@@ -496,13 +496,16 @@ function parseMarkup(text, { opaqueTags = [], scorchOpaque = false } = {}) {
     .map((tag) => /** @type {Range} */ ([tag.openEnd, Math.max(tag.end, tag.openEnd)]))
   // Block-level and opaque tags end sentences in both masked views: without
   // a break the segmenter runs the text on either side of the tag together
-  // and a whole cut can swallow the neighbouring block.
+  // and a whole cut can swallow the neighbouring block. The break sits at
+  // the tag's first byte, not its last: Scorch regexes run on the whole
+  // masked text, so a trailing `[^.!?\n]*` would otherwise consume the
+  // blanked tag bytes up to the far edge (`frame</details` in a hit).
   /** @type {number[]} */
   const breaks = []
   for (const tag of tags) {
     if (!BLOCK_TAGS.has(tag.name) && !(tag.opaque && !tag.unclosed)) continue
-    breaks.push(tag.openEnd - 1)
-    if (tag.closeEnd) breaks.push(tag.closeEnd - 1)
+    breaks.push(tag.start)
+    if (tag.closeEnd) breaks.push(tag.closeStart ?? tag.start)
   }
   // Raw blocks (style/script/svg/pre/code, fenced code) also end sentences.
   for (const [rawStart, rawEnd] of rawRanges) {
@@ -723,8 +726,15 @@ function labelRanges(text, opaqueRanges = []) {
   const found = []
   eachLine(text, (line, lineStart) => {
     const match = line.match(FIELD_LABEL)
-    if (match && isFieldLabel(match[0], lineStart, lineStart + match[0].length, opaqueRanges))
-      found.push([lineStart, lineStart + match[0].length])
+    if (match) {
+      // The label starts at its first non-blank byte: leading blanks may
+      // be a blanked block tag, and a range starting there would fall
+      // outside the opaque range the HUD row belongs to.
+      const lead = match[0].length - match[0].trimStart().length
+      const start = lineStart + lead
+      if (isFieldLabel(match[0], start, lineStart + match[0].length, opaqueRanges))
+        found.push([start, lineStart + match[0].length])
+    }
     for (const pipe of line.matchAll(PIPE_LABEL))
       found.push([lineStart + pipe.index, lineStart + pipe.index + pipe[0].length])
   })

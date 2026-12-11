@@ -11,8 +11,8 @@ test('parse with scorchOpaque blanks opaque for the model but not for scorch', (
   })
   const model = parsed.lane(LANES.model)
   const scorch = parsed.lane(LANES.scorch)
-  assert.equal(model.masked, `${' '.repeat(9)}\n${' '.repeat(11)}\n hi`)
-  assert.equal(scorch.masked, `${' '.repeat(9)}\nx${' '.repeat(10)}\n hi`)
+  assert.equal(model.masked, `\n${' '.repeat(10)}\n${' '.repeat(10)} hi`)
+  assert.equal(scorch.masked, `\n${' '.repeat(9)}x\n${' '.repeat(10)} hi`)
   assert.deepEqual(model.guarded, [[10, 11]])
   assert.deepEqual(scorch.guarded, [])
   assert.deepEqual(model.tokenRanges, [

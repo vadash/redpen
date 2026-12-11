@@ -239,7 +239,7 @@ function fallenQuoteDecision(sentence, context, inSentence) {
       fallen.every(([start, end]) => labelEnd <= start || labelStart >= end) ||
       insideRanges(context.opaqueRanges, labelStart, labelEnd),
   )
-  const cutLabels = mergeRanges([...keptLabels, ...context.guarded])
+  const cutLabels = mergeRanges([...keptLabels, ...context.guarded, ...context.tokenRanges])
   const decisions = fallen.map(([start, end], index) => ({
     whole: true,
     ranges: subtractRanges([/** @type {Range} */ ([start, end])], cutLabels),
@@ -293,9 +293,15 @@ function scorchDecide(sentence, context) {
   // matched words so the row and its other values survive.
   const cappedWhole = whole && hudCapped(context, wholeStart, wholeEnd)
   const effectiveWhole = whole && !cappedWhole
+  // A partial match can run across blanked tag bytes (`[^.!?\n]*` over a
+  // masked tag); subtract token ranges so spans and `why` never record
+  // tag text the output keeps.
   const ranges = effectiveWhole
     ? wholeCutRanges(context, wholeRanges, wholeStart, wholeEnd)
-    : inSentence.map((match) => /** @type {Range} */ ([match.start, match.end]))
+    : subtractRanges(
+        mergeRanges(inSentence.map((match) => /** @type {Range} */ ([match.start, match.end]))),
+        context.tokenRanges,
+      )
   if (emptiesOpaque(context, ranges)) return null
   return {
     whole: effectiveWhole,
