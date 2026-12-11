@@ -150,6 +150,9 @@ function reportCuts(text, model, scorchCuts, dropped) {
         )
       : [cutOf(text, cut.kind, cut.ranges[0], cut.score)],
   )
+  // A seam piece holding only tag bytes (`<em class="x">`) has no word
+  // outside markup, even though the tag letters pass a raw HAS_WORD test.
+  const masked = blankRanges(text, parseMarkup(text).lane(LANES.scorch).tokenRanges)
   const scorchReport = scorchCuts.flatMap((cut) => {
     const span = /** @type {Range} */ (mapSpans(text, dropped, [cut.span])[0])
     const pieces = subtractRanges([span], dropped)
@@ -158,7 +161,7 @@ function reportCuts(text, model, scorchCuts, dropped) {
         const trimmed = cutOf(text, 'scorch', piece)
         return { ...cut, span: trimmed.span, removed: trimmed.removed }
       })
-      .filter((entry) => entry.removed && HAS_WORD.test(entry.removed))
+      .filter((entry) => entry.removed && HAS_WORD.test(masked.slice(entry.span[0], entry.span[1])))
   })
   /**
    * @param {Range} a

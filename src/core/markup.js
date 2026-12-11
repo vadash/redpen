@@ -52,7 +52,16 @@
  * @property {number[]} [cuts] Collapse points in the text where a cut removed content (`pruneEmptyTagsMapped` only): when present, only tags containing a point may prune.
  */
 
-import { HAS_WORD, blankRanges, mergeRanges, subtractRanges } from './text.js'
+import {
+  HAS_WORD,
+  blankRanges,
+  eachLine,
+  fenceLines,
+  inlineCodeSpan,
+  mergeRanges,
+  statusRanges,
+  subtractRanges,
+} from './text.js'
 import { splitList } from '../lists/lists.js'
 
 const RAW_TAGS = new Set(['style', 'script', 'svg', 'pre', 'code'])
@@ -298,27 +307,6 @@ function dropRanges(text, ranges) {
   return parts.join('')
 }
 
-const FENCE_LINE = /^```[^\n]*$/gmu
-
-/**
- * Fence lines (```` ``` ```` at a line start) as bare lines, unpaired:
- * pairing happens in `scanMarkup` when the scan actually reaches a
- * fence outside a comment/raw block, so a ```` ``` ```` inside
- * `<!-- -->`, `<style>` or `<pre>` cannot shift every later pairing.
- * @param {string} text
- * @returns {{ start: number, lineEnd: number }[]}
- */
-function fenceLines(text) {
-  /** @type {{ start: number, lineEnd: number }[]} */
-  const found = []
-  for (const match of text.matchAll(FENCE_LINE)) {
-    // Single-line inline code such as ```code``` is not a block fence opener.
-    if (match[0].slice(3).includes('```')) continue
-    found.push({ start: match.index, lineEnd: match.index + match[0].length })
-  }
-  return found
-}
-
 /**
  * @param {Tag[]} stack
  * @param {string} name
@@ -374,6 +362,17 @@ function scanMarkup(text, { opaqueTags = [] } = {}) {
       if (closeEnd > closeStart) markupRanges.push([closeStart, closeEnd])
       at = closing ? Math.min(text.length, closeEnd + 1) : text.length
       fenceAt += closing ? 2 : 1
+      continue
+    }
+    // Inline code spans (`` `...` ``) guard their contents like fences, so
+    // a markup example inside one never opens a tag over the rest of the
+    // reply. An unpaired backtick run stays ordinary text.
+    const tick = text.indexOf('`', at)
+    if (tick >= 0 && (start < 0 || tick < start)) {
+      const span = inlineCodeSpan(text, tick)
+      markupRanges.push(...span.markup)
+      rawRanges.push(...span.raw)
+      at = span.end
       continue
     }
     if (start < 0) break
@@ -793,39 +792,12 @@ const DIGIT_CHAR = /\d/u
 const INCH_MEASURE = /\d['‘’]\d+$/u
 const WORD_CHAR = /[\p{L}\p{N}]/u
 const BLANK_LINE = /(?:\r?\n)[ \t]*(?:\r?\n)/u
-const STATUS_LINE = /^\s*\[[^\]]*\]\s*$/u
 const FIELD_LABEL =
   /^\s*(?:[-*•]\s*)?[*_]{0,2}\s*(?:\[[^\]]*\]\s*)?[*_]{0,2}\s*[A-Za-z][A-Za-z0-9 _'’;-]{0,40}(?:\s*:[*_]{0,2}|[*_]{0,2}\s*:)/u
 const OPENING_QUOTES = new Set(['“', '«'])
 const PIPE_LABEL =
   /\|\s*[*_]{0,2}\s*(?:\[[^\]]*\]\s*)?[*_]{0,2}\s*[A-Za-z][A-Za-z0-9 _'’;-]{0,40}(?:\s*:[*_]{0,2}|[*_]{0,2}\s*:)/gu
 const CLOSING_QUOTES = new Set(['”', '»'])
-
-/**
- * @param {string} text
- * @param {(line: string, lineStart: number) => void} fn
- * @returns {void}
- */
-function eachLine(text, fn) {
-  let lineStart = 0
-  for (const line of text.split('\n')) {
-    fn(line, lineStart)
-    lineStart += line.length + 1
-  }
-}
-
-/**
- * @param {string} text
- * @returns {Range[]}
- */
-function statusRanges(text) {
-  /** @type {Range[]} */
-  const found = []
-  eachLine(text, (line, lineStart) => {
-    if (STATUS_LINE.test(line)) found.push([lineStart, lineStart + line.length])
-  })
-  return found
-}
 
 // Connectors allowed lowercase inside a Title-Case field name.
 const SMALL_LABEL_WORDS = new Set(['of', 'the', 'and', 'for', 'at', 'in', 'on', 'a', 'an', 'de'])
@@ -1088,7 +1060,7 @@ function quoteRanges(text, statuses = []) {
       !statuses.some(([start, end]) => {
         const lineStart = text[at] === '\r' && text[at + 1] === '\n' ? at + 2 : at + 1
         const lineEnd = text.indexOf('\n', lineStart)
-        return start < lineEnd && end > lineStart
+        return start < (lineEnd < 0 ? text.length : lineEnd) && end > lineStart
       })
     ) {
       const lead = paragraphLead(text, at)

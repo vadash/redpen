@@ -127,6 +127,7 @@
  * @property {ReadonlyArray<readonly [number, number]>} opaqueRanges
  * @property {ReadonlyArray<readonly [number, number]>} cappedRanges
  * @property {ReadonlyArray<readonly [number, number]>} quotes
+ * @property {ReadonlyArray<readonly [number, number]>} statuses
  * @property {Match[]} matches
  * @property {ScorchPiece[]} found
  * @property {number} fallback

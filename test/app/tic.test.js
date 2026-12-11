@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 import { adoptionEntry, clearTicCache, findTics } from '../../src/app/tic.js'
+import { splitList } from '../../src/lists/lists.js'
 
 const KEY = 'N:knuckle V:turn white'
 
@@ -322,6 +323,15 @@ test('adopts the plain phrase when every occurrence surfaces identically', async
   const rows = await findTics(messages)
   assert.equal(rows.length, 1)
   assert.equal(adoptionEntry(rows[0].surfaceForms), rows[0].phrase)
+})
+
+test('a single surface form containing a pipe adopts as one regex entry', () => {
+  const entry = adoptionEntry(['this | that'])
+  assert.ok(entry.startsWith('/'))
+  const pattern = patternOf(entry)
+  assert.ok(pattern.test('this | that.'))
+  assert.equal(pattern.test('this that.'), false)
+  assert.deepEqual(splitList(entry), [entry])
 })
 
 test('keeps intervening possessive variants aligned for adoption', async () => {

@@ -1050,12 +1050,18 @@ async function modelCuts(text, score, settings) {
   const accepted = []
   let spent = 0
   for (const cut of planned.sort((a, b) => b.score - a.score || a.ranges[0][0] - b.ranges[0][0])) {
+    const extendedFrom = cut.ranges[0]?.[1]
     extendSentenceOverFragment(cut, context, allSentences, planned)
     const cost = cut.ranges.reduce(
       (total, [start, end]) => total + countChars(context.narration.slice(start, end)),
       0,
     )
-    if (spent + cost > budget) continue
+    if (spent + cost > budget) {
+      // A rejected cut must not keep its extension: later cuts judge
+      // fragment coverage against every planned range.
+      if (extendedFrom !== undefined && cut.ranges[0]) cut.ranges[0][1] = extendedFrom
+      continue
+    }
     spent += cost
     accepted.push(cut)
   }

@@ -82,6 +82,89 @@ function subtractRanges(ranges, cuts) {
 }
 
 /**
+ * Inline code span opening at the backtick run starting at `tick`:
+ * the ranges to guard (backtick runs as markup, contents as raw) and
+ * where scanning resumes. The closer is the next run of the same
+ * length (neighbouring backticks make a run longer, never a closer);
+ * an unpaired run guards nothing and ends past the run.
+ * @param {string} text
+ * @param {number} tick
+ * @returns {{ end: number, markup: Range[], raw: Range[] }}
+ */
+function inlineCodeSpan(text, tick) {
+  let openEnd = tick + 1
+  while (text[openEnd] === '`') openEnd++
+  const ticks = text.slice(tick, openEnd)
+  for (let search = openEnd; search < text.length; ) {
+    const found = text.indexOf(ticks, search)
+    if (found < 0) return { end: openEnd, markup: [], raw: [] }
+    if (text[found - 1] !== '`' && text[found + ticks.length] !== '`') {
+      const closeEnd = found + ticks.length
+      return {
+        end: closeEnd,
+        markup: [
+          [tick, openEnd],
+          [found, closeEnd],
+        ],
+        raw: [[openEnd, found]],
+      }
+    }
+    search = found + 1
+  }
+  return { end: openEnd, markup: [], raw: [] }
+}
+
+const FENCE_LINE = /^```[^\n]*$/gmu
+
+/**
+ * Fence lines (```` ``` ```` at a line start) as bare lines, unpaired:
+ * pairing happens in the markup scan when it actually reaches a fence
+ * outside a comment/raw block, so a ```` ``` ```` inside `<!-- -->`,
+ * `<style>` or `<pre>` cannot shift every later pairing.
+ * @param {string} text
+ * @returns {{ start: number, lineEnd: number }[]}
+ */
+function fenceLines(text) {
+  /** @type {{ start: number, lineEnd: number }[]} */
+  const found = []
+  for (const match of text.matchAll(FENCE_LINE)) {
+    // Single-line inline code such as ```code``` is not a block fence opener.
+    if (match[0].slice(3).includes('```')) continue
+    found.push({ start: match.index, lineEnd: match.index + match[0].length })
+  }
+  return found
+}
+
+const STATUS_LINE = /^\s*\[[^\]]*\]\s*$/u
+
+/**
+ * @param {string} text
+ * @param {(line: string, lineStart: number) => void} fn
+ * @returns {void}
+ */
+function eachLine(text, fn) {
+  let lineStart = 0
+  for (const line of text.split('\n')) {
+    fn(line, lineStart)
+    lineStart += line.length + 1
+  }
+}
+
+/**
+ * Line ranges holding a bracketed status (`[🕰️ Morning]` alone on a line).
+ * @param {string} text
+ * @returns {Range[]}
+ */
+function statusRanges(text) {
+  /** @type {Range[]} */
+  const found = []
+  eachLine(text, (line, lineStart) => {
+    if (STATUS_LINE.test(line)) found.push([lineStart, lineStart + line.length])
+  })
+  return found
+}
+
+/**
  * @param {string} text
  * @returns {Piece[]}
  */
@@ -189,6 +272,10 @@ function contains(start, end, outerStart, outerEnd) {
 export {
   HAS_WORD,
   blankRanges,
+  fenceLines,
+  eachLine,
+  statusRanges,
+  inlineCodeSpan,
   isStopWord,
   contains,
   mergeRanges,

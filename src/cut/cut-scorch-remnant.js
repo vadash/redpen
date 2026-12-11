@@ -369,6 +369,7 @@ function fallenQuoteRange(context, quoteStart, quoteEnd, matches) {
     context.quotes,
     [quoteStart, quoteEnd],
     matches,
+    context.statuses,
   )
 }
 
@@ -581,9 +582,11 @@ function emphasisedQuote(text, start, end) {
  * @param {Sentence} sentence
  * @param {number} quoteStart
  * @param {number} quoteEnd
+ * @param {string} text
+ * @param {ReadonlyArray<ReadonlyRange>} [statuses]
  * @returns {Range[]}
  */
-function multiQuoteRanges(ranges, sentence, quoteStart, quoteEnd) {
+function multiQuoteRanges(ranges, sentence, quoteStart, quoteEnd, text, statuses = []) {
   let out = ranges
   /**
    * Split every range straddling `[markStart, markStart + 1)`.
@@ -599,16 +602,34 @@ function multiQuoteRanges(ranges, sentence, quoteStart, quoteEnd) {
         : [/** @type {Range} */ ([rangeStart, rangeEnd])],
     )
   }
+  /**
+   * @param {string | undefined} char
+   * @returns {boolean}
+   */
+  const isSpace = (char) => char === ' ' || char === '\n' || char === '\t' || char === '\r'
+  /**
+   * Whether `at` lies in a masked status range: those bytes read as
+   * spaces, so the separator walk must stop at their edge.
+   * @param {number} at
+   * @returns {boolean}
+   */
+  const insideStatus = (at) => statuses.some(([from, to]) => at >= from && at < to)
   if (sentence.start === quoteStart)
-    out = out.map(
-      ([rangeStart, rangeEnd]) =>
-        /** @type {Range} */ ([rangeStart <= quoteStart ? quoteStart + 1 : rangeStart, rangeEnd]),
-    )
+    out = out.map(([rangeStart, rangeEnd]) => {
+      let end = rangeEnd
+      // A first-sentence cut also takes the separator after it (space,
+      // newline, indent), or the break stays stranded inside the quote.
+      while (isSpace(text[end]) && !insideStatus(end)) end++
+      return /** @type {Range} */ ([rangeStart <= quoteStart ? quoteStart + 1 : rangeStart, end])
+    })
   if (sentence.end === quoteEnd)
-    out = out.map(
-      ([rangeStart, rangeEnd]) =>
-        /** @type {Range} */ ([rangeStart, rangeEnd >= quoteEnd ? quoteEnd - 1 : rangeEnd]),
-    )
+    out = out.map(([rangeStart, rangeEnd]) => {
+      let start = rangeStart
+      if (rangeEnd >= quoteEnd - 1)
+        while (start > quoteStart + 1 && isSpace(text[start - 1]) && !insideStatus(start - 1))
+          start--
+      return /** @type {Range} */ ([start, rangeEnd >= quoteEnd ? quoteEnd - 1 : rangeEnd])
+    })
   if (sentence.start < quoteStart && sentence.end > quoteStart) keepMark(quoteStart)
   if (sentence.start < quoteEnd && sentence.end > quoteEnd) keepMark(quoteEnd - 1)
   return out
@@ -629,16 +650,17 @@ function multiQuoteRanges(ranges, sentence, quoteStart, quoteEnd) {
  * @param {ReadonlyArray<ReadonlyRange>} quotes
  * @param {Range} span
  * @param {Match[]} [matches]
+ * @param {ReadonlyArray<ReadonlyRange>} [statuses]
  * @returns {Range[]}
  */
-function expandToQuote(text, sentence, quotes, span, matches) {
+function expandToQuote(text, sentence, quotes, span, matches, statuses = []) {
   /** @type {Range[]} */
   let ranges = [[span[0], span[1]]]
   for (const [quoteStart, quoteEnd] of quotes) {
     if (!(sentence.start < quoteEnd && quoteStart < sentence.end)) continue
     const wholeQuote = sentence.start === quoteStart && sentence.end === quoteEnd
     if (!wholeQuote && sentences(text.slice(quoteStart, quoteEnd)).length > 1) {
-      ranges = multiQuoteRanges(ranges, sentence, quoteStart, quoteEnd)
+      ranges = multiQuoteRanges(ranges, sentence, quoteStart, quoteEnd, text, statuses)
       continue
     }
     const [start, end] = emphasisedQuote(text, quoteStart, quoteEnd)
@@ -675,7 +697,14 @@ function wholeSpan(sentence, context, whole, matches) {
     context.tokenRanges,
   )
   const ranges = whole
-    ? expandToQuote(context.masked, sentence, context.quotes, [wholeStart, wholeEnd], matches)
+    ? expandToQuote(
+        context.masked,
+        sentence,
+        context.quotes,
+        [wholeStart, wholeEnd],
+        matches,
+        context.statuses,
+      )
     : [/** @type {Range} */ ([wholeStart, wholeEnd])]
   const [first] = ranges
   const last = ranges.at(-1)

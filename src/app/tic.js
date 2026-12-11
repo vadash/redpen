@@ -578,7 +578,14 @@ export function clearTicCache() {
  */
 export function adoptionEntry(surfaceForms) {
   const forms = [...new Set(surfaceForms)].filter(Boolean)
-  if (forms.length <= 1) return forms[0] ?? ''
+  if (forms.length <= 1) {
+    const [form] = forms
+    // A literal `|` would split into two entries in `customWords`; the
+    // regex form keeps it one entry (splitList never splits inside `/.../`).
+    return form?.includes('|')
+      ? `/(?<![\\p{L}\\p{N}_])${wholeBody([form])}(?![\\p{L}\\p{N}_])/iu`
+      : (form ?? '')
+  }
   const lists = forms.map((form) => pieces(form))
   const [first] = lists
   const body =

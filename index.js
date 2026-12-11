@@ -112,17 +112,23 @@ const deps = {
 function loadedScorer() {
   // A rejected load stays cached, so a broken model fails once and stays failed.
   scorer ??= (async () => {
-    const transformers = await import(TRANSFORMERS)
-    setStatus('Loading model…')
-    const score = await loadScorer(transformers, {
-      onProgress: (event) => {
-        if (event?.status !== 'progress' || typeof event.progress !== 'number') return
-        const percent = event.progress <= 1 ? event.progress * 100 : event.progress
-        setStatus(`Loading model… ${Math.round(percent)}%`)
-      },
-    })
-    if (deps.statusEl?.textContent.startsWith('Loading model')) setStatus('')
-    return score
+    try {
+      const transformers = await import(TRANSFORMERS)
+      setStatus('Loading model…')
+      const score = await loadScorer(transformers, {
+        onProgress: (event) => {
+          if (event?.status !== 'progress' || typeof event.progress !== 'number') return
+          const percent = event.progress <= 1 ? event.progress * 100 : event.progress
+          setStatus(`Loading model… ${Math.round(percent)}%`)
+        },
+      })
+      if (deps.statusEl?.textContent.startsWith('Loading model')) setStatus('')
+      return score
+    } catch (error) {
+      // Callers toast the failure; the loading text must not outlive it.
+      if (deps.statusEl?.textContent.startsWith('Loading model')) setStatus('')
+      throw error
+    }
   })()
   return scorer
 }
@@ -473,8 +479,11 @@ async function init() {
     // the previous chat must not run against this one's records.
     recutQueued.clear()
     recutRestored = false
-    clearTimeout(saveTimer)
-    saveTimer = undefined
+    clearTimeout(recutTimer)
+    recutTimer = undefined
+    // A pending debounced save survives the switch: `syncIgnoreReplicas`
+    // below writes the merged replicas into this chat, and its fire
+    // persists them instead of saving the previous chat stale.
     syncIgnoreReplicas()
     renderIgnoreRows(deps)
     if (deps.batchRunning) deps.chatChanged = true

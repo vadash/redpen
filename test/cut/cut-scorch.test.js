@@ -912,7 +912,7 @@ test('numeric fragments do not cross lines or steal from a kept neighbour', asyn
         customWords: 'three times now',
       })
     ).text,
-    `"\nTHREE. Look." He nods there today.`,
+    `"THREE. Look." He nods there today.`,
   )
   assert.equal(
     (await scorch('He knocked three times. Three. I counted.', { customWords: 'counted' })).text,
@@ -1031,6 +1031,28 @@ test('a fallback inside a multi-sentence quote cuts only the condemned sentence'
       )
     ).text,
     'He nods first. "I just made it up tonight." She smiles at him there.',
+  )
+})
+
+test('a fallback inside a multi-sentence quote takes the newline separator with the condemned sentence', async () => {
+  const settings = { customWords: 'illegal', useDefaultWords: false }
+  assert.equal(
+    (
+      await scorch(
+        'He nods first today. "First is illegal stuff.\nSecond fine here now." She smiles at him there today.',
+        settings,
+      )
+    ).text,
+    'He nods first today. "Second fine here now." She smiles at him there today.',
+  )
+  assert.equal(
+    (
+      await scorch(
+        'He nods first today. "First fine here now today.\nSecond is illegal." She smiles at him there today.',
+        settings,
+      )
+    ).text,
+    'He nods first today. "First fine here now today." She smiles at him there today.',
   )
 })
 
@@ -1375,6 +1397,33 @@ test('a comma-led knuckles clause trims instead of taking the main clause', asyn
       )
     ).text,
     'Her voice comes out strangled, low, furious.',
+  )
+})
+
+test('a comma-led breath clause trims instead of taking the main clause', async () => {
+  const defaults = { useDefaultWords: true, customWords: '' }
+  assert.equal(
+    (await scorch('She set the cup down, her breath hitched. She waits there today now.', defaults))
+      .text,
+    'She set the cup down. She waits there today now.',
+  )
+  assert.equal(
+    (
+      await scorch(
+        'She set the cup down, and her breath hitched. She waits there today now.',
+        defaults,
+      )
+    ).text,
+    'She set the cup down. She waits there today now.',
+  )
+  assert.equal(
+    (
+      await scorch(
+        'She set the heavy cup down on the wooden table and her breath hitched. She waits there today now.',
+        defaults,
+      )
+    ).text,
+    'She set the heavy cup down on the wooden table. She waits there today now.',
   )
 })
 
@@ -1857,7 +1906,7 @@ test('a status line is protected, bare, tag-wrapped, or inside a scorched quote'
     '"That\'s a new rule.\n[🕰️ Morning]\nI just made it up tonight." She smiles at him there.',
     { customWords: 'new rule' },
   )
-  assert.equal(text, '"\n[🕰️ Morning]\nI just made it up tonight." She smiles at him there.')
+  assert.equal(text, '"[🕰️ Morning]\nI just made it up tonight." She smiles at him there.')
 })
 
 test('trailingQuote skips a tag whose quoted attribute holds a >', () => {

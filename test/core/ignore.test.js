@@ -262,6 +262,16 @@ test('a word key on the surface stops a regex hit', async () => {
   assert.deepEqual(stopped.cuts, [])
 })
 
+test('a hyphenated word key stops a regex hit on its compound', async () => {
+  const original = 'That part is non-negotiable terms today now, she said slowly.'
+  const { text, cuts } = await scorch(original, {
+    customWords: '/non-negotiable terms/',
+    ignoredKeys: ['word:non-negotiable'],
+  })
+  assert.equal(text, original)
+  assert.deepEqual(cuts, [])
+})
+
 test('a word key on the surface stops a structural trope hit', async () => {
   const original = 'He nods there. His knuckles turned white around the cup. She sits down.'
   const { text, cuts } = await scorch(

@@ -120,17 +120,17 @@ export const BODY_PLAIN_WORDS = ['nail-biting', 'sternum']
 // repeat-gated.
 /** @type {string[]} */
 export const BODY_FIRST_PATTERNS = [
-  String.raw`/\b(?:breath|breaths) (?:hitches|hitched|hitching)\b/iu`,
-  String.raw`/\b(?:(?:muscle|nerve|vein|tic)(?: (?:in|along) (?:his|her|their|my|your) jaw)?|jaw) (?:feathers|feathered|feathering|jumps|jumped|ticks|ticked|ticking|twitches|twitched|clenches|clenched|tightens|tightened|sets|set|setting|locks|locked|worked|works|working|flex|flexes|flexed|pulse|pulses|pulsed|slacken|slackens|slackened|drop|drops|dropped|dropping|sag|sags|sagged)(?:\s+(?:once|twice))?\b/iu`,
-  String.raw`/\bAdam['‘’]s apple (?:bobs|bobbed|bobbing|jump|jumps|jumped|slide|slides|slid|jerk|jerks|jerked|work|works|worked)\b/iu`,
+  String.raw`/\b(?:(?:,\s*(?:and\s+)?|and\s+)?(?:his|her|their|my|your)\s+|,\s*(?:and\s+)?)?(?:breath|breaths) (?:hitches|hitched|hitching)\b/iu`,
+  String.raw`/\b(?:(?:,\s*(?:and\s+)?|and\s+)?(?:his|her|their|my|your)\s+|,\s*(?:and\s+)?)?(?:(?:muscle|nerve|vein|tic)(?: (?:in|along) (?:his|her|their|my|your) jaw)?|jaw) (?:feathers|feathered|feathering|jumps|jumped|ticks|ticked|ticking|twitches|twitched|clenches|clenched|tightens|tightened|sets|set|setting|locks|locked|worked|works|working|flex|flexes|flexed|pulse|pulses|pulsed|slacken|slackens|slackened|drop|drops|dropped|dropping|sag|sags|sagged)(?:\s+(?:once|twice))?\b/iu`,
+  String.raw`/\b(?:(?:,\s*(?:and\s+)?|and\s+)?(?:his|her|their|my|your)\s+|,\s*(?:and\s+)?)?Adam['‘’]s apple (?:bobs|bobbed|bobbing|jump|jumps|jumped|slide|slides|slid|jerk|jerks|jerked|work|works|worked)\b/iu`,
   String.raw`/\b(?:let(?:s|ting)?) out a breath (?:he|she|they|i|you) didn['‘’]t know (?:he|she|they|i|you) (?:was|were) holding\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\bpupils (?:blown|blew|blow) wide\b/iu`,
-  String.raw`/\bclenched jaw\b/iu`,
+  String.raw`/\b(?:(?:,\s*(?:and\s+)?|and\s+)?(?:his|her|their|my|your)\s+|,\s*(?:and\s+)?)?pupils (?:blown|blew|blow) wide\b/iu`,
+  String.raw`/\b(?:(?:,\s*(?:and\s+)?|and\s+)?(?:his|her|their|my|your)\s+|,\s*(?:and\s+)?)?clenched jaw\b/iu`,
   String.raw`/\bwhite-knuckled\b/iu`,
-  String.raw`/\bknuckles\s+(?:whiten|whitens|whitened|whitening)\b/iu`,
-  String.raw`/\bthroat (?:bobs|bobbed|bobbing|worked|works|working)(?:\s+(?:once|twice))?\b/iu`,
-  String.raw`/\b(?:the\s+)?(?:corner|corners) of (?:his|her|their|my|your) (?:mouth|lips)\s+(?:twitch|twitches|twitched|twitching|quirk|quirks|quirked|curl|curls|curled|tilt|tilts|tilted|turn|turns|turned|dip|dips|dipped)\b/iu`,
-  String.raw`/\bwhite knuckles\b/iu`,
+  String.raw`/\b(?:(?:,\s*(?:and\s+)?|and\s+)?(?:his|her|their|my|your)\s+|,\s*(?:and\s+)?)?knuckles\s+(?:whiten|whitens|whitened|whitening)\b/iu`,
+  String.raw`/\b(?:(?:,\s*(?:and\s+)?|and\s+)?(?:his|her|their|my|your)\s+|,\s*(?:and\s+)?)?throat (?:bobs|bobbed|bobbing|worked|works|working)(?:\s+(?:once|twice))?\b/iu`,
+  String.raw`/\b(?:,\s*(?:and\s+)?)?(?:(?:the|his|her|their|my|your)\s+)?(?:corner|corners) of (?:his|her|their|my|your) (?:mouth|lips)\s+(?:twitch|twitches|twitched|twitching|quirk|quirks|quirked|curl|curls|curled|tilt|tilts|tilted|turn|turns|turned|dip|dips|dipped)\b/iu`,
+  String.raw`/\b(?:(?:,\s*(?:and\s+)?|and\s+)?(?:his|her|their|my|your)\s+|,\s*(?:and\s+)?)?white knuckles\b/iu`,
 ]
 /** @type {string[]} */
 export const BODY_FIRST_PLAIN_WORDS = []

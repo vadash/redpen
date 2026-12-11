@@ -737,6 +737,7 @@ async function scorchContext(text, settings, priors, udParse) {
     opaqueRanges: lane.opaqueRanges,
     cappedRanges: lane.cappedRanges,
     quotes: lane.quotes,
+    statuses: lane.statuses,
     matches: kept,
     found: tagged,
     fallback: settings.scorchFallback,

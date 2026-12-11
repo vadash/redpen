@@ -264,6 +264,32 @@ function tokenizeWords(text) {
 }
 
 /**
+ * Hyphen-preserved chunk keys for a surface: tokenizing splits
+ * `non-negotiable terms` into `non`/`negotiable`, so a saved
+ * `word:non-negotiable` key would never name the regex hit. Chunks are
+ * whitespace spans normalized with edge punctuation stripped, plus
+ * their contiguous 2–8 grams.
+ * @param {string} surface
+ * @returns {string[]}
+ */
+function chunkKeys(surface) {
+  const chunks = surface
+    .split(/\s+/gu)
+    .map((chunk) => normalizeWordKey(chunk).replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''))
+    .filter(Boolean)
+  /** @type {string[]} */
+  const keys = []
+  for (const chunk of chunks) if (chunk.includes('-')) keys.push(chunk, `word:${chunk}`)
+  for (let start = 0; start < chunks.length; start++) {
+    for (let length = 2; length <= 8 && start + length <= chunks.length; length++) {
+      const gram = chunks.slice(start, start + length).join(' ')
+      keys.push(gram, `word:${gram}`)
+    }
+  }
+  return keys
+}
+
+/**
  * Candidate ignore keys for one recorded hit: its entry, the bare word and
  * raw typed-lemma forms behind a lemma hit, and the raw pattern or trope
  * behind a prefixed entry, expanded across word/lemma kinds, singular and
@@ -340,6 +366,7 @@ function hitCandidateKeys(hit) {
       for (const variant of wordVariants(tokens[0])) pushCrossKind(variant)
     } else if (tokens.length > 1) {
       pushGrams(tokens)
+      push(...chunkKeys(surface))
       if (tokens.length <= 12) pushTokenVariants(tokens)
     }
     pushTropePhrases(tokens)

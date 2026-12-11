@@ -312,6 +312,16 @@ test('a single-line triple-backtick code span is not a fence opener', () => {
   assert.equal(parsed.lane(LANES.scorch).masked.includes('breath hitching'), true)
 })
 
+test('inline code spans guard markup examples without blinding the rest', () => {
+  for (const tag of ['<div>', '<sigh>']) {
+    const text = `She typed \`${tag}\` and waited there today. Her breath hitching badly.`
+    assert.equal(parseMarkup(text).lane(LANES.scorch).masked.includes('breath hitching'), true)
+  }
+  const coded = 'She typed `Her breath hitches` and waited there today now.'
+  assert.equal(parseMarkup(coded).lane(LANES.scorch).masked.includes('breath hitches'), false)
+  assert.equal(parseMarkup(coded).lane(LANES.scorch).masked.includes('waited there today'), true)
+})
+
 test('an unpaired unknown emote tag does not blind the rest', () => {
   const sigh = 'He paused. <sigh> Her breath hitching badly today.'
   assert.equal(parseMarkup(sigh).lane(LANES.scorch).masked.includes('breath hitching'), true)
