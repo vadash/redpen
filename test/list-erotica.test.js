@@ -13,8 +13,8 @@ import { assertSpanInvariant, scorer } from './scorer.js'
 // a cut's why payload. Each slop sentence rides behind a clean carrier
 // sentence, since a reply whose only sentence falls is left untouched.
 //
-// One case per EROTICA_PATTERNS entry, in pack order (54 = 17 part-1 +
-// 1 part-2 + 36 part-3). Part 1 patterns carry hand-written faithful
+// One case per EROTICA_PATTERNS entry, in pack order (44 = 7 part-1 +
+// 1 part-2 + 36 part-3; the 10 bare Part-1 verb patterns were trimmed).
 // examples (the adjudication lists regex forms only); part 2's example
 // and most part-3 examples are the adjudicated 07-erotica examples.
 // Part 3 has 37 adjudicated patterns but only 36 erotica entries: the
@@ -61,21 +61,11 @@ const runErotica = (text) => redpen(text, scorer([]), EROTICA_ONLY)
 const PATTERN_CASES = [
   ['breathless', 'His voice turned breathless in the quiet room.', 'breathless'],
   ['blaze', 'A blazing look crossed his face in the doorway.', 'blazing'],
-  ['burn', 'His eyes burned as he stared at her in silence.', 'burned'],
   ['erupt', 'A laugh erupted from her before she could stop it.', 'erupted'],
-  ['explode', 'The old engine would explode if they pushed it further.', 'explode'],
-  ['fever', 'Her skin felt feverish beneath his palm.', 'feverish'],
-  ['flare', 'His temper flared at the careless remark.', 'flared'],
-  ['flush', 'A flush rose in her cheeks as she turned away.', 'flush'],
   ['ignite', 'The match could ignite the dry leaves on the pile.', 'ignite'],
   ['kindle', 'Her words kindled something old in his chest.', 'kindled'],
   ['liquefy', 'The wax liquefied beside the warm lamp.', 'liquefied'],
-  ['melt', 'The snow began to melt on the sunny hillside.', 'melt'],
-  ['gasp', 'She gave a small gasp when the door swung open.', 'gasp'],
-  ['groan', 'He let out a low groan as he lifted the crate.', 'groan'],
   ['mewl', 'The hungry kitten mewled beside the warm stove.', 'mewled'],
-  ['moan', 'She tried not to moan when the news reached her.', 'moan'],
-  ['murmur', 'A low murmur rose from the crowd in the hall.', 'murmur'],
   ['sexual tension', 'The sexual tension between them was hard to ignore.', 'sexual tension'],
   [
     'voice thick with desire',
@@ -281,7 +271,7 @@ const PLAIN_CASES = [
   ['part1 keep-word', 'incandescent', 'The incandescent lamp lit the whole workshop.'],
   ['part1 keep-word', 'languid', 'Her languid movements slowed the dance in the hall.'],
   ['part2 keep-word', 'musk', 'A hint of musk clung to the old coat.'],
-  ['part2 keep-word', 'sandalwood', 'The sandalwood box sat on the mantel shelf.'],
+  ['part2 keep-word', 'porcelain', 'The porcelain cup sat on the mantel shelf.'],
   ['part2 keep-word', 'sultry', 'The sultry afternoon pressed on the crowd outside.'],
   ['part3 keep-phrase', 'liquid fire', 'The kitchen sauce was liquid fire on the tongue.'],
   [
@@ -309,38 +299,15 @@ for (const [group, entry, sentence] of PLAIN_CASES) {
   })
 }
 
-// Trap-form exactness. Verified against the actual pool first: `slick`,
-// `charge` and `charged` are the listed plain forms (src/list-erotica.js)
-// and all three sit in TRAP_ENTRIES in src/pos.js, so they match exactly
-// and never lemmatize. `slicks`, `slicked`, `charging` and `charges` are
-// not listed anywhere in the pool, so nothing in the lemma lane can
-// reach them back to `slick`/`charge` — the exact forms below cut, the
-// unlisted inflections must not.
-const TRAP_EXACT_CASES = [
+// Trimmed plain forms: `slick`, `charge` and `charged` were removed from
+// the erotica pack as everyday words, so neither the exact forms nor
+// their unlisted inflections cut. Kept-phrase forms (`burned like a
+// brand`, `swallowed her moan`) still cover the slop contexts.
+
+const TRAP_INFLECTION_CASES = [
   ['slick', 'His hair looked slick before the photograph.'],
   ['charged', 'The air felt charged before the storm broke over the hills.'],
   ['charge', 'They will charge a fee for the extra bag at the desk.'],
-]
-
-for (const [entry, sentence] of TRAP_EXACT_CASES) {
-  test(`erotica trap exact form cuts: ${entry}`, async () => {
-    const text = `${CARRIER} ${sentence}`
-    const result = await runErotica(text)
-    assert.notEqual(result.text, text)
-    assert.ok(!result.text.toLowerCase().includes(entry.toLowerCase()), `entry survived: ${entry}`)
-    assert.ok(
-      result.cuts.some((cut) =>
-        (cut.why?.hits ?? []).some(
-          (hit) => hit.source === 'word' && hit.text.toLowerCase() === entry.toLowerCase(),
-        ),
-      ),
-      `no word hit for ${entry}`,
-    )
-    assertSpanInvariant(text, result.cuts)
-  })
-}
-
-const TRAP_INFLECTION_CASES = [
   ['slicks', 'He slicks his hair down before breakfast.'],
   ['slicked', 'She slicked her hair back before breakfast.'],
   ['charging', 'He was charging the phone by the door.'],
@@ -348,7 +315,7 @@ const TRAP_INFLECTION_CASES = [
 ]
 
 for (const [form, sentence] of TRAP_INFLECTION_CASES) {
-  test(`erotica trap inflection does not cut: ${form}`, async () => {
+  test(`erotica trimmed form does not cut: ${form}`, async () => {
     const text = `${CARRIER} ${sentence}`
     const result = await runErotica(text)
     assert.deepEqual(result, { text, cuts: [], spans: [], failed: false })
