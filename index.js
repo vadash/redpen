@@ -251,40 +251,62 @@ function scheduleRecut(changedKeys) {
 }
 
 /**
+ * Run `step` over `items` one at a time, in order, stopping when a step
+ * returns `'abort'`.
+ * @template T
+ * @param {T[]} items
+ * @param {(item: T) => Promise<'abort' | void>} step
+ * @param {number} [at]
+ * @returns {Promise<void>}
+ */
+async function runSequentially(items, step, at = 0) {
+  if (at >= items.length) return
+  if ((await step(items[at])) === 'abort') return
+  return runSequentially(items, step, at + 1)
+}
+
+/**
  * Drain queued ignore edits into re-cuts. Keys queued while a pass runs are
- * picked up by the loop, so no edit is lost to the busy guard. A batch
- * aborted by a chat change or a failure is requeued and the timer re-armed,
- * so its keys retry after the debounce instead of stranding.
+ * picked up by the drain recursion, so no edit is lost to the busy guard. A
+ * batch aborted by a chat change or a failure is requeued and the timer
+ * re-armed, so its keys retry after the debounce instead of stranding.
  */
 async function recutRecent() {
   if (recutBusy) return
   recutBusy = true
   try {
-    const epoch = chatEpoch
-    while (epoch === chatEpoch && recutQueued.size > 0) {
-      const keys = [...recutQueued]
-      recutQueued.clear()
-      try {
-        // biome-ignore lint/performance/noAwaitInLoops: queued batches run in order so stamps apply in edit order
-        await recutKeys(keys, epoch)
-      } catch (error) {
-        for (const key of keys) recutQueued.add(key)
-        reportError(
-          error,
-          'Redpen could not re-cut recent messages:',
-          'Redpen could not re-cut recent messages.',
-        )
-        break
-      }
-      if (epoch !== chatEpoch) {
-        for (const key of keys) recutQueued.add(key)
-        break
-      }
-    }
-    if (recutQueued.size > 0) scheduleRecut([])
+    await drainRecutQueue(chatEpoch)
   } finally {
     recutBusy = false
   }
+}
+
+/** @param {number} epoch */
+async function drainRecutQueue(epoch) {
+  if (epoch !== chatEpoch || recutQueued.size === 0) {
+    if (recutQueued.size > 0) scheduleRecut([])
+    return
+  }
+  const keys = [...recutQueued]
+  recutQueued.clear()
+  try {
+    await recutKeys(keys, epoch)
+  } catch (error) {
+    for (const key of keys) recutQueued.add(key)
+    reportError(
+      error,
+      'Redpen could not re-cut recent messages:',
+      'Redpen could not re-cut recent messages.',
+    )
+    scheduleRecut([])
+    return
+  }
+  if (epoch !== chatEpoch) {
+    for (const key of keys) recutQueued.add(key)
+    scheduleRecut([])
+    return
+  }
+  return drainRecutQueue(epoch)
 }
 
 /**
@@ -302,15 +324,18 @@ async function recutKeys(changedKeys, epoch) {
   if (epoch !== chatEpoch) return
   /** @type {{ index: number, message: ChatMessage }[]} */
   const changed = []
-  for (const target of targets) {
-    // biome-ignore lint/performance/noAwaitInLoops: messages re-cut in order so the epoch and slot checks observe each result before the next starts
+  let aborted = false
+  await runSequentially(targets, async (target) => {
     const outcome = await recutOne(target, score, options, epoch)
-    if (outcome === 'abort') return
-    if (outcome !== 'changed') continue
+    if (outcome === 'abort') {
+      aborted = true
+      return 'abort'
+    }
+    if (outcome !== 'changed') return
     changed.push({ index: target.index, message: target.message })
     await new Promise((wake) => setTimeout(wake, 0))
-  }
-  if (changed.length === 0 || epoch !== chatEpoch) return
+  })
+  if (aborted || changed.length === 0 || epoch !== chatEpoch) return
   await finalize({
     render: () => {
       for (const { index, message } of changed) renderMessage(index, message)
@@ -872,17 +897,13 @@ function readInput(input, percent) {
   return percent ? Number(input.value) / 100 : Number(input.value)
 }
 
-// biome-ignore lint/complexity/noExcessiveLinesPerFunction: mountSettings is the one binding pass for the fetched template, so its hooks stay together
-async function mountSettings() {
-  const host =
-    document.querySelector('#extensions_settings2') ??
-    document.querySelector('#extensions_settings')
-  if (!host) return
-  const panel = document.createElement('div')
-  panel.innerHTML = await (await fetch(new URL('./settings.html', import.meta.url))).text()
-  host.append(panel)
-
-  const options = settings()
+/**
+ * Bind every `[data-redpen]` settings input in the fetched panel to its
+ * settings key, with slider readouts and the tic refresh hook.
+ * @param {HTMLElement} panel
+ * @param {ReturnType<typeof settings>} options
+ */
+function bindSettingInputs(panel, options) {
   const save = () => context().saveSettingsDebounced()
   const ticSettings = new Set([
     'enabled',
@@ -920,6 +941,14 @@ async function mountSettings() {
       if (ticSettings.has(name)) void refreshTics()
     })
   }
+}
+
+/**
+ * Dim the pack toggles while the built-in list master switch is off.
+ * @param {HTMLElement} panel
+ * @param {ReturnType<typeof settings>} options
+ */
+function bindPackToggles(panel, options) {
   const packInputs = PACK_KEYS.map((name) =>
     panel.querySelector(/** @type {string} */ (`[data-redpen="${name}"]`)),
   )
@@ -930,6 +959,10 @@ async function mountSettings() {
   }
   syncPacks()
   panel.querySelector('[data-redpen="useDefaultWords"]')?.addEventListener('input', syncPacks)
+}
+
+/** @param {HTMLElement} panel */
+function bindSettingsButtons(panel) {
   processButton = /** @type {HTMLButtonElement | null} */ (
     panel.querySelector('[data-redpen-process]')
   )
@@ -965,6 +998,10 @@ async function mountSettings() {
   })
   const viewListButton = panel.querySelector('[data-redpen-viewlist]')
   viewListButton?.addEventListener('click', () => void openBuiltinList())
+}
+
+/** @param {HTMLElement} panel */
+function bindSettingsTabs(panel) {
   const tabButtons = /** @type {NodeListOf<HTMLButtonElement>} */ (
     panel.querySelectorAll('[data-rp-tab]')
   )
@@ -981,6 +1018,22 @@ async function mountSettings() {
   }
   const drawerToggle = panel.querySelector('.inline-drawer-toggle')
   drawerToggle?.addEventListener('click', () => void refreshTics())
+}
+
+async function mountSettings() {
+  const host =
+    document.querySelector('#extensions_settings2') ??
+    document.querySelector('#extensions_settings')
+  if (!host) return
+  const panel = document.createElement('div')
+  panel.innerHTML = await (await fetch(new URL('./settings.html', import.meta.url))).text()
+  host.append(panel)
+
+  const options = settings()
+  bindSettingInputs(panel, options)
+  bindPackToggles(panel, options)
+  bindSettingsButtons(panel)
+  bindSettingsTabs(panel)
   refreshCounts()
   void refreshTics()
   syncIgnoreReplicas()
