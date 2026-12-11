@@ -8,7 +8,7 @@
     "lab": "node scripts/lab.js",
     "repomix": "repomix",
     "fix": "biome check --write .",
-    "check": "biome ci . && biome ci --config-path=biome-hard --diagnostic-level=error src index.js && tsc --noEmit",
+    "check": "biome ci --error-on-warnings . && biome ci --config-path=biome-hard --error-on-warnings src index.js && tsc --noEmit",
     "bump": "node scripts/bump.mjs",
     "prepare": "node scripts/setup-hooks.js"
   },
