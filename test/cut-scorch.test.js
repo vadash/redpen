@@ -49,6 +49,33 @@ test('a match trailing into a block tag edge does not record the tag', async () 
   assertSpanInvariant(original, cuts)
 })
 
+test('deleting a clause-initial subject before a preposition promotes whole', async () => {
+  const original = 'She waits there today now. Her chest heaves in the bra today now friend.'
+  const { text, cuts } = await scorch(original, { customWords: 'her chest heaves' })
+  assert.equal(text, 'She waits there today now.')
+  assert.equal(cuts[0].why?.verdict, 'whole')
+  assertSpanInvariant(original, cuts)
+})
+
+test('deleting a clause-initial subject after a coordinator promotes whole', async () => {
+  const original =
+    'She waits there today now. And she tips her head to give you a better look today.'
+  const { text, cuts } = await scorch(original, { customWords: 'she tips her head' })
+  assert.equal(text, 'She waits there today now.')
+  assert.equal(cuts[0].why?.verdict, 'whole')
+  assertSpanInvariant(original, cuts)
+})
+
+test('a preposition stranded before an adverb promotes whole', async () => {
+  const original =
+    'She waits there today now. One of her hands curled loosely around his wrist today.'
+  const { text, cuts } = await scorch(original, { customWords: 'her hands curled' })
+  assert.equal(text, 'She waits there today now.')
+  assert.equal(cuts[0].why?.verdict, 'whole')
+  assert.ok(cuts[0].why?.guards.includes('dangling'))
+  assertSpanInvariant(original, cuts)
+})
+
 test('scorch why records a promoted whole sentence with the fraction guard', async () => {
   const original = 'He nods. Her legal claim stands firm.'
   const { text, cuts } = await scorch(original, { customWords: 'legal claim' })

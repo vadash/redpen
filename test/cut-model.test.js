@@ -30,6 +30,15 @@ test('a flagged tail that starts at a clause opener is cut with its leading spac
   )
 })
 
+test('a flagged tail at a subordinator after a coordinator takes the coordinator too', async () => {
+  assert.equal(
+    await run('The beer part takes a second longer to land, and when it does, her nose wrinkles.', [
+      'when it does, her nose wrinkles',
+    ]),
+    'The beer part takes a second longer to land.',
+  )
+})
+
 test('a bare coordinator tail over a noun phrase is left alone', async () => {
   const text = 'He leans in, pressing over his mouth and nose until she stops breathing today.'
   assert.equal(await run(text, ['and nose until she stops breathing']), text)
