@@ -1,5 +1,5 @@
 import { DEFAULTS } from './src/cut/cut.js'
-import { buildDebugExport, builtinListText } from './src/debug-export.js'
+import { buildDebugExport, builtinListText } from './src/app/debug-export.js'
 import {
   processAll,
   processMessage,
@@ -12,21 +12,21 @@ import {
   stateOf,
   swipeIndex,
   writeRecord,
-} from './src/history.js'
+} from './src/app/history.js'
 import { effectiveKeys, mergeIgnore, stampEntry, wordKey } from './src/core/ignore-store.js'
 import { builtinWords, effectiveOpaqueTags, splitList } from './src/lists/lists.js'
 import { loadScorer } from './src/cut/model.js'
-import { adoptionEntry, clearTicCache, findTics } from './src/tic.js'
+import { adoptionEntry, clearTicCache, findTics } from './src/app/tic.js'
 import {
   applySettings,
   cutsBody,
   ensureTicListsOf,
   escapeHtml,
   ticListsOf,
-} from './src/ui-helpers.js'
+} from './src/app/ui-helpers.js'
 /** @typedef {import('./src/core/types.js').ChatMessage} ChatMessage */
 /** @typedef {import('./src/core/types.js').IgnoreMap} IgnoreMap */
-/** @typedef {import('./src/history.js').HistoryRecord} HistoryRecord */
+/** @typedef {import('./src/app/history.js').HistoryRecord} HistoryRecord */
 
 const KEY = 'redpen'
 const TRANSFORMERS = './3rdparty/transformers-4.3.2/transformers.js'

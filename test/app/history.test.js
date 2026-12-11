@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { DEFAULTS } from '../src/cut/cut.js'
+import { DEFAULTS } from '../../src/cut/cut.js'
 import {
   clearRecord,
   eligible,
@@ -12,8 +12,8 @@ import {
   revertAll,
   recutTargets,
   writeRecord,
-} from '../src/history.js'
-import { scorer } from './scorer.js'
+} from '../../src/app/history.js'
+import { scorer } from '../scorer.js'
 
 function trackingScorer(calls) {
   const base = scorer(['Her breath hitches', 'jaw tight'])
@@ -564,7 +564,7 @@ test('processAll stops between messages when cancelled', async () => {
   assert.equal(recordOf(third), null)
 })
 
-/** @param {string} result @param {Array<import('../src/core/types.js').WhyHit> | null} hits @returns {{ mes: string, is_user: boolean }} */
+/** @param {string} result @param {Array<import('../../src/core/types.js').WhyHit> | null} hits @returns {{ mes: string, is_user: boolean }} */
 function recordedMessage(result, hits, original = `${result} original tail`) {
   const message = { mes: result, is_user: false }
   writeRecord(message, {

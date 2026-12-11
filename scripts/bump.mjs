@@ -52,7 +52,7 @@ lockText = bumped(
   1,
 )
 writes.push([lock, lockText])
-const exporter = 'src/debug-export.js'
+const exporter = 'src/app/debug-export.js'
 writes.push([exporter, bumped(exporter, read(exporter), /(version: ')[^']+(')/u, 1)])
 for (const [name, text] of writes) writeFileSync(new URL(name, root), text)
 console.log(`bumped to ${version}: ${writes.map(([name]) => name).join(', ')}`)

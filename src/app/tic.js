@@ -1,7 +1,7 @@
 // @ts-strict
 
-/** @typedef {import('./core/types.js').ChatMessage} ChatMessage */
-/** @typedef {import('./core/types.js').AnnotatedPiece} AnnotatedPiece */
+/** @typedef {import('../core/types.js').ChatMessage} ChatMessage */
+/** @typedef {import('../core/types.js').AnnotatedPiece} AnnotatedPiece */
 /**
  * @typedef {Object} TicOptions
  * @property {string | string[]} [opaqueTags]
@@ -45,10 +45,10 @@
  */
 
 import { eligible } from './history.js'
-import { escapeLiteral, regexOf, splitList } from './lists/lists.js'
-import { LANES, parseMarkup } from './core/markup.js'
-import { analyzeSentences } from './scorch/pos.js'
-import { isStopWord, pieces, segmentWords, sentences } from './core/text.js'
+import { escapeLiteral, regexOf, splitList } from '../lists/lists.js'
+import { LANES, parseMarkup } from '../core/markup.js'
+import { analyzeSentences } from '../scorch/pos.js'
+import { isStopWord, pieces, segmentWords, sentences } from '../core/text.js'
 
 const WINDOW = 10
 const MIN_REPLIES = 3

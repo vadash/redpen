@@ -16,14 +16,14 @@ import {
   QUIPS_PLAIN_WORDS,
   QUIPS_PATTERNS,
   effectiveOpaqueTags,
-} from './lists/lists.js'
-import { LANES, parseMarkup } from './core/markup.js'
-import { STRUCTURAL_DESCRIPTIONS } from './scorch/scorch-tropes.js'
-import { sentences } from './core/text.js'
+} from '../lists/lists.js'
+import { LANES, parseMarkup } from '../core/markup.js'
+import { STRUCTURAL_DESCRIPTIONS } from '../scorch/scorch-tropes.js'
+import { sentences } from '../core/text.js'
 
-/** @typedef {import('./core/types.js').Range} Range */
-/** @typedef {import('./core/types.js').WhyHit} WhyHit */
-/** @typedef {import('./core/types.js').ScorchWhy} ScorchWhy */
+/** @typedef {import('../core/types.js').Range} Range */
+/** @typedef {import('../core/types.js').WhyHit} WhyHit */
+/** @typedef {import('../core/types.js').ScorchWhy} ScorchWhy */
 /**
  * @typedef {Object} ExportSourceCut
  * @property {string} kind

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
-import { adoptionEntry, clearTicCache, findTics } from '../src/tic.js'
+import { adoptionEntry, clearTicCache, findTics } from '../../src/app/tic.js'
 
 const KEY = 'N:knuckle V:turn white'
 

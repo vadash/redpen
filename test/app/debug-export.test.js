@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
-import { buildDebugExport, builtinListText } from '../src/debug-export.js'
+import { buildDebugExport, builtinListText } from '../../src/app/debug-export.js'
 
 const SETTINGS = {
   enabled: true,
@@ -39,7 +39,7 @@ const exportWith = (items, messages = 1) =>
 
 test('export version matches the manifest and package versions', () => {
   const readJson = (name) =>
-    JSON.parse(readFileSync(new URL(`../${name}`, import.meta.url), 'utf8'))
+    JSON.parse(readFileSync(new URL(`../../${name}`, import.meta.url), 'utf8'))
   const manifest = readJson('manifest.json')
   const pkg = readJson('package.json')
   assert.equal(manifest.version, pkg.version)

@@ -1,11 +1,11 @@
 // @ts-strict
 
-/** @typedef {import('./core/types.js').Range} Range */
-/** @typedef {import('./core/types.js').WhyHit} WhyHit */
-/** @typedef {import('./core/types.js').ScorchWhy} ScorchWhy */
-/** @typedef {import('./core/types.js').Cut} Cut */
-/** @typedef {import('./core/types.js').SwipeInfo} SwipeInfo */
-/** @typedef {import('./core/types.js').ChatMessage} ChatMessage */
+/** @typedef {import('../core/types.js').Range} Range */
+/** @typedef {import('../core/types.js').WhyHit} WhyHit */
+/** @typedef {import('../core/types.js').ScorchWhy} ScorchWhy */
+/** @typedef {import('../core/types.js').Cut} Cut */
+/** @typedef {import('../core/types.js').SwipeInfo} SwipeInfo */
+/** @typedef {import('../core/types.js').ChatMessage} ChatMessage */
 /**
  * @typedef {Object} HistoryRecord
  * @property {string} original
@@ -49,8 +49,8 @@
  * @property {RecordStateName} state
  */
 
-import { fingerprintOf, redpen } from './cut/cut.js'
-import { hitsIntersect } from './core/ignore-store.js'
+import { fingerprintOf, redpen } from '../cut/cut.js'
+import { hitsIntersect } from '../core/ignore-store.js'
 
 /**
  * @param {ChatMessage} message
