@@ -3,6 +3,8 @@ import { test } from 'node:test'
 import { DEFAULTS, fingerprintOf } from '../src/cut.js'
 import {
   effectiveKeys,
+  hitCandidateKeys,
+  hitsIntersect,
   lemmaKey,
   mergeIgnore,
   normalizeWordKey,
@@ -237,4 +239,41 @@ test('ignoring a pattern leaves the lemma hit on the same span', async () => {
   assert.deepEqual(ignored.cuts[0]?.why?.hits, [
     { text: 'smelled', source: 'lemma', lemma: 'V:smell', entry: 'lemma:V:smell' },
   ])
+})
+
+test('hit candidates cover entry, bare word, and raw pattern or trope forms', () => {
+  const lemmaHit = { text: 'filed', source: 'lemma', lemma: 'V:file', entry: 'lemma:V:file' }
+  assert.ok(hitCandidateKeys(lemmaHit).includes('lemma:V:file'))
+  assert.ok(hitCandidateKeys(lemmaHit).includes('word:file'))
+  assert.ok(hitCandidateKeys(lemmaHit).includes('file'))
+  assert.ok(hitCandidateKeys(lemmaHit).includes('V:file'))
+  assert.ok(hitCandidateKeys({ text: 'Legal', source: 'word' }).includes('word:legal'))
+  assert.ok(
+    hitCandidateKeys({ text: 'x', source: 'regex', entry: 'pattern:/x y/iu' }).includes('/x y/iu'),
+  )
+  assert.ok(
+    hitCandidateKeys({ text: 'x', source: 'structural', entry: 'trope:knuckles' }).includes(
+      'knuckles',
+    ),
+  )
+})
+
+test('hitsIntersect matches entry and bare forms, never a bare kind', () => {
+  const lemmaHit = { text: 'filed', source: 'lemma', lemma: 'V:file', entry: 'lemma:V:file' }
+  for (const changed of [['lemma:V:file'], ['word:file'], ['file'], ['V:file']])
+    assert.equal(hitsIntersect([lemmaHit], changed), true)
+  assert.equal(hitsIntersect([{ text: 'Legal', source: 'word' }], ['word:legal']), true)
+  assert.equal(
+    hitsIntersect(
+      [{ text: 'His knuckles turned white', source: 'structural', entry: 'trope:knuckles' }],
+      ['trope:knuckles'],
+    ),
+    true,
+  )
+  assert.equal(hitsIntersect([lemmaHit], ['word:other']), false)
+  assert.equal(
+    hitsIntersect([{ text: 'x', source: 'structural', entry: 'trope:knuckles' }], ['structural']),
+    false,
+  )
+  assert.equal(hitsIntersect([lemmaHit], []), false)
 })

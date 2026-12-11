@@ -50,6 +50,7 @@
  */
 
 import { fingerprintOf, redpen } from './cut.js'
+import { hitsIntersect } from './ignore-store.js'
 
 /**
  * @param {ChatMessage} message
@@ -212,6 +213,38 @@ export function recordsOf(chat) {
     entries.push({ messageIndex, ...stateOf(message) })
   }
   return entries
+}
+
+/**
+ * Newest recorded messages whose recorded hits used a changed ignore entry,
+ * newest first, for re-cutting after an ignore edit. The window counts the
+ * newest `limit` eligible messages carrying a record; inside it, messages
+ * whose text no longer equals the recorded result (a hand edit) and messages
+ * whose hits do not intersect `changedKeys` are skipped. A fingerprint
+ * mismatch alone never skips: an ignore edit changes the fingerprint by
+ * design, and the recorded original is the re-cut input.
+ * @param {ChatMessage[]} chat
+ * @param {Iterable<string>} changedKeys
+ * @param {number} [limit]
+ * @returns {{ index: number, message: ChatMessage, record: HistoryRecord }[]}
+ */
+export function recutTargets(chat, changedKeys, limit = 10) {
+  const changed = new Set(changedKeys)
+  /** @type {{ index: number, message: ChatMessage, record: HistoryRecord }[]} */
+  const targets = []
+  let recorded = 0
+  for (let index = chat.length - 1; index >= 0 && recorded < limit; index--) {
+    const message = chat[index]
+    if (!message || !eligible(message, index)) continue
+    const record = recordOf(message)
+    if (!record) continue
+    recorded++
+    if (message.mes !== record.result) continue
+    const cuts = Array.isArray(record.cuts) ? record.cuts : []
+    const hits = cuts.flatMap((cut) => cut.why?.hits ?? [])
+    if (hitsIntersect(hits, changed)) targets.push({ index, message, record })
+  }
+  return targets
 }
 
 /**

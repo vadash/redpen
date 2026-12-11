@@ -10,6 +10,7 @@ import {
   restorableCounts,
   restoreMessage,
   revertAll,
+  recutTargets,
   writeRecord,
 } from '../src/history.js'
 import { scorer } from './scorer.js'
@@ -561,4 +562,80 @@ test('processAll stops between messages when cancelled', async () => {
   assert.equal(recordOf(second), null)
   assert.equal(third.mes, worked)
   assert.equal(recordOf(third), null)
+})
+
+/** @param {string} result @param {Array<import('../src/types.js').WhyHit> | null} hits @returns {{ mes: string, is_user: boolean }} */
+function recordedMessage(result, hits, original = `${result} original tail`) {
+  const message = { mes: result, is_user: false }
+  writeRecord(message, {
+    original,
+    result,
+    cuts: hits
+      ? [
+          {
+            kind: 'scorch',
+            removed: 'x',
+            span: [0, 1],
+            why: { hits, verdict: 'partial', guards: [] },
+          },
+        ]
+      : [],
+    spans: hits ? [[0, 1]] : [],
+    fingerprint: 'stale',
+  })
+  return message
+}
+
+const fileHit = { text: 'filed', source: 'lemma', lemma: 'V:file', entry: 'lemma:V:file' }
+const otherHit = { text: 'legal', source: 'word', entry: 'word:legal' }
+
+test('recutTargets picks newest intersecting recorded messages, newest first', () => {
+  const diverged = recordedMessage('diverged result', [fileHit])
+  diverged.mes = 'hand edited after recording'
+  const user = recordedMessage('user result', [fileHit])
+  user.is_user = true
+  const chat = [
+    { mes: 'greeting words here' },
+    recordedMessage('result one', [otherHit]),
+    recordedMessage('result two', [fileHit]),
+    user,
+    diverged,
+    recordedMessage('result clean', null),
+    { mes: 'unrecorded words here' },
+    recordedMessage('result six', [otherHit]),
+    recordedMessage('result seven', [fileHit]),
+  ]
+  assert.deepEqual(
+    recutTargets(chat, ['lemma:V:file']).map((target) => target.index),
+    [8, 2],
+  )
+  assert.deepEqual(
+    recutTargets(chat, ['file']).map((target) => target.index),
+    [8, 2],
+  )
+  assert.deepEqual(recutTargets(chat, ['word:absent']), [])
+})
+
+test('recutTargets limits the window to the newest recorded messages', () => {
+  const chat = [
+    { mes: 'greeting words here' },
+    ...Array.from({ length: 12 }, (_, at) => recordedMessage(`result ${at}`, [fileHit])),
+  ]
+  assert.deepEqual(
+    recutTargets(chat, ['lemma:V:file']).map((target) => target.index),
+    [12, 11, 10, 9, 8, 7, 6, 5, 4, 3],
+  )
+  assert.deepEqual(
+    recutTargets(chat, ['lemma:V:file'], 3).map((target) => target.index),
+    [12, 11, 10],
+  )
+})
+
+test('recutTargets intersects legacy hits recorded without an entry', () => {
+  const legacy = { text: 'filed', source: 'lemma', lemma: 'V:file' }
+  const chat = [{ mes: 'greeting words here' }, recordedMessage('legacy result', [legacy])]
+  assert.deepEqual(
+    recutTargets(chat, ['word:file']).map((target) => target.index),
+    [1],
+  )
 })

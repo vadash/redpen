@@ -3,12 +3,17 @@ import { buildDebugExport, builtinListText } from './src/debug-export.js'
 import {
   processAll,
   processMessage,
+  recordOf,
   recordsOf,
+  recutTargets,
   restoreMessage,
   restorableCounts,
   revertAll,
   stateOf,
+  swipeIndex,
+  writeRecord,
 } from './src/history.js'
+import { effectiveKeys, mergeIgnore, stampEntry } from './src/ignore-store.js'
 import { builtinWords, effectiveOpaqueTags, splitList } from './src/lists.js'
 import { loadScorer } from './src/model.js'
 import { adoptionEntry, clearTicCache, findTics } from './src/tic.js'
@@ -19,6 +24,9 @@ import {
   escapeHtml,
   ticListsOf,
 } from './src/ui-helpers.js'
+/** @typedef {import('./src/types.js').ChatMessage} ChatMessage */
+/** @typedef {import('./src/types.js').IgnoreMap} IgnoreMap */
+/** @typedef {import('./src/history.js').HistoryRecord} HistoryRecord */
 
 const KEY = 'redpen'
 const TRANSFORMERS = './3rdparty/transformers-4.3.2/transformers.js'
@@ -65,6 +73,11 @@ let ticBusy = false
 let batchCancelled = false
 let chatChanged = false
 let chatEpoch = 0
+let recutBusy = false
+/** @type {ReturnType<typeof setTimeout> | undefined} */
+let recutTimer
+/** @type {Set<string>} */
+const recutQueued = new Set()
 function loadedScorer() {
   scorer ??= (async () => {
     const transformers = await import(TRANSFORMERS)
@@ -152,6 +165,171 @@ function ensureTicLists() {
   const host = context()
   host.chatMetadata ??= {}
   return ensureTicListsOf(host.chatMetadata)
+}
+
+/** Live global ignore map on extension settings, created when absent.
+ * @returns {IgnoreMap}
+ */
+function globalIgnoreMap() {
+  const options = settings()
+  const stored = options.ignoreMap
+  if (!stored || typeof stored !== 'object' || Array.isArray(stored)) options.ignoreMap = {}
+  return options.ignoreMap
+}
+
+/** Live chat ignore map on chat metadata, created when absent.
+ * @returns {IgnoreMap}
+ */
+function chatIgnoreMap() {
+  const host = context()
+  host.chatMetadata ??= {}
+  host.chatMetadata.redpen ??= {}
+  const stored = host.chatMetadata.redpen.ignore
+  if (!stored || typeof stored !== 'object' || Array.isArray(stored))
+    host.chatMetadata.redpen.ignore = {}
+  return host.chatMetadata.redpen.ignore
+}
+
+/** @param {IgnoreMap} merged */
+function writeIgnoreReplicas(merged) {
+  settings().ignoreMap = merged
+  const host = context()
+  host.chatMetadata ??= {}
+  host.chatMetadata.redpen ??= {}
+  host.chatMetadata.redpen.ignore = merged
+}
+
+/**
+ * Converge the global and chat ignore replicas: merge into one map, write it
+ * back to both replicas only when one differs, then refresh the effective
+ * keys the scorch lane reads from settings.
+ * @returns {IgnoreMap}
+ */
+function syncIgnoreReplicas() {
+  const merged = mergeIgnore(globalIgnoreMap(), chatIgnoreMap())
+  const text = JSON.stringify(merged)
+  const options = settings()
+  if (text !== JSON.stringify(options.ignoreMap) || text !== JSON.stringify(chatIgnoreMap())) {
+    writeIgnoreReplicas(merged)
+    context().saveSettingsDebounced()
+    void trySave()
+  }
+  options.ignoredKeys = effectiveKeys(merged)
+  return merged
+}
+
+/**
+ * Stamp one ignore entry into both replicas, refresh the effective keys,
+ * persist both stores, and schedule a re-cut of recent messages that used
+ * the entry.
+ * @param {string} key
+ * @param {boolean} gone
+ */
+// biome-ignore lint/correctness/noUnusedVariables: entry point for the ignore controls, which reach this module internal
+function editIgnore(key, gone) {
+  const merged = stampEntry(syncIgnoreReplicas(), key, gone)
+  writeIgnoreReplicas(merged)
+  settings().ignoredKeys = effectiveKeys(merged)
+  context().saveSettingsDebounced()
+  void trySave()
+  scheduleRecut([key])
+}
+
+/** @param {Iterable<string>} changedKeys */
+function scheduleRecut(changedKeys) {
+  for (const key of changedKeys) recutQueued.add(key)
+  clearTimeout(recutTimer)
+  recutTimer = setTimeout(() => {
+    recutTimer = undefined
+    void recutRecent()
+  }, 1000)
+}
+
+/**
+ * Drain queued ignore edits into re-cuts. Keys queued while a pass runs are
+ * picked up by the loop, so no edit is lost to the busy guard.
+ */
+async function recutRecent() {
+  if (recutBusy) return
+  recutBusy = true
+  try {
+    const epoch = chatEpoch
+    while (epoch === chatEpoch && recutQueued.size > 0) {
+      const keys = [...recutQueued]
+      recutQueued.clear()
+      // biome-ignore lint/performance/noAwaitInLoops: queued batches run in order so stamps apply in edit order
+      await recutKeys(keys, epoch)
+    }
+  } catch (error) {
+    reportError(
+      error,
+      'Redpen could not re-cut recent messages:',
+      'Redpen could not re-cut recent messages.',
+    )
+  } finally {
+    recutBusy = false
+  }
+}
+
+/**
+ * Re-run recent recorded messages that used a changed entry, from each
+ * recorded original, under current settings.
+ * @param {string[]} changedKeys
+ * @param {number} epoch
+ */
+async function recutKeys(changedKeys, epoch) {
+  const options = settings()
+  if (!options.enabled) return
+  const targets = recutTargets(context().chat, changedKeys)
+  if (targets.length === 0) return
+  const score = await loadedScorer()
+  if (epoch !== chatEpoch) return
+  /** @type {{ index: number, message: ChatMessage }[]} */
+  const changed = []
+  for (const target of targets) {
+    // biome-ignore lint/performance/noAwaitInLoops: messages re-cut in order so the epoch and slot checks observe each result before the next starts
+    const outcome = await recutOne(target, score, options, epoch)
+    if (outcome === 'abort') return
+    if (outcome !== 'changed') continue
+    changed.push({ index: target.index, message: target.message })
+    await new Promise((wake) => setTimeout(wake, 0))
+  }
+  if (changed.length === 0 || epoch !== chatEpoch) return
+  await finalize({
+    render: () => {
+      for (const { index, message } of changed) renderMessage(index, message)
+    },
+  })
+}
+
+/**
+ * Re-cut one target through a scratch message, so a scorer failure or a
+ * mid-run edit or swipe discards the result instead of overwriting the live
+ * message. The live message and its record are replaced only when the
+ * re-cut text differs.
+ * @param {{ index: number, message: ChatMessage, record: HistoryRecord }} target
+ * @param {Awaited<ReturnType<typeof loadedScorer>>} score
+ * @param {ReturnType<typeof settings>} options
+ * @param {number} epoch
+ * @returns {Promise<'changed' | 'skip' | 'abort'>}
+ */
+async function recutOne({ index, message, record }, score, options, epoch) {
+  if (epoch !== chatEpoch) return 'abort'
+  if (context().chat[index] !== message) return 'skip'
+  const mesAtStart = message.mes
+  const swipeAtStart = swipeIndex(message)
+  const probe = { mes: record.original }
+  const status = await processMessage(probe, score, options, index)
+  if (epoch !== chatEpoch) return 'abort'
+  if (message.mes !== mesAtStart || swipeIndex(message) !== swipeAtStart) return 'skip'
+  if (status !== 'cut' && status !== 'clean') return 'skip'
+  if (probe.mes === mesAtStart) return 'skip'
+  const fresh = recordOf(probe)
+  if (!fresh) return 'skip'
+  message.mes = probe.mes
+  if (swipeAtStart >= 0 && message.swipes) message.swipes[swipeAtStart] = probe.mes
+  writeRecord(message, fresh)
+  return 'changed'
 }
 
 /**
@@ -742,6 +920,7 @@ async function init() {
     })
   eventSource.on(eventTypes.CHAT_CHANGED, () => {
     chatEpoch++
+    syncIgnoreReplicas()
     if (batchRunning) chatChanged = true
     sweep()
     refreshCounts()
@@ -758,6 +937,7 @@ async function init() {
     void openCuts(Number(mesid))
   })
   await mountSettings()
+  syncIgnoreReplicas()
   sweep()
 }
 

@@ -4,6 +4,7 @@
 
 /** @typedef {import('./types.js').IgnoreEntry} IgnoreEntry */
 /** @typedef {import('./types.js').IgnoreMap} IgnoreMap */
+/** @typedef {import('./types.js').WhyHit} WhyHit */
 const TYPED_LEMMA = /^([NV]):(.*)$/iu
 
 /**
@@ -88,8 +89,55 @@ function stampEntry(map, key, gone, ts = Date.now()) {
   return { ...(map ?? {}), [key]: { gone, ts } }
 }
 
+/**
+ * Candidate ignore keys for one recorded hit: its entry, the bare word and
+ * raw typed-lemma forms behind a lemma hit, and the raw pattern or trope
+ * behind a prefixed entry. Legacy hits recorded before entries existed
+ * still yield their surface word key, so a bare-word change intersects them.
+ * @param {WhyHit} hit
+ * @returns {string[]}
+ */
+function hitCandidateKeys(hit) {
+  /** @type {string[]} */
+  const keys = []
+  /** @param {string[]} add */
+  const push = (...add) => {
+    for (const key of add) if (key) keys.push(key)
+  }
+  push(hit.entry ?? '')
+  if (hit.source === 'lemma' && hit.lemma) {
+    const bare = TYPED_LEMMA.exec(hit.lemma)?.[2] ?? hit.lemma
+    push(
+      hit.lemma,
+      wordKey(bare),
+      normalizeWordKey(bare),
+      wordKey(hit.text),
+      normalizeWordKey(hit.text),
+    )
+  } else {
+    if (hit.entry?.startsWith('pattern:')) push(hit.entry.slice('pattern:'.length))
+    else if (hit.entry?.startsWith('trope:')) push(hit.entry.slice('trope:'.length))
+    push(wordKey(hit.text), normalizeWordKey(hit.text))
+  }
+  return keys
+}
+
+/**
+ * Whether any recorded hit used an entry behind `changedKeys`.
+ * @param {WhyHit[]} hits
+ * @param {Iterable<string>} changedKeys
+ * @returns {boolean}
+ */
+function hitsIntersect(hits, changedKeys) {
+  const changed = new Set(changedKeys)
+  if (changed.size === 0) return false
+  return hits.some((hit) => hitCandidateKeys(hit).some((key) => changed.has(key)))
+}
+
 export {
   effectiveKeys,
+  hitCandidateKeys,
+  hitsIntersect,
   lemmaKey,
   mergeIgnore,
   normalizeWordKey,
