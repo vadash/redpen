@@ -1,0 +1,23 @@
+{
+  "$schema": "../node_modules/@biomejs/biome/configuration_schema.json",
+  "formatter": { "enabled": false },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "none",
+      "style": {
+        "noExcessiveLinesPerFile": {
+          "level": "error",
+          "options": { "maxLines": 1000, "skipBlankLines": true }
+        }
+      },
+      "complexity": {
+        "noExcessiveLinesPerFunction": {
+          "level": "error",
+          "options": { "maxLines": 100, "skipBlankLines": true }
+        }
+      }
+    }
+  },
+  "assist": { "enabled": false }
+}

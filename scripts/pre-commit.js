@@ -62,9 +62,11 @@ if (!(existsSync(biomeBin) && existsSync(tscBin))) {
 
 const fixable = staged.filter(
   (file) =>
-    // `3rdparty/` is ignored by Biome (biome.json); passing only ignored
-    // paths makes `biome check` fail with "No files were processed".
+    // `3rdparty/` and `biome-hard/` are ignored by the main Biome config
+    // (biome.json); passing only ignored paths makes `biome check` fail
+    // with "No files were processed". `biome-hard/` gets its own pass below.
     !file.startsWith('3rdparty/') &&
+    !file.startsWith('biome-hard/') &&
     file !== 'test/reference.json' &&
     EXTENSIONS.some((ext) => file.endsWith(ext)),
 )
@@ -80,6 +82,17 @@ if (fixable.length > 0) {
 }
 
 if (runNode(biomeBin, ['ci', '.']) !== 0) {
+  process.exit(1)
+}
+if (
+  runNode(biomeBin, [
+    'ci',
+    '--config-path=biome-hard',
+    '--diagnostic-level=error',
+    'src',
+    'index.js',
+  ]) !== 0
+) {
   process.exit(1)
 }
 if (runNode(tscBin, ['--noEmit']) !== 0) {

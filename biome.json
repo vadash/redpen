@@ -8,7 +8,8 @@
       "**/*.json",
       "**/*.css",
       "!test/reference.json",
-      "!3rdparty"
+      "!3rdparty",
+      "!biome-hard"
     ]
   },
   "formatter": {
@@ -34,7 +35,11 @@
           "level": "warn",
           "options": { "maxAllowedComplexity": 18 }
         },
-        "noExcessiveLinesPerFunction": { "level": "warn", "options": { "maxLines": 90 } },
+        "noExcessiveLinesPerFunction": {
+          "level": "warn",
+          "options": { "maxLines": 80, "skipBlankLines": true }
+        },
+        "noExcessiveNestedCallbacks": { "level": "warn", "options": { "max": 3 } },
         "useOptionalChain": "warn"
       },
       "performance": "warn",
@@ -42,11 +47,15 @@
         "preset": "recommended",
         "useBlockStatements": "off",
         "noTernary": "off",
+        "noNestedTernary": "warn",
         "noContinue": "off",
         "noIncrementDecrement": "off",
         "noMagicNumbers": "off",
         "useNamingConvention": "off",
-        "noExcessiveLinesPerFile": "off",
+        "noExcessiveLinesPerFile": {
+          "level": "warn",
+          "options": { "maxLines": 750, "skipBlankLines": true }
+        },
         "useNamedCaptureGroup": "off",
         "useExplicitLengthCheck": "warn",
         "useConsistentMethodSignatures": "warn",
@@ -61,7 +70,9 @@
         "noProcessEnv": "warn"
       },
       "a11y": "warn",
-      "nursery": "off"
+      "nursery": {
+        "noExcessiveNestedBlocks": { "level": "warn", "options": { "max": 3 } }
+      }
     }
   },
   "assist": { "actions": { "source": { "organizeImports": "off" } } },
@@ -77,8 +88,17 @@
             "useQwikValidLexicalScope": "off"
           },
           "suspicious": { "preset": "recommended", "noConsole": "off" },
+          "complexity": {
+            "noExcessiveLinesPerFunction": "off",
+            "noExcessiveNestedCallbacks": "off"
+          },
           "performance": { "noAwaitInLoops": "off" },
-          "style": { "preset": "recommended", "noProcessEnv": "off" }
+          "style": {
+            "preset": "recommended",
+            "noProcessEnv": "off",
+            "noExcessiveLinesPerFile": "off"
+          },
+          "nursery": { "noExcessiveNestedBlocks": "off" }
         }
       }
     },

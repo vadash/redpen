@@ -13,7 +13,7 @@ Redpen removes slop deterministically on the client without rewriting prose or c
 1. **Tag safety first:** Never parse/serialize via DOM. Operate on raw source offsets (`src/core/markup.js`). Content tags prune when emptied; opaque tags (HUDs, `<details>`, `<style>`, `<script>`, `<svg>`) and unclosed/malformed tags are never pruned or left unbalanced.
 2. **Kill slop aggressively; only protect grammar outside trackers:**
    - **Inside opaque/tracker tags (`cappedRanges`):** Broken grammar after deleting a slop word is acceptable as long as tags stay balanced and HUD rows/keys survive (whole cuts cap to matched words).
-   - **Outside trackers (narration & dialogue):** Leaving broken prose fragments (`"It's ."`, `"that's a  I just invented"`) poisons context just like slop. Remnant guards private in `src/cut/cut-scorch.js` promote broken remnants (dangling determiners/copulas/subjects/verbs or falling below kept-word floors) to full sentence or quote cuts.
+   - **Outside trackers (narration & dialogue):** Leaving broken prose fragments (`"It's ."`, `"that's a  I just invented"`) poisons context just like slop. Remnant guards private in `src/cut/cut-scorch-remnant.js` (stranding guards in `src/cut/cut-scorch-strands.js`) promote broken remnants (dangling determiners/copulas/subjects/verbs or falling below kept-word floors) to full sentence or quote cuts.
    - **Never empty a reply:** If cuts would remove every word, keep the last condemned whole sentence.
 3. **Model never cuts dialogue:** `redpen-slop-11m` scores narration only (`model.narration`). Dialogue slop is handled deterministically by Scorch.
 
@@ -30,13 +30,13 @@ Pipeline order in `src/cut/cut.js` (`redpen()`):
 4. **Scorch lane (`src/cut/cut-scorch.js`):**
    - `src/lists/lists.js`: built-in packs, regex compiler (`regexOf`, `escapeLiteral`), list parser (`splitList`).
    - `src/scorch/pos.js`: lazy dynamic importer of vendored `3rdparty/compromise-14.21.0.mjs` (keep import path non-literal so `tsc` ignores it). Returns pieces annotated in place (`.tags`/`.lemma`: `V:`/`N:` minus `TRAP_ENTRIES`), and caches sentence slices (`s:` structural / `p:` plain; `!structural` reuses warm `s:` hits). Structural tropes (`knuckles`, `goldfish`, `indictment`) live here.
-   - `src/cut/cut-scorch.js`: `plan()` (per-sentence/quote verdicts, joint opaque-empty re-guard, whole-reply guard, why assembly), multi-sentence quote safety, and `hudCapped` clamping. Match assembly (`scorchContext`) and remnant viability guards (`remnant`, `leavesDangling`, `strandsCopula`, `strandsSubject`, `strandsVerb`, `trimsCommaClause`, `partialVerdict`) run private in this module.
+   - `src/cut/cut-scorch.js`: `plan()` (per-sentence/quote verdicts, joint opaque-empty re-guard, whole-reply guard, why assembly), multi-sentence quote safety, and `hudCapped` clamping. Match assembly (`scorchContext`) lives in `src/cut/cut-scorch-match.js`; remnant viability guards (`remnant`, `trimsCommaClause`, `strandsVerb`, `partialVerdict`) live in `src/cut/cut-scorch-remnant.js`; stranding guards (`leavesDangling`, `strandsCopula`, `strandsSubject`) live in `src/cut/cut-scorch-strands.js`.
 5. **Finish & history (`src/cut/cut.js`, `src/app/history.js`):** `capitaliseAttributions`, `cleanup` (prune empty tags → scrub spacing/empty quotes → prune again → tidy) run private in `cut.js`. Coordinate translation is private in `cut.js` too (`mapSpans` maps scorch offsets back across `dropped` to original coordinates). `history.js` stores `original`, `result`, `cuts`, `spans`, and `fingerprint` per swipe.
 6. **Tic detector (`src/app/tic.js`):** Stateless n-gram detector over the last 10 assistant replies; generates surface-aligned `/.../iu` regexes on adoption.
 
 ## Tooling & Constraints
 
 - **Quality gate:** Biome for lint/format and `tsc --checkJs` via JSDoc (`// @ts-strict`, shared contracts in `src/core/types.js`, ST globals in `types/globals.d.ts`). Run `npm run check` and `npm test`.
-- **Chat dump testing:** Run `node scripts/lab.js <chat.jsonl>` against real chat exports whenever changing lists, guards, or markup rules to verify cuts and confirm `0 unbalanced after`.
+- **File size:** keep files ≤500 lines; Biome warns at 750 and fails at 1000 code lines (blank/comment lines excluded) — split at seams, never suppress size rules.
 - **Terminology & decisions:** Follow `GLOSSARY.md` (`Scorch`, `Dialogue`, `Cut`, `Tic`). Architectural invariants live in `docs/adr/` — update them if you change lane contracts or tag/guard behavior.
 - **Settings design:** `docs/design.md` is the drawer contract (Summaryception-series tokens, tabs, toggle rows, binding hooks) — update it with any settings markup or style change.
