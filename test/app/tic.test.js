@@ -154,6 +154,16 @@ test('an invented name tagged proper elsewhere in the reply drops its sentence-i
   assert.ok(!rows.some((found) => found.key.toLowerCase().includes('kaelen')))
 })
 
+test('a listed base word suppresses its inflected candidate by lemma token', async () => {
+  const fillers = ['alpha', 'bravo', 'charlie', 'delta', 'echo', 'foxtrot', 'golf', 'hotel']
+  const messages = [
+    { mes: 'Hello.' },
+    ...fillers.map((filler) => ({ mes: `She audited ${filler} tomes with care.` })),
+  ]
+  const rows = await findTics(messages, { listed: ['audit'] })
+  assert.ok(!rows.some((found) => found.phrase.includes('audit')), JSON.stringify(rows))
+})
+
 test('phrase and example come from masked text, without tag fragments', async () => {
   const messages = [
     { mes: 'Hello.' },

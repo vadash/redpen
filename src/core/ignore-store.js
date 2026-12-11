@@ -152,9 +152,53 @@ function pluralOf(singular) {
 }
 
 /**
- * Singular and plural forms of a single word: ies→y, es-strip, and s-strip
- * (guarded against ss/us endings) for plurals; +s, +es after s/x/z/ch/sh,
- * and consonant-y→ies for singulars.
+ * Verb-family forms of one stem: base, third-person, past, and gerund
+ * spellings, with e-ending and doubled-final-consonant variants. The
+ * doubled spellings of an undoubled stem (and vice versa) are harmless
+ * extra candidates. Irregular pasts are not derived.
+ * @param {string} stem
+ * @returns {string[]}
+ */
+function verbForms(stem) {
+  /** @type {Set<string>} */
+  const forms = new Set([stem])
+  if (stem.length < 3) return [...forms]
+  const endsE = stem.endsWith('e') && !stem.endsWith('ee')
+  const last = stem.charAt(stem.length - 1)
+  forms.add(pluralOf(stem))
+  forms.add(endsE ? `${stem}d` : `${stem}ed`)
+  forms.add(`${stem}${last}ed`)
+  forms.add(endsE ? `${stem.slice(0, -1)}ing` : `${stem}ing`)
+  forms.add(`${stem}${last}ing`)
+  return [...forms]
+}
+
+/**
+ * Stems a suffixed verb form may have come from: `-ing`/`-ed` stripped,
+ * with the e-ending and undoubled-consonant stems restored.
+ * @param {string} word
+ * @returns {Set<string>}
+ */
+function verbStems(word) {
+  /** @type {Set<string>} */
+  const stems = new Set([word])
+  /** @param {string} stem */
+  const addStem = (stem) => {
+    stems.add(stem)
+    if (stem.length > 2) stems.add(`${stem}e`)
+    if (stem.length > 2 && stem.charAt(stem.length - 1) === stem.charAt(stem.length - 2))
+      stems.add(stem.slice(0, -1))
+  }
+  if (word.length > 4 && word.endsWith('ing')) addStem(word.slice(0, -3))
+  else if (word.length > 3 && word.endsWith('ed')) addStem(word.slice(0, -2))
+  return stems
+}
+
+/**
+ * Singular and plural forms of a single word, plus its verb family:
+ * ies→y, es-strip, and s-strip (guarded against ss/us endings) for
+ * plurals; +s, +es after s/x/z/ch/sh, and consonant-y→ies for singulars;
+ * and the regular verb inflections of every stem above.
  * @param {string} word
  * @returns {string[]}
  */
@@ -168,6 +212,7 @@ function wordVariants(word) {
   for (const singular of [normalized, ...singulars]) {
     const plural = pluralOf(singular)
     if (plural) variants.add(plural)
+    for (const stem of verbStems(singular)) for (const form of verbForms(stem)) variants.add(form)
   }
   return [...variants]
 }
@@ -234,8 +279,18 @@ function hitCandidateKeys(hit) {
     }
   }
   /**
+   * Cross-kind candidates for every variant of every token.
+   * @param {string[]} tokens
+   */
+  const pushTokenVariants = (tokens) => {
+    for (const token of tokens) for (const variant of wordVariants(token)) pushCrossKind(variant)
+  }
+  /**
    * Candidates for a surface: cross-kind per variant for a single token,
-   * grams for multiword text, and any trope phrases it triggers.
+   * grams for multiword text, and any trope phrases it triggers. A
+   * multiword surface also contributes each of its tokens, so ignoring
+   * one word (`word:ledger`) spares a phrase hit containing it
+   * (`the ledger`).
    * @param {string} surface
    */
   const pushSurface = (surface) => {
@@ -244,6 +299,7 @@ function hitCandidateKeys(hit) {
       for (const variant of wordVariants(tokens[0])) pushCrossKind(variant)
     } else if (tokens.length > 1) {
       pushGrams(tokens)
+      if (tokens.length <= 12) pushTokenVariants(tokens)
     }
     pushTropePhrases(tokens)
   }
@@ -293,9 +349,45 @@ function hitsIntersect(hits, changedKeys) {
   return hits.some((hit) => hitCandidateKeys(hit).some((key) => changed.has(key)))
 }
 
+/**
+ * Whether two ignore keys name the same word/lemma family, judged by the
+ * candidate keys of synthetic hits built from each key: `word:asset`
+ * and `lemma:N:asset` are equivalent, as are `word:accused` and
+ * `lemma:V:accuse`. Pattern and trope keys match only themselves.
+ * @param {string} a
+ * @param {string} b
+ * @returns {boolean}
+ */
+function ignoreKeysEquivalent(a, b) {
+  if (a === b) return true
+  /**
+   * @param {string} key
+   * @returns {string | null}
+   */
+  const bareOf = (key) => {
+    if (key.startsWith('word:')) return key.slice('word:'.length)
+    if (!key.startsWith('lemma:')) return null
+    const rest = key.slice('lemma:'.length)
+    return TYPED_LEMMA.exec(rest)?.[2] ?? rest
+  }
+  const bareA = bareOf(a)
+  const bareB = bareOf(b)
+  if (bareA === null || bareB === null) return false
+  /** @type {WhyHit} */
+  const hitA = a.startsWith('lemma:')
+    ? { text: bareA, source: 'lemma', entry: a, lemma: a.slice('lemma:'.length) }
+    : { text: bareA, source: 'word', entry: a }
+  /** @type {WhyHit} */
+  const hitB = b.startsWith('lemma:')
+    ? { text: bareB, source: 'lemma', entry: b, lemma: b.slice('lemma:'.length) }
+    : { text: bareB, source: 'word', entry: b }
+  return hitCandidateKeys(hitA).includes(b) || hitCandidateKeys(hitB).includes(a)
+}
+
 export {
   effectiveKeys,
   hitCandidateKeys,
+  ignoreKeysEquivalent,
   hitsIntersect,
   lemmaKey,
   mergeIgnore,

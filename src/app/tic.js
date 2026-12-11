@@ -58,6 +58,8 @@ const MIN_UNIGRAM_REPLIES = 6
 // possessive is a name for skeleton purposes. Stopwords are filtered
 // before this test, so `That's`/`It's` never reach it.
 const CAPITALISED_POSSESSIVE = /^[\p{Lu}][\p{L}\p{M}]*['’](?:s|S)?$/u
+const LEMMA_TOKEN_PREFIX = /^[NV]:/u
+const CAPITAL_START = /^\p{Lu}/u
 
 const WHITESPACE_ONLY = /^\s+$/u
 const WHITESPACE_RUN = /\s+/gu
@@ -135,11 +137,27 @@ function splitAtQuotes(analyzed, quotes) {
  * @param {AnnotatedPiece[]} found
  */
 function fillSkeletonTokens(analyzed, ranges, found) {
+  /** @type {Set<string>} */
   const properForms = new Set(
     found
       .filter((piece) => piece.tags.includes('ProperNoun'))
       .map((piece) => piece.text.toLowerCase()),
   )
+  // when compromise tags it plain Noun there; its sentence-head uses drop
+  // via the properForms check in the fill loop below.
+  /** @type {Set<number>} */
+  const rangesStarted = new Set()
+  for (const piece of found) {
+    const rangeAt = ranges.findIndex(
+      (range) => piece.start >= range.start && piece.start < range.end,
+    )
+    if (rangeAt < 0) continue
+    if (!rangesStarted.has(rangeAt)) {
+      rangesStarted.add(rangeAt)
+      continue
+    }
+    if (CAPITAL_START.test(piece.text)) properForms.add(piece.text.toLowerCase())
+  }
   found.forEach((piece) => {
     if (isStopWord(piece.text)) return
     if (piece.tags.includes('ProperNoun') || CAPITALISED_POSSESSIVE.test(piece.text)) return
@@ -398,27 +416,34 @@ function wholeBody(forms) {
  * adopted entries, user regexes) match a surface form directly; plain
  * entries suppress by whole-word match inside a surface form (scorch
  * already cuts them, so a containing phrase is not new) and share one
- * alternation regex built once per call.
+ * alternation regex built once per call. `plainListed` also carries the
+ * plain entries themselves, so an inflected candidate (`audited`, key
+ * `V:audit`) suppresses against the listed base (`audit`) that scorch
+ * cuts by lemma.
  * @param {Iterable<string>} listed
- * @returns {{ listedPatterns: RegExp[], plainPattern: RegExp | null }}
+ * @returns {{ listedPatterns: RegExp[], plainPattern: RegExp | null, plainListed: Set<string> }}
  */
 function listedMatchers(listed) {
   /** @type {RegExp[]} */
   const listedPatterns = []
   /** @type {string[]} */
   const plainLiterals = []
+  /** @type {Set<string>} */
+  const plainListed = new Set()
   for (const entry of listed) {
     const pattern = regexOf(entry, false)
     if (pattern) listedPatterns.push(pattern)
-    else if (entry.trim()) plainLiterals.push(escapeLiteral(entry.trim()))
+    else if (entry.trim()) {
+      plainLiterals.push(escapeLiteral(entry.trim()))
+      plainListed.add(entry.trim().toLowerCase())
+    }
   }
   const plainPattern =
     plainLiterals.length > 0
       ? new RegExp(`(?<![\\p{L}\\p{N}])(?:${plainLiterals.join('|')})(?![\\p{L}\\p{N}])`, 'iu')
       : null
-  return { listedPatterns, plainPattern }
+  return { listedPatterns, plainPattern, plainListed }
 }
-
 /**
  * Drops suppressed candidates, then prunes a candidate only when a surviving
  * longer candidate covers every reply it occurs in and contains its key as a
@@ -433,12 +458,18 @@ function rowsFrom(candidates, options) {
   const dismissed = new Set(options.dismissed ?? [])
   const adopted = new Set(options.adopted ?? [])
   const listed = new Set([...(options.listed ?? [])].map((entry) => entry.toLowerCase()))
-  const { listedPatterns, plainPattern } = listedMatchers(options.listed ?? [])
+  const { listedPatterns, plainPattern, plainListed } = listedMatchers(options.listed ?? [])
   const survivors = candidates.filter(
     (occurrence) =>
       !dismissed.has(occurrence.key) &&
       !adopted.has(occurrence.key) &&
       !listed.has(occurrence.phrase.toLowerCase()) &&
+      !(
+        plainListed.size > 0 &&
+        occurrence.key
+          .split(' ')
+          .some((token) => plainListed.has(token.replace(LEMMA_TOKEN_PREFIX, '').toLowerCase()))
+      ) &&
       !(
         plainPattern &&
         [occurrence.phrase, ...occurrence.surfaceForms].some((form) =>

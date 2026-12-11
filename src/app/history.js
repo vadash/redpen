@@ -168,6 +168,9 @@ function eligible(message, index) {
 
 /** Number of previous eligible replies the repeat gate counts. Fixed in code, not a setting. */
 const PRIOR_WINDOW = 5
+const TRAILING_BLANK_RUN = /(?:\r?\n[ \t]*){2,}$/u
+const LEADING_BLANKS_AND_SPACES = /^((?:\r?\n[ \t]*){2,})[ \t]+/u
+const LEADING_SPACES = /^[ \t]+/u
 
 /**
  * Texts of the nearest eligible replies before `index`, oldest first, at most
@@ -309,7 +312,18 @@ async function processMessage(message, score, settings, index, type, priors) {
   const fingerprint = fingerprintOf(settings)
   const { record, state, appended } = stateOf(message, fingerprint, type)
   if (record && state !== 'continued' && state !== 'clean-rescan') return 'recorded'
-  if (record) original = state === 'continued' ? record.original + appended : record.original
+  if (record) {
+    const { original: recorded } = record
+    if (state === 'continued') {
+      // The recorded original may end in a blank line that tidy stripped
+      // from the result, while the appended text starts with a space:
+      // joining verbatim leaves `…\n\n He nodded.` in the rebuilt reply.
+      let rest = appended
+      if (TRAILING_BLANK_RUN.test(recorded)) rest = rest.replace(LEADING_SPACES, '')
+      rest = rest.replace(LEADING_BLANKS_AND_SPACES, '$1')
+      original = recorded + rest
+    } else original = recorded
+  }
   const mesAtStart = message.mes
   const swipeAtStart = swipeIndex(message)
   const result = await redpen(original, score, settings, priors)

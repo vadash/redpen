@@ -321,6 +321,22 @@ test('remainder: tail model cut shows the surviving head; head and whole cuts om
   assert.equal(wholeDoc.includes('→'), false)
 })
 
+test('remainder: a tail cut omits a head cut on the same sentence too', () => {
+  const original = 'Alpha bravo charlie delta echo foxtrot.'
+  const doc = exportWith([
+    item(
+      0,
+      0,
+      record(original, [
+        { kind: 'head', score: 0.7, removed: 'Alpha bravo ', span: [0, 12] },
+        { kind: 'tail', score: 0.7, removed: 'echo foxtrot.', span: [26, original.length] },
+      ]),
+    ),
+  ])
+  const remainderLine = doc.split('\n').find((line) => line.startsWith('→'))
+  assert.equal(remainderLine, '→ "charlie delta"')
+})
+
 test('remainder: partial cut with empty survivor still emits the remainder line', () => {
   const original = 'The quick clause survived intact.'
   const doc = exportWith([

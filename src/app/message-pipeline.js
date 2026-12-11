@@ -206,13 +206,14 @@ async function openBuiltinList(deps) {
 
 /** @param {RedpenDeps} deps */
 async function runBatch(deps) {
-  if (deps.batchRunning) return
+  if (deps.batchRunning || deps.revertRunning) return
   deps.batchRunning = true
   deps.batchCancelled = false
   deps.chatChanged = false
   const label = deps.processButton?.textContent
   if (deps.processButton) deps.processButton.textContent = 'Cancel'
   if (deps.exportButton) deps.exportButton.disabled = true
+  if (deps.restoreButton) deps.restoreButton.disabled = true
   try {
     let score
     try {
@@ -266,9 +267,9 @@ async function runBatch(deps) {
     deps.batchRunning = false
     if (deps.processButton) deps.processButton.textContent = label ?? 'Cut whole chat'
     if (deps.exportButton) deps.exportButton.disabled = false
+    deps.refreshCounts()
   }
 }
-
 /** @param {RedpenDeps} deps */
 function exportDebug(deps) {
   try {
@@ -310,35 +311,41 @@ function exportDebug(deps) {
 
 /** @param {RedpenDeps} deps */
 async function runRevertAll(deps) {
-  const epoch = deps.chatEpoch
-  const { callGenericPopup, POPUP_TYPE, POPUP_RESULT } = deps.context()
-  const before = restorableCounts(deps.context().chat)
-  if (!before.restorable) {
-    deps.refreshCounts()
-    return
-  }
-  let text = `Restore ${before.restorable} messages to pre-Redpen text?`
-  if (before.diverged > 0) text += ` ${before.diverged} changed message(s) will be skipped.`
-  const result = await callGenericPopup(text, POPUP_TYPE.CONFIRM, '', {
-    okButton: 'Restore all',
-    cancelButton: 'Cancel',
-  })
-  if (result !== POPUP_RESULT.AFFIRMATIVE || epoch !== deps.chatEpoch) return
-  const { chat } = deps.context()
-  const restoredIds = []
-  const counts = revertAll(chat, (index) => restoredIds.push(index))
-  const status =
-    `Restored ${counts.restored} · Skipped changed ${counts.skippedChanged}` +
-    ` · Cleared clean ${counts.clearedClean}`
-  await finalize(
-    {
-      render: () => {
-        for (const id of restoredIds) deps.renderMessage(id, chat[id])
+  if (deps.batchRunning || deps.revertRunning) return
+  deps.revertRunning = true
+  try {
+    const epoch = deps.chatEpoch
+    const { callGenericPopup, POPUP_TYPE, POPUP_RESULT } = deps.context()
+    const before = restorableCounts(deps.context().chat)
+    if (!before.restorable) {
+      deps.refreshCounts()
+      return
+    }
+    let text = `Restore ${before.restorable} messages to pre-Redpen text?`
+    if (before.diverged > 0) text += ` ${before.diverged} changed message(s) will be skipped.`
+    const result = await callGenericPopup(text, POPUP_TYPE.CONFIRM, '', {
+      okButton: 'Restore all',
+      cancelButton: 'Cancel',
+    })
+    if (result !== POPUP_RESULT.AFFIRMATIVE || epoch !== deps.chatEpoch) return
+    const { chat } = deps.context()
+    const restoredIds = []
+    const counts = revertAll(chat, (index) => restoredIds.push(index))
+    const status =
+      `Restored ${counts.restored} · Skipped changed ${counts.skippedChanged}` +
+      ` · Cleared clean ${counts.clearedClean}`
+    await finalize(
+      {
+        render: () => {
+          for (const id of restoredIds) deps.renderMessage(id, chat[id])
+        },
+        status,
       },
-      status,
-    },
-    deps,
-  )
+      deps,
+    )
+  } finally {
+    deps.revertRunning = false
+  }
 }
 
 export {

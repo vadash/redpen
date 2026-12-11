@@ -324,6 +324,44 @@ test('an unpaired unknown emote tag does not blind the rest', () => {
   assert.equal(heavyMasked.includes('</heavy>'), false)
 })
 
+test('an unpaired unknown emote followed by punctuation does not blind the rest', () => {
+  const texts = [
+    '<sigh>, she walked away. Her breath hitching badly today.',
+    '<nods>. Her breath hitching badly today.',
+    '<chuckles softly>! Her breath hitching badly today.',
+  ]
+  for (const text of texts)
+    assert.equal(
+      parseMarkup(text).lane(LANES.scorch).masked.includes('breath hitching'),
+      true,
+      text,
+    )
+})
+
+test('a digit quote before an em-dash rejoined quote still closes', () => {
+  const text = '"I scored 10"—"Wait!" she said.'
+  const parsed = parseMarkup(text)
+  assert.deepEqual(
+    [...parsed.lane(LANES.scorch).quotes].map(([a, b]) => text.slice(a, b)),
+    ['"I scored 10"', '"Wait!"'],
+  )
+})
+
+test('an unclosed quote closes at space-filled and CRLF blank lines, smart quotes included', () => {
+  const texts = [
+    '"Leave now.\n \nShe walked away. More narration here.',
+    '"Leave now.\r\n\r\nShe walked away. More narration here.',
+    '“Leave now.\n\nShe walked away. More narration here.',
+  ]
+  for (const text of texts) {
+    const quotes = [...parseMarkup(text).lane(LANES.scorch).quotes].map(([a, b]) =>
+      text.slice(a, b),
+    )
+    assert.equal(quotes.length, 1, text)
+    assert.equal(quotes[0].includes('She walked'), false, text)
+  }
+})
+
 test('a colon-variant custom tag closes on its base-name close', () => {
   const text =
     '<hotpink:heavy>"OH MY GOD," she yelled. Her breath hitching badly today.</hotpink> He waits there now.'

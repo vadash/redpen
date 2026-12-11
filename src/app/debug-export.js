@@ -203,20 +203,24 @@ function pieceText(kind, remainder) {
  * @param {number} to
  * @param {TagPiece[]} pieces
  * @param {NumberedCut[] | null} numbered
- * @param {Range | null} omit
+ * @param {ReadonlyArray<Range>} omit Ranges dropped entirely (remainder mode).
  * @returns {number[]}
  */
 function slicePoints(from, to, pieces, numbered, omit) {
   /** @type {Set<number>} */
   const points = new Set([from, to])
-  const addClipped = (/** @type {number} */ start, /** @type {number} */ end) => {
+  /**
+   * @param {number} start
+   * @param {number} end
+   */
+  const addClipped = (start, end) => {
     if (end <= from || start >= to) return
     points.add(Math.max(start, from))
     points.add(Math.min(end, to))
   }
   for (const piece of pieces) addClipped(piece.start, piece.end)
   if (numbered) for (const cut of numbered) addClipped(cut.span[0], cut.span[1])
-  if (omit) addClipped(omit[0], omit[1])
+  for (const range of omit) addClipped(range[0], range[1])
   return [...points].sort((a, b) => a - b)
 }
 
@@ -249,7 +253,7 @@ function markerAt(at, numbered, open) {
  * @param {number} to
  * @param {TagPiece[]} pieces
  * @param {NumberedCut[] | null} numbered
- * @param {Range | null} omit
+ * @param {ReadonlyArray<Range>} omit
  * @param {boolean} remainder
  * @returns {string}
  */
@@ -261,7 +265,7 @@ function sliceWalk(original, from, to, pieces, numbered, omit, remainder) {
     const at = sorted[index]
     const next = sorted[index + 1]
     if (at === undefined || next === undefined || at >= next) continue
-    if (omit && omit[0] <= at && at < omit[1]) continue
+    if (omit.some(([omitStart, omitEnd]) => omitStart <= at && at < omitEnd)) continue
     const { text, open: nextOpen } = markerAt(at, numbered, open)
     out += text
     open = nextOpen
@@ -299,18 +303,22 @@ function overlapsSentence(sentence, span) {
 }
 
 /**
- * What survives of the first overlapping sentence after `span` is removed:
- * tags stripped, whitespace collapsed, br newlines kept.
+ * What survives of the first overlapping sentence after every cut
+ * overlapping it is removed: tags stripped, whitespace collapsed, br
+ * newlines kept. Omitting only the one cut would show the text another
+ * cut on the same sentence removed as if it survived.
  * @param {string} original
  * @param {Sentence[]} found
  * @param {TagPiece[]} pieces
  * @param {Range} span
+ * @param {NumberedCut[]} numbered
  * @returns {string | null} Null when no sentence overlaps; empty when nothing survives.
  */
-function remainderOf(original, found, pieces, span) {
+function remainderOf(original, found, pieces, span, numbered) {
   const sentence = found.find((candidate) => overlapsSentence(candidate, span))
   if (!sentence) return null
-  const raw = sliceWalk(original, sentence.start, sentence.end, pieces, null, span, true)
+  const omit = numbered.filter((cut) => overlapsSentence(sentence, cut.span)).map((cut) => cut.span)
+  const raw = sliceWalk(original, sentence.start, sentence.end, pieces, null, omit, true)
   let trimmed = raw.replace(/\s+/gu, ' ')
   while (trimmed.startsWith(BR_SENTINEL) || trimmed.startsWith(' ')) trimmed = trimmed.slice(1)
   while (trimmed.endsWith(BR_SENTINEL) || trimmed.endsWith(' ')) trimmed = trimmed.slice(0, -1)
@@ -374,12 +382,12 @@ function streamOf(reply) {
     const first = found[firstIndex]
     const last = found[lastIndex]
     if (!first || !last) continue
-    const text = tidyStream(sliceWalk(original, first.start, last.end, pieces, owned, null, false))
+    const text = tidyStream(sliceWalk(original, first.start, last.end, pieces, owned, [], false))
     if (text) groups.push({ start: first.start, text })
   }
   for (const cut of numbered) {
     if (owned.includes(cut)) continue
-    const raw = sliceWalk(original, cut.span[0], cut.span[1], pieces, null, null, false)
+    const raw = sliceWalk(original, cut.span[0], cut.span[1], pieces, null, [], false)
     groups.push({ start: cut.span[0], text: `⟦C${cut.num}⟧${tidyStream(raw)}⟦/⟧` })
   }
   groups.sort((a, b) => a.start - b.start)
@@ -468,7 +476,13 @@ function whyLinesOf(reply, dictionary, fallback) {
     const wantsRemainder =
       (cut.kind === 'scorch' && cut.why?.verdict === 'partial') || cut.kind === 'tail'
     if (!wantsRemainder) continue
-    const remainder = remainderOf(reply.original, reply.found, reply.pieces, cut.span)
+    const remainder = remainderOf(
+      reply.original,
+      reply.found,
+      reply.pieces,
+      cut.span,
+      reply.numbered,
+    )
     if (remainder !== null) lines.push(`→ "${remainder}"`)
   }
   return lines

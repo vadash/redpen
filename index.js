@@ -9,7 +9,12 @@ import {
   swipeIndex,
   writeRecord,
 } from './src/app/history.js'
-import { effectiveKeys, mergeIgnore, stampEntry } from './src/core/ignore-store.js'
+import {
+  effectiveKeys,
+  ignoreKeysEquivalent,
+  mergeIgnore,
+  stampEntry,
+} from './src/core/ignore-store.js'
 import { loadScorer } from './src/cut/model.js'
 import { mountSettings } from './src/app/settings-ui.js'
 import { clearTicCache } from './src/app/tic.js'
@@ -34,6 +39,7 @@ import { applySettings } from './src/app/ui-helpers.js'
  * @property {HTMLTextAreaElement | null} wordsEl
  * @property {boolean} batchRunning
  * @property {boolean} batchCancelled
+ * @property {boolean} revertRunning
  * @property {boolean} chatChanged
  * @property {number} chatEpoch
  * @property {typeof context} context
@@ -68,6 +74,8 @@ let scorer
 let recutBusy = false
 /** @type {ReturnType<typeof setTimeout> | undefined} */
 let recutTimer
+/** @type {ReturnType<typeof setTimeout> | undefined} */
+let saveTimer
 /** @type {Set<string>} */
 const recutQueued = new Set()
 /** Set when a queued edit removed an ignore entry: hits then cannot identify targets. */
@@ -86,6 +94,7 @@ const deps = {
   wordsEl: null,
   batchRunning: false,
   batchCancelled: false,
+  revertRunning: false,
   chatChanged: false,
   chatEpoch: 0,
   context,
@@ -104,13 +113,15 @@ function loadedScorer() {
   scorer ??= (async () => {
     const transformers = await import(TRANSFORMERS)
     setStatus('Loading model…')
-    return loadScorer(transformers, {
+    const score = await loadScorer(transformers, {
       onProgress: (event) => {
         if (event?.status !== 'progress' || typeof event.progress !== 'number') return
         const percent = event.progress <= 1 ? event.progress * 100 : event.progress
         setStatus(`Loading model… ${Math.round(percent)}%`)
       },
     })
+    if (deps.statusEl?.textContent.startsWith('Loading model')) setStatus('')
+    return score
   })().catch((error) => {
     scorer = undefined
     throw error
@@ -256,6 +267,19 @@ function syncIgnoreReplicas() {
 }
 
 /**
+ * Debounced chat save for ignore edits: rapid clicks on several ignore
+ * rows coalesce into one `saveChat()` instead of one concurrent POST
+ * per click.
+ */
+function scheduleSave() {
+  clearTimeout(saveTimer)
+  saveTimer = setTimeout(() => {
+    saveTimer = undefined
+    void trySave()
+  }, 1000)
+}
+
+/**
  * Stamp one ignore entry into both replicas, refresh the effective keys,
  * persist both stores, and schedule a re-cut of recent messages that used
  * the entry.
@@ -267,7 +291,7 @@ function editIgnore(key, gone) {
   writeIgnoreReplicas(merged)
   settings().ignoredKeys = effectiveKeys(merged)
   context().saveSettingsDebounced()
-  void trySave()
+  scheduleSave()
   scheduleRecut([key], gone)
 }
 
@@ -451,6 +475,8 @@ async function init() {
     // the previous chat must not run against this one's records.
     recutQueued.clear()
     recutRestored = false
+    clearTimeout(saveTimer)
+    saveTimer = undefined
     syncIgnoreReplicas()
     renderIgnoreRows(deps)
     if (deps.batchRunning) deps.chatChanged = true
@@ -467,7 +493,11 @@ async function init() {
       const entry = ignoreButton.dataset.redpenIgnoreEntry
       editIgnore(entry, false)
       for (const button of document.querySelectorAll('[data-redpen-ignore-entry]'))
-        if (button instanceof HTMLButtonElement && button.dataset.redpenIgnoreEntry === entry) {
+        if (
+          button instanceof HTMLButtonElement &&
+          button.dataset.redpenIgnoreEntry &&
+          ignoreKeysEquivalent(button.dataset.redpenIgnoreEntry, entry)
+        ) {
           button.disabled = true
           button.textContent = 'Ignored'
         }

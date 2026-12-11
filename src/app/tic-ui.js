@@ -14,6 +14,7 @@ let ticBusy = false
 /** @type {ReturnType<typeof setTimeout> | undefined} */
 let ticRefreshTimer
 let ticRefreshSeq = 0
+const WRAPPED_PATTERN = /^\/(.*)\/[a-z]*$/isu
 
 /**
  * @param {RedpenDeps} deps
@@ -181,8 +182,15 @@ function addIgnoreFromInput(deps) {
   const typed = deps.ignoreInputEl.value.trim()
   if (!typed) return
   // A `/…/flags` entry is a pattern ignore; anything else is a word or
-  // phrase ignore matching the hit surface whatever produced it.
-  deps.editIgnore(regexOf(typed) ? patternKey(typed) : wordKey(typed), false)
+  // phrase ignore matching the hit surface whatever produced it. A
+  // wrapped entry that does not compile is rejected with feedback
+  // instead of silently stored as a literal word.
+  const pattern = regexOf(typed)
+  if (!pattern && WRAPPED_PATTERN.test(typed)) {
+    deps.errorToast(`Redpen: invalid pattern ${typed} — check the regex and try again.`)
+    return
+  }
+  deps.editIgnore(pattern ? patternKey(typed) : wordKey(typed), false)
   deps.ignoreInputEl.value = ''
   renderIgnoreRows(deps)
 }

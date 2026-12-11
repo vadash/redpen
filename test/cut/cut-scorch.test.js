@@ -759,6 +759,8 @@ test('structural patterns cut goldfish-mouth and white-knuckles sentences', asyn
     'His knuckles going white around the cup today.',
     'His knuckles had turned white around the cup.',
     'Her knuckles were white around the cup today.',
+    'Her knuckles grows pale around the cup today.',
+    'Her knuckles blanches white around the cup today.',
   ]
   const results = await Promise.all(
     tropes.map((trope) => scorch(`He nods there. ${trope} She sits down.`, defaults)),

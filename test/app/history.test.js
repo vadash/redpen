@@ -393,6 +393,18 @@ test('a continued reply reprocesses the joined original and records it', async (
   assert.equal(message.mes, worked + appended + appended)
 })
 
+test('a continued reply after a blank-line original drops the appended leading space at the seam', async () => {
+  const score = scorer([])
+  const message = msg('She smiled today.\n\n')
+  assert.equal(await processMessage(message, score, settings, 1), 'clean')
+  assert.equal(recordOf(message)?.result, 'She smiled today.\n\n')
+  message.mes = 'She smiled today.\n\n He nodded today.'
+  message.swipes[0] = message.mes
+  assert.equal(await processMessage(message, score, settings, 1, 'continue'), 'clean')
+  assert.equal(recordOf(message)?.original, 'She smiled today.\n\nHe nodded today.')
+  assert.equal(message.mes, 'She smiled today.\n\nHe nodded today.')
+})
+
 test('a continued hand-edited reply stays recorded and untouched', async () => {
   const score = scorer(['Her breath hitches', 'jaw tight'])
   const message = msg(worked)

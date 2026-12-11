@@ -492,7 +492,7 @@ function extendOverPossessive(text, terms, span) {
 
 /** @type {string[]} */
 const STRUCTURAL_DESCRIPTIONS = [
-  'white knuckles: knuckles, optional that and an optional auxiliary (had, has, have, is, are, was, were, be, been), then a colour verb (turn, turned, turning, turns, go, went, going, goes, grow, grew, growing, bleach or blanch forms), then white (bone-white or pale allowed for white); or knuckles were, was, are or is white or pale; a preceding possessive is included',
+  'white knuckles: knuckles, optional that and an optional auxiliary (had, has, have, is, are, was, were, be, been), then a colour verb (turn, turned, turning, turns, go, went, going, goes, grow, grew, growing, grows, bleach, bleaches, bleached, bleaching, blanch, blanches, blanched or blanching forms), then white (bone-white or pale allowed for white); or knuckles were, was, are or is white or pale; a preceding possessive is included',
   'goldfish mouth: mouth, lips or jaw followed by verbs that open then close, optionally opening again, within 10 terms with no new subject (he, she, they, i, we, you, it, or a determiner/noun phrase) between, except a noun phrase governed by a preposition after the open verb (opened in shock, closed); open/close must be verbs or predicative adjectives (after a verb or the mouth term); a trailing again is included and a preceding possessive is included',
   'courtroom indictment: you plus a verb phrase opening the sentence (an and/no/so/well lead-in is allowed, adverbs and negations may follow you before the verb), followed by three comma-led prepositional locatives (first in, on or at; later ones at, on, before or after may lead with a determiner and not led by a pronoun, possessive or indefinite); discourse phrases such as in fact or at least do not count, and you did well, right, great, good, fine or best is spared',
 ]
@@ -520,7 +520,7 @@ function structuralInSentence(text, terms, doc) {
   }
   if (KNUCKLES_HINT.test(text)) {
     collect(
-      'knuckles that? (had|has|have|is|are|was|were|be|been)? (turn|turned|turning|turns|go|went|going|goes|grow|grew|growing|bleach|bleaches|bleached|bleaching|blanch|blanched|blanching)',
+      'knuckles that? (had|has|have|is|are|was|were|be|been)? (turn|turned|turning|turns|go|went|going|goes|grows|grow|grew|growing|bleach|bleaches|bleached|bleaching|blanch|blanches|blanched|blanching)',
       'body',
       'knuckles',
       (matched) => {

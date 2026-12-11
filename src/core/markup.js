@@ -120,8 +120,9 @@ const BLOCK_TAGS = new Set([
 ])
 // Unknown tags are trusted only when a matching close exists; unpaired
 // unknown tags (`<sigh>`) must not blind the rest of the reply. An unpaired
-// unknown tag self-closes only when whitespace (or end-of-text) follows its
-// open end, so a content-hugging unclosed custom tag stays opaque.
+// unknown tag self-closes only when whitespace, sentence punctuation, or
+// end-of-text follows its open end, so a content-hugging unclosed custom
+// tag stays opaque.
 const KNOWN_TAGS = new Set([
   ...BLOCK_TAGS,
   ...VOID_TAGS,
@@ -179,6 +180,7 @@ const BOOLEAN_ATTRS = new Set([
 ])
 const ATTR_TOKEN = /^([A-Za-z_][A-Za-z0-9_:.-]*?)(?:=("[^"]*"|'[^']*'|[^\s"'=<>`]+))?\/?$/u
 const WS_CHAR = /\s/u
+const UNPAIRED_BOUNDARY = /[\s,.;:!?)\]}…—–]/u
 const WS_RUN = /\s+/u
 const ATTR_NAME_END = /[A-Za-z0-9_-]$/u
 const BULLET_PREFIX = /^\s*[-*•]\s/u
@@ -351,8 +353,6 @@ function scanMarkup(text, { opaqueTags = [] } = {}) {
   const rawRanges = []
   /** @type {Tag[]} */
   const stack = []
-  /** @type {Set<string>} */
-  const unpairedUnknown = new Set()
   let at = 0
   let strayCloses = 0
   const fences = fenceLines(text)
@@ -485,12 +485,10 @@ function scanMarkup(text, { opaqueTags = [] } = {}) {
       !tag.raw &&
       !KNOWN_TAGS.has(name) &&
       !opaqueNames.has(name) &&
-      (openEnd >= text.length || WS_CHAR.test(text[openEnd] ?? '')) &&
-      (unpairedUnknown.has(name) ||
-        (!rawClose(name, text, openEnd) &&
-          !(name.includes(':') && rawClose(name.split(':')[0], text, openEnd))))
+      (openEnd >= text.length || UNPAIRED_BOUNDARY.test(text[openEnd] ?? '')) &&
+      !rawClose(name, text, openEnd) &&
+      !(name.includes(':') && rawClose(name.split(':')[0], text, openEnd))
     if (unknownUnpaired) {
-      unpairedUnknown.add(name)
       tag.selfClosing = true
       continue
     }
@@ -625,7 +623,7 @@ function parseMarkup(text, { opaqueTags = [], scorchOpaque = false } = {}) {
       policy.blankStatuses ? statuses : [],
       policy.adjacentQuoteBreaks ? adjacentQuoteBreaks(baseMasked, quoteRanges(baseMasked)) : [],
     )
-    const quotes = quoteRanges(masked)
+    const quotes = quoteRanges(masked, statuses)
     const labels = policy.labels ? labelRanges(masked, opaqueRanges) : []
     view = Object.freeze({
       masked,
@@ -792,7 +790,8 @@ function pruneEmptyTags(text, options = {}) {
 }
 const DIGIT_CHAR = /\d/u
 const INCH_MEASURE = /\d['‘’]\d+$/u
-const BLANK_LINE = /\n[ \t]*\n/u
+const WORD_CHAR = /[\p{L}\p{N}]/u
+const BLANK_LINE = /(?:\r?\n)[ \t]*(?:\r?\n)/u
 const STATUS_LINE = /^\s*\[[^\]]*\]\s*$/u
 const FIELD_LABEL =
   /^\s*(?:[-*•]\s*)?[*_]{0,2}\s*(?:\[[^\]]*\]\s*)?[*_]{0,2}\s*[A-Za-z][A-Za-z0-9 _'’;-]{0,40}(?:\s*:[*_]{0,2}|[*_]{0,2}\s*:)/u
@@ -970,6 +969,9 @@ function bareInch(text, at) {
   const next = text.indexOf('"', at + 1)
   if (next < 0 || next === at + 1) return false
   if (BLANK_LINE.test(text.slice(at, next))) return false
+  // No word between the quotes (`10"—"Wait!"`): the next quote opens the
+  // following utterance, so the digit quote closes this one.
+  if (!WORD_CHAR.test(text.slice(at + 1, next))) return false
   const before = text[next - 1]
   return before !== undefined && !WS_CHAR.test(before)
 }
@@ -1018,8 +1020,13 @@ function quoteStep(text, at, open, found) {
  * @returns {boolean}
  */
 function blankLineAt(text, at) {
-  if (text[at] !== '\n') return false
-  return text[at + 1] === '\n'
+  let next = at
+  if (text[next] === '\r') next++
+  if (text[next] !== '\n') return false
+  next++
+  while (text[next] === ' ' || text[next] === '\t') next++
+  if (text[next] === '\r') next++
+  return text[next] === '\n'
 }
 
 /**
@@ -1048,14 +1055,26 @@ function paragraphLead(text, at) {
  * A quote left open at EOF names no range: a stray `"` (an inch mark, a
  * missed close) would otherwise turn the whole narration tail into dialogue.
  * @param {string} text
+ * @param {ReadonlyArray<ReadonlyRange>} [statuses] Masked status ranges:
+ * a status line blanked to spaces reads as a space-filled blank line, but
+ * a quote spanning it stays open.
  * @returns {Range[]}
  */
-function quoteRanges(text) {
+function quoteRanges(text, statuses = []) {
   /** @type {Range[]} */
   const found = []
   let open = -1
   for (let at = 0; at < text.length; at++) {
-    if (open >= 0 && text[open] === '"' && blankLineAt(text, at)) {
+    if (
+      open >= 0 &&
+      (text[open] === '"' || OPENING_QUOTES.has(text[open] ?? '')) &&
+      blankLineAt(text, at) &&
+      !statuses.some(([start, end]) => {
+        const lineStart = at + 1
+        const lineEnd = text.indexOf('\n', lineStart)
+        return start < lineEnd && end > lineStart
+      })
+    ) {
       const lead = paragraphLead(text, at)
       if (lead !== '"' && !OPENING_QUOTES.has(lead)) {
         found.push([open, at])
