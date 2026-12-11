@@ -404,6 +404,40 @@ function isHomographAdjunct(found, before, after) {
   )
 }
 /**
+ * Whether a noun-reading piece after a deleted subject strands the
+ * clause as a mis-tagged base verb: it heads an object noun phrase
+ * opened by a determiner or possessive (`bind the parties`), the kept
+ * clause holds no finite verb, and no pronoun subject precedes it.
+ * An adjective inside the deleted noun's phrase (`[asset] gray
+ * area`) proves no verb follows, so the cut stays partial then.
+ * @param {Sentence} sentence
+ * @param {ScorchContext} context
+ * @param {Match[]} inSentence
+ * @param {ScorchPiece} after
+ * @param {ScorchPiece[]} before
+ * @param {ScorchPiece[]} keptInClause
+ * @returns {boolean}
+ */
+function strandsMisreadVerbHead(sentence, context, inSentence, after, before, keptInClause) {
+  if (!isNoun(after) || hasFiniteVerb(keptInClause)) return false
+  if (
+    before.some(
+      (candidate) =>
+        isPronoun(candidate) && !isPossessive(context.found, context.found.indexOf(candidate)),
+    )
+  )
+    return false
+  const { found } = context
+  const afterAt = found.indexOf(after)
+  const nextAfter = found[afterAt + 1]
+  return (
+    !!nextAfter &&
+    nextAfter.end <= sentence.end &&
+    !removedBy(nextAfter, inSentence) &&
+    (isDeterminer(nextAfter) || isPossessive(found, afterAt + 1))
+  )
+}
+/**
  * Whether a match inside the sentence-initial noun phrase deletes its
  * head noun directly before a finite verb, leaving only modifiers
  * before that verb: `The ledger applies …` (nothing kept), `Fanum tax
@@ -469,14 +503,10 @@ function strandsSubject(sentence, context, inSentence, match) {
   if (!isVerb(after) && !isAuxiliary(after)) {
     // A base verb after a plural subject can read as a noun (`bind` in `The
     // clauses bind …`), so the piece after the span alone cannot prove a
-    // finite verb follows. A kept clause with no finite verb at all strands
-    // the same way: only modifiers are left. A kept finite verb later in
-    // the clause (`ledger reports are …`) still leaves a compound subject,
-    // so the cut stays partial then.
-    if (hasFiniteVerb(keptInClause)) return false
-    return !before.some(
-      (candidate) => isPronoun(candidate) && !isPossessive(found, found.indexOf(candidate)),
-    )
+    // finite verb follows. A kept finite verb later in the clause
+    // (`ledger reports are …`) still leaves a compound subject, so the
+    // cut stays partial then.
+    return strandsMisreadVerbHead(sentence, context, inSentence, after, before, keptInClause)
   }
   if (isHomographAdjunct(found, before, after)) return true
   if (before.some((candidate) => isVerb(candidate))) return false

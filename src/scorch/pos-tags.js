@@ -4,12 +4,9 @@
  * @typedef {import('../core/types.js').AnnotatedPiece} AnnotatedPiece
  */
 
-// Tag vocabulary shared by the synthesizer in pos.js and the predicates
-// below, so the two readings cannot drift. Pieces carry dual tags while
-// consumers migrate: the UPOS label first, then the synthesized tags.
-// Each predicate accepts either reading (the synthesized tag, or the
-// UPOS-plus-form condition that produced it), so a predicate keeps its
-// answer when the synthesized tags drop in the UPOS-only slice.
+// Pieces carry the UPOS label only, so the predicates below are the sole
+// translators to the older consumer vocabulary. Each predicate derives
+// its reading from the UPOS label plus the surface form and lemma.
 // Context predicates take word pieces (the consumers' `found` lists),
 // not the full piece stream with spaces and punctuation.
 export const COPULA_FORMS = new Set(['is', 'are', 'was', 'were', 'be', 'been', 'being', 'am'])
@@ -135,12 +132,7 @@ function isOrdinalForm(piece) {
  */
 export function isVerb(piece) {
   const pos = uposOf(piece)
-  return (
-    piece.tags.includes('Verb') ||
-    pos === 'VERB' ||
-    pos === 'AUX' ||
-    (pos === 'NOUN' && ingForm(piece))
-  )
+  return pos === 'VERB' || pos === 'AUX' || (pos === 'NOUN' && ingForm(piece))
 }
 
 /**
@@ -148,7 +140,7 @@ export function isVerb(piece) {
  * @returns {boolean}
  */
 export function isAuxiliary(piece) {
-  return piece.tags.includes('Auxiliary') || uposOf(piece) === 'AUX'
+  return uposOf(piece) === 'AUX'
 }
 
 /**
@@ -156,10 +148,7 @@ export function isAuxiliary(piece) {
  * @returns {boolean}
  */
 export function isCopula(piece) {
-  return (
-    piece.tags.includes('Copula') ||
-    (uposOf(piece) === 'AUX' && (COPULA_FORMS.has(wordOf(piece)) || baseOf(piece) === 'be'))
-  )
+  return uposOf(piece) === 'AUX' && (COPULA_FORMS.has(wordOf(piece)) || baseOf(piece) === 'be')
 }
 
 /**
@@ -168,7 +157,6 @@ export function isCopula(piece) {
  */
 export function isGerund(piece) {
   const pos = uposOf(piece)
-  if (piece.tags.includes('Gerund')) return true
   if (pos === 'NOUN') return ingForm(piece)
   if (pos !== 'VERB' && pos !== 'AUX') return false
   return ingForm(piece) && baseOf(piece) !== wordOf(piece)
@@ -203,7 +191,6 @@ function governingAt(pieces, at) {
 export function isInfinitive(pieces, at) {
   const piece = pieces[at]
   if (!piece) return false
-  if (piece.tags.includes('Infinitive')) return true
   if (uposOf(piece) !== 'VERB') return false
   const base = baseOf(piece)
   if (base && base !== wordOf(piece)) return false
@@ -217,11 +204,10 @@ export function isInfinitive(pieces, at) {
  * @returns {boolean}
  */
 export function isNoun(piece) {
-  if (piece.tags.includes('Noun')) return true
   const pos = uposOf(piece)
   if (pos === 'PROPN' || pos === 'PRON') return true
-  // A noun wink tags `today` carries Date only, and an ordinal noun
-  // reads Value/Ordinal, so neither counts as a noun.
+  // A noun wink tags `today` reads as a date only, and an ordinal noun
+  // reads as a value, so neither counts as a noun.
   if (pos !== 'NOUN') return false
   const word = wordOf(piece)
   return !DATE_ADVERBS.has(word) && !isOrdinalForm(piece)
@@ -233,7 +219,6 @@ export function isNoun(piece) {
  */
 export function isPronoun(piece) {
   return (
-    piece.tags.includes('Pronoun') ||
     uposOf(piece) === 'PRON' ||
     (uposOf(piece) === 'PROPN' && UNSPLIT_PRONOUN_CONTRACTION.test(piece.text))
   )
@@ -265,7 +250,6 @@ function nextIsNominal(pieces, at) {
 export function isPossessive(pieces, at) {
   const piece = pieces[at]
   if (!piece) return false
-  if (piece.tags.includes('Possessive')) return true
   const pos = uposOf(piece)
   if (pos === 'PART') return POSSESSIVE_PART.test(piece.text)
   return pos === 'PRON' && POSSESSIVE_PRONOUNS.has(wordOf(piece)) && nextIsNominal(pieces, at)
@@ -273,8 +257,8 @@ export function isPossessive(pieces, at) {
 
 /**
  * Whether the piece at `at` is a proper noun. A sentence-initial proper
- * reading drops the tag in the synthesized vocabulary, matching the
- * piece index within its sentence pieces.
+ * reading counts as a plain noun, so `at` must be past the first piece
+ * of its sentence pieces.
  * @param {AnnotatedPiece[]} pieces
  * @param {number} at
  * @returns {boolean}
@@ -282,7 +266,6 @@ export function isPossessive(pieces, at) {
 export function isProperNoun(pieces, at) {
   const piece = pieces[at]
   if (!piece) return false
-  if (piece.tags.includes('ProperNoun')) return true
   return at > 0 && uposOf(piece) === 'PROPN' && !UNSPLIT_PRONOUN_CONTRACTION.test(piece.text)
 }
 
@@ -291,7 +274,6 @@ export function isProperNoun(pieces, at) {
  * @returns {boolean}
  */
 export function isPlural(piece) {
-  if (piece.tags.includes('Plural')) return true
   const pos = uposOf(piece)
   if (pos !== 'NOUN' && pos !== 'PROPN') return false
   const base = baseOf(piece)
@@ -303,10 +285,14 @@ export function isPlural(piece) {
  * @returns {boolean}
  */
 export function isNegative(piece) {
-  if (piece.tags.includes('Negative')) return true
   const pos = uposOf(piece)
   const word = wordOf(piece)
-  return (pos === 'PART' && NEGATION_PART.test(word)) || (pos === 'ADV' && word === 'never')
+  // A bare `t` fragment (the `n't` in `didn't`, split at the apostrophe)
+  // is a negation particle: the apostrophe sits in the gap between pieces.
+  return (
+    (pos === 'PART' && (NEGATION_PART.test(word) || word === 't')) ||
+    (pos === 'ADV' && word === 'never')
+  )
 }
 
 /**
@@ -314,7 +300,6 @@ export function isNegative(piece) {
  * @returns {boolean}
  */
 export function isDate(piece) {
-  if (piece.tags.includes('Date')) return true
   const pos = uposOf(piece)
   const word = wordOf(piece)
   if (pos === 'NOUN' || pos === 'PROPN') return DATE_WORDS.has(word)
@@ -328,17 +313,14 @@ export function isDate(piece) {
  * @returns {boolean}
  */
 export function isOrdinal(piece) {
-  if (piece.tags.includes('Ordinal')) return true
   const pos = uposOf(piece)
   return (pos === 'NOUN' || pos === 'ADJ' || pos === 'NUM') && isOrdinalForm(piece)
 }
-
 /**
  * @param {AnnotatedPiece} piece
  * @returns {boolean}
  */
 export function isValue(piece) {
-  if (piece.tags.includes('Value')) return true
   const pos = uposOf(piece)
   if (pos === 'NUM') return true
   return (pos === 'NOUN' || pos === 'ADJ') && isOrdinalForm(piece)
@@ -349,7 +331,6 @@ export function isValue(piece) {
  * @returns {boolean}
  */
 export function isParticle(piece) {
-  if (piece.tags.includes('Particle')) return true
   if (uposOf(piece) !== 'PART') return false
   const word = wordOf(piece)
   return !NEGATION_PART.test(word) && !POSSESSIVE_PART.test(word) && word !== 'to'
@@ -386,7 +367,6 @@ function isClauseAs(pieces, at) {
 export function isConjunction(pieces, at) {
   const piece = pieces[at]
   if (!piece) return false
-  if (piece.tags.includes('Conjunction')) return true
   const pos = uposOf(piece)
   if (pos === 'CCONJ' || pos === 'SCONJ') return true
   if (pos === 'PART') return wordOf(piece) === 'to'
@@ -401,7 +381,6 @@ export function isConjunction(pieces, at) {
 export function isPreposition(pieces, at) {
   const piece = pieces[at]
   if (!piece) return false
-  if (piece.tags.includes('Preposition')) return true
   if (uposOf(piece) !== 'ADP') return false
   return !(wordOf(piece) === 'as' && isClauseAs(pieces, at))
 }
@@ -411,7 +390,7 @@ export function isPreposition(pieces, at) {
  * @returns {boolean}
  */
 export function isDeterminer(piece) {
-  return piece.tags.includes('Determiner') || uposOf(piece) === 'DET'
+  return uposOf(piece) === 'DET'
 }
 
 /**
@@ -419,7 +398,7 @@ export function isDeterminer(piece) {
  * @returns {boolean}
  */
 export function isAdjective(piece) {
-  return piece.tags.includes('Adjective') || uposOf(piece) === 'ADJ'
+  return uposOf(piece) === 'ADJ'
 }
 
 /**
@@ -427,5 +406,5 @@ export function isAdjective(piece) {
  * @returns {boolean}
  */
 export function isAdverb(piece) {
-  return piece.tags.includes('Adverb') || uposOf(piece) === 'ADV'
+  return uposOf(piece) === 'ADV'
 }

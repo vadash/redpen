@@ -656,7 +656,7 @@ async function scorchContext(text, settings, priors = []) {
   )
   // Structural trope patterns are built-ins like WORD_PATTERNS, so they
   // follow the structural pack settings; the piece tags guard every partial cut below.
-  // Lemmas, structural spans, and tags share one compromise parse per
+  // Lemmas, structural spans, and tags share one wink parse per
   // sentence through the sentence cache.
   if (unionLemmas.size === 0 && !needStructural && matches.length === 0) return null
   const allSentences = sentences(masked)

@@ -47,14 +47,15 @@ import { eligible } from './history.js'
 import { escapeLiteral, regexOf, splitList } from '../lists/lists.js'
 import { LANES, parseMarkup } from '../core/markup.js'
 import { analyzeSentences } from '../scorch/pos.js'
+import { isProperNoun } from '../scorch/pos-tags.js'
 import { isStopWord, pieces, segmentWords, sentences } from '../core/text.js'
 
 const WINDOW = 10
 const MIN_REPLIES = 3
 const MIN_BIGRAM_REPLIES = 4
 const MIN_UNIGRAM_REPLIES = 6
-// Compromise tags known names, but invented possessive character names
-// (`Zorblax's`, `Gandalf's`) get no ProperNoun tag; a capitalised
+// Wink tags known names, but invented possessive character names
+// (`Zorblax's`, `Gandalf's`) get no proper-noun reading; a capitalised
 // possessive is a name for skeleton purposes. Stopwords are filtered
 // before this test, so `That's`/`It's` never reach it.
 const CAPITALISED_POSSESSIVE = /^[\p{Lu}][\p{L}\p{M}]*['’](?:s|S)?$/u
@@ -137,30 +138,40 @@ function splitAtQuotes(analyzed, quotes) {
  * @param {AnnotatedPiece[]} found
  */
 function fillSkeletonTokens(analyzed, ranges, found) {
+  // The first found piece of a range is its sentence head. It never
+  // counts as a name, because wink reads a capitalised common noun
+  // there as a proper noun and a capital alone proves nothing.
+  /** @type {Set<number>} range indexes already started */
+  const startedRanges = new Set()
+  /** @type {Set<number>} indexes into `found` */
+  const headIndexes = new Set()
   /** @type {Set<string>} */
-  const properForms = new Set(
-    found
-      .filter((piece) => piece.tags.includes('ProperNoun'))
-      .map((piece) => piece.text.toLowerCase()),
-  )
-  // when compromise tags it plain Noun there; its sentence-head uses drop
-  // via the properForms check in the fill loop below.
-  /** @type {Set<number>} */
-  const rangesStarted = new Set()
-  for (const piece of found) {
+  const properForms = new Set()
+  found.forEach((piece, at) => {
     const rangeAt = ranges.findIndex(
       (range) => piece.start >= range.start && piece.start < range.end,
     )
-    if (rangeAt < 0) continue
-    if (!rangesStarted.has(rangeAt)) {
-      rangesStarted.add(rangeAt)
-      continue
+    if (rangeAt < 0) return
+    if (!startedRanges.has(rangeAt)) {
+      startedRanges.add(rangeAt)
+      headIndexes.add(at)
+      return
     }
     if (CAPITAL_START.test(piece.text)) properForms.add(piece.text.toLowerCase())
-  }
-  found.forEach((piece) => {
+  })
+  /**
+   * Whether `found[at]` is a name: a proper noun past its sentence
+   * head, so the predicate sees its index within its sentence pieces.
+   * @param {number} at index into `found`
+   * @returns {boolean}
+   */
+  const isProper = (at) => isProperNoun(found, at) && !headIndexes.has(at)
+  found.forEach((piece, at) => {
+    if (isProper(at)) properForms.add(piece.text.toLowerCase())
+  })
+  found.forEach((piece, at) => {
     if (isStopWord(piece.text)) return
-    if (piece.tags.includes('ProperNoun') || CAPITALISED_POSSESSIVE.test(piece.text)) return
+    if (isProper(at) || CAPITALISED_POSSESSIVE.test(piece.text)) return
     if (properForms.has(piece.text.toLowerCase())) return
     const rangeAt = ranges.findIndex(
       (range) => piece.start >= range.start && piece.start < range.end,
@@ -188,7 +199,7 @@ async function analyze(mes, opaqueTags) {
   const { masked, quotes } = lane
   const found = segmentWords(masked)
   const ranges = sentences(masked)
-  // One compromise parse per sentence feeds both tags and lemmas.
+  // One wink parse per sentence feeds both tags and lemmas.
   const { pieces: annotated } = await analyzeSentences(
     masked,
     ranges.filter((range) =>

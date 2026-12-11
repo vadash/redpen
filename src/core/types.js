@@ -20,7 +20,7 @@
  * @property {number} start
  * @property {number} end
  * @property {boolean} word
- * @property {string[]} tags
+ * @property {string[]} tags UPOS label only; older readings derive through the pos-tags predicates
  * @property {string} lemma
  * @typedef {AnnotatedPiece} ScorchPiece
  * @typedef {Object} Sentence

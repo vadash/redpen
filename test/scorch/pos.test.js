@@ -82,12 +82,12 @@ test('trap entries absent from built-in packs lemmatize when listed by the user'
   assert.equal(lemmas.has('V:spark'), true)
 })
 
-test('pieces emit the UPOS label first, then the synthesized tags', async () => {
+test('pieces emit the UPOS label only', async () => {
   const { pieces } = await analyzeSentences('The sound has gone muffled.')
   const byText = (word) => pieces.find((piece) => piece.text.toLowerCase() === word)
-  assert.deepEqual(byText('the')?.tags, ['DET', 'Determiner'])
-  assert.deepEqual(byText('sound')?.tags, ['NOUN', 'Noun'])
-  assert.deepEqual(byText('gone')?.tags, ['VERB', 'Verb'])
+  assert.deepEqual(byText('the')?.tags, ['DET'])
+  assert.deepEqual(byText('sound')?.tags, ['NOUN'])
+  assert.deepEqual(byText('gone')?.tags, ['VERB'])
 })
 
 test('pos-tag predicates read word pieces in sentence context', async () => {

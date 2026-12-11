@@ -21,6 +21,7 @@
 import { CLOSING_QUOTES, LANES, OPENING_QUOTES, parseMarkup } from '../core/markup.js'
 import { HAS_WORD, mergeRanges, sentences } from '../core/text.js'
 import { analyzeSentences } from '../scorch/pos.js'
+import { isAuxiliary, isCopula, isGerund, isInfinitive, isVerb } from '../scorch/pos-tags.js'
 import { overlapsGuarded } from './cut-text.js'
 import { MIN_WORDS_KEPT } from './cut-scorch-strands.js'
 
@@ -584,21 +585,25 @@ async function remainderHasVerb(body, remainder) {
     )
     // First clause only: stop at clause punctuation in the gap, or at a
     // subordinator opening a later clause. Gerunds and infinitives are
-    // not finite verbs.
+    // not finite verbs. The infinitive predicate reads word pieces, so
+    // it gets the word-only view and the word index, not the full
+    // scored stream.
+    const words = tagged.filter((piece) => piece.word)
     /** @type {AnnotatedPiece | undefined} */
     let prevPiece
+    let wordAt = -1
     for (const piece of tagged) {
+      if (piece.word) wordAt++
       if (
         prevPiece &&
         (CLAUSE_GAP.test(body.slice(prevPiece.end, piece.start)) ||
           SUBORDINATORS.has(piece.text.toLowerCase()))
       )
         break
-      const { tags } = piece
       if (
-        tags.some((tag) => tag === 'Verb' || tag === 'Auxiliary' || tag === 'Copula') &&
-        !tags.includes('Gerund') &&
-        !tags.includes('Infinitive')
+        (isVerb(piece) || isAuxiliary(piece) || isCopula(piece)) &&
+        !isGerund(piece) &&
+        !isInfinitive(words, wordAt)
       )
         return true
       prevPiece = piece
