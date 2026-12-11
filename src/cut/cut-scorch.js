@@ -354,6 +354,174 @@ function annotateTier(match, surface, lookup, gate) {
 }
 
 /**
+ * Records the first priors index carrying a repeat-gated identity.
+ * @param {Map<string, number>} gate
+ * @param {Match} match
+ * @param {number} at
+ */
+function noteGateKey(gate, match, at) {
+  if (match.tier !== 'repeat' || !match.gateKey || gate.has(match.gateKey)) return
+  gate.set(match.gateKey, at)
+}
+
+/**
+ * Gate identities from one prior reply, noted into `gate` at priors index
+ * `at`. Detection mirrors current matching minus the ignore list.
+ * @param {string} priorText
+ * @param {Settings} settings
+ * @param {Matcher[]} repeatMatchers
+ * @param {TierLookup} lookup
+ * @param {boolean} bodyPackOn
+ * @param {Map<string, number>} gate
+ * @param {number} at
+ * @returns {Promise<void>}
+ */
+async function notePriorGateKeys(
+  priorText,
+  settings,
+  repeatMatchers,
+  lookup,
+  bodyPackOn,
+  gate,
+  at,
+) {
+  if (typeof priorText !== 'string' || !priorText.trim()) return
+  const lane = parseMarkup(priorText, {
+    opaqueTags: settings.opaqueTags,
+    scorchOpaque: settings.scorchOpaque,
+  }).lane(LANES.scorch)
+  const { masked, labels } = lane
+  for (const matcher of repeatMatchers) {
+    for (const matched of masked.matchAll(matcher.pattern)) {
+      const start = matched.index
+      const end = start + matched[0].length
+      if (end <= start || insideLabel(labels, start, end)) continue
+      const match = matcherHit(start, end, matcher.source, matcher.entry, masked.slice(start, end))
+      annotateTier(match, masked.slice(start, end), lookup, gate)
+      noteGateKey(gate, match, at)
+    }
+  }
+  if (lookup.repeatLemmaPack.size === 0 && !bodyPackOn) return
+  const found = textPieces(masked).filter((piece) => piece.word)
+  if (found.length === 0) return
+  const ranges = sentences(masked).filter((range) =>
+    found.some((piece) => piece.start >= range.start && piece.start < range.end),
+  )
+  const { pieces: tagged, structural } = await analyzeSentences(masked, ranges, {
+    packs: { legal: false, body: bodyPackOn },
+    pieces: found,
+  })
+  /** @type {Match[]} */
+  const priorHits = []
+  addMatches(
+    labels,
+    priorHits,
+    tagged.filter((piece) => lookup.repeatLemmaPack.has(piece.lemma)),
+    'lemma',
+  )
+  addMatches(
+    labels,
+    priorHits,
+    structural
+      .filter((span) => span.trope)
+      .map((span) => ({
+        start: span.start,
+        end: span.end,
+        entry: structuralEntry(span, masked.slice(span.start, span.end)),
+      })),
+    'structural',
+  )
+  for (const match of priorHits) {
+    annotateTier(match, masked.slice(match.start, match.end), lookup, gate)
+    noteGateKey(gate, match, at)
+  }
+}
+
+/**
+ * Entry lemmas by tier: one cached parse per entry subset, unioned for the
+ * current reply's lemma candidates. Skipped only when neither the current
+ * pieces nor the priors can produce a lemma hit.
+ * @param {string[]} custom
+ * @param {string[]} firstWords
+ * @param {ReturnType<typeof tieredBuiltinWords>} tiers
+ * @param {boolean} wantLemmas
+ * @returns {Promise<{ customLemmas: Set<string>, firstLemmas: Set<string>, repeatLemmaPack: Map<string, string>, unionLemmas: Set<string> }>}
+ */
+async function tierLemmaSets(custom, firstWords, tiers, wantLemmas) {
+  /**
+   * @param {string[]} entries
+   * @returns {Promise<Set<string>>}
+   */
+  const lemmaSetOf = (entries) => {
+    const singles = singleWordEntries(entries)
+    return wantLemmas && singles.length > 0 ? entryLemmas(singles) : Promise.resolve(new Set())
+  }
+  const customLemmas = await lemmaSetOf(custom)
+  const firstLemmas = await lemmaSetOf(firstWords)
+  /** @type {Map<string, string>} */
+  const repeatLemmaPack = new Map()
+  for (const pack of [...new Set(tiers.repeat.map(({ pack: owner }) => owner))]) {
+    // biome-ignore lint/performance/noAwaitInLoops: pack lemma parses are cached and pack order decides identity winners
+    const packLemmas = await lemmaSetOf(
+      tiers.repeat.filter(({ pack: owner }) => owner === pack).map(({ entry }) => entry),
+    )
+    for (const typed of packLemmas)
+      if (!repeatLemmaPack.has(typed)) repeatLemmaPack.set(typed, pack)
+  }
+  const unionLemmas = new Set([...customLemmas, ...firstLemmas, ...repeatLemmaPack.keys()])
+  return { customLemmas, firstLemmas, repeatLemmaPack, unionLemmas }
+}
+
+/**
+ * Word and regex matches for the current reply, before lemma and
+ * structural candidates join. Tier groups register custom, then first-hit,
+ * then repeat-gated, so the higher tier wins a shared span and entry;
+ * ignored and gate-closed repeat matches drop here so neither can swallow
+ * an unignored lemma on its span.
+ * @param {string} masked
+ * @param {ReadonlyArray<ReadonlyRange>} labels
+ * @param {Matcher[]} customMatchers
+ * @param {Matcher[]} firstMatchers
+ * @param {Matcher[]} repeatMatchers
+ * @param {TierLookup} lookup
+ * @param {Map<string, number>} gate
+ * @param {ReadonlySet<string>} ignored
+ * @returns {Match[]}
+ */
+function initialMatches(
+  masked,
+  labels,
+  customMatchers,
+  firstMatchers,
+  repeatMatchers,
+  lookup,
+  gate,
+  ignored,
+) {
+  const foundMatches = [...customMatchers, ...firstMatchers, ...repeatMatchers]
+    .flatMap((matcher) =>
+      [...masked.matchAll(matcher.pattern)].map((match) => {
+        const start = match.index
+        const end = start + match[0].length
+        return matcherHit(start, end, matcher.source, matcher.entry, masked.slice(start, end))
+      }),
+    )
+    .filter((match) => match.end > match.start && !insideLabel(labels, match.start, match.end))
+  /** @type {Set<string>} */
+  const seenEntries = new Set()
+  const matches = foundMatches.filter((match) => {
+    const key = `${match.start}:${match.end}:${match.entry}`
+    if (seenEntries.has(key)) return false
+    seenEntries.add(key)
+    return !matchIgnored(match, masked.slice(match.start, match.end), ignored)
+  })
+  for (const match of matches)
+    annotateTier(match, masked.slice(match.start, match.end), lookup, gate)
+  return matches.filter(
+    (match) => match.tier !== 'repeat' || (match.gateKey !== undefined && gate.has(match.gateKey)),
+  )
+}
+/**
  * Repeat-gate identities found in prior replies, mapped to the first priors
  * index carrying each identity. Detection mirrors current hit detection for
  * word, regex, lemma, and structural entries, minus the ignore list: an
@@ -369,74 +537,70 @@ async function repeatGateKeys(priors, settings, repeatMatchers, lookup, bodyPack
   /** @type {Map<string, number>} */
   const gate = new Map()
   if (repeatMatchers.length === 0 && lookup.repeatLemmaPack.size === 0 && !bodyPackOn) return gate
-  /**
-   * @param {Match} match
-   * @param {number} at
-   */
-  const note = (match, at) => {
-    if (match.tier !== 'repeat' || !match.gateKey || gate.has(match.gateKey)) return
-    gate.set(match.gateKey, at)
-  }
   for (const [at, priorText] of priors.entries()) {
-    if (typeof priorText !== 'string' || !priorText.trim()) continue
-    const lane = parseMarkup(priorText, {
-      opaqueTags: settings.opaqueTags,
-      scorchOpaque: settings.scorchOpaque,
-    }).lane(LANES.scorch)
-    const { masked, labels } = lane
-    for (const matcher of repeatMatchers) {
-      for (const matched of masked.matchAll(matcher.pattern)) {
-        const start = matched.index
-        const end = start + matched[0].length
-        if (end <= start || insideLabel(labels, start, end)) continue
-        const match = matcherHit(
-          start,
-          end,
-          matcher.source,
-          matcher.entry,
-          masked.slice(start, end),
-        )
-        annotateTier(match, masked.slice(start, end), lookup, gate)
-        note(match, at)
-      }
-    }
-    if (lookup.repeatLemmaPack.size === 0 && !bodyPackOn) continue
-    const found = textPieces(masked).filter((piece) => piece.word)
-    if (found.length === 0) continue
-    const ranges = sentences(masked).filter((range) =>
-      found.some((piece) => piece.start >= range.start && piece.start < range.end),
-    )
-    // biome-ignore lint/performance/noAwaitInLoops: priors are read in order and each parse is cached per sentence
-    const { pieces: tagged, structural } = await analyzeSentences(masked, ranges, {
-      packs: { legal: false, body: bodyPackOn },
-      pieces: found,
-    })
-    /** @type {Match[]} */
-    const priorHits = []
-    addMatches(
-      labels,
-      priorHits,
-      tagged.filter((piece) => lookup.repeatLemmaPack.has(piece.lemma)),
-      'lemma',
-    )
-    addMatches(
-      labels,
-      priorHits,
-      structural
-        .filter((span) => span.trope)
-        .map((span) => ({
-          start: span.start,
-          end: span.end,
-          entry: structuralEntry(span, masked.slice(span.start, span.end)),
-        })),
-      'structural',
-    )
-    for (const match of priorHits) {
-      annotateTier(match, masked.slice(match.start, match.end), lookup, gate)
-      note(match, at)
-    }
+    // biome-ignore lint/performance/noAwaitInLoops: priors are read in order so each identity keeps its first priors index
+    await notePriorGateKeys(priorText, settings, repeatMatchers, lookup, bodyPackOn, gate, at)
   }
   return gate
+}
+
+/**
+ * Parse only sentences that can decide: wordless sentences carry no tags,
+ * lemmas, or structural spans, and with no lemma/structural matches in
+ * play only sentences holding a regex match decide at all.
+ * @param {Sentence[]} allSentences
+ * @param {Piece[]} found
+ * @param {ReadonlySet<string>} unionLemmas
+ * @param {boolean} needStructural
+ * @param {Match[]} matches
+ * @returns {Sentence[]}
+ */
+function decidingRanges(allSentences, found, unionLemmas, needStructural, matches) {
+  return allSentences.filter((range) => {
+    if (!found.some((piece) => piece.start >= range.start && piece.start < range.end)) return false
+    if (unionLemmas.size === 0 && !needStructural)
+      return matches.some((match) => match.start < range.end && range.start < match.end)
+    return true
+  })
+}
+
+/**
+ * Lemma and structural candidates join the word/regex matches in place.
+ * @param {ReadonlyArray<ReadonlyRange>} labels
+ * @param {Match[]} matches
+ * @param {ReadonlyArray<{ start: number, end: number, lemma: string }>} tagged
+ * @param {ReadonlyArray<{ start: number, end: number, trope?: string }>} structural
+ * @param {string} masked
+ * @param {ReadonlySet<string>} unionLemmas
+ * @param {boolean} needStructural
+ * @returns {void}
+ */
+function addCandidateMatches(
+  labels,
+  matches,
+  tagged,
+  structural,
+  masked,
+  unionLemmas,
+  needStructural,
+) {
+  if (unionLemmas.size > 0)
+    addMatches(
+      labels,
+      matches,
+      tagged.filter((piece) => unionLemmas.has(piece.lemma)),
+      'lemma',
+    )
+  if (needStructural)
+    addMatches(
+      labels,
+      matches,
+      structural.map((span) => ({
+        ...span,
+        entry: structuralEntry(span, masked.slice(span.start, span.end)),
+      })),
+      'structural',
+    )
 }
 
 /**
@@ -465,31 +629,13 @@ async function scorchContext(text, settings, priors = []) {
   }).lane(LANES.scorch)
   const { masked, labels } = lane
   const found = textPieces(masked).filter((piece) => piece.word)
-  // Entry lemmas by tier: one cached parse per entry subset, unioned for the
-  // current reply's lemma candidates. Skipped only when neither the current
-  // pieces nor the priors can produce a lemma hit.
   const wantLemmas = found.length > 0 || priors.length > 0
-  /**
-   * @param {string[]} entries
-   * @returns {Promise<Set<string>>}
-   */
-  const lemmaSetOf = (entries) => {
-    const singles = singleWordEntries(entries)
-    return wantLemmas && singles.length > 0 ? entryLemmas(singles) : Promise.resolve(new Set())
-  }
-  const customLemmas = await lemmaSetOf(custom)
-  const firstLemmas = await lemmaSetOf(firstWords)
-  /** @type {Map<string, string>} */
-  const repeatLemmaPack = new Map()
-  for (const pack of [...new Set(tiers.repeat.map(({ pack: owner }) => owner))]) {
-    // biome-ignore lint/performance/noAwaitInLoops: pack lemma parses are cached and pack order decides identity winners
-    const packLemmas = await lemmaSetOf(
-      tiers.repeat.filter(({ pack: owner }) => owner === pack).map(({ entry }) => entry),
-    )
-    for (const typed of packLemmas)
-      if (!repeatLemmaPack.has(typed)) repeatLemmaPack.set(typed, pack)
-  }
-  const unionLemmas = new Set([...customLemmas, ...firstLemmas, ...repeatLemmaPack.keys()])
+  const { customLemmas, firstLemmas, repeatLemmaPack, unionLemmas } = await tierLemmaSets(
+    custom,
+    firstWords,
+    tiers,
+    wantLemmas,
+  )
   /** @type {TierLookup} */
   const lookup = { ...maps, customLemmas, firstLemmas, repeatLemmaPack }
   // Gate computation runs before hit matching on the current reply and
@@ -505,71 +651,29 @@ async function scorchContext(text, settings, priors = []) {
   const gateOpen = (match) =>
     match.tier !== 'repeat' || (match.gateKey !== undefined && gate.has(match.gateKey))
 
-  // A label alone (up to its colon) is protected; a match that reaches the
-  // colon or runs past it, e.g. `Count: three`, is an intentional pattern.
-  // Tier groups register custom, then first-hit, then repeat-gated, so the
-  // higher tier wins a shared span and entry.
-  const foundMatches = [...customMatchers, ...firstMatchers, ...repeatMatchers]
-    .flatMap((matcher) =>
-      [...masked.matchAll(matcher.pattern)].map((match) => {
-        const start = match.index
-        const end = start + match[0].length
-        return matcherHit(start, end, matcher.source, matcher.entry, masked.slice(start, end))
-      }),
-    )
-    .filter((match) => match.end > match.start && !insideLabel(labels, match.start, match.end))
   const ignored = new Set(settings.ignoredKeys ?? [])
-  /** @type {Set<string>} */
-  const seenEntries = new Set()
-  // Ignored word/regex matches drop here, before lemma candidates dedupe by
-  // span, so an ignored pattern cannot swallow an unignored lemma on its span.
-  let matches = foundMatches.filter((match) => {
-    const key = `${match.start}:${match.end}:${match.entry}`
-    if (seenEntries.has(key)) return false
-    seenEntries.add(key)
-    return !matchIgnored(match, masked.slice(match.start, match.end), ignored)
-  })
-  for (const match of matches)
-    annotateTier(match, masked.slice(match.start, match.end), lookup, gate)
-  // Gate-closed repeat matches drop before lemma candidates dedupe by span,
-  // for the same reason ignored matches drop above.
-  matches = matches.filter(gateOpen)
+  const matches = initialMatches(
+    masked,
+    labels,
+    customMatchers,
+    firstMatchers,
+    repeatMatchers,
+    lookup,
+    gate,
+    ignored,
+  )
   // Structural trope patterns are built-ins like WORD_PATTERNS, so they
   // follow the structural pack settings; the piece tags guard every partial cut below.
   // Lemmas, structural spans, and tags share one compromise parse per
   // sentence through the sentence cache.
   if (unionLemmas.size === 0 && !needStructural && matches.length === 0) return null
-  // Parse only sentences that can decide: wordless sentences carry no tags,
-  // lemmas, or structural spans, and with no lemma/structural matches in
-  // play only sentences holding a regex match decide at all.
   const allSentences = sentences(masked)
-  const ranges = allSentences.filter((range) => {
-    if (!found.some((piece) => piece.start >= range.start && piece.start < range.end)) return false
-    if (unionLemmas.size === 0 && !needStructural)
-      return matches.some((match) => match.start < range.end && range.start < match.end)
-    return true
-  })
+  const ranges = decidingRanges(allSentences, found, unionLemmas, needStructural, matches)
   const { pieces: tagged, structural } = await analyzeSentences(masked, ranges, {
     packs,
     pieces: found,
   })
-  if (unionLemmas.size > 0)
-    addMatches(
-      labels,
-      matches,
-      tagged.filter((piece) => unionLemmas.has(piece.lemma)),
-      'lemma',
-    )
-  if (needStructural)
-    addMatches(
-      labels,
-      matches,
-      structural.map((span) => ({
-        ...span,
-        entry: structuralEntry(span, masked.slice(span.start, span.end)),
-      })),
-      'structural',
-    )
+  addCandidateMatches(labels, matches, tagged, structural, masked, unionLemmas, needStructural)
   for (const match of matches)
     annotateTier(match, masked.slice(match.start, match.end), lookup, gate)
   const kept = matches.filter(

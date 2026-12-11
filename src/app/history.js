@@ -101,7 +101,7 @@ function sameRecord(a, b) {
  * @param {ChatMessage} message
  * @returns {HistoryRecord | null}
  */
-export function recordOf(message) {
+function recordOf(message) {
   const index = swipeIndex(message)
   if (index >= 0) {
     const slot = message.swipe_info?.[index]?.extra?.redpen
@@ -128,7 +128,7 @@ export function recordOf(message) {
  * @param {HistoryRecord} record
  * @returns {void}
  */
-export function writeRecord(message, record) {
+function writeRecord(message, record) {
   if (!message.extra || typeof message.extra !== 'object') message.extra = {}
   message.extra.redpen = record
   const index = swipeIndex(message)
@@ -144,7 +144,7 @@ export function writeRecord(message, record) {
  * @param {ChatMessage} message
  * @returns {void}
  */
-export function clearRecord(message) {
+function clearRecord(message) {
   // biome-ignore lint/performance/noDelete: clearing must remove the key so the host no longer sees the record
   if (message.extra) delete message.extra.redpen
   const index = swipeIndex(message)
@@ -160,7 +160,7 @@ export function clearRecord(message) {
  * @param {number} [index]
  * @returns {boolean}
  */
-export function eligible(message, index) {
+function eligible(message, index) {
   if (message.is_user || message.is_system) return false
   if (index === 0) return false
   return typeof message.mes === 'string' && message.mes.trim() !== ''
@@ -178,7 +178,7 @@ const PRIOR_WINDOW = 5
  * @param {number} index
  * @returns {string[]}
  */
-export function priorTexts(chat, index) {
+function priorTexts(chat, index) {
   /** @type {string[]} */
   const texts = []
   for (let at = Math.min(index, chat.length) - 1; at >= 0 && texts.length < PRIOR_WINDOW; at--) {
@@ -205,7 +205,7 @@ export function priorTexts(chat, index) {
  * @param {string} [type] MESSAGE_RECEIVED type (`continue` or `append` continue the same message)
  * @returns {RecordState}
  */
-export function stateOf(message, fingerprint, type) {
+function stateOf(message, fingerprint, type) {
   const record = recordOf(message)
   const swipe = swipeIndex(message)
   if (!record) return { record: null, swipeIndex: swipe, cutCount: 0, appended: '', state: 'none' }
@@ -233,7 +233,7 @@ export function stateOf(message, fingerprint, type) {
  * @param {ChatMessage[]} chat
  * @returns {RecordEntry[]}
  */
-export function recordsOf(chat) {
+function recordsOf(chat) {
   /** @type {RecordEntry[]} */
   const entries = []
   for (const [messageIndex, message] of chat.entries()) {
@@ -256,7 +256,7 @@ export function recordsOf(chat) {
  * @param {number} [limit]
  * @returns {{ index: number, message: ChatMessage, record: HistoryRecord }[]}
  */
-export function recutTargets(chat, changedKeys, limit = 10) {
+function recutTargets(chat, changedKeys, limit = 10) {
   const changed = new Set(changedKeys)
   /** @type {{ index: number, message: ChatMessage, record: HistoryRecord }[]} */
   const targets = []
@@ -298,7 +298,7 @@ export function recutTargets(chat, changedKeys, limit = 10) {
  * @param {string[]} [priors] Previous eligible replies' texts for the repeat gate, position-relative to `index`; absent means repeat-gated entries never fire.
  * @returns {Promise<'ineligible' | 'recorded' | 'failed' | 'cut' | 'clean'>}
  */
-export async function processMessage(message, score, settings, index, type, priors) {
+async function processMessage(message, score, settings, index, type, priors) {
   if (!eligible(message, index)) return 'ineligible'
   let original = message.mes
   const fingerprint = fingerprintOf(settings)
@@ -329,7 +329,7 @@ export async function processMessage(message, score, settings, index, type, prio
  * @param {ProcessHooks} [hooks]
  * @returns {Promise<ProcessCounts>}
  */
-export async function processAll(messages, score, settings, hooks) {
+async function processAll(messages, score, settings, hooks) {
   const indexes = messages.flatMap((message, index) => (eligible(message, index) ? [index] : []))
   /** @type {ProcessCounts} */
   const counts = {
@@ -371,7 +371,7 @@ export async function processAll(messages, score, settings, hooks) {
  * @param {boolean} [forceDiverged] restore a diverged message anyway, discarding the later edits
  * @returns {'restored' | 'clean-cleared' | 'diverged' | 'none'}
  */
-export function restoreMessage(message, forceDiverged = false) {
+function restoreMessage(message, forceDiverged = false) {
   const { record, state } = stateOf(message)
   if (!record) return 'none'
   if (state === 'clean' || state === 'clean-rescan') {
@@ -391,7 +391,7 @@ export function restoreMessage(message, forceDiverged = false) {
  * @param {(index: number) => void} [onRestored] called with the index of each restored message
  * @returns {RevertCounts}
  */
-export function revertAll(messages, onRestored) {
+function revertAll(messages, onRestored) {
   /** @type {RevertCounts} */
   const counts = { restored: 0, skippedChanged: 0, clearedClean: 0 }
   for (const [index, message] of messages.entries()) {
@@ -409,7 +409,7 @@ export function revertAll(messages, onRestored) {
  * @param {ChatMessage[]} messages
  * @returns {RestorableCounts}
  */
-export function restorableCounts(messages) {
+function restorableCounts(messages) {
   /** @type {RestorableCounts} */
   const counts = { restorable: 0, diverged: 0, clean: 0 }
   // Walk stateOf for every message, not the eligible-only recordsOf:
@@ -423,4 +423,19 @@ export function restorableCounts(messages) {
   return counts
 }
 
-export { swipeIndex }
+export {
+  recordOf,
+  writeRecord,
+  clearRecord,
+  priorTexts,
+  stateOf,
+  recordsOf,
+  recutTargets,
+  processMessage,
+  processAll,
+  restoreMessage,
+  revertAll,
+  restorableCounts,
+  swipeIndex,
+  eligible,
+}

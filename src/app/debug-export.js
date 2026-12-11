@@ -177,7 +177,7 @@ export function buildDebugExport(input) {
     entries.push({ messageIndex: item.messageIndex, swipeIndex: item.swipeIndex, cuts })
   }
   return {
-    version: '8.0.0', // Keep in sync with manifest.json.
+    version: '9.0.0', // Keep in sync with manifest.json.
     exportedAt: input.exportedAt,
     settings: input.settings,
     summary: {
