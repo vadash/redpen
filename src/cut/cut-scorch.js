@@ -307,8 +307,25 @@ function matchIgnored(match, surface, ignored) {
 
 /**
  * @typedef {{ tier: 'custom' | 'first' | 'repeat', pack: string }} TierInfo
- * @typedef {{ regexByEntry: Map<string, TierInfo>, plainByNormalized: Map<string, TierInfo>, customLemmas: Set<string>, firstLemmas: Set<string>, repeatLemmaPack: Map<string, string> }} TierLookup
+ * @typedef {{ regexByEntry: Map<string, TierInfo>, plainByNormalized: Map<string, TierInfo>, customLemmas: Set<string>, firstLemmaPack: Map<string, string>, repeatLemmaPack: Map<string, string> }} TierLookup
  */
+
+/**
+ * Tier info for a lemma hit: custom lemmas win, then first-hit pack,
+ * then repeat-gated pack.
+ * @param {Match} match
+ * @param {TierLookup} lookup
+ * @returns {TierInfo | undefined}
+ */
+function lemmaTierInfo(match, lookup) {
+  if (!match.lemma) return undefined
+  if (lookup.customLemmas.has(match.lemma)) return { tier: 'custom', pack: 'custom' }
+  const firstPack = lookup.firstLemmaPack.get(match.lemma)
+  if (firstPack !== undefined) return { tier: 'first', pack: firstPack }
+  const repeatPack = lookup.repeatLemmaPack.get(match.lemma)
+  if (repeatPack !== undefined) return { tier: 'repeat', pack: repeatPack }
+  return undefined
+}
 
 /**
  * Resolves tier, pack, and gate identity on one match in place. Identity is
@@ -329,10 +346,7 @@ function annotateTier(match, surface, lookup, gate) {
   if (match.source === 'regex' && match.entry?.startsWith('pattern:')) {
     info = lookup.regexByEntry.get(match.entry.slice('pattern:'.length))
   } else if (match.source === 'lemma' && match.lemma) {
-    if (lookup.customLemmas.has(match.lemma)) info = { tier: 'custom', pack: 'custom' }
-    else if (lookup.firstLemmas.has(match.lemma)) info = { tier: 'first', pack: '' }
-    else if (lookup.repeatLemmaPack.has(match.lemma))
-      info = { tier: 'repeat', pack: lookup.repeatLemmaPack.get(match.lemma) ?? '' }
+    info = lemmaTierInfo(match, lookup)
   } else if (match.source === 'structural' && match.entry?.startsWith('trope:')) {
     info = TROPE_TIERS[match.entry.slice('trope:'.length)]
   } else {
@@ -432,12 +446,11 @@ async function gateKeysOfPrior(priorText, settings, repeatMatchers, lookup, body
  * current reply's lemma candidates. Skipped only when neither the current
  * pieces nor the priors can produce a lemma hit.
  * @param {string[]} custom
- * @param {string[]} firstWords
  * @param {ReturnType<typeof tieredBuiltinWords>} tiers
  * @param {boolean} wantLemmas
- * @returns {Promise<{ customLemmas: Set<string>, firstLemmas: Set<string>, repeatLemmaPack: Map<string, string>, unionLemmas: Set<string> }>}
+ * @returns {Promise<{ customLemmas: Set<string>, firstLemmaPack: Map<string, string>, repeatLemmaPack: Map<string, string>, unionLemmas: Set<string> }>}
  */
-async function tierLemmaSets(custom, firstWords, tiers, wantLemmas) {
+async function tierLemmaSets(custom, tiers, wantLemmas) {
   /**
    * @param {string[]} entries
    * @returns {Promise<Set<string>>}
@@ -447,7 +460,19 @@ async function tierLemmaSets(custom, firstWords, tiers, wantLemmas) {
     return wantLemmas && singles.length > 0 ? entryLemmas(singles) : Promise.resolve(new Set())
   }
   const customLemmas = await lemmaSetOf(custom)
-  const firstLemmas = await lemmaSetOf(firstWords)
+  /** @type {Map<string, string>} */
+  const firstLemmaPack = new Map()
+  const firstPacks = [...new Set(tiers.first.map(({ pack: owner }) => owner))]
+  const firstPackLemmasList = await Promise.all(
+    firstPacks.map((pack) =>
+      lemmaSetOf(tiers.first.filter(({ pack: owner }) => owner === pack).map(({ entry }) => entry)),
+    ),
+  )
+  // Pack order decides identity winners, so apply results in pack order.
+  for (const [at, pack] of firstPacks.entries()) {
+    for (const typed of firstPackLemmasList[at] ?? [])
+      if (!firstLemmaPack.has(typed)) firstLemmaPack.set(typed, pack)
+  }
   /** @type {Map<string, string>} */
   const repeatLemmaPack = new Map()
   const packs = [...new Set(tiers.repeat.map(({ pack: owner }) => owner))]
@@ -463,8 +488,12 @@ async function tierLemmaSets(custom, firstWords, tiers, wantLemmas) {
     for (const typed of packLemmasList[at] ?? [])
       if (!repeatLemmaPack.has(typed)) repeatLemmaPack.set(typed, pack)
   }
-  const unionLemmas = new Set([...customLemmas, ...firstLemmas, ...repeatLemmaPack.keys()])
-  return { customLemmas, firstLemmas, repeatLemmaPack, unionLemmas }
+  const unionLemmas = new Set([
+    ...customLemmas,
+    ...firstLemmaPack.keys(),
+    ...repeatLemmaPack.keys(),
+  ])
+  return { customLemmas, firstLemmaPack, repeatLemmaPack, unionLemmas }
 }
 
 /**
@@ -641,14 +670,13 @@ async function scorchContext(text, settings, priors = []) {
   const { masked, labels } = lane
   const found = textPieces(masked).filter((piece) => piece.word)
   const wantLemmas = found.length > 0 || priors.length > 0
-  const { customLemmas, firstLemmas, repeatLemmaPack, unionLemmas } = await tierLemmaSets(
+  const { customLemmas, firstLemmaPack, repeatLemmaPack, unionLemmas } = await tierLemmaSets(
     custom,
-    firstWords,
     tiers,
     wantLemmas,
   )
   /** @type {TierLookup} */
-  const lookup = { ...maps, customLemmas, firstLemmas, repeatLemmaPack }
+  const lookup = { ...maps, customLemmas, firstLemmaPack, repeatLemmaPack }
   // Gate computation runs before hit matching on the current reply and
   // reuses the compiled repeat matchers.
   const gate =
@@ -1339,12 +1367,14 @@ function remnant(range, context, removed) {
   const removedPieces = inside.filter((piece) => removedBy(piece, removed)).length
   const segments = segmentsIn(context, range.start, range.end)
   const removedSet = new Set(segments.filter((segment) => removedBy(segment, removed)))
+  const fraction = segments.length > 0 ? removedSet.size / segments.length : 0
   return {
     removedPieces,
     keptPieces: inside.length - removedPieces,
     keptContent: segments.filter((segment) => !removedSet.has(segment) && !isStopWord(segment.text))
       .length,
-    fractionHit: segments.length > 0 && removedSet.size / segments.length >= context.fallback,
+    fraction,
+    fractionHit: segments.length > 0 && fraction >= context.fallback,
   }
 }
 
@@ -1569,6 +1599,42 @@ function guardNames(verdict, capped = false) {
   }
   return GUARD_ORDER.filter((guard) => flags[guard])
 }
+/**
+ * Guard values stored on a decision: the removed share and kept counts
+ * from its verdict, filled whenever counts exist even when no guard
+ * fired, because rendering decides from guard names.
+ * @param {Remnant} counts
+ * @returns {{ fraction: number, keptPieces: number, keptContent: number }}
+ */
+function guardValues(counts) {
+  return {
+    fraction: counts.fraction,
+    keptPieces: counts.keptPieces,
+    keptContent: counts.keptContent,
+  }
+}
+/**
+ * Stored guard values for one merged range: the first contributing
+ * decision carrying counts, so the triple stays in one verdict scope
+ * instead of mixing scopes that cannot combine.
+ * @param {ScorchDecision[]} contributors
+ * @returns {{ fraction?: number, keptPieces?: number, keptContent?: number }}
+ */
+function guardValuesFrom(contributors) {
+  const counted = contributors.find((entry) => entry.fraction !== undefined)
+  if (
+    !counted ||
+    counted.fraction === undefined ||
+    counted.keptPieces === undefined ||
+    counted.keptContent === undefined
+  )
+    return {}
+  return {
+    fraction: counted.fraction,
+    keptPieces: counted.keptPieces,
+    keptContent: counted.keptContent,
+  }
+}
 
 /**
  * Whether [start, end) lies wholly inside one of `ranges`.
@@ -1728,7 +1794,7 @@ function fallenQuotes(sentence, context, inSentence) {
  * @param {ScorchContext} context
  * @param {Match[]} inSentence
  * @param {Range} range
- * @returns {string[]}
+ * @returns {{ guards: string[], counts: Remnant }}
  */
 function fallenQuoteGuards(context, inSentence, range) {
   const [start, end] = range
@@ -1739,7 +1805,7 @@ function fallenQuoteGuards(context, inSentence, range) {
   if (verdict.counts.fractionHit) picked.add('fraction')
   if (verdict.below) picked.add('below')
   if (verdict.dangling) picked.add('dangling')
-  return guardsOf(picked)
+  return { guards: guardsOf(picked), counts: verdict.counts }
 }
 
 /**
@@ -1764,8 +1830,10 @@ function fallenQuoteDecision(sentence, context, inSentence) {
   const removedMatches = [...fallen.map(([start, end]) => ({ start, end })), ...outside]
   const remainder = partialVerdict(sentence, context, removedMatches)
   // The remainder carries only its floors; see `fallenQuoteGuards` for
-  // the quote-scope checks.
-  const quoteGuards = fallen.map((range) => fallenQuoteGuards(context, inSentence, range))
+  // the quote-scope checks. Stored guard values use the remainder counts
+  // because the whole-sentence cut spans that scope.
+  const quoteResults = fallen.map((range) => fallenQuoteGuards(context, inSentence, range))
+  const quoteGuards = quoteResults.map((result) => result.guards)
   const matches = inSentence
   if (remainder.remainderFails) {
     const wholeRanges = wholeSpan(sentence, context, true, inSentence)
@@ -1784,7 +1852,7 @@ function fallenQuoteDecision(sentence, context, inSentence) {
       if (remainder.dangling) picked.add('dangling')
       const guards = guardsOf(picked)
       const ranges = wholeCutRanges(context, wholeRanges, wholeStart, wholeEnd)
-      return [{ whole: true, ranges, matches, guards }]
+      return [{ whole: true, ranges, matches, guards, ...guardValues(remainder.counts) }]
     }
   }
   const keptLabels = context.labels.filter(
@@ -1798,6 +1866,7 @@ function fallenQuoteDecision(sentence, context, inSentence) {
     ranges: subtractRanges([/** @type {Range} */ ([start, end])], cutLabels),
     matches: inSentence.filter((match) => match.start >= start && match.end <= end),
     guards: /** @type {string[]} */ (quoteGuards[index]),
+    ...guardValues(/** @type {{ counts: Remnant }} */ (quoteResults[index]).counts),
   }))
   if (outside.length > 0) {
     decisions.push({
@@ -1808,6 +1877,7 @@ function fallenQuoteDecision(sentence, context, inSentence) {
       ),
       matches: outside,
       guards: [],
+      ...guardValues(partialVerdict(sentence, context, outside).counts),
     })
   }
   return decisions
@@ -1861,6 +1931,7 @@ function scorchDecide(sentence, context) {
     ranges,
     matches: inSentence,
     guards: guardNames(verdict, cappedWhole),
+    ...guardValues(verdict.counts),
   }
 }
 
@@ -2056,10 +2127,12 @@ function whyFor(planned, text, start, end, surface = (from, to) => text.slice(fr
       source: match.source ?? 'word',
       ...(match.entry ? { entry: match.entry } : {}),
       ...(match.lemma ? { lemma: match.lemma } : {}),
+      ...(match.pack ? { pack: match.pack } : {}),
       ...(match.repeatFrom !== undefined ? { repeatFrom: match.repeatFrom } : {}),
     })),
     verdict: contributors.some((entry) => entry.whole) ? 'whole' : 'partial',
     guards: guardsOf(picked),
+    ...guardValuesFrom(contributors),
   }
 }
 

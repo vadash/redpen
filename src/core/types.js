@@ -79,10 +79,14 @@
  * @property {Range[]} ranges
  * @property {Match[]} matches Contributing matches in registration order.
  * @property {string[]} guards Guard names the decision verdicts raised.
+ * @property {number} [fraction] Removed share ratio from the verdict counts; stored whenever counts exist, even when no fraction guard fired.
+ * @property {number} [keptPieces] Kept word pieces from the verdict counts.
+ * @property {number} [keptContent] Kept content segments from the verdict counts.
  * @typedef {Object} Remnant
  * @property {number} removedPieces
  * @property {number} keptPieces
  * @property {number} keptContent
+ * @property {number} fraction Removed share ratio; 0 when the range holds no segments.
  * @property {boolean} fractionHit
  * @typedef {Object} Matcher
  * @property {RegExp} pattern
@@ -93,11 +97,15 @@
  * @property {string} source
  * @property {string} [entry] Primary ignore key that produced this hit.
  * @property {string} [lemma]
+ * @property {string} [pack] Pack that owns the entry, or `custom`; unset on legacy stored hits and unclassified matches.
  * @property {number} [repeatFrom] Priors index that opened the frequency gate for this hit; present only on repeat-gated hits.
  * @typedef {Object} ScorchWhy
  * @property {WhyHit[]} hits
  * @property {'partial' | 'whole'} verdict
  * @property {string[]} guards
+ * @property {number} [fraction] Removed share ratio; stored whenever verdict counts exist, even when no fraction guard fired.
+ * @property {number} [keptPieces] Kept word pieces from the verdict counts.
+ * @property {number} [keptContent] Kept content segments from the verdict counts.
  * @typedef {Object} Cut
  * @property {string} kind
  * @property {number} [score]

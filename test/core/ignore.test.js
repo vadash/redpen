@@ -84,17 +84,17 @@ test('fingerprintOf includes the ignore keys and the default is empty', () => {
 test('hits carry their entry for word, lemma, regex, and structural sources', async () => {
   const word = await scorch('like a legal gray area', { customWords: 'legal' })
   assert.deepEqual(word.cuts[0]?.why?.hits, [
-    { text: 'legal', source: 'word', entry: 'word:legal' },
+    { text: 'legal', source: 'word', entry: 'word:legal', pack: 'custom' },
   ])
 
   const lemma = await scorch('He smelled of ozone today now.', { customWords: 'smell' })
   assert.deepEqual(lemma.cuts[0]?.why?.hits, [
-    { text: 'smelled', source: 'lemma', lemma: 'V:smell', entry: 'lemma:V:smell' },
+    { text: 'smelled', source: 'lemma', lemma: 'V:smell', entry: 'lemma:V:smell', pack: 'custom' },
   ])
 
   const regex = await scorch('He smelled of ozone today now.', { customWords: '/smelled/' })
   assert.deepEqual(regex.cuts[0]?.why?.hits, [
-    { text: 'smelled', source: 'regex', entry: 'pattern:/smelled/' },
+    { text: 'smelled', source: 'regex', entry: 'pattern:/smelled/', pack: 'custom' },
   ])
 
   const knuckles = await scorch(
@@ -110,6 +110,7 @@ test('hits carry their entry for word, lemma, regex, and structural sources', as
       text: 'His knuckles turned white',
       source: 'structural',
       entry: 'trope:knuckles',
+      pack: 'body',
       repeatFrom: 0,
     },
   ])
@@ -275,12 +276,12 @@ test('ignoring a pattern leaves the lemma hit on the same span', async () => {
   const plain = await scorch(original, settings)
   assert.equal(plain.text, 'He of ozone today now.')
   assert.deepEqual(plain.cuts[0]?.why?.hits, [
-    { text: 'smelled', source: 'regex', entry: 'pattern:/smelled/' },
+    { text: 'smelled', source: 'regex', entry: 'pattern:/smelled/', pack: 'custom' },
   ])
   const ignored = await scorch(original, { ...settings, ignoredKeys: ['pattern:/smelled/'] })
   assert.equal(ignored.text, 'He of ozone today now.')
   assert.deepEqual(ignored.cuts[0]?.why?.hits, [
-    { text: 'smelled', source: 'lemma', lemma: 'V:smell', entry: 'lemma:V:smell' },
+    { text: 'smelled', source: 'lemma', lemma: 'V:smell', entry: 'lemma:V:smell', pack: 'custom' },
   ])
 })
 

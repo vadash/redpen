@@ -46,7 +46,9 @@ test('scorch why records a partial word hit with no guards', async () => {
   assert.equal(cuts.length, 1)
   assert.equal(cuts[0].kind, 'scorch')
   assert.equal(cuts[0].removed, 'legal')
-  assert.deepEqual(cuts[0].why?.hits, [{ text: 'legal', source: 'word', entry: 'word:legal' }])
+  assert.deepEqual(cuts[0].why?.hits, [
+    { text: 'legal', source: 'word', entry: 'word:legal', pack: 'custom' },
+  ])
   assert.equal(cuts[0].why?.verdict, 'partial')
   assert.deepEqual(cuts[0].why?.guards, [])
   assertSpanInvariant(original, cuts)
@@ -100,7 +102,7 @@ test('scorch why records a promoted whole sentence with the fraction guard', asy
   assert.equal(cuts[0].why?.verdict, 'whole')
   assert.ok(cuts[0].why?.guards.includes('fraction'))
   assert.deepEqual(cuts[0].why?.hits, [
-    { text: 'legal claim', source: 'word', entry: 'word:legal claim' },
+    { text: 'legal claim', source: 'word', entry: 'word:legal claim', pack: 'custom' },
   ])
   assertSpanInvariant(original, cuts)
 })
@@ -112,7 +114,9 @@ test('scorch why records a fallen quote as a whole verdict', async () => {
   assert.equal(cuts.length, 1)
   assert.equal(cuts[0].why?.verdict, 'whole')
   assert.ok(cuts[0].why?.guards.includes('below'))
-  assert.deepEqual(cuts[0].why?.hits, [{ text: 'illegal', source: 'word', entry: 'word:illegal' }])
+  assert.deepEqual(cuts[0].why?.hits, [
+    { text: 'illegal', source: 'word', entry: 'word:illegal', pack: 'custom' },
+  ])
   assertSpanInvariant(original, cuts)
 })
 
@@ -124,9 +128,13 @@ test('scorch why keeps fallen quote guards off a surviving outside match', async
   assert.equal(cuts.length, 2)
   assert.equal(cuts[0].why?.verdict, 'whole')
   assert.ok(cuts[0].why?.guards.includes('below'))
-  assert.deepEqual(cuts[0].why?.hits, [{ text: 'illegal', source: 'word', entry: 'word:illegal' }])
+  assert.deepEqual(cuts[0].why?.hits, [
+    { text: 'illegal', source: 'word', entry: 'word:illegal', pack: 'custom' },
+  ])
   assert.equal(cuts[1].why?.verdict, 'partial')
-  assert.deepEqual(cuts[1].why?.hits, [{ text: 'ledger', source: 'word', entry: 'word:ledger' }])
+  assert.deepEqual(cuts[1].why?.hits, [
+    { text: 'ledger', source: 'word', entry: 'word:ledger', pack: 'custom' },
+  ])
   assertSpanInvariant(original, cuts)
 })
 
@@ -135,7 +143,7 @@ test('scorch why records a lemma hit with its lemma', async () => {
   const { text, cuts } = await scorch(original, { customWords: 'smell' })
   assert.equal(text, 'He of ozone today now.')
   assert.deepEqual(cuts[0].why?.hits, [
-    { text: 'smelled', source: 'lemma', lemma: 'V:smell', entry: 'lemma:V:smell' },
+    { text: 'smelled', source: 'lemma', lemma: 'V:smell', entry: 'lemma:V:smell', pack: 'custom' },
   ])
   assert.equal(cuts[0].why?.verdict, 'partial')
   assertSpanInvariant(original, cuts)
@@ -146,7 +154,7 @@ test('scorch why records a regex hit', async () => {
   const { text, cuts } = await scorch(original, { customWords: '/smelled/' })
   assert.equal(text, 'He of ozone today now.')
   assert.deepEqual(cuts[0].why?.hits, [
-    { text: 'smelled', source: 'regex', entry: 'pattern:/smelled/' },
+    { text: 'smelled', source: 'regex', entry: 'pattern:/smelled/', pack: 'custom' },
   ])
   assert.equal(cuts[0].why?.verdict, 'partial')
   assertSpanInvariant(original, cuts)
@@ -165,12 +173,61 @@ test('scorch why records a structural hit', async () => {
       text: 'His knuckles turned white',
       source: 'structural',
       entry: 'trope:knuckles',
+      pack: 'body',
       repeatFrom: 0,
     },
   ])
   assert.equal(cuts[0].why?.verdict, 'whole')
   assert.ok(cuts[0].why?.guards.includes('fraction'))
   assertSpanInvariant(original, cuts)
+})
+
+test('scorch why stores pack and guard values for a builtin hit', async () => {
+  const original = 'He nods there. He kept the ledger at the counter today.'
+  const { cuts } = await scorch(original, { useDefaultWords: true, customWords: '' })
+  assert.equal(cuts.length, 1)
+  assert.deepEqual(cuts[0].why?.hits, [
+    { text: 'the ledger', source: 'word', entry: 'word:the ledger', pack: 'clerical' },
+    {
+      text: 'ledger',
+      source: 'lemma',
+      entry: 'lemma:N:ledger',
+      lemma: 'N:ledger',
+      pack: 'clerical',
+    },
+  ])
+  assert.equal(cuts[0].why?.fraction, 0.25)
+  assert.equal(cuts[0].why?.keptPieces, 6)
+  assert.equal(cuts[0].why?.keptContent, 3)
+})
+
+test('scorch why stores pack and guard values for a custom hit', async () => {
+  const { cuts } = await scorch('like a legal gray area', { customWords: 'legal' })
+  assert.equal(cuts.length, 1)
+  assert.equal(cuts[0].why?.hits[0]?.pack, 'custom')
+  assert.equal(cuts[0].why?.fraction, 0.2)
+  assert.equal(cuts[0].why?.keptPieces, 4)
+  assert.equal(cuts[0].why?.keptContent, 2)
+})
+
+test('scorch why stores pack and guard values for structural hits', async () => {
+  const knucklesText = 'He nods there. His knuckles turned white around the cup. She sits down.'
+  const knuckles = await scorchPriors(knucklesText, { useDefaultWords: true, customWords: '' }, [
+    knucklesText,
+    knucklesText,
+  ])
+  assert.equal(knuckles.cuts[0]?.why?.hits[0]?.pack, 'body')
+  assert.equal(knuckles.cuts[0]?.why?.hits[0]?.repeatFrom, 0)
+  assert.equal(knuckles.cuts[0]?.why?.fraction, 4 / 7)
+  assert.equal(knuckles.cuts[0]?.why?.keptPieces, 3)
+  assert.equal(knuckles.cuts[0]?.why?.keptContent, 2)
+  const indictmentText =
+    'He nods there. You left the key, on the counter, before noon, at dawn. She sits down.'
+  const indictment = await scorch(indictmentText, { useDefaultWords: true, customWords: '' })
+  assert.equal(indictment.cuts[0]?.why?.hits[0]?.pack, 'legal')
+  assert.equal(indictment.cuts[0]?.why?.fraction, 1)
+  assert.equal(indictment.cuts[0]?.why?.keptPieces, 0)
+  assert.equal(indictment.cuts[0]?.why?.keptContent, 0)
 })
 
 test('scorch lemma-matches verbs and nouns in both directions', async () => {
