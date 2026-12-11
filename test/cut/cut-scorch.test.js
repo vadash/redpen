@@ -386,6 +386,18 @@ test('whole-sentence cuts keep unbalanced emphasis delimiters', async () => {
     await run('*He walked in. Her breath hitches.*', ['Her breath hitches']),
     '*He walked in.*',
   )
+  assert.equal(
+    await run('She nods slowly. She *let out a breath.* He turns and walks away slowly now.', [
+      'let out a breath',
+    ]),
+    'She nods slowly. He turns and walks away slowly now.',
+  )
+  assert.equal(
+    await run('She nods slowly. *She let out a breath. He turns and walks away slowly now.', [
+      'let out a breath',
+    ]),
+    'She nods slowly. He turns and walks away slowly now.',
+  )
 })
 
 test('when every sentence is all slop, the last sentence survives and the rest are scorched', async () => {
@@ -540,6 +552,23 @@ test('a fallen quote inside an opaque block keeps its HUD row when the remainder
 test('a pipe-delimited field label is never scorched', async () => {
   const text = '- Side: filed down | Progress: halted today\nHe nods there today.'
   assert.equal((await scorch(text, { customWords: 'progress' })).text, text)
+})
+
+test('a quoted HUD value with kept words caps to the matched word', async () => {
+  const original =
+    '<sola_hud>\nMood: "That\'s arithmetic."\nTrust: 42\n</sola_hud>\nShe nods and stays there a while.'
+  const { text, cuts } = await scorch(original, {
+    useDefaultWords: true,
+    customWords: [],
+    opaqueTags: ['sola_hud'],
+    scorchOpaque: true,
+  })
+  assert.equal(
+    text,
+    '<sola_hud>\nMood: "That\'s."\nTrust: 42\n</sola_hud>\nShe nods and stays there a while.',
+  )
+  assertSpanInvariant(original, cuts)
+  assert.ok(cuts[0]?.why?.guards.includes('hud-capped'), JSON.stringify(cuts))
 })
 
 test('a field label with a semicolon or apostrophe still caps an opaque fallback', async () => {
@@ -1237,6 +1266,24 @@ test('a copula predicate cut takes the whole sentence, a kept complement stays p
   assert.ok(partial.text.includes('a gray area'), partial.text)
 })
 
+test('a predicate adjective between copula and deleted noun strands the copula', async () => {
+  const kept = 'He nods there. She waits there.'
+  for (const trope of [
+    'That was sheer blatant treason.',
+    'She felt pure treason in that moment.',
+  ]) {
+    const result = await scorch(`He nods there. ${trope} She waits there.`, {
+      customWords: 'treason',
+    })
+    assert.equal(result.text, kept, trope)
+  }
+  const partial = await scorch(
+    "It's pure treason law she carried with her every day. He nods there.",
+    { customWords: 'treason' },
+  )
+  assert.equal(partial.text, "It's pure law she carried with her every day. He nods there.")
+})
+
 test('a determiner before a pronoun continuation takes the whole sentence', async () => {
   const text = "He nods there. That's a ledger I just invented today now. She waits there."
   assert.equal(
@@ -1272,6 +1319,18 @@ test('a verb-tagged noun adjunct strands its subject head', async () => {
     { customWords: 'receipt' },
   )
   assert.equal(text.text, kept)
+})
+
+test('a lone contraction in a verbless clause fragment takes the whole sentence', async () => {
+  for (const opening of ["I'd filed", "We've filed", "He'll filed"]) {
+    const result = await scorch(
+      `He nods there. ${opening}, then left immediately and drove away fast. She waits there.`,
+      {
+        customWords: 'filed',
+      },
+    )
+    assert.equal(result.text, 'He nods there. She waits there.', opening)
+  }
 })
 
 test('a deleted head in a verbless prepositional clause takes the whole sentence', async () => {

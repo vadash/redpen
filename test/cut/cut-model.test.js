@@ -387,6 +387,22 @@ test('spans map scorch ranges in post-model coordinates back to the original', a
   )
 })
 
+test('a scorch whole promotion over a model remainder keeps the model entry', async () => {
+  const text = 'She filed the paper, heart hammering wildly. He nods and stays there a while now.'
+  const result = await modelRun(text, ['heart hammering wildly'], { customWords: 'filed' })
+  assert.equal(result.text, 'He nods and stays there a while now.')
+  assertSpanInvariant(text, result.cuts)
+  assert.deepEqual(
+    result.cuts.map((cut) => [cut.kind, cut.removed]),
+    [
+      ['tail', ', heart hammering wildly'],
+      ['scorch', 'She filed the paper'],
+    ],
+  )
+  assert.equal(result.cuts[1]?.why?.hits[0]?.text, 'filed')
+  assert.deepEqual(result.spans, [[0, 44]])
+})
+
 test('cut spans slice the original for each part of a both cut', async () => {
   const { cuts } = await modelRun(bothText, bothHot)
   assert.deepEqual(

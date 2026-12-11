@@ -139,6 +139,19 @@ cases.forEach((sentence, index) => {
   })
 })
 
+test('plural counting frames and full second clauses cut', async () => {
+  for (const sentence of [
+    'They were up to three by then now.',
+    'They were keeping count of every penny today.',
+    "We weren't counting, except for the seconds today.",
+    'First: stay quiet today. Second: watch the door now.',
+    "One: stay quiet today. Two: she's armed now.",
+  ]) {
+    const result = await redpen(embed(sentence), cold, settings)
+    assert.equal(result.text, kept, sentence)
+  }
+})
+
 // Bare ordinary counts are not scorekeeping: no cut. The first four are the
 // exact spared-guard sentences from the counting tests in cut-scorch.test.js
 // ('i counted only cuts...' and 'counted, rules variants...'), the next two

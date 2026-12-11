@@ -126,8 +126,20 @@ function extendLeft(text, at, stops) {
  */
 function coreSpan(text, sentence, inner, stops = []) {
   const balanced = inner.lead === inner.trail
-  let start = balanced ? sentence.start : inner.start
-  let end = balanced ? sentence.end : inner.end
+  // An edge marker balancing an unmatched marker inside the core
+  // belongs to this cut (`She *let out a breath.*`): eating the core
+  // alone would strand it. An edge marker with no interior partner
+  // closes an emphasis span over neighbouring sentences and stays.
+  const interior = text.slice(inner.start, inner.end)
+  /** @param {string} edge */
+  const balancesInterior = (edge) =>
+    ['*', '_'].some((marker) => edge.includes(marker) && interior.split(marker).length % 2 === 0)
+  const eatsLead =
+    balanced || (inner.lead > 0 && balancesInterior(text.slice(sentence.start, inner.start)))
+  const eatsTrail =
+    balanced || (inner.trail > 0 && balancesInterior(text.slice(inner.end, sentence.end)))
+  let start = eatsLead ? sentence.start : inner.start
+  let end = eatsTrail ? sentence.end : inner.end
   if (!balanced && inner.lead && !inner.trail && text[end] === ' ' && !blockedAt(stops, end)) end++
   if (
     !balanced &&

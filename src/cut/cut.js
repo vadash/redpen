@@ -135,7 +135,7 @@ function configOf(settings) {
 }
 
 /**
- * Report entries in original coordinates: model entries (a `both` cut reports head and tail separately) minus any a scorch span overlaps, then scorch entries mapped back through the model removal with `removed` recomputed from the original so casing the head pass changed cannot break slice(span) === removed. Partial scorch spans split at model-removal seams: a partial match in the intermediate text can join kept text on either side of a dropped model range, and `mapSpans` alone would wrap it across the gap, overlapping the model entry for the gap. `whole` spans stay single and subsume the enclosed model cut.
+ * Report entries in original coordinates: model entries (a `both` cut reports head and tail separately) minus any a scorch span overlaps, then scorch entries mapped back through the model removal with `removed` recomputed from the original so casing the head pass changed cannot break slice(span) === removed. Scorch spans split at model-removal seams: a partial match in the intermediate text can join kept text on either side of a dropped model range, and `mapSpans` alone would wrap it across the gap, overlapping the model entry for the gap. A `whole` span promoted over the remainder splits the same way, so the enclosed model cut keeps its own entry instead of being subsumed into the scorch hit.
  * @param {string} text
  * @param {ModelDecision[]} model
  * @param {Cut[]} scorchCuts
@@ -152,13 +152,13 @@ function reportCuts(text, model, scorchCuts, dropped) {
   )
   const scorchReport = scorchCuts.flatMap((cut) => {
     const span = /** @type {Range} */ (mapSpans(text, dropped, [cut.span])[0])
-    const pieces = cut.why?.verdict === 'whole' ? [span] : subtractRanges([span], dropped)
+    const pieces = subtractRanges([span], dropped)
     return pieces
       .map((piece) => {
         const trimmed = cutOf(text, 'scorch', piece)
         return { ...cut, span: trimmed.span, removed: trimmed.removed }
       })
-      .filter((entry) => entry.removed)
+      .filter((entry) => entry.removed && HAS_WORD.test(entry.removed))
   })
   /**
    * @param {Range} a
@@ -305,6 +305,15 @@ const TRAILING_BLANK = /[ \t\n]+$/u
 const LEADING_PUNCTUATION = /^[,;:]\s*/u
 const TRAILING_COMMA_SEMICOLON = /[,;]+$/u
 const TRAILING_QUOTED_COMMA = /[,;]+([”’»"])$/u
+const SPACE_OR_MARKER = /[\s*_]/u
+const SENTENCE_START = /[\p{Lu}\d“"«]/u
+const FRAGMENT_TRAILING_QUOTED_COMMA = /[,;]+([”’»"])([ \t\n]*)$/u
+const ANY_WHITESPACE = /\s/u
+const OPEN_PREV = /[\s([{"'“«\-—–]/u
+const CLOSE_NEXT = /[\s.,;:!?…)}\]"”»]/u
+const SENTENCE_PUNCT = /[.!?…]/u
+const CLAUSE_PUNCT = /[,.;:!?…]/u
+const DOUBLE_SPACE_AFTER = /(?<=\S)[ \t]{2,}/gu
 /**
  * @param {string} text
  * @returns {string}
@@ -375,6 +384,7 @@ function closingStraightOf(text, tokenRanges) {
  * @param {number[]} [cutPoints] Collapse points to remap into cleaned coordinates.
  * @returns {{ text: string, cuts: number[] }}
  */
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: one scrub pass over fragments; splitting it scatters the quote and comma rules
 function clean(text, opaqueTags = [], scorchOpaque = false, cutPoints = []) {
   const lane = parseMarkup(text, { opaqueTags }).lane(LANES.model)
   const skip = lane.skipRanges
@@ -384,9 +394,42 @@ function clean(text, opaqueTags = [], scorchOpaque = false, cutPoints = []) {
   /** @type {(value: string) => string} */
   const stripEmptyQuotes = (value) =>
     value
-      .replace(/"[ \t]*"/gu, '')
+      // A spaced pair is a closing quote next to an opening one
+      // (`"I'm fine," "Wait …` after a cut), not an empty quote.
+      .replace(/""/gu, '')
       .replace(/“[ \t]*”/gu, '')
       .replace(/«[ \t]*»/gu, '')
+  /**
+   * Whether the text at `from` (a fragment end, just before a skip
+   * range) resumes with a new sentence: skipping tags, whitespace,
+   * and emphasis markers, it reaches a capital, a digit, an opening
+   * quote, or the end of the text. A lowercase letter is an
+   * attribution continuing the quote, so its comma stays.
+   * @param {number} from
+   * @returns {boolean}
+   */
+  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: one forward peek over skip ranges, whitespace, and markers
+  const nextIsSentence = (from) => {
+    let at = from
+    while (at < text.length) {
+      let jumped = false
+      for (const [rangeStart, rangeEnd] of skip) {
+        if (rangeStart > at) break
+        if (at < rangeEnd) {
+          at = rangeEnd
+          jumped = true
+          break
+        }
+      }
+      if (jumped) continue
+      if (SPACE_OR_MARKER.test(text[at])) {
+        at++
+        continue
+      }
+      break
+    }
+    return at >= text.length || SENTENCE_START.test(text[at])
+  }
   /** @type {(fragment: string, start: number, end: number) => string} */
   const scrub = (fragment, start, end) => {
     let out = stripEmptyQuotes(closeQuoteSpaces(fragment, start, closingStraight))
@@ -400,10 +443,11 @@ function clean(text, opaqueTags = [], scorchOpaque = false, cutPoints = []) {
       .replace(/([,;:])\s*([.!?])/gu, '$2')
       // A trimmed clause after a quote can leave `,".` behind.
       .replace(/,([”’»"])\s*([.!?])/gu, '$1$2')
-      // Orphaned comma before a kept capitalised sentence: the narration
-      // the comma spliced to was cut, so `"I'm fine," She left.` drops it.
-      // Lowercase attributions (`"I'm fine," she said.`) keep their comma.
-      .replace(/,([”’»"])(\s+)(?=[\p{Lu}])/gu, '$1$2')
+      // Orphaned comma before a kept sentence the cut left next to the
+      // quote: capitalised, emphasised, quoted, or digit-led
+      // (`"I'm fine," She left.`, `"I'm fine," *He left.*`). Lowercase
+      // attributions (`"I'm fine," she said.`) keep their comma.
+      .replace(/,([”’»"])(\s+)(?=[*_]*[\p{Lu}\d“"«])/gu, '$1$2')
       .replace(/[ \t]+\n/gu, '\n')
     if (start === 0) out = out.replace(LEADING_BLANK, '').replace(LEADING_PUNCTUATION, '')
     if (end === text.length)
@@ -414,6 +458,13 @@ function clean(text, opaqueTags = [], scorchOpaque = false, cutPoints = []) {
         .replace(TRAILING_QUOTED_COMMA, '$1')
         .replace(TRAILING_COMMA_SEMICOLON, '')
         .replace(TRAILING_BLANK, '')
+    // A quoted comma at a fragment end (just before a tag) is orphaned
+    // the same way when what follows the tag starts a sentence or
+    // nothing follows at all (`<em>"I'm fine,"</em>` at the reply end).
+    if (end < text.length && nextIsSentence(end)) {
+      const trailing = FRAGMENT_TRAILING_QUOTED_COMMA.exec(out)
+      if (trailing) out = out.slice(0, trailing.index) + trailing[1] + trailing[2]
+    }
     return out
   }
   /** @type {{ from: number, to: number, out: string }[]} */
@@ -451,6 +502,82 @@ function clean(text, opaqueTags = [], scorchOpaque = false, cutPoints = []) {
   return { text: out, cuts }
 }
 /**
+ * Remove emphasis markers (`*`/`_`) a cut orphaned: a run with no
+ * partner in the remnant, sitting at a clause or sentence boundary
+ * (`She *let out a breath.*` cut whole leaves the closer behind, and
+ * the segmenter hands it to the next sentence). Paired markers —
+ * including spans over several sentences — survive, as do lone
+ * asterisks in ordinary prose (`2 * 3`, a footnote `word*`): only
+ * boundary-adjacent orphans go. Tags and raw ranges are masked out
+ * of the scan so an attribute marker cannot pair or orphan.
+ * @param {string} text
+ * @param {string | string[]} [opaqueTags]
+ * @returns {string}
+ */
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: one marker scan; splitting it scatters the pairing state
+function stripOrphanEmphasis(text, opaqueTags = []) {
+  const masked = blankRanges(text, parseMarkup(text, { opaqueTags }).lane(LANES.model).tokenRanges)
+  /**
+   * @typedef {Object} MarkerRun
+   * @property {number} start
+   * @property {number} end
+   * @property {string} marker
+   * @property {boolean} canOpen
+   * @property {boolean} canClose
+   * @property {string} before Last non-whitespace char before the run, or ''.
+   */
+  /** @type {MarkerRun[]} */
+  const runs = []
+  for (let at = 0; at < masked.length; at++) {
+    const marker = masked[at]
+    if (marker !== '*' && marker !== '_') continue
+    if (at > 0 && masked[at - 1] === marker) continue
+    let end = at + 1
+    while (masked[end] === marker) end++
+    const prev = at > 0 ? masked[at - 1] : ''
+    const next = end < masked.length ? masked[end] : ''
+    let before = ''
+    for (let back = at - 1; back >= 0; back--) {
+      if (!ANY_WHITESPACE.test(masked[back])) {
+        before = masked[back]
+        break
+      }
+    }
+    const canOpen =
+      next !== '' && !ANY_WHITESPACE.test(next) && (prev === '' || OPEN_PREV.test(prev))
+    const canClose =
+      (prev !== '' && !ANY_WHITESPACE.test(prev) && (next === '' || CLOSE_NEXT.test(next))) ||
+      (ANY_WHITESPACE.test(prev) &&
+        SENTENCE_PUNCT.test(before) &&
+        (next === '' || ANY_WHITESPACE.test(next)))
+    if (canOpen || canClose) runs.push({ start: at, end, marker, canOpen, canClose, before })
+    at = end - 1
+  }
+  /** @type {Map<string, MarkerRun[]>} */
+  const open = new Map()
+  /** @type {MarkerRun[]} */
+  const orphans = []
+  for (const run of runs) {
+    const stack = open.get(run.marker) ?? []
+    if (run.canClose && stack.length > 0) stack.pop()
+    else if (run.canOpen) stack.push(run)
+    else orphans.push(run)
+    open.set(run.marker, stack)
+  }
+  for (const stack of open.values()) orphans.push(...stack)
+  const boundary = (run) => run.before === '' || CLAUSE_PUNCT.test(run.before)
+  const drop = orphans.filter((run) => boundary(run))
+  if (drop.length === 0) return text
+  /** @type {Set<number>} */
+  const gone = new Set()
+  for (const run of drop) for (let at = run.start; at < run.end; at++) gone.add(at)
+  return text
+    .split('')
+    .filter((_, at) => !gone.has(at))
+    .join('')
+    .replace(DOUBLE_SPACE_AFTER, ' ')
+}
+/**
  * The one cleanup order every cut remnant passes through: prune the
  * tags the cuts emptied, scrub quotes and spacing, prune again in
  * case scrubbing emptied a tag, then tidy line ends. Both lanes feed
@@ -466,10 +593,13 @@ function clean(text, opaqueTags = [], scorchOpaque = false, cutPoints = []) {
 function cleanup(text, opaqueTags, scorchOpaque, cutPoints) {
   const pruned = pruneEmptyTagsMapped(text, { opaqueTags, cuts: cutPoints })
   const cleaned = clean(pruned.text, opaqueTags, scorchOpaque, pruned.cuts ?? [])
-  return tidy(pruneEmptyTagsMapped(cleaned.text, { opaqueTags, cuts: cleaned.cuts }).text)
+  return stripOrphanEmphasis(
+    tidy(pruneEmptyTagsMapped(cleaned.text, { opaqueTags, cuts: cleaned.cuts }).text),
+    opaqueTags,
+  )
 }
 /**
- * Post-cut sequence: remove model ranges, capitalise what a head cut orphaned, plan scorch on the remainder, remove those, capitalise what a fallen quote orphaned, run cleanup, and map scorch spans back through the model removal. A remnant that empties the reply, loses every word, or changes nothing reverts to `text`. Scorch `whole` spans that enclose a model span drop that model entry from the report.
+ * Post-cut sequence: remove model ranges, capitalise what a head cut orphaned, plan scorch on the remainder, remove those, capitalise what a fallen quote orphaned, run cleanup, and map scorch spans back through the model removal. A remnant that empties the reply, loses every word, or changes nothing reverts to `text`. Scorch spans split at model-removal seams in the report, so a model cut enclosed by a scorch `whole` promotion keeps its own entry.
  * @param {string} text
  * @param {ModelDecision[]} model
  * @param {Settings} settings

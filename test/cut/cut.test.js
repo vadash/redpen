@@ -32,3 +32,37 @@ test('orphaned comma before a kept capitalised sentence is dropped', async () =>
   const result = await modelRun(text, ['her breath hitched'])
   assert.equal(result.text, `"I'm fine" She left the room.`)
 })
+
+test('orphaned comma before an emphasised, quoted, digit-led, or tagged sentence is dropped', async () => {
+  const cases = [
+    [`"I'm fine," her breath hitched. *He left the room.*`, `"I'm fine" *He left the room.*`],
+    [
+      `"I'm fine," her breath hitched. "Wait for me," she called out today.`,
+      `"I'm fine" "Wait for me," she called out today.`,
+    ],
+    [
+      `"I'm fine," her breath hitched.\n\n3 days passed quietly by.`,
+      `"I'm fine"\n\n3 days passed quietly by.`,
+    ],
+    [
+      `"I'm fine," her breath hitched. <i>He left the room.</i>`,
+      `"I'm fine" <i>He left the room.</i>`,
+    ],
+  ]
+  for (const [text, expected] of cases) {
+    assert.equal((await modelRun(text, ['her breath hitched'])).text, expected, text)
+  }
+})
+
+test('orphaned comma inside a closing tag at the reply end is dropped, a tagged attribution keeps it', async () => {
+  const hot = ['heart hammering wildly in her chest']
+  const lead = 'She filed the paper, heart hammering wildly in her chest. '
+  assert.equal(
+    (await modelRun(`${lead}<em>"I'm fine,"</em>`, hot)).text,
+    `She filed the paper. <em>"I'm fine"</em>`,
+  )
+  assert.equal(
+    (await modelRun(`${lead}<em>"I'm fine,"</em> she whispered quietly.`, hot)).text,
+    `She filed the paper. <em>"I'm fine,"</em> she whispered quietly.`,
+  )
+})

@@ -524,16 +524,45 @@ function fallenQuoteDecision(sentence, context, inSentence) {
   const quoteResults = fallen.map((range) => fallenQuoteGuards(context, inSentence, range))
   const quoteGuards = quoteResults.map((result) => result.guards)
   const matches = inSentence
+  const keptLabels = context.labels.filter(
+    ([labelStart, labelEnd]) =>
+      fallen.every(([start, end]) => labelEnd <= start || labelStart >= end) ||
+      insideRanges(context.opaqueRanges, labelStart, labelEnd),
+  )
+  const cutLabels = mergeRanges([...keptLabels, ...context.guarded, ...context.tokenRanges])
   if (remainder.remainderFails) {
     const wholeRanges = wholeSpan(sentence, context, true, inSentence)
     const wholeStart = wholeRanges[0]?.[0] ?? sentence.start
     const wholeEnd = wholeRanges.at(-1)?.[1] ?? sentence.end
     // Mirror `scorchDecide`: a label inside an opaque block is a HUD field
     // key, so the row and its other values survive instead of the whole
-    // fallback. Falling through keeps the fallen-quote decisions below
-    // (quote gone, attribution kept) rather than a partial word cut that
-    // would leave empty quotes inside the block.
+    // fallback. The cut caps to the matched words: deleting the whole
+    // quote would empty the field value (`Mood: "That's arithmetic."`
+    // keeps `"That's ."`), and broken grammar inside a tracker is
+    // acceptable where balanced tags and surviving keys are not.
     const cappedWhole = hudCapped(context, wholeStart, wholeEnd)
+    // A capped quote that would empty (its only words are the matched
+    // ones) still goes whole below: the label and attribution survive
+    // and no empty quotes husk remains in the row.
+    const quoteEmpties = fallen.some(([quoteStart, quoteEnd]) => {
+      const inside = piecesIn(context, quoteStart, quoteEnd)
+      return inside.length > 0 && inside.every((piece) => removedBy(piece, inSentence))
+    })
+    if (cappedWhole && !quoteEmpties) {
+      const verdict = partialVerdict(sentence, context, inSentence)
+      return [
+        {
+          whole: false,
+          ranges: subtractRanges(
+            mergeRanges(inSentence.map((match) => /** @type {Range} */ ([match.start, match.end]))),
+            cutLabels,
+          ),
+          matches,
+          guards: guardNames(verdict, true),
+          ...guardValues(verdict.counts),
+        },
+      ]
+    }
     if (!cappedWhole) {
       /** @type {Set<string>} */
       const picked = new Set(quoteGuards.flat())
@@ -544,12 +573,6 @@ function fallenQuoteDecision(sentence, context, inSentence) {
       return [{ whole: true, ranges, matches, guards, ...guardValues(remainder.counts) }]
     }
   }
-  const keptLabels = context.labels.filter(
-    ([labelStart, labelEnd]) =>
-      fallen.every(([start, end]) => labelEnd <= start || labelStart >= end) ||
-      insideRanges(context.opaqueRanges, labelStart, labelEnd),
-  )
-  const cutLabels = mergeRanges([...keptLabels, ...context.guarded, ...context.tokenRanges])
   const decisions = fallen.map(([start, end], index) => ({
     whole: true,
     ranges: subtractRanges([/** @type {Range} */ ([start, end])], cutLabels),

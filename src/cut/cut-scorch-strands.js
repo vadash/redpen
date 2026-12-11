@@ -179,11 +179,20 @@ function strandsClauseFragment(sentence, context, inSentence, match) {
       !removedBy(piece, inSentence) &&
       !context.labels.some(([s, e]) => piece.start >= s && piece.end <= e),
   )
-  return kept.length === 1 && !hasFiniteVerb(kept)
+  // Density counts merged word segments, not pieces, because a
+  // contraction is one word (`I'd` survives as two pieces, one word):
+  // a lone contraction in a verbless clause strands the same way a
+  // lone word does (`I'd, then left …`).
+  const keptSegments = segmentsIn(context, clauseStart, clauseEnd).filter(
+    (segment) =>
+      !removedBy(segment, inSentence) &&
+      !context.labels.some(([s, e]) => segment.start >= s && segment.end <= e),
+  )
+  return keptSegments.length === 1 && !hasFiniteVerb(kept)
 }
 
 const COPULA_WORDS = new Set(['is', 'are', 'was', 'were', 'be', 'been', 'being', 'am'])
-const COPULA_PREFIX = /^(?:seem|feel|look|sound)/u
+const COPULA_PREFIX = /^(?:seem|felt|feel|look|sound)/u
 const CONTRACTION_FRAGMENTS = new Set(['s', 're', 'm'])
 const NP_CONTINUATION_TAGS = new Set(['Noun', 'Adjective', 'Adverb', 'Ordinal', 'Value', 'Date'])
 const NP_OBJECT_TAGS = new Set(['Noun', 'Pronoun', 'Ordinal', 'Value', 'Date', 'Gerund'])
@@ -203,9 +212,9 @@ function isCopulaPiece(piece) {
 }
 
 /**
- * Whether a match directly follows a kept copula (over kept adverbs or
- * negations) with no kept complement after it in the same clause:
- * cutting `canon` from `It's canon.` or `The shirt is canon,` leaves a
+ * Whether a match directly follows a kept copula (over kept adverbs,
+ * negations, or predicate adjectives) with no kept complement after it
+ * in the same clause: cutting `canon` from `It's canon.` or `The shirt is canon,` leaves a
  * stranded copula. A kept noun/adjective/verb complement after the span
  * (`It's not canon law …`) keeps the cut partial.
  * @param {Sentence} sentence
@@ -218,7 +227,14 @@ function strandsCopula(sentence, context, inSentence, match) {
   const piece = keptBefore(context.found, sentence, match, inSentence)
   if (!piece) return false
   let head = piece
-  while (head.tags.some((tag) => tag === 'Adverb' || tag === 'Negative')) {
+  // Noun joins the walk: a predicate adjective directly before the
+  // deleted noun tags Noun (`was blatant treason`), so the chain to
+  // the copula runs through noun adjuncts too.
+  while (
+    head.tags.some(
+      (tag) => tag === 'Adverb' || tag === 'Negative' || tag === 'Adjective' || tag === 'Noun',
+    )
+  ) {
     const prev = keptBefore(
       context.found,
       sentence,
