@@ -7,7 +7,6 @@
 /** @type {string[]} */
 export const COUNTING_PLAIN_WORDS = [
   'keeping score',
-  'scoreboard',
   'keeping count',
   'kept count',
   'kept score',
@@ -55,7 +54,6 @@ export const COUNTING_PLAIN_WORDS = [
   "more times than I'd like to count",
   "three strikes and you're out",
   'two strikes already',
-  'ninety-nine percent of people',
 ]
 /** @type {string[]} */
 export const COUNTING_PATTERNS = [
@@ -77,7 +75,6 @@ export const COUNTING_PATTERNS = [
   String.raw`/\bthat['‘’]s\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+too\s+many\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+[\w'-]+(?:\s+[\w'-]+){0,2}\s+too\s+many\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bfor\s+the\s+(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|hundredth|thousandth|millionth|umpteenth)\s+time\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\bthe\s+(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)\s+[\w'-]+(?:\s+[\w'-]+){0,2}\s+in\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bthe\s+(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)\s+time\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bthe\s+first\s+time\b[^.!?\n…\u0022”»]*,\s*nor\s+the\s+(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bnot\s+once\s*,\s*not\s+twice\s*,\s*but\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+times?\b[^.!?\n…\u0022”»]*/iu`,
@@ -129,7 +126,7 @@ export const COUNTING_PATTERNS = [
   String.raw`/\bpoint\s+number\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)(?:\s*\.|\s*[:—-][^.!?\n…\u0022”»]*)/iu`,
   String.raw`/\bnumber\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)(?:\s*\.|\s*[:—-][^.!?\n…\u0022”»]*)/iu`,
   String.raw`/\breason\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)(?:\s*\.|\s*[:—-][^.!?\n…\u0022”»]*)/iu`,
-  String.raw`/\b[\w'-]+(?:\s+[\w'-]+){0,2}\s+number\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\b(?:point|strike|strikeout|warning|offense|sin|mistake|reason)\s+number\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bcount\s+(?:them|'em|‘em|’em)\s*:\s*(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bfirst\s*:[^.!?\n…\u0022”»]*\.\s*second\s*:/iu`,
   String.raw`/\bone\s*:[^.!?\n…\u0022”»]*\.\s*two\s*:/iu`,
