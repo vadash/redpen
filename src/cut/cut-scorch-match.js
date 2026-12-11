@@ -645,8 +645,8 @@ async function udForSentences(allSentences, ranges, kept, masked, udParse) {
  * @param {UdParse} [udParse] UD parser for deciding sentences holding a match; required then, never called otherwise.
  * @returns {Promise<ScorchContext | null>}
  */
-// biome-ignore lint/style/useDefaultParameterLast: priors stays positional in existing calls while udParse is appended
-async function scorchContext(text, settings, priors = [], udParse) {
+async function scorchContext(text, settings, priors, udParse) {
+  const priorTexts = priors ?? []
   const custom = splitList(settings.customWords)
   const tiers = tieredBuiltinWords(settings)
   const firstWords = tiers.first.map(({ entry }) => entry)
@@ -666,7 +666,7 @@ async function scorchContext(text, settings, priors = [], udParse) {
   }).lane(LANES.scorch)
   const { masked, labels } = lane
   const found = textPieces(masked).filter((piece) => piece.word)
-  const wantLemmas = found.length > 0 || priors.length > 0
+  const wantLemmas = found.length > 0 || priorTexts.length > 0
   const { customLemmas, firstLemmaPack, repeatLemmaPack, unionLemmas } = await tierLemmaSets(
     custom,
     tiers,
@@ -677,8 +677,8 @@ async function scorchContext(text, settings, priors = [], udParse) {
   // Gate computation runs before hit matching on the current reply and
   // reuses the compiled repeat matchers.
   const gate =
-    priors.length > 0
-      ? await repeatGateKeys(priors, settings, repeatMatchers, lookup, packs.body)
+    priorTexts.length > 0
+      ? await repeatGateKeys(priorTexts, settings, repeatMatchers, lookup, packs.body)
       : new Map()
   /**
    * @param {Match} match
