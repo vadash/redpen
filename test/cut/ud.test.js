@@ -196,6 +196,18 @@ test('arcRule promotes when a deleted copula leaves a subject with its predicate
   })
 })
 
+test('arcRule ignores an excluded subject for a deleted copula', () => {
+  const tokens = [
+    { head: 3, deprel: 'nsubj' },
+    { head: 3, deprel: 'cop' },
+    { head: 0, deprel: 'root' },
+  ]
+  assert.deepEqual(arcRule(tokens, new Set([1]), 0, 3, new Set([0])), {
+    promote: false,
+    reason: '',
+  })
+})
+
 test('arcRule treats a head outside the slice as root', () => {
   const tokens = [
     { head: 0, deprel: 'root' },

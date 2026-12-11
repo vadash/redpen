@@ -114,6 +114,13 @@ test('a head cut before a bare subordinator and a maybe opener is cut', async ()
   )
 })
 
+test('a temporal head cut leaving fewer than three words falls whole instead', async () => {
+  assert.equal(
+    await run('Her jaw clenched as she walked. She waits there now.', ['Her jaw clenched']),
+    'She waits there now.',
+  )
+})
+
 test('a sentence with four hot words in nine falls whole without a clause break', async () => {
   assert.equal(
     await run('She waits there. Her breath hitches badly in her chest today now. She sits down.', [

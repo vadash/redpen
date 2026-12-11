@@ -435,7 +435,8 @@ function deletedCopulaReason(tokens, deleted, lo, hi, excluded) {
       if (
         arcHeadAt(s, lo, hi, excluded) === headIdx &&
         deprelBase(s) === 'nsubj' &&
-        !deleted.has(j)
+        !deleted.has(j) &&
+        !excluded.has(j)
       )
         return 'deleted copula of predicate'
     }

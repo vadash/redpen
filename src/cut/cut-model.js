@@ -597,7 +597,12 @@ function headCandidates(scored) {
     const next = words[last + 1]
     if (!next || !opensSentence(next)) continue
     const end = headBoundaryEnd(scored, atWord, words, last)
-    if (end < 0 || seen.has(end)) continue
+    if (
+      end < 0 ||
+      words.filter((word) => word.start >= end).length < MIN_WORDS_KEPT ||
+      seen.has(end)
+    )
+      continue
     seen.add(end)
     found.push({ start: first.start, end })
   }

@@ -49,21 +49,21 @@ function splitWords(text) {
 }
 
 /**
- * Load head weights cross-environment. The browser can refuse a JSON
- * module import, so a failed import falls back to fetch. A failed fetch
- * throws to the caller.
+ * Load head weights cross-environment: `node:fs` for file URLs (Node
+ * tests), fetch otherwise (browsers). No JSON import attributes, so
+ * hosts without import-attribute support never see them.
  * @returns {Promise<any>}
  */
 async function loadHeads() {
-  try {
-    const loaded = await import(HEADS_SPEC, { with: { type: 'json' } })
-    return loaded.default
-  } catch {
-    const response = await fetch(HEADS_SPEC)
-    if (!response.ok)
-      throw new Error(`redpen: failed to load UD heads (${response.status} ${response.statusText})`)
-    return response.json()
+  if (HEADS_SPEC.startsWith('file:')) {
+    const fsSpec = 'node:fs/promises'
+    const { readFile } = await import(fsSpec)
+    return JSON.parse(await readFile(new URL(HEADS_SPEC), 'utf8'))
   }
+  const response = await fetch(HEADS_SPEC)
+  if (!response.ok)
+    throw new Error(`redpen: failed to load UD heads (${response.status} ${response.statusText})`)
+  return response.json()
 }
 
 /**
