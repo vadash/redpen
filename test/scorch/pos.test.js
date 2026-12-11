@@ -2,25 +2,36 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { builtinWords } from '../../src/lists/lists.js'
 import { analyzeSentences, entryLemmas } from '../../src/scorch/pos.js'
+import {
+  isCopula,
+  isDate,
+  isGerund,
+  isInfinitive,
+  isNoun,
+  isPlural,
+  isPossessive,
+  isProperNoun,
+  isVerb,
+} from '../../src/scorch/pos-tags.js'
 
 const SINGLE_WORD = /^[\p{L}\p{N}]+$/u
 
 test('entry lemmas are typed, skip trap forms, and are cached by entry list', async () => {
   const words = ['smell', 'clauses', 'logged', 'noted', 'fined']
   const first = await entryLemmas(words)
-  assert.deepEqual([...first].sort(), ['N:clause', 'V:smell'])
+  assert.deepEqual([...first].sort(), ['N:clause', 'N:smell', 'V:smell'])
   first.delete('V:smell')
-  assert.deepEqual([...(await entryLemmas(words))].sort(), ['N:clause', 'V:smell'])
+  assert.deepEqual([...(await entryLemmas(words))].sort(), ['N:clause', 'N:smell', 'V:smell'])
 })
 
 test('entryLemmas stay correct after the cache evicts old word lists', async () => {
   const words = ['smell', 'clauses']
-  assert.deepEqual([...(await entryLemmas(words))].sort(), ['N:clause', 'V:smell'])
+  assert.deepEqual([...(await entryLemmas(words))].sort(), ['N:clause', 'N:smell', 'V:smell'])
   for (let index = 0; index < 300; index++) {
     const churned = await entryLemmas([`cacheprobe${index}`])
     assert.equal(churned.has('V:smell'), false)
   }
-  assert.deepEqual([...(await entryLemmas(words))].sort(), ['N:clause', 'V:smell'])
+  assert.deepEqual([...(await entryLemmas(words))].sort(), ['N:clause', 'N:smell', 'V:smell'])
 })
 
 test('built-in gerund nouns do not lemmatize to ordinary verbs', async () => {
@@ -69,4 +80,39 @@ test('trap entries absent from built-in packs lemmatize when listed by the user'
   const lemmas = await entryLemmas(['claim', 'spark'])
   assert.equal(lemmas.has('V:claim'), true)
   assert.equal(lemmas.has('V:spark'), true)
+})
+
+test('pieces emit the UPOS label first, then the synthesized tags', async () => {
+  const { pieces } = await analyzeSentences('The sound has gone muffled.')
+  const byText = (word) => pieces.find((piece) => piece.text.toLowerCase() === word)
+  assert.deepEqual(byText('the')?.tags, ['DET', 'Determiner'])
+  assert.deepEqual(byText('sound')?.tags, ['NOUN', 'Noun'])
+  assert.deepEqual(byText('gone')?.tags, ['VERB', 'Verb'])
+})
+
+test('pos-tag predicates read word pieces in sentence context', async () => {
+  const wordsOf = async (text) =>
+    (await analyzeSentences(text)).pieces.filter((piece) => piece.word)
+  const atWord = (list, word) => list.findIndex((piece) => piece.text.toLowerCase() === word)
+  const pieceAt = (list, word) => {
+    const piece = list[atWord(list, word)]
+    assert.ok(piece)
+    return piece
+  }
+  let words = await wordsOf('She has to smell them, her knuckles white.')
+  assert.equal(isVerb(pieceAt(words, 'smell')), true)
+  assert.equal(isInfinitive(words, atWord(words, 'smell')), true)
+  assert.equal(isPossessive(words, atWord(words, 'her')), true)
+  assert.equal(isNoun(pieceAt(words, 'knuckles')), true)
+  assert.equal(isPlural(pieceAt(words, 'knuckles')), true)
+  words = await wordsOf('She saw her.')
+  assert.equal(isPossessive(words, atWord(words, 'her')), false)
+  words = await wordsOf('All I can hear is it dripping.')
+  assert.equal(isCopula(pieceAt(words, 'is')), true)
+  assert.equal(isGerund(pieceAt(words, 'dripping')), true)
+  words = await wordsOf('She saw Mary today.')
+  assert.equal(isProperNoun(words, atWord(words, 'mary')), true)
+  assert.equal(isDate(pieceAt(words, 'today')), true)
+  words = await wordsOf('Mary saw ruby clauses.')
+  assert.equal(isProperNoun(words, atWord(words, 'mary')), false)
 })

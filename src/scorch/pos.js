@@ -1,6 +1,18 @@
 // @ts-strict
 
 import { pieces, sentences } from '../core/text.js'
+import {
+  COPULA_FORMS,
+  DATE_ADVERBS,
+  DATE_WORDS,
+  NEGATION_PART,
+  ORDINAL_NUMERIC,
+  ORDINAL_WORDS,
+  POSSESSIVE_PART,
+  POSSESSIVE_PRONOUNS,
+  UNSPLIT_PRONOUN_CONTRACTION,
+  YEAR_FORM,
+} from './pos-tags.js'
 
 /** @typedef {import('../core/types.js').Piece} Piece */
 /** @typedef {import('../core/types.js').AnnotatedPiece} AnnotatedPiece */
@@ -10,7 +22,7 @@ import { pieces, sentences } from '../core/text.js'
  * @property {string} text
  * @property {number} start
  * @property {number} end
- * @property {string[]} tags synthesized consumer tags
+ * @property {string[]} tags UPOS label first, then synthesized consumer tags (dual-emit until consumers migrate)
  * @property {string} pos wink Universal POS tag
  * @property {string} winkLemma
  * @property {boolean} aligned span slices back to the wink token value
@@ -649,59 +661,10 @@ async function nlpFactory() {
 //   ADV -> Adverb (+Negative for never, +Date for today/tomorrow/yesterday/tonight)
 //   ADJ -> Adjective (+Value, Ordinal for ordinal forms)
 //   NUM -> Value (+Ordinal, +Date for a four-digit year)
-//   INTJ/SYM/X/PUNCT -> no tags
-const COPULA_FORMS = new Set(['is', 'are', 'was', 'were', 'be', 'been', 'being', 'am'])
-const POSSESSIVE_PRONOUNS = new Set(['my', 'your', 'his', 'her', 'its', 'our', 'their'])
-const ORDINAL_WORDS = new Set([
-  'first',
-  'second',
-  'third',
-  'fourth',
-  'fifth',
-  'sixth',
-  'seventh',
-  'eighth',
-  'ninth',
-  'tenth',
-  'eleventh',
-  'twelfth',
-])
-const DATE_WORDS = new Set([
-  'today',
-  'tomorrow',
-  'yesterday',
-  'tonight',
-  'january',
-  'february',
-  'march',
-  'april',
-  'may',
-  'june',
-  'july',
-  'august',
-  'september',
-  'october',
-  'november',
-  'december',
-  'monday',
-  'tuesday',
-  'wednesday',
-  'thursday',
-  'friday',
-  'saturday',
-  'sunday',
-  'midnight',
-  'noon',
-  'dawn',
-  'dusk',
-])
-const DATE_ADVERBS = new Set(['today', 'tomorrow', 'yesterday', 'tonight'])
+//   INTJ/SYM/X/PUNCT -> no synthesized tags
+// Emitted tags lead with the UPOS label, then the synthesized tags,
+// until consumers migrate to the pos-tags predicates.
 const NOMINAL_POS = new Set(['NOUN', 'PROPN', 'ADJ', 'NUM'])
-const NEGATION_PART = /^(?:n['’]?t|not)$/u
-const POSSESSIVE_PART = /^['’]s$/u
-const ORDINAL_NUMERIC = /\d+(?:st|nd|rd|th)$/iu
-const YEAR_FORM = /^\d{4}$/u
-const UNSPLIT_PRONOUN_CONTRACTION = /^(?:i|we|you|he|she|it|they)['’](?:m|ve|ll|re|d|s)$/iu
 // Word pieces with no overlapping wink term stay untagged.
 
 /**
@@ -964,7 +927,7 @@ function termsOf(nlp, text) {
     winkLemma: token.winkLemma,
     aligned: token.aligned,
     head: token.pos === 'VERB' && isVerbHead(raw, at),
-    tags: token.aligned ? tagsFor(token, at, raw) : [],
+    tags: token.aligned ? [token.pos, ...tagsFor(token, at, raw)] : [],
   }))
 }
 
@@ -1060,12 +1023,13 @@ const TRAP_ENTRIES = new Set([
   'outlaws',
 ])
 /**
- * Typed lemma of whole words parsed on their own: each word is tagged
- * without sentence context, so a plural entry and its singular reply
- * form (and the reverse) converge on the same lemma, within the part
- * of speech the bare word carries. Wink emits one reading per word, so
- * a verb-only or noun-only bare form lemmatizes in that reading only.
- * Words with no verb or noun reading contribute nothing.
+ * Typed lemmas of whole words parsed in three frames: alone, after
+ * `to`, and after `the`. A bare zero-derived word (`smell`, `claim`)
+ * carries one reading alone, so the verb frame and the noun frame
+ * together give both readings; an inflected form keeps the reading
+ * every frame agrees on (`clauses` stays a noun). Trap entries emit
+ * no lemma in any frame. Words with no verb or noun reading in a
+ * frame contribute nothing from that frame.
  * @param {string[]} words
  * @returns {Promise<Set<string>>}
  */
@@ -1075,12 +1039,14 @@ async function computeEntryLemmas(words) {
   const lemmas = new Set()
   for (const word of words) {
     if (TRAP_ENTRIES.has(word.toLowerCase())) continue
-    for (const term of termsOf(nlp, word)) {
-      if (!term.text) continue
-      const found = typedLemmaOf(term)
-      if (!found) continue
-      lemmas.add(found)
-      break
+    const target = word.toLowerCase()
+    for (const frame of [word, `to ${word}`, `the ${word}`]) {
+      for (const term of termsOf(nlp, frame)) {
+        if (term.text.toLowerCase() !== target) continue
+        const found = typedLemmaOf(term)
+        if (found) lemmas.add(found)
+        break
+      }
     }
   }
   return lemmas
