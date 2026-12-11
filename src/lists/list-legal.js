@@ -712,7 +712,9 @@ const LEGAL_PATTERNS = [
   String.raw`/\brule\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s*:\s*[^.!?\n…\u0022”»]+/iu`,
   String.raw`/\brule\s+number\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s*:\s*[^.!?\n…\u0022”»]+/iu`,
   String.raw`/\b(?:we\s+have\s+(?:some\s+)?rules|we['‘’]ve\s+(?:got|have)\s+rules|rules\s+exist)\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\bnew\s+rules?\b[^.!?\n…\u0022”»]*\.\s*i\s+just\s+(?:made|invented|created)\s+(?:it|that|them|one)\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\b(?:i|you|we)\s+(?:have|know)\s+(?:the\s+)?(?:rules|laws)\b(?=\s*(?:[.!?…,\u0022”»]|$))[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\brules\s+are\s+rules\b(?=\s*(?:[.!?…,\u0022”»]|$))[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\b(?:new\s+)?rules?\b[^.!?\n…\u0022”»]*?(?:[.!?…;—-]\s*|,\s*|\s+)i\s+just\s+(?:made|invented|created)\s+(?:it|that|them|one)(?:\s+up)?(?!\s+(?:home|back|there|in|out)\b)[^.!?\n…\u0022”»]*/iu`,
 ]
 
 export { LEGAL_PATTERNS, LEGAL_PLAIN_WORDS }

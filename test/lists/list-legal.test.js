@@ -364,11 +364,13 @@ const PATTERN_CASES = [
     '"That\'s a new rule. I just made it today."',
     'new rule. i just made it',
   ],
+  ['you know the rules', '"You know the rules."', 'you know the rules'],
+  ['rules are rules', '"Rules are rules, kid."', 'rules are rules'],
 ]
 
 test('pattern cases cover every legal pattern entry', () => {
   assert.equal(PATTERN_CASES.length, LEGAL_PATTERNS.length)
-  assert.equal(PATTERN_CASES.length, 85)
+  assert.equal(PATTERN_CASES.length, 87)
 })
 
 for (const [label, sentence, anchor] of PATTERN_CASES) {

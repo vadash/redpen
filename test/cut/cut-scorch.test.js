@@ -734,6 +734,10 @@ test('structural patterns cut goldfish-mouth and white-knuckles sentences', asyn
     'His knuckles turned white around the cup.',
     'Her knuckles turned bone-white around the cup.',
     'His knuckles that turn white gripped the cup.',
+    'His mouth opened in shock, closed, and opened again.',
+    'His knuckles going white around the cup today.',
+    'His knuckles had turned white around the cup.',
+    'Her knuckles were white around the cup today.',
   ]
   const results = await Promise.all(
     tropes.map((trope) => scorch(`He nods there. ${trope} She sits down.`, defaults)),
@@ -779,6 +783,8 @@ test('structural indictment cuts every verb, spare praise and uncommaed prose', 
     'No, you left the key, on the counter, before noon, at dawn.',
     'You left it, in the kitchen, on the table, at noon today.',
     'You did it, on Monday, in June, at dawn.',
+    'You just stood there, in the doorway, before midnight, at dawn.',
+    'You never even looked there, in the doorway, before midnight, at dawn.',
   ]
   const results = await Promise.all(
     tropes.map((trope) => scorch(`He nods there. ${trope} She sits down.`, defaults)),
@@ -793,6 +799,7 @@ test('structural indictment cuts every verb, spare praise and uncommaed prose', 
     'He nods there. You looked up, in surprise, at the noise. She sits down.',
     'He nods there. You sat down, in the chair, at the table. She sits down.',
     'He nods there. You left the key, on the counter, at noon. She sits down.',
+    'He nods there. You just did well, in the kitchen, on the porch, at noon today. She sits down.',
     'He nods there. You fell asleep, in my arms, before midnight. She sits down.',
     'He nods there. You kissed her, on the mouth, on a dare. She sits down.',
     'He nods there. You waited, in the hallway, after class. She sits down.',

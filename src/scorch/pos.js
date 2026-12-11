@@ -156,12 +156,31 @@ function startsNewSubject(term, word, first) {
 }
 
 /**
+ * Prepositional-object state for one goldfish-scan term: a `Preposition`
+ * term opens a three-term object window; object terms (not verbs or
+ * conjunctions) count down; a verb or conjunction closes the window.
+ * @param {Term} term
+ * @param {number} ppLeft terms left in the current window
+ * @returns {{ object: boolean, left: number }}
+ */
+function ppAdvance(term, ppLeft) {
+  if (term.tags.includes('Preposition')) return { object: false, left: 3 }
+  const object = ppLeft > 0 && !term.tags.includes('Verb') && !term.tags.includes('Conjunction')
+  if (object) return { object, left: ppLeft - 1 }
+  if (term.tags.includes('Verb') || term.tags.includes('Conjunction')) return { object, left: 0 }
+  return { object, left: ppLeft }
+}
+/**
  * Stage scan after the mouth term: advances open/close stages within
  * `GOLDFISH_MAX_DISTANCE` terms. Null when a new subject before stage 2
  * aborts the run: a subject pronoun (`he`, `you`, `it`, ...), or a
  * determiner/noun/pronoun phrase starting a new subject (`the door
  * closes` after `opens as`). The relative `that` directly after the
- * mouth term is exempt.
+ * mouth term is exempt, as is a noun phrase governed by a preposition
+ * (`opened in shock, closed`): terms after a `Preposition` term are
+ * its object phrase until a verb or conjunction, so they never abort.
+ * `as` tags Conjunction, not Preposition, so `opens as the door
+ * closes` still aborts at `the`.
  * @param {Term[]} terms
  * @param {number} at index of the mouth term
  * @returns {{ stage: number, lastAt: number, closeAt: number } | null}
@@ -170,14 +189,17 @@ function goldfishRun(terms, at) {
   let stage = 0
   let lastAt = -1
   let closeAt = -1
+  let ppLeft = 0
   for (let index = at + 1; index < terms.length && index - at <= GOLDFISH_MAX_DISTANCE; index++) {
     const term = /** @type {Term} */ (terms[index])
     const word = term.text.toLowerCase()
+    const pp = ppAdvance(term, ppLeft)
     if (GOLDFISH_SUBJECTS.has(word)) {
       if (stage === 2) break
       return null
     }
-    if (stage < 2 && startsNewSubject(term, word, index === at + 1)) return null
+    if (stage < 2 && !pp.object && startsNewSubject(term, word, index === at + 1)) return null
+    ppLeft = pp.left
     stage = nextGoldfishStage(stage, term, terms[index - 1])
     if (stage === 2 && isVerbalForm(term, CLOSE_FORM, terms[index - 1])) closeAt = index
     if (stage === 3) {
@@ -324,11 +346,13 @@ function indictmentEndAt(text, terms, fromAt) {
 }
 
 /**
- * Courtroom-indictment span for one `you #Verb+` match: the `you` term must
- * open the sentence, three comma-led prepositional locatives must follow
- * the verb phrase (`You did X, in Y, on Z, at W`), and praise after `did`
- * (`did well`) spares the sentence. Two locatives are ordinary 2nd-person
- * placement (`in my arms, before midnight`) and never fire.
+ * Courtroom-indictment span for one `you (#Adverb|#Negative|#Verb)+` match:
+ * the `you` term must open the sentence, adverbs and negations may sit
+ * between `you` and the verb phrase (`You just stood there, ...`), three
+ * comma-led prepositional locatives must follow the verb phrase
+ * (`You did X, in Y, on Z, at W`), and praise after `did` (`did well`)
+ * spares the sentence. Two locatives are ordinary 2nd-person placement
+ * (`in my arms, before midnight`) and never fire.
  * @param {string} text
  * @param {Term[]} terms
  * @param {Term[]} matched
@@ -342,15 +366,11 @@ function indictmentRange(text, terms, matched) {
   )
     return null
   const verbAt = terms.indexOf(/** @type {Term} */ (matched[matched.length - 1]))
-  if (verbAt < 1) return null
-  const afterVerb = terms[verbAt + 1]?.text.toLowerCase()
-  if (
-    matched.length === 2 &&
-    matched[1]?.text.toLowerCase() === 'did' &&
-    afterVerb !== undefined &&
-    PRAISE_AFTER_DID.has(afterVerb)
-  )
-    return null
+  const did = matched.find((term) => term.text.toLowerCase() === 'did')
+  if (did) {
+    const afterDid = terms[terms.indexOf(did) + 1]?.text.toLowerCase()
+    if (afterDid !== undefined && PRAISE_AFTER_DID.has(afterDid)) return null
+  }
   const locatives = locativeIndexes(text, terms, verbAt)
   if (locatives.length < 3) return null
   const endAt = indictmentEndAt(text, terms, /** @type {number} */ (locatives[2]))
@@ -472,9 +492,9 @@ function extendOverPossessive(text, terms, span) {
 
 /** @type {string[]} */
 const STRUCTURAL_DESCRIPTIONS = [
-  'white knuckles: knuckles, optional that, then turn, turned, turning, go, went, bleach or blanched, then white (bone-white or pale allowed for white); a preceding possessive is included',
-  'goldfish mouth: mouth, lips or jaw followed by verbs that open then close, optionally opening again, within 10 terms with no new subject (he, she, they, i, we, you, it, or a determiner/noun phrase) between; open/close must be verbs or predicative adjectives (after a verb or the mouth term); a trailing again is included and a preceding possessive is included',
-  'courtroom indictment: you plus a verb phrase opening the sentence (an and/no/so/well lead-in is allowed), followed by three comma-led prepositional locatives (first in, on or at; later ones at, on, before or after may lead with a determiner and not led by a pronoun, possessive or indefinite); discourse phrases such as in fact or at least do not count, and you did well, right, great, good, fine or best is spared',
+  'white knuckles: knuckles, optional that and an optional auxiliary (had, has, have, is, are, was, were, be, been), then a colour verb (turn, turned, turning, turns, go, went, going, goes, grow, grew, growing, bleach or blanch forms), then white (bone-white or pale allowed for white); or knuckles were, was, are or is white or pale; a preceding possessive is included',
+  'goldfish mouth: mouth, lips or jaw followed by verbs that open then close, optionally opening again, within 10 terms with no new subject (he, she, they, i, we, you, it, or a determiner/noun phrase) between, except a noun phrase governed by a preposition after the open verb (opened in shock, closed); open/close must be verbs or predicative adjectives (after a verb or the mouth term); a trailing again is included and a preceding possessive is included',
+  'courtroom indictment: you plus a verb phrase opening the sentence (an and/no/so/well lead-in is allowed, adverbs and negations may follow you before the verb), followed by three comma-led prepositional locatives (first in, on or at; later ones at, on, before or after may lead with a determiner and not led by a pronoun, possessive or indefinite); discourse phrases such as in fact or at least do not count, and you did well, right, great, good, fine or best is spared',
 ]
 
 /**
@@ -500,7 +520,7 @@ function structuralInSentence(text, terms, doc) {
   }
   if (KNUCKLES_HINT.test(text)) {
     collect(
-      'knuckles that? (turn|turned|turning|go|went|bleach|blanched)',
+      'knuckles that? (had|has|have|is|are|was|were|be|been)? (turn|turned|turning|turns|go|went|going|goes|grow|grew|growing|bleach|bleaches|bleached|bleaching|blanch|blanched|blanching)',
       'body',
       'knuckles',
       (matched) => {
@@ -508,6 +528,12 @@ function structuralInSentence(text, terms, doc) {
         return span ? extendOverPossessive(text, terms, span) : null
       },
     )
+    collect('knuckles (were|was|are|is) (white|pale)', 'body', 'knuckles', (matched) => {
+      const [first] = matched
+      const last = matched[matched.length - 1]
+      if (!first || !last) return null
+      return extendOverPossessive(text, terms, { start: first.start, end: last.end })
+    })
   }
   if (MOUTH_HINT.test(text)) {
     collect(
@@ -521,7 +547,9 @@ function structuralInSentence(text, terms, doc) {
     )
   }
   if (LEADING_YOU.test(text) && LOCATIVE_COMMA.test(text)) {
-    collect('you #Verb+', 'legal', 'indictment', (matched) => indictmentRange(text, terms, matched))
+    collect('you (#Adverb|#Negative|#Verb)+', 'legal', 'indictment', (matched) =>
+      indictmentRange(text, terms, matched),
+    )
   }
   return found
 }
