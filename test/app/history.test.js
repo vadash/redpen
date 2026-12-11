@@ -627,7 +627,7 @@ test('recutTargets limits the window to the newest recorded messages', () => {
     [12, 11, 10, 9, 8, 7, 6, 5, 4, 3],
   )
   assert.deepEqual(
-    recutTargets(chat, ['lemma:V:file'], 3).map((target) => target.index),
+    recutTargets(chat, ['lemma:V:file'], false, 3).map((target) => target.index),
     [12, 11, 10],
   )
 })
@@ -638,6 +638,28 @@ test('recutTargets intersects a lemma hit via its bare word form', () => {
   assert.deepEqual(
     recutTargets(chat, ['word:file']).map((target) => target.index),
     [1],
+  )
+})
+
+test('recutTargets with restored rechecks every unchanged recorded message in the window', () => {
+  const diverged = recordedMessage('diverged result', [fileHit])
+  diverged.mes = 'hand edited after recording'
+  const chat = [
+    { mes: 'greeting words here' },
+    recordedMessage('result clean', null),
+    recordedMessage('result other', [otherHit]),
+    recordedMessage('result file', [fileHit]),
+    diverged,
+    { mes: 'unrecorded words here' },
+  ]
+  assert.deepEqual(
+    recutTargets(chat, ['lemma:V:file'], true).map((target) => target.index),
+    [3, 2, 1],
+  )
+  // The diverged record still counts toward the window, as in the limit test.
+  assert.deepEqual(
+    recutTargets(chat, ['lemma:V:file'], true, 2).map((target) => target.index),
+    [3],
   )
 })
 

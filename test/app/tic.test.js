@@ -188,6 +188,40 @@ test('keeps only the longest gram when shorter grams share the same reply set', 
   ])
 })
 
+function twoHabitsMessages() {
+  return [
+    { mes: 'Hello.' },
+    { mes: 'Her knuckles turned white today. Silence filled the room.' },
+    { mes: 'His knuckles turn white today. Silence filled the room.' },
+    { mes: 'Her knuckles turning white today. Silence filled the room.' },
+  ]
+}
+
+test('keeps a shorter unrelated gram sharing the same reply set as a longer one', async () => {
+  const keys = (await findTics(twoHabitsMessages())).map((found) => found.key)
+  assert.deepEqual(keys.sort(), ['N:knuckle V:turn white today', 'N:silence V:fill N:room'])
+})
+
+test('a dismissed longest gram does not suppress an unrelated shorter gram', async () => {
+  const rows = await findTics(twoHabitsMessages(), {
+    dismissed: ['N:knuckle V:turn white today'],
+  })
+  assert.ok(rows.some((found) => found.key === 'N:silence V:fill N:room'))
+  assert.ok(!rows.some((found) => found.key === 'N:knuckle V:turn white today'))
+})
+
+test('keeps a sub-gram that occurs in replies its longer gram does not cover', async () => {
+  const messages = [
+    { mes: 'Hello.' },
+    { mes: 'Her knuckles turned white today.' },
+    { mes: 'His knuckles turn white today.' },
+    { mes: 'Her knuckles turning white today.' },
+    { mes: 'Her knuckles turned white.' },
+  ]
+  const keys = (await findTics(messages)).map((found) => found.key)
+  assert.deepEqual(keys.sort(), ['N:knuckle V:turn white', 'N:knuckle V:turn white today'])
+})
+
 test('stops firing once fewer than three occurrences remain in the last ten replies', async () => {
   const messages = [
     { mes: 'Hello.' },

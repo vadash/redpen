@@ -244,19 +244,24 @@ function recordsOf(chat) {
 }
 
 /**
- * Newest recorded messages whose recorded hits used a changed ignore entry,
- * newest first, for re-cutting after an ignore edit. The window counts the
- * newest `limit` eligible messages carrying a record; inside it, messages
- * whose text no longer equals the recorded result (a hand edit) and messages
- * whose hits do not intersect `changedKeys` are skipped. A fingerprint
- * mismatch alone never skips: an ignore edit changes the fingerprint by
- * design, and the recorded original is the re-cut input.
+ * Newest recorded messages to re-cut after an ignore edit, newest first. The
+ * window counts the newest `limit` eligible messages carrying a record;
+ * inside it, messages whose text no longer equals the recorded result (a hand
+ * edit) are skipped. Normally only messages whose hits intersect
+ * `changedKeys` are targets. With `restored` (an ignore entry was removed)
+ * every unchanged recorded message in the window is a target: a message
+ * spared while the entry was ignored carries no hit for it — a clean one has
+ * no hits at all — so hits cannot identify it, and the re-cut itself skips
+ * messages whose result does not change. A fingerprint mismatch alone never
+ * skips: an ignore edit changes the fingerprint by design, and the recorded
+ * original is the re-cut input.
  * @param {ChatMessage[]} chat
  * @param {Iterable<string>} changedKeys
+ * @param {boolean} [restored]
  * @param {number} [limit]
  * @returns {{ index: number, message: ChatMessage, record: HistoryRecord }[]}
  */
-function recutTargets(chat, changedKeys, limit = 10) {
+function recutTargets(chat, changedKeys, restored = false, limit = 10) {
   const changed = new Set(changedKeys)
   /** @type {{ index: number, message: ChatMessage, record: HistoryRecord }[]} */
   const targets = []
@@ -269,7 +274,7 @@ function recutTargets(chat, changedKeys, limit = 10) {
     recorded++
     if (message.mes !== record.result) continue
     const hits = record.cuts.flatMap((cut) => cut.why?.hits ?? [])
-    if (hitsIntersect(hits, changed)) targets.push({ index, message, record })
+    if (restored || hitsIntersect(hits, changed)) targets.push({ index, message, record })
   }
   return targets
 }

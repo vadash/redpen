@@ -88,6 +88,8 @@ let recutBusy = false
 let recutTimer
 /** @type {Set<string>} */
 const recutQueued = new Set()
+/** Set when a queued edit removed an ignore entry: hits then cannot identify targets. */
+let recutRestored = false
 function loadedScorer() {
   scorer ??= (async () => {
     const transformers = await import(TRANSFORMERS)
@@ -241,12 +243,16 @@ function editIgnore(key, gone) {
   settings().ignoredKeys = effectiveKeys(merged)
   context().saveSettingsDebounced()
   void trySave()
-  scheduleRecut([key])
+  scheduleRecut([key], gone)
 }
 
-/** @param {Iterable<string>} changedKeys */
-function scheduleRecut(changedKeys) {
+/**
+ * @param {Iterable<string>} changedKeys
+ * @param {boolean} [restored] an entry was removed from the ignore list
+ */
+function scheduleRecut(changedKeys, restored = false) {
   for (const key of changedKeys) recutQueued.add(key)
+  if (restored) recutRestored = true
   clearTimeout(recutTimer)
   recutTimer = setTimeout(() => {
     recutTimer = undefined
@@ -271,58 +277,54 @@ async function runSequentially(items, step, at = 0) {
 
 /**
  * Drain queued ignore edits into re-cuts. Keys queued while a pass runs are
- * picked up by the drain recursion, so no edit is lost to the busy guard. A
- * batch aborted by a chat change or a failure is requeued and the timer
- * re-armed, so its keys retry after the debounce instead of stranding.
+ * picked up by the drain recursion, so no edit is lost to the busy guard. The
+ * snapshot batch is dropped, never requeued, when it fails or the chat
+ * changes under it: re-arming it would toast an error every second forever,
+ * and its keys belong to the previous chat. A failed batch is reported once;
+ * the next ignore edit schedules a fresh pass.
  */
 async function recutRecent() {
   if (recutBusy) return
   recutBusy = true
   try {
-    await drainRecutQueue(chatEpoch)
+    await drainRecutQueue()
   } finally {
     recutBusy = false
   }
 }
 
-/** @param {number} epoch */
-async function drainRecutQueue(epoch) {
-  if (epoch !== chatEpoch || recutQueued.size === 0) {
-    if (recutQueued.size > 0) scheduleRecut([])
-    return
-  }
+async function drainRecutQueue() {
+  if (recutQueued.size === 0) return
+  const epoch = chatEpoch
   const keys = [...recutQueued]
+  const restored = recutRestored
   recutQueued.clear()
+  recutRestored = false
   try {
-    await recutKeys(keys, epoch)
+    await recutKeys(keys, epoch, restored)
   } catch (error) {
-    for (const key of keys) recutQueued.add(key)
     reportError(
       error,
       'Redpen could not re-cut recent messages:',
       'Redpen could not re-cut recent messages.',
     )
-    scheduleRecut([])
-    return
   }
-  if (epoch !== chatEpoch) {
-    for (const key of keys) recutQueued.add(key)
-    scheduleRecut([])
-    return
-  }
-  return drainRecutQueue(epoch)
+  return drainRecutQueue()
 }
 
 /**
- * Re-run recent recorded messages that used a changed entry, from each
- * recorded original, under current settings.
+ * Re-run recent recorded messages that used a changed entry — or, with
+ * `restored`, every unchanged recorded message in the window, since a message
+ * spared while the entry was ignored has no hit for it — from each recorded
+ * original, under current settings.
  * @param {string[]} changedKeys
  * @param {number} epoch
+ * @param {boolean} [restored]
  */
-async function recutKeys(changedKeys, epoch) {
+async function recutKeys(changedKeys, epoch, restored = false) {
   const options = settings()
   if (!options.enabled) return
-  const targets = recutTargets(context().chat, changedKeys)
+  const targets = recutTargets(context().chat, changedKeys, restored)
   if (targets.length === 0) return
   const score = await loadedScorer()
   if (epoch !== chatEpoch) return
@@ -1072,6 +1074,10 @@ async function init() {
     })
   eventSource.on(eventTypes.CHAT_CHANGED, () => {
     chatEpoch++
+    // Queued ignore edits belong to the chat they were made in; a pass for
+    // the previous chat must not run against this one's records.
+    recutQueued.clear()
+    recutRestored = false
     syncIgnoreReplicas()
     renderIgnoreRows()
     if (batchRunning) chatChanged = true

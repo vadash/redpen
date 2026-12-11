@@ -40,7 +40,6 @@
  * @property {Set<string>} surfaceForms
  * @property {string} example
  * @property {number} lastReply
- * @property {string} setKey
  * @property {boolean} whole
  */
 
@@ -292,7 +291,6 @@ async function collectOccurrences(messages, indexes, opaqueTags) {
             surfaceForms: new Set(),
             example: '',
             lastReply: at,
-            setKey: '',
             whole: gram.whole,
           }
           found.set(gram.key, occurrence)
@@ -410,42 +408,47 @@ function listedMatchers(listed) {
 }
 
 /**
- * Prunes each candidate to the longest gram sharing its reply set, drops
- * suppressed rows, and sorts by count, then most recent reply.
+ * Drops suppressed candidates, then prunes a candidate only when a surviving
+ * longer candidate covers every reply it occurs in and contains its key as a
+ * contiguous token slice. A shorter unrelated habit on the same replies
+ * survives, and a dismissed, adopted, or listed longer gram suppresses
+ * nothing. Sorts by count, then most recent reply.
  * @param {Occurrence[]} candidates
  * @param {TicOptions} options
  * @returns {TicRow[]}
  */
 function rowsFrom(candidates, options) {
-  /** @type {Map<string, number>} */
-  const longestBySet = new Map()
-  for (const occurrence of candidates) {
-    occurrence.setKey = [...occurrence.replies].sort((a, b) => a - b).join(',')
-    const longest = longestBySet.get(occurrence.setKey) ?? 0
-    if (occurrence.length > longest) longestBySet.set(occurrence.setKey, occurrence.length)
-  }
   const dismissed = new Set(options.dismissed ?? [])
   const adopted = new Set(options.adopted ?? [])
   const listed = new Set([...(options.listed ?? [])].map((entry) => entry.toLowerCase()))
   const { listedPatterns, plainPattern } = listedMatchers(options.listed ?? [])
+  const survivors = candidates.filter(
+    (occurrence) =>
+      !dismissed.has(occurrence.key) &&
+      !adopted.has(occurrence.key) &&
+      !listed.has(occurrence.phrase.toLowerCase()) &&
+      !(
+        plainPattern &&
+        [occurrence.phrase, ...occurrence.surfaceForms].some((form) =>
+          plainPattern.test(form.replace(WHITESPACE_RUN, ' ')),
+        )
+      ) &&
+      !listedPatterns.some((pattern) =>
+        [occurrence.phrase, ...occurrence.surfaceForms].some((form) => pattern.test(form)),
+      ) &&
+      !listed.has(adoptionEntry(occurrence.surfaceForms).toLowerCase()),
+  )
   /** @type {TicRow[]} */
-  const rows = candidates
-    .filter((occurrence) => occurrence.length === longestBySet.get(occurrence.setKey))
+  const rows = survivors
     .filter(
       (occurrence) =>
-        !dismissed.has(occurrence.key) &&
-        !adopted.has(occurrence.key) &&
-        !listed.has(occurrence.phrase.toLowerCase()) &&
-        !(
-          plainPattern &&
-          [occurrence.phrase, ...occurrence.surfaceForms].some((form) =>
-            plainPattern.test(form.replace(WHITESPACE_RUN, ' ')),
-          )
-        ) &&
-        !listedPatterns.some((pattern) =>
-          [occurrence.phrase, ...occurrence.surfaceForms].some((form) => pattern.test(form)),
-        ) &&
-        !listed.has(adoptionEntry(occurrence.surfaceForms).toLowerCase()),
+        !survivors.some(
+          (other) =>
+            other !== occurrence &&
+            other.length > occurrence.length &&
+            ` ${other.key} `.includes(` ${occurrence.key} `) &&
+            [...occurrence.replies].every((reply) => other.replies.has(reply)),
+        ),
     )
     .map((occurrence) => ({
       key: occurrence.key,
