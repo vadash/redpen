@@ -11,11 +11,13 @@
 /** @typedef {import('./types.js').ScorchContext} ScorchContext */
 /** @typedef {import('./types.js').Matcher} Matcher */
 
+import { lemmaKey, normalizeWordKey, patternKey, tropeKey, wordKey } from './ignore-store.js'
 import { builtinWords, escapeLiteral, regexOf, splitList, structuralPacks } from './lists.js'
 import { LANES, parseMarkup } from './markup.js'
 import { analyzeSentences, entryLemmas } from './pos.js'
 import { pieces, sentences } from './text.js'
 const SINGLE_WORD = /^[\p{L}\p{N}]+$/u
+const LEMMA_PREFIX = /^[NV]:/u
 /**
  * Whether [start, end) lies inside a label range. The end must stay
  * before the label end, so a match reaching the colon is not excluded.
@@ -45,7 +47,7 @@ function matchers(words) {
   const plain = []
   for (const word of unique) {
     const pattern = regexOf(word)
-    if (pattern) found.push({ pattern, source: 'regex' })
+    if (pattern) found.push({ pattern, source: 'regex', entry: word })
     else plain.push(word)
   }
   if (plain.length > 0) {
@@ -78,26 +80,76 @@ function lemmaEntrySet(masked, words, found) {
   return entryLemmas(eligible)
 }
 /**
- * Adds `candidates` to `matches` in place, skipping spans already present and spans inside a label. A candidate `lemma` rides along on lemma matches; structural spans carry none.
+ * Adds `candidates` to `matches` in place, skipping spans inside a label.
+ * Lemma candidates keep span precedence, because a lemma is one list entry
+ * reached by inflection and a surface hit on the same span already carries
+ * that entry. Other sources dedupe by span and entry, so distinct entries
+ * on one span both survive. A candidate `lemma` rides along on lemma
+ * matches; structural candidates carry their trope entry.
  * @param {ReadonlyArray<ReadonlyRange>} labels
  * @param {Match[]} matches
- * @param {ReadonlyArray<{ start: number, end: number, lemma?: string }>} candidates
+ * @param {ReadonlyArray<{ start: number, end: number, lemma?: string, entry?: string }>} candidates
  * @param {MatchSource} source
  * @returns {void}
  */
 function addMatches(labels, matches, candidates, source) {
-  const seen = new Set(matches.map((match) => `${match.start}:${match.end}`))
+  const seenSpans = new Set(matches.map((match) => `${match.start}:${match.end}`))
+  const seenEntries = new Set(
+    matches
+      .filter((match) => match.entry)
+      .map((match) => `${match.start}:${match.end}:${match.entry}`),
+  )
   for (const candidate of candidates) {
-    const key = `${candidate.start}:${candidate.end}`
-    if (seen.has(key) || insideLabel(labels, candidate.start, candidate.end)) continue
-    seen.add(key)
+    const entry =
+      candidate.entry ??
+      (source === 'lemma' && candidate.lemma ? lemmaKey(candidate.lemma) : undefined)
+    const spanKey = `${candidate.start}:${candidate.end}`
+    const entryKey = entry ? `${spanKey}:${entry}` : spanKey
+    if (insideLabel(labels, candidate.start, candidate.end)) continue
+    if (source === 'lemma' ? seenSpans.has(spanKey) : seenEntries.has(entryKey)) continue
+    seenSpans.add(spanKey)
+    seenEntries.add(entryKey)
     matches.push({
       start: candidate.start,
       end: candidate.end,
       source,
+      ...(entry ? { entry } : {}),
       ...(candidate.lemma ? { lemma: candidate.lemma } : {}),
     })
   }
+}
+
+/**
+ * Whether `ignored` holds any candidate key for `match`, so a match drops
+ * before decisions and guards ever see it. A bare word key also counts for
+ * lemma hits on that lemma, since a settings-typed word need not know
+ * which source produced the hit.
+ * @param {Match} match
+ * @param {string} surface
+ * @param {ReadonlySet<string>} ignored
+ * @returns {boolean}
+ */
+function matchIgnored(match, surface, ignored) {
+  if (ignored.size === 0) return false
+  /** @type {string[]} */
+  const keys = [match.entry ?? '']
+  if (match.source === 'lemma' && match.lemma) {
+    const bare = match.lemma.replace(LEMMA_PREFIX, '')
+    keys.push(
+      match.lemma,
+      wordKey(bare),
+      normalizeWordKey(bare),
+      wordKey(surface),
+      normalizeWordKey(surface),
+    )
+  } else if (match.source === 'regex' && match.entry?.startsWith('pattern:')) {
+    keys.push(match.entry.slice('pattern:'.length))
+  } else if (match.source === 'structural' && match.entry?.startsWith('trope:')) {
+    keys.push(match.entry.slice('trope:'.length))
+  } else {
+    keys.push(normalizeWordKey(surface))
+  }
+  return keys.some((key) => key !== '' && ignored.has(key))
 }
 
 /**
@@ -122,19 +174,27 @@ async function scorchContext(text, settings) {
   // colon or runs past it, e.g. `Count: three`, is an intentional pattern.
   const foundMatches = patterns
     .flatMap((matcher) =>
-      [...masked.matchAll(matcher.pattern)].map((match) => ({
-        start: match.index,
-        end: match.index + match[0].length,
-        source: matcher.source,
-      })),
+      [...masked.matchAll(matcher.pattern)].map((match) => {
+        const start = match.index
+        const end = start + match[0].length
+        return {
+          start,
+          end,
+          source: matcher.source,
+          entry:
+            matcher.source === 'regex' && matcher.entry
+              ? patternKey(matcher.entry)
+              : wordKey(masked.slice(start, end)),
+        }
+      }),
     )
     .filter((match) => match.end > match.start && !insideLabel(labels, match.start, match.end))
   /** @type {Set<string>} */
-  const seenSpans = new Set()
+  const seenEntries = new Set()
   const matches = foundMatches.filter((match) => {
-    const key = `${match.start}:${match.end}`
-    if (seenSpans.has(key)) return false
-    seenSpans.add(key)
+    const key = `${match.start}:${match.end}:${match.entry}`
+    if (seenEntries.has(key)) return false
+    seenEntries.add(key)
     return true
   })
   const found = pieces(masked).filter((piece) => piece.word)
@@ -165,8 +225,21 @@ async function scorchContext(text, settings) {
       tagged.filter((piece) => entry.has(piece.lemma)),
       'lemma',
     )
-  if (needStructural) addMatches(labels, matches, structural, 'structural')
-  if (matches.length === 0) return null
+  if (needStructural)
+    addMatches(
+      labels,
+      matches,
+      structural.map((span) => ({
+        ...span,
+        entry: span.trope ? tropeKey(span.trope) : wordKey(masked.slice(span.start, span.end)),
+      })),
+      'structural',
+    )
+  const ignored = new Set(settings.ignoredKeys ?? [])
+  const kept = matches.filter(
+    (match) => !matchIgnored(match, masked.slice(match.start, match.end), ignored),
+  )
+  if (kept.length === 0) return null
 
   return {
     masked,
@@ -175,7 +248,7 @@ async function scorchContext(text, settings) {
     opaqueRanges: lane.opaqueRanges,
     cappedRanges: lane.cappedRanges,
     quotes: lane.quotes,
-    matches,
+    matches: kept,
     found: tagged,
     fallback: settings.scorchFallback,
     guarded: lane.guarded,

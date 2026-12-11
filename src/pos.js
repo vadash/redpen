@@ -27,7 +27,7 @@ let loading = null
 // Variable specifier on purpose — a literal pulls the vendored build into tsc's program.
 /** @type {string} */
 const COMPROMISE_PATH = '../3rdparty/compromise-14.21.0.mjs'
-/** @typedef {{ start: number, end: number, kind?: 'legal' | 'body' }} MatchRange */
+/** @typedef {{ start: number, end: number, kind?: 'legal' | 'body', trope?: string }} MatchRange */
 
 /**
  * Sole importer of the vendored compromise build. The import runs on first
@@ -504,7 +504,12 @@ function analyzeSlice(nlp, slice, structural = true) {
 function pushStructural(cached, structural, packs, offset) {
   for (const span of cached.structural) {
     if (span.kind && packs[span.kind] === false) continue
-    structural.push({ start: span.start + offset, end: span.end + offset, kind: span.kind })
+    structural.push({
+      start: span.start + offset,
+      end: span.end + offset,
+      kind: span.kind,
+      ...(span.trope ? { trope: span.trope } : {}),
+    })
   }
 }
 /**

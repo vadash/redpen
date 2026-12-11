@@ -1,0 +1,225 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { DEFAULTS, fingerprintOf } from '../src/cut.js'
+import {
+  effectiveKeys,
+  lemmaKey,
+  mergeIgnore,
+  normalizeWordKey,
+  patternKey,
+  stampEntry,
+  tropeKey,
+  wordKey,
+} from '../src/ignore-store.js'
+import { assertSpanInvariant, scorch } from './scorer.js'
+
+test('mergeIgnore keeps the newer stamp per key and gone wins a tie', () => {
+  const a = { 'word:file': { gone: false, ts: 1 }, 'word:smell': { gone: true, ts: 5 } }
+  const b = { 'word:file': { gone: true, ts: 2 }, 'word:smell': { gone: false, ts: 3 } }
+  assert.deepEqual(mergeIgnore(a, b), {
+    'word:file': { gone: true, ts: 2 },
+    'word:smell': { gone: true, ts: 5 },
+  })
+  assert.deepEqual(mergeIgnore({ k: { gone: false, ts: 7 } }, { k: { gone: true, ts: 7 } }), {
+    k: { gone: true, ts: 7 },
+  })
+  assert.deepEqual(mergeIgnore({ k: { gone: true, ts: 7 } }, { k: { gone: false, ts: 7 } }), {
+    k: { gone: true, ts: 7 },
+  })
+})
+
+test('mergeIgnore does not mutate its inputs', () => {
+  const a = { k: { gone: false, ts: 1 } }
+  const b = { k: { gone: true, ts: 2 }, j: { gone: false, ts: 1 } }
+  const merged = mergeIgnore(a, b)
+  merged.k.gone = false
+  merged.j.gone = true
+  assert.deepEqual(a, { k: { gone: false, ts: 1 } })
+  assert.deepEqual(b, { k: { gone: true, ts: 2 }, j: { gone: false, ts: 1 } })
+})
+
+test('effectiveKeys returns only keys stamped not gone', () => {
+  assert.deepEqual(
+    effectiveKeys({
+      'word:file': { gone: false, ts: 1 },
+      'word:smell': { gone: true, ts: 2 },
+      'trope:goldfish': { gone: false, ts: 3 },
+    }).sort(),
+    ['trope:goldfish', 'word:file'],
+  )
+  assert.deepEqual(effectiveKeys({}), [])
+})
+
+test('stampEntry returns a new map stamped at the given time', () => {
+  const before = { 'word:file': { gone: false, ts: 1 } }
+  const after = stampEntry(before, 'word:file', true, 9)
+  assert.deepEqual(after, { 'word:file': { gone: true, ts: 9 } })
+  assert.deepEqual(before, { 'word:file': { gone: false, ts: 1 } })
+  const now = stampEntry(before, 'word:smell', false)
+  assert.equal(now['word:smell'].gone, false)
+  assert.ok(now['word:smell'].ts > 0)
+})
+
+test('key constructors normalize words and keep patterns exact', () => {
+  assert.equal(normalizeWordKey('  File’D   Away\tToday '), "file'd away today")
+  assert.equal(wordKey('FILE’D'), "word:file'd")
+  assert.equal(lemmaKey('V:File'), 'lemma:V:file')
+  assert.equal(lemmaKey('n:CLAUSES'), 'lemma:N:clauses')
+  assert.equal(patternKey('/Balance Struck/iu'), 'pattern:/Balance Struck/iu')
+  assert.equal(patternKey('  /smelled/  '), 'pattern:/smelled/')
+  assert.equal(tropeKey('goldfish'), 'trope:goldfish')
+})
+
+test('fingerprintOf includes the ignore keys and the default is empty', () => {
+  assert.deepEqual(DEFAULTS.ignoredKeys, [])
+  assert.notEqual(fingerprintOf({ ignoredKeys: ['word:file'] }), fingerprintOf({}))
+  assert.equal(
+    fingerprintOf({ ignoredKeys: ['word:file', 'word:file'] }),
+    fingerprintOf({ ignoredKeys: ['word:file'] }),
+  )
+})
+
+test('hits carry their entry for word, lemma, regex, and structural sources', async () => {
+  const word = await scorch('like a legal gray area', { customWords: 'legal' })
+  assert.deepEqual(word.cuts[0]?.why?.hits, [
+    { text: 'legal', source: 'word', entry: 'word:legal' },
+  ])
+
+  const lemma = await scorch('He smelled of ozone today now.', { customWords: 'smell' })
+  assert.deepEqual(lemma.cuts[0]?.why?.hits, [
+    { text: 'smelled', source: 'lemma', lemma: 'V:smell', entry: 'lemma:V:smell' },
+  ])
+
+  const regex = await scorch('He smelled of ozone today now.', { customWords: '/smelled/' })
+  assert.deepEqual(regex.cuts[0]?.why?.hits, [
+    { text: 'smelled', source: 'regex', entry: 'pattern:/smelled/' },
+  ])
+
+  const knuckles = await scorch(
+    'He nods there. His knuckles turned white around the cup. She sits down.',
+    {
+      useDefaultWords: true,
+      customWords: '',
+    },
+  )
+  assert.deepEqual(knuckles.cuts[0]?.why?.hits, [
+    { text: 'His knuckles turned white', source: 'structural', entry: 'trope:knuckles' },
+  ])
+})
+
+test('structural hits carry their trope entry', async () => {
+  const defaults = { useDefaultWords: true, customWords: '' }
+  const cases = [
+    ['Her mouth opens, then closes, then opens again.', 'trope:goldfish'],
+    ['You left the key, on the counter, before noon, at dawn.', 'trope:indictment'],
+  ]
+  for (const [sentence, entry] of cases) {
+    const original = `He nods there. ${sentence} She sits down.`
+    const { text, cuts } = await scorch(original, defaults)
+    assert.equal(text, 'He nods there. She sits down.')
+    const structural = cuts
+      .flatMap((cut) => cut.why?.hits ?? [])
+      .find((hit) => hit.source === 'structural')
+    assert.equal(structural?.entry, entry)
+  }
+})
+
+test('two entries on one span both survive as hits', async () => {
+  const original = 'like a legal gray area today now'
+  const { cuts } = await scorch(original, { customWords: ['legal', '/legal/'] })
+  assert.equal(cuts.length, 1)
+  assert.deepEqual((cuts[0]?.why?.hits ?? []).map((hit) => hit.entry).sort(), [
+    'pattern:/legal/',
+    'word:legal',
+  ])
+  assertSpanInvariant(original, cuts)
+})
+
+const WORKED = 'She filed it away, balance struck, and said nothing. She sits down today now.'
+const workedSettings = {
+  customWords: ['file', '/balance struck/'],
+}
+
+test('worked example: no ignore cuts on the lemma and the pattern', async () => {
+  const { text, cuts } = await scorch(WORKED, workedSettings)
+  assert.equal(text, 'She sits down today now.')
+  assert.deepEqual(
+    (cuts[0]?.why?.hits ?? []).map((hit) => hit.entry),
+    ['lemma:V:file', 'pattern:/balance struck/'],
+  )
+  assertSpanInvariant(WORKED, cuts)
+})
+
+test('ignoring the lemma key drops only the lemma hit', async () => {
+  const { text, cuts } = await scorch(WORKED, { ...workedSettings, ignoredKeys: ['lemma:V:file'] })
+  assert.equal(text, 'She filed it away, and said nothing. She sits down today now.')
+  assert.deepEqual(
+    cuts.flatMap((cut) => cut.why?.hits ?? []).map((hit) => hit.entry),
+    ['pattern:/balance struck/'],
+  )
+})
+
+test('ignoring the bare word drops the lemma hit for that lemma', async () => {
+  for (const ignoredKeys of [['word:file'], ['file'], ['V:file']]) {
+    const { text, cuts } = await scorch(WORKED, { ...workedSettings, ignoredKeys })
+    assert.equal(text, 'She filed it away, and said nothing. She sits down today now.')
+    assert.deepEqual(
+      cuts.flatMap((cut) => cut.why?.hits ?? []).map((hit) => hit.entry),
+      ['pattern:/balance struck/'],
+    )
+  }
+})
+
+test('ignoring the pattern key drops only the pattern hit', async () => {
+  const { text, cuts } = await scorch(WORKED, {
+    ...workedSettings,
+    ignoredKeys: ['pattern:/balance struck/'],
+  })
+  assert.equal(text, 'She sits down today now.')
+  assert.deepEqual(
+    cuts.flatMap((cut) => cut.why?.hits ?? []).map((hit) => hit.entry),
+    ['lemma:V:file'],
+  )
+})
+
+test('a bare word ignore also drops word-source hits on that surface', async () => {
+  const original = 'She can smell the ozone in the room today now.'
+  const plain = await scorch(original, { customWords: 'smell' })
+  assert.ok((plain.cuts[0]?.why?.hits ?? []).length > 0)
+  for (const ignoredKeys of [['word:smell'], ['smell']]) {
+    const { text, cuts } = await scorch(original, { customWords: 'smell', ignoredKeys })
+    assert.equal(text, original)
+    assert.deepEqual(cuts, [])
+  }
+})
+
+test('ignoring a word key leaves other entries cutting', async () => {
+  const original = 'like a legal gray area today now'
+  const { text, cuts } = await scorch(original, {
+    customWords: 'legal',
+    ignoredKeys: ['word:other'],
+  })
+  assert.notEqual(text, original)
+  assert.equal(cuts.length, 1)
+})
+
+test('ignoring a trope key spares that structural sentence', async () => {
+  const original = 'He nods there. His knuckles turned white around the cup. She sits down.'
+  const { text, cuts } = await scorch(original, {
+    useDefaultWords: true,
+    customWords: '',
+    ignoredKeys: ['trope:knuckles'],
+  })
+  assert.equal(text, original)
+  assert.deepEqual(cuts, [])
+})
+
+test('ignoring the raw pattern string drops the regex hit', async () => {
+  const original = 'He smelled of ozone today now.'
+  const { text, cuts } = await scorch(original, {
+    customWords: '/smelled/',
+    ignoredKeys: ['/smelled/'],
+  })
+  assert.equal(text, original)
+  assert.deepEqual(cuts, [])
+})

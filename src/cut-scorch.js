@@ -464,7 +464,7 @@ function coversAll(ranges, pieces) {
 }
 
 /**
- * Why payload for one merged scorch range: matches overlapping it dedupe by span (first registration wins), read in span order, and guards union in report order.
+ * Why payload for one merged scorch range: matches overlapping it dedupe by span and entry (first registration wins), read in span order, and guards union in report order.
  * @param {ScorchDecision[]} planned
  * @param {string} text
  * @param {number} start
@@ -483,7 +483,7 @@ function whyFor(planned, text, start, end, surface = (from, to) => text.slice(fr
   for (const entry of contributors) {
     for (const match of entry.matches) {
       if (match.end <= start || match.start >= end) continue
-      const key = `${match.start}:${match.end}`
+      const key = `${match.start}:${match.end}:${match.entry ?? ''}`
       if (seen.has(key)) continue
       seen.add(key)
       inside.push(match)
@@ -495,6 +495,7 @@ function whyFor(planned, text, start, end, surface = (from, to) => text.slice(fr
     hits: inside.map((match) => ({
       text: surface(match.start, match.end),
       source: match.source ?? 'word',
+      ...(match.entry ? { entry: match.entry } : {}),
       ...(match.lemma ? { lemma: match.lemma } : {}),
     })),
     verdict: contributors.some((entry) => entry.whole) ? 'whole' : 'partial',

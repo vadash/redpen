@@ -14,7 +14,7 @@
  * @property {string[]} tags
  * @property {string} key
  */
-/** @typedef {{ start: number, end: number, kind?: 'legal' | 'body' }} MatchRange */
+/** @typedef {{ start: number, end: number, kind?: 'legal' | 'body', trope?: string }} MatchRange */
 
 const OPEN_FORM = /^(?:re)?open(?:s|ed|ing)?$/u
 const CLOSE_FORM = /^clos(?:e|es|ed|ing)$/u
@@ -448,16 +448,17 @@ function structuralInSentence(text, terms, doc) {
   const byKey = new Map(terms.map((term) => [term.key, term]))
   /** @type {MatchRange[]} */
   const found = []
-  const collect = (pattern, kind, mapper) => {
+  const collect = (pattern, kind, trope, mapper) => {
     for (const matched of matchTermLists(doc.match(pattern), byKey)) {
       const span = mapper(matched)
-      if (span) found.push({ ...span, kind })
+      if (span) found.push({ ...span, kind, trope })
     }
   }
   if (KNUCKLES_HINT.test(text)) {
     collect(
       'knuckles that? (turn|turned|turning|go|went|bleach|blanched) white',
       'body',
+      'knuckles',
       (matched) =>
         extendOverPossessive(text, terms, {
           start: /** @type {Term} */ (matched[0]).start,
@@ -466,13 +467,13 @@ function structuralInSentence(text, terms, doc) {
     )
   }
   if (MOUTH_HINT.test(text)) {
-    collect('(mouth|lips|jaw) (that|#Adverb)* #Verb+', 'body', (matched) => {
+    collect('(mouth|lips|jaw) (that|#Adverb)* #Verb+', 'body', 'goldfish', (matched) => {
       const span = goldfishRange(terms, matched)
       return span ? extendOverPossessive(text, terms, span) : null
     })
   }
   if (LEADING_YOU.test(text) && LOCATIVE_COMMA.test(text)) {
-    collect('you #Verb+', 'legal', (matched) => indictmentRange(text, terms, matched))
+    collect('you #Verb+', 'legal', 'indictment', (matched) => indictmentRange(text, terms, matched))
   }
   return found
 }

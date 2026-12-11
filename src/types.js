@@ -42,6 +42,7 @@
  * @property {number} scorchFallback
  * @property {boolean} useDefaultWords
  * @property {string | string[]} customWords
+ * @property {string[]} [ignoredKeys] Effective ignore keys in the ignore-store key formats; unset counts as empty.
  * @property {string | string[]} [opaqueTags] Explicit effective list (direct API); stored settings use the two fields below instead.
  * @property {boolean} [useDefaultOpaqueTags]
  * @property {string | string[]} [customOpaqueTags]
@@ -58,10 +59,16 @@
  * @property {number} score
  * @property {Range[]} ranges
  * @typedef {'word' | 'lemma' | 'regex' | 'structural'} MatchSource
+
+ * @typedef {Object} IgnoreEntry
+ * @property {boolean} gone
+ * @property {number} ts
+ * @typedef {Record<string, IgnoreEntry>} IgnoreMap
  * @typedef {Object} Match
  * @property {number} start
  * @property {number} end
  * @property {MatchSource} [source] How the match was found; unset on range-only stand-ins built inside verdicts.
+ * @property {string} [entry] Primary ignore key for this match.
  * @property {string} [lemma] Typed piece lemma, present only on lemma matches.
  * @typedef {Object} ScorchDecision
  * @property {boolean} whole
@@ -84,10 +91,12 @@
  * @property {boolean} whole Sentence verdict: the removed share passes the fallback fraction (a comma-clause trim exempted), or the remnant fails a floor, dangles, or strands a verb.
  * @typedef {Object} Matcher
  * @property {RegExp} pattern
+ * @property {string} [entry] Exact list entry as written; present on regex matchers.
  * @property {MatchSource} source
  * @typedef {Object} WhyHit
  * @property {string} text
  * @property {string} source
+ * @property {string} [entry] Primary ignore key that produced this hit.
  * @property {string} [lemma]
  * @typedef {Object} ScorchWhy
  * @property {WhyHit[]} hits
