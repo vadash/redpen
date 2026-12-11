@@ -29,7 +29,37 @@ import {
   sentenceRange,
   tailRange,
 } from './cut-text.js'
-import { offsetSpan, restoreSpan } from '../core/spans.js'
+
+/**
+ * `span` rebased by `offset`: a body-relative span in the coordinates of
+ * the text the body was sliced from.
+ * @param {Span} span
+ * @param {number} offset
+ * @returns {Span}
+ */
+function offsetSpan(span, offset) {
+  return { start: span.start + offset, end: span.end + offset }
+}
+
+/**
+ * Span in remainder coordinates (a body with `[gapStart, gapEnd)` removed)
+ * back in body coordinates, or null when the span straddles the gap joint
+ * or starts before the gap ends, because either shape would swallow the
+ * gap itself.
+ * @param {Span} span
+ * @param {number} gapStart
+ * @param {number} gapEnd
+ * @returns {Span | null}
+ */
+function restoreSpan(span, gapStart, gapEnd) {
+  const gap = gapEnd - gapStart
+  /** @param {number} at */
+  const toBody = (at) => (at < gapStart ? at : at + gap)
+  const straddles = span.start < gapStart && span.end > gapStart
+  const restored = { start: toBody(span.start), end: toBody(span.end) }
+  if (straddles || restored.start < gapEnd || restored.end <= restored.start) return null
+  return restored
+}
 
 const SPAN_FLOOR = 0.5
 const STILL_SLOP = 0.7

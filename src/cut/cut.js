@@ -5,14 +5,100 @@
 /** @typedef {import('../core/types.js').Settings} Settings */
 /** @typedef {import('../core/types.js').ModelDecision} ModelDecision */
 /** @typedef {import('../core/types.js').Cut} Cut */
+/**
+ * @typedef {Object} KeptSegment
+ * @property {number} origStart
+ * @property {number} interStart
+ * @property {number} interEnd
+ */
 
 import { clean, lowercaseAfter, tidy, trailingQuote } from './cut-text.js'
 import { modelCuts } from './cut-model.js'
 import { plan } from './cut-scorch.js'
 import { effectiveOpaqueTags, splitList } from '../lists/lists.js'
 import { pruneEmptyTags, removeRanges } from '../core/markup.js'
-import { mapSpans, originalSurface, shiftedIndex } from '../core/spans.js'
 import { HAS_WORD, mergeRanges } from '../core/text.js'
+/**
+ * Index of original position `at` in the text with `dropped` removed.
+ * Removal keeps markup bytes inside a range, so only dropped ranges
+ * ending at or before `at` shift it.
+ * @param {Range[]} dropped
+ * @param {number} at
+ * @returns {number}
+ */
+function shiftedIndex(dropped, at) {
+  let shift = 0
+  for (const [from, to] of dropped) if (to <= at) shift += to - from
+  return at - shift
+}
+
+/**
+ * Ranges indexing the text with `dropped` removed, back in original
+ * coordinates. Removal holds markup bytes in place even inside a
+ * dropped range, so kept segments follow the ranges actually dropped.
+ * Range ends map inclusively, so an end on a segment joint stays with
+ * the segment it closes.
+ * @param {string} text
+ * @param {Range[]} dropped
+ * @param {Range[]} intermediateRanges
+ * @returns {Range[]}
+ */
+function mapSpans(text, dropped, intermediateRanges) {
+  if (intermediateRanges.length === 0) return []
+  if (dropped.length === 0) return mergeRanges(intermediateRanges)
+  /** @type {KeptSegment[]} */
+  const segments = []
+  let origAt = 0
+  let interAt = 0
+  for (const [start, end] of dropped) {
+    if (start > origAt)
+      segments.push({
+        origStart: origAt,
+        interStart: interAt,
+        interEnd: interAt + (start - origAt),
+      })
+    interAt += start - origAt
+    origAt = end
+  }
+  if (origAt < text.length)
+    segments.push({
+      origStart: origAt,
+      interStart: interAt,
+      interEnd: interAt + (text.length - origAt),
+    })
+  /**
+   * @param {number} at
+   * @param {boolean} inclusive
+   * @returns {number}
+   */
+  const mapAt = (at, inclusive) => {
+    for (const segment of segments) {
+      if (inclusive ? at <= segment.interEnd : at < segment.interEnd)
+        return segment.origStart + (at - segment.interStart)
+    }
+    return text.length
+  }
+  return mergeRanges(
+    intermediateRanges.map(
+      ([start, end]) => /** @type {Range} */ ([mapAt(start, false), mapAt(end, true)]),
+    ),
+  )
+}
+
+/**
+ * Slicer for ranges indexing the text with `dropped` removed: slices the
+ * original text, so casing a removal in the intermediate text cannot
+ * change the hit text.
+ * @param {string} text
+ * @param {Range[]} dropped
+ * @returns {(start: number, end: number) => string}
+ */
+function originalSurface(text, dropped) {
+  return (start, end) => {
+    const [mapped] = mapSpans(text, dropped, /** @type {Range[]} */ ([[start, end]]))
+    return mapped ? text.slice(mapped[0], mapped[1]) : ''
+  }
+}
 /**
  * One report entry for `span`: `removed` is the trimmed original slice, so slice(span) reconciles with `removed` up to surrounding whitespace.
  * @param {string} text
