@@ -243,7 +243,7 @@ const PLAIN_CASES = [
   ['part1 keep-word', 'bureaucracy', 'The bureaucracy behind the counter moved slowly.'],
   ['part1 keep-word', 'dossier', 'Her dossier lay open on the desk.'],
   ['part1 keep-word', 'spreadsheet', 'The spreadsheet filled the whole screen.'],
-  ['part1 keep-word', 'footnote', 'The footnote sat at the bottom of the page.'],
+  ['part1 keep-word', 'imbalance', 'The imbalance in the columns showed at once.'],
   ['part2 keep-word', 'strikethrough', 'The strikethrough ran through his name.'],
   ['part2 keep-word', 'subledger', 'The subledger balanced to the penny.'],
   ['part2 keep-word', 'voucher', 'He kept the voucher in his pocket.'],
@@ -278,14 +278,13 @@ for (const [group, entry, sentence] of PLAIN_CASES) {
   })
 }
 
-// Trap-form exactness: filed/logged/balance are plain entries whose bases
+// Trap-form exactness: filed/logged are plain entries whose bases
 // are traps in src/pos.js, so they match exactly and never lemmatize. The
 // exact forms cut; inflections that are not themselves plain entries —
-// file, log, balances — must not cut via the lemma lane.
+// file, log, balances, and the trimmed everyday `balance` — must not cut.
 const TRAP_EXACT_CASES = [
   ['filed', 'She filed the letter without reading it.'],
   ['logged', 'He logged the call in the book.'],
-  ['balance', 'She checked the balance twice before paying.'],
 ]
 
 for (const [entry, sentence] of TRAP_EXACT_CASES) {
@@ -302,6 +301,7 @@ const TRAP_INFLECTION_CASES = [
   ['file', 'She will file the papers tomorrow morning.'],
   ['log', 'He made a log of the trip in his notebook.'],
   ['balances', 'She balances the checkbook every Sunday morning.'],
+  ['balance', 'She checked the balance twice before paying.'],
 ]
 
 for (const [form, sentence] of TRAP_INFLECTION_CASES) {
