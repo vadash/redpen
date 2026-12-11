@@ -14,7 +14,6 @@
 /** @typedef {import('../core/types.js').AnnotatedPiece} AnnotatedPiece */
 /** @typedef {import('../core/types.js').ScorchDecision} ScorchDecision */
 /** @typedef {import('../core/types.js').Match} Match */
-/** @typedef {import('../core/types.js').ScorchContext} ScorchContext */
 /** @typedef {import('../core/types.js').ModelDecision} ModelDecision */
 /** @typedef {{ kind: 'sentence', score: number } | { kind: 'tail' | 'head', score: number, start: number, end: number } | { kind: 'both', score: number, head: { start: number, end: number }, tail: { start: number, end: number } }} SentenceDecision */
 /** @typedef {import('../core/types.js').ReadonlyRange} ReadonlyRange */
@@ -23,7 +22,7 @@ import { CLOSING_QUOTES, LANES, OPENING_QUOTES, parseMarkup } from '../core/mark
 import { HAS_WORD, mergeRanges, sentences } from '../core/text.js'
 import { analyzeSentences } from '../scorch/pos.js'
 import { overlapsGuarded } from './cut-text.js'
-import { MIN_WORDS_KEPT } from '../scorch/scorch-guards.js'
+import { MIN_WORDS_KEPT } from './cut-scorch.js'
 
 /**
  * `span` rebased by `offset`: a body-relative span in the coordinates of

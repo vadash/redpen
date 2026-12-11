@@ -80,15 +80,6 @@
  * @property {number} keptPieces
  * @property {number} keptContent
  * @property {boolean} fractionHit
- * @typedef {Object} PartialVerdict
- * @property {Remnant} counts Kept pieces, kept content, and removed share.
- * @property {boolean} commaTrim Whether the cut trims a comma-led clause that stays partial.
- * @property {boolean} below Whether the remnant drops below the kept-word or content-word floors.
- * @property {boolean} dangling Whether the cut strands a dangling function word.
- * @property {boolean} verbStranded Whether the cut deletes a verb between its subject and object.
- * @property {boolean} falls Quote verdict: the removed fraction, floor, or dangling check fails on the quote alone.
- * @property {boolean} remainderFails Remainder verdict: the sentence remnant after fallen quotes is no sentence at all.
- * @property {boolean} whole Sentence verdict: the removed share passes the fallback fraction (a comma-clause trim exempted), or the remnant fails a floor, dangles, or strands a verb.
  * @typedef {Object} Matcher
  * @property {RegExp} pattern
  * @property {string} [entry] Exact list entry as written; present on regex matchers.
@@ -114,18 +105,6 @@
  * @property {ReadonlyArray<readonly [number, number]>} statuses
  * @property {ReadonlyArray<readonly [number, number]>} quotes
  * @property {string} narration
- * @property {ReadonlyArray<readonly [number, number]>} guarded
- * @property {ReadonlyArray<readonly [number, number]>} tokenRanges
- * @typedef {Object} ScorchContext
- * @property {string} masked
- * @property {Sentence[]} sentences
- * @property {ReadonlyArray<readonly [number, number]>} labels
- * @property {ReadonlyArray<readonly [number, number]>} opaqueRanges
- * @property {ReadonlyArray<readonly [number, number]>} cappedRanges
- * @property {ReadonlyArray<readonly [number, number]>} quotes
- * @property {Match[]} matches
- * @property {ScorchPiece[]} found
- * @property {number} fallback
  * @property {ReadonlyArray<readonly [number, number]>} guarded
  * @property {ReadonlyArray<readonly [number, number]>} tokenRanges
  * @typedef {((text: string) => Promise<ScoredPiece[]> | ScoredPiece[]) & { batch?: (texts: string[]) => Promise<ScoredPiece[][]> }} Score
