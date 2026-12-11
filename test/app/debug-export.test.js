@@ -649,6 +649,30 @@ test('summary: whole/partial, repeat-gated, guards and distinct-pack counts', ()
   )
 })
 
+test('summary: model-only export still enumerates every pack at zero', () => {
+  const original = SENTENCES.join(' ')
+  const doc = exportWith([
+    item(
+      0,
+      0,
+      record(original, [
+        {
+          kind: 'sentence',
+          score: 0.9,
+          removed: SENTENCES[1],
+          span: sentenceSpan(original, SENTENCES[1]),
+        },
+      ]),
+    ),
+  ])
+
+  assert.ok(
+    doc.includes(
+      'packs: clerical=0 legal=0 counting=0 quips=0 melodrama=0 body=0 erotica=0 custom=0',
+    ),
+  )
+})
+
 test('settings: defaults render numerics only', () => {
   const doc = exportWith([], 0, {})
   assert.ok(doc.includes('settings (export-time): thr=0.95 maxFrac=0.30 fallback=0.35\n'))

@@ -2195,4 +2195,4 @@ async function plan(text, settings, surface, priors) {
   return { ranges, whys: ranges.map(([start, end]) => whyFor(planned, text, start, end, surface)) }
 }
 
-export { MIN_WORDS_KEPT, plan }
+export { GUARD_ORDER, MIN_WORDS_KEPT, plan }

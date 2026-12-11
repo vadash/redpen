@@ -30,6 +30,7 @@ import { BLOCK_TAGS, LANES, parseMarkup, scanMarkup } from '../core/markup.js'
 import { STRUCTURAL_DESCRIPTIONS } from '../scorch/pos.js'
 import { sentences } from '../core/text.js'
 import { DEFAULTS } from '../cut/cut.js'
+import { GUARD_ORDER } from '../cut/cut-scorch.js'
 
 /** @typedef {import('../core/types.js').Range} Range */
 /** @typedef {import('../core/types.js').WhyHit} WhyHit */
@@ -110,9 +111,6 @@ const PACK_SETTING_KEYS = [
   ['packBody', 'body'],
   ['packErotica', 'erotica'],
 ]
-// Guard names in why-report order for the summary line; why lines keep the
-// stored order, which the producer already emits in this order.
-const GUARD_ORDER = ['fraction', 'below', 'dangling', 'verb-stranded', 'hud-capped', 'comma-trim']
 // Stands in for a `<br>` newline while remainder whitespace collapses, so
 // only br newlines survive collapsing (original newlines do not).
 const BR_SENTINEL = '\u0001'
@@ -490,7 +488,7 @@ function orderedKeys(counts, order) {
  * Counts joined in descending count order, ties by `order` position then
  * name. With `includeAll`, every name in `order` appears even at zero.
  * @param {ReadonlyMap<string, number>} counts
- * @param {string[]} order
+ * @param {ReadonlyArray<string>} order
  * @param {boolean} includeAll
  * @returns {string}
  */
@@ -687,8 +685,7 @@ export function buildDebugExport(input) {
   if (tally.guardCounts.size > 0) {
     secondLine.push(`guards: ${rankedCounts(tally.guardCounts, GUARD_ORDER, false)}`)
   }
-  if (tally.packCounts.size > 0)
-    secondLine.push(`packs: ${rankedCounts(tally.packCounts, PACK_ORDER, true)}`)
+  secondLine.push(`packs: ${rankedCounts(tally.packCounts, PACK_ORDER, true)}`)
   if (secondLine.length > 0) lines.push(secondLine.join(' · '))
   lines.push(settingsLineOf(settings))
   if (dictionary.size > 0) {
