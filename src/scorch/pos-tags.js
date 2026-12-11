@@ -171,8 +171,7 @@ export function isGerund(piece) {
   if (piece.tags.includes('Gerund')) return true
   if (pos === 'NOUN') return ingForm(piece)
   if (pos !== 'VERB' && pos !== 'AUX') return false
-  const base = baseOf(piece)
-  return ingForm(piece) && !!base && base !== wordOf(piece)
+  return ingForm(piece) && baseOf(piece) !== wordOf(piece)
 }
 
 /**
