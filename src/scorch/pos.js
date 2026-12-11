@@ -10,8 +10,11 @@ import { pieces, sentences } from '../core/text.js'
  * @property {string} text
  * @property {number} start
  * @property {number} end
- * @property {string[]} tags
- * @property {string} key
+ * @property {string[]} tags synthesized consumer tags
+ * @property {string} pos wink Universal POS tag
+ * @property {string} winkLemma
+ * @property {boolean} aligned span slices back to the wink token value
+ * @property {boolean} head verb-phrase head reading
  */
 /**
  * @typedef {Object} Annotation
@@ -25,14 +28,14 @@ import { pieces, sentences } from '../core/text.js'
 let loading = null
 // Variable specifier on purpose — a literal pulls the vendored build into tsc's program.
 /** @type {string} */
-const COMPROMISE_PATH = '../../3rdparty/compromise-14.21.0.mjs'
+const WINK_PATH = '../../3rdparty/wink-nlp-2.4.0.mjs'
 /** @typedef {{ start: number, end: number, kind?: 'legal' | 'body', trope?: string }} MatchRange */
-// Structural slop tropes over compromise terms: white knuckles and
-// goldfish mouths (body pack, kind 'body') and the courtroom
-// indictment (legal pack, kind 'legal', sole owner since the
-// `you did …` regex left lists.js). Match views locate candidates;
-// term scans validate spans (goldfish open/close stages abort at a
-// new subject pronoun, indictment needs three comma-led locatives).
+// Structural slop tropes over wink terms: white knuckles and goldfish
+// mouths (body pack, kind 'body') and the courtroom indictment (legal
+// pack, kind 'legal', sole owner since the `you did …` regex left
+// lists.js). Token scans locate candidates; term scans validate spans
+// (goldfish open/close stages abort at a new subject pronoun,
+// indictment needs three comma-led locatives).
 
 const OPEN_FORM = /^(?:re)?open(?:s|ed|ing)?$/u
 const CLOSE_FORM = /^clos(?:e|es|ed|ing)$/u
@@ -60,11 +63,11 @@ const INDICTMENT_LEAD = new Set(['and', 'no', 'so', 'well'])
 const GOLDFISH_MAX_DISTANCE = 10
 const GOLDFISH_SUBJECTS = new Set(['he', 'she', 'they', 'i', 'we', 'you', 'it'])
 const MOUTH_WORDS = new Set(['mouth', 'lips', 'jaw'])
-// Per-trope prefilter before the structural matchers: most sentences hold
+// Per-trope prefilter before the structural scans: most sentences hold
 // none of the trope nouns, and in 2nd-person RP nearly every sentence holds
 // `you`, so the indictment gate also needs a sentence-leading `you` plus a
-// comma-led locative. `hasStructuralHint` decides whether the match views
-// run at all; `structuralInSentence` re-checks each gate per trope.
+// comma-led locative. `hasStructuralHint` decides whether the scans run
+// at all; `structuralInSentence` re-checks each gate per trope.
 const KNUCKLES_HINT = /\bknuckles\b/iu
 const LEADING_YOU = /^\s*["“«*_]*\s*(?:(?:and|no|so|well)[,\s]+)?you\b/iu
 const MOUTH_HINT = /\b(?:mouth|lips|jaw)\b/iu
@@ -83,31 +86,10 @@ function hasStructuralHint(slice) {
 }
 const SENTENCE_TERMINATOR = /[.!?…]/u
 const NON_SPACE = /\S/u
-/**
- * Term lists of a match view, mapped back to parsed terms by index.
- * @param {any} view
- * @param {Map<string, Term>} byKey
- * @returns {Term[][]}
- */
-function matchTermLists(view, byKey) {
-  /** @type {Term[][]} */
-  const lists = []
-  const count = view.length
-  for (let at = 0; at < count; at++) {
-    const terms = view
-      .eq(at)
-      .json()
-      .flatMap((/** @type {any} */ sentence) => sentence.terms)
-      .map((/** @type {any} */ term) => byKey.get(term.index.join(':')))
-      .filter((/** @type {Term | undefined} */ term) => term !== undefined)
-    if (terms.length > 0) lists.push(/** @type {Term[]} */ (terms))
-  }
-  return lists
-}
 
 /**
  * Whether a term can advance a goldfish stage: a `Verb` term, or an
- * `-ed` participle compromise tags Adjective (`mouth slowly opened,
+ * `-ed` participle tagged Adjective (`mouth slowly opened,
  * closed`); a bare adjective counts only predicatively (after a verb or the mouth term: `fell open`, `mouth open, closed`); a bare adjective elsewhere (`a sound close to a sob`) never counts.
  * @param {Term} term
  * @param {RegExp} form
@@ -210,8 +192,7 @@ function goldfishRun(terms, at) {
   return { stage, lastAt, closeAt }
 }
 /**
- * Goldfish-mouth span for one `(mouth|lips|jaw) #Verb+` match: compromise
- * match syntax cannot skip the `then`/`and` between verbs, so the run is
+ * Goldfish-mouth span for one mouth-term candidate: the run is
  * validated on terms — the sentence must go open then close in order
  * after the mouth term, and a third open extends the span. A trailing
  * `again` goes with the span. The completing verb must land within a few
@@ -497,71 +478,139 @@ const STRUCTURAL_DESCRIPTIONS = [
   'courtroom indictment: you plus a verb phrase opening the sentence (an and/no/so/well lead-in is allowed, adverbs and negations may follow you before the verb), followed by three comma-led prepositional locatives (first in, on or at; later ones at, on, before or after may lead with a determiner and not led by a pronoun, possessive or indefinite); discourse phrases such as in fact or at least do not count, and you did well, right, great, good, fine or best is spared',
 ]
 
+const KNUCKLES_AUX = new Set(['had', 'has', 'have', 'is', 'are', 'was', 'were', 'be', 'been'])
+const KNUCKLES_BE = new Set(['were', 'was', 'are', 'is'])
+const KNUCKLES_VERBS = new Set([
+  'turn',
+  'turned',
+  'turning',
+  'turns',
+  'go',
+  'went',
+  'going',
+  'goes',
+  'grows',
+  'grow',
+  'grew',
+  'growing',
+  'bleach',
+  'bleaches',
+  'bleached',
+  'bleaching',
+  'blanch',
+  'blanches',
+  'blanched',
+  'blanching',
+])
+
 /**
- * Structural spans of one parsed Intl sentence slice: white knuckles by
- * match, goldfish mouths and indictments validated on terms. `text` is
- * the slice and `terms` its slice-relative terms, so every span indexes
- * `text` directly.
+ * Structural spans of one parsed Intl sentence slice, located by term
+ * scans and validated on terms exactly as the old match views were:
+ * white knuckles by `knuckles that? aux? colour-verb` (or `knuckles be
+ * white|pale`), goldfish mouths by a mouth term with a following
+ * adverb/adjective/verb run, indictments by `you` with a following
+ * adverb/negative/verb run. `text` is the slice and `terms` its
+ * slice-relative terms, so every span indexes `text` directly.
  * @param {string} text
  * @param {Term[]} terms
- * @param {any} doc
  * @returns {MatchRange[]}
  */
-function structuralInSentence(text, terms, doc) {
+function structuralInSentence(text, terms) {
   if (terms.length === 0) return []
-  const byKey = new Map(terms.map((term) => [term.key, term]))
+  /**
+   * @param {number} at
+   * @returns {string}
+   */
+  const wordOf = (at) => terms[at]?.text.toLowerCase() ?? ''
   /** @type {MatchRange[]} */
   const found = []
-  const collect = (pattern, kind, trope, mapper) => {
-    for (const matched of matchTermLists(doc.match(pattern), byKey)) {
-      const span = mapper(matched)
-      if (span) found.push({ ...span, kind, trope })
-    }
+  /**
+   * @param {MatchRange | null} span
+   * @param {'legal' | 'body'} kind
+   * @param {string} trope
+   */
+  const push = (span, kind, trope) => {
+    if (span) found.push({ ...span, kind, trope })
   }
   if (KNUCKLES_HINT.test(text)) {
-    collect(
-      'knuckles that? (had|has|have|is|are|was|were|be|been)? (turn|turned|turning|turns|go|went|going|goes|grows|grow|grew|growing|bleach|bleaches|bleached|bleaching|blanch|blanches|blanched|blanching)',
-      'body',
-      'knuckles',
-      (matched) => {
-        const span = knucklesRange(text, terms, matched)
-        return span ? extendOverPossessive(text, terms, span) : null
-      },
-    )
-    collect('knuckles (were|was|are|is) (white|pale)', 'body', 'knuckles', (matched) => {
-      const [first] = matched
-      const last = matched[matched.length - 1]
-      if (!first || !last) return null
-      return extendOverPossessive(text, terms, { start: first.start, end: last.end })
-    })
+    for (let at = 0; at < terms.length; at++) {
+      if (wordOf(at) !== 'knuckles') continue
+      const first = /** @type {Term} */ (terms[at])
+      let verbAt = at + 1
+      if (wordOf(verbAt) === 'that') verbAt++
+      if (KNUCKLES_AUX.has(wordOf(verbAt))) verbAt++
+      if (KNUCKLES_VERBS.has(wordOf(verbAt))) {
+        const span = knucklesRange(text, terms, [first, /** @type {Term} */ (terms[verbAt])])
+        push(span ? extendOverPossessive(text, terms, span) : null, 'body', 'knuckles')
+      }
+      if (
+        KNUCKLES_BE.has(wordOf(at + 1)) &&
+        (wordOf(at + 2) === 'white' || wordOf(at + 2) === 'pale')
+      ) {
+        push(
+          extendOverPossessive(text, terms, {
+            start: first.start,
+            end: /** @type {Term} */ (terms[at + 2]).end,
+          }),
+          'body',
+          'knuckles',
+        )
+      }
+    }
   }
   if (MOUTH_HINT.test(text)) {
-    collect(
-      '(mouth|lips|jaw) (that|#Adverb|#Adjective)* (#Verb|#Adjective)+',
-      'body',
-      'goldfish',
-      (matched) => {
-        const span = goldfishRange(terms, matched)
-        return span ? extendOverPossessive(text, terms, span) : null
-      },
-    )
+    for (let at = 0; at < terms.length; at++) {
+      if (!MOUTH_WORDS.has(wordOf(at))) continue
+      /** @type {Term[]} */
+      const matched = [/** @type {Term} */ (terms[at])]
+      for (
+        let next = at + 1;
+        next < terms.length &&
+        (wordOf(next) === 'that' ||
+          /** @type {Term} */ (terms[next]).tags.some(
+            (tag) => tag === 'Adverb' || tag === 'Adjective' || tag === 'Verb',
+          ));
+        next++
+      ) {
+        matched.push(/** @type {Term} */ (terms[next]))
+      }
+      if (matched.length < 2) continue
+      const span = goldfishRange(terms, matched)
+      push(span ? extendOverPossessive(text, terms, span) : null, 'body', 'goldfish')
+    }
   }
   if (LEADING_YOU.test(text) && LOCATIVE_COMMA.test(text)) {
-    collect('you (#Adverb|#Negative|#Verb)+', 'legal', 'indictment', (matched) =>
-      indictmentRange(text, terms, matched),
-    )
+    for (let at = 0; at < terms.length; at++) {
+      if (wordOf(at) !== 'you') continue
+      /** @type {Term[]} */
+      const matched = [/** @type {Term} */ (terms[at])]
+      for (
+        let next = at + 1;
+        next < terms.length &&
+        /** @type {Term} */ (terms[next]).tags.some(
+          (tag) => tag === 'Adverb' || tag === 'Negative' || tag === 'Verb',
+        );
+        next++
+      ) {
+        matched.push(/** @type {Term} */ (terms[next]))
+      }
+      if (matched.length < 2) continue
+      push(indictmentRange(text, terms, matched), 'legal', 'indictment')
+    }
   }
   return found
 }
 
 /**
- * Sole importer of the vendored compromise build. The import runs on first
+ * Sole importer of the vendored wink build. The import runs on first
  * use only; a rejected load clears the cache so the next attempt retries
- * instead of serving a permanently rejected promise.
+ * instead of serving a permanently rejected promise. The bundle
+ * default-exports an instantiated wink instance, so callers parse with
+ * `nlp.readDoc(text)`.
  * @returns {Promise<any>}
  */
 async function nlpFactory() {
-  loading ??= import(COMPROMISE_PATH)
+  loading ??= import(WINK_PATH)
   try {
     const loaded = await loading
     return loaded.default
@@ -572,29 +621,340 @@ async function nlpFactory() {
 }
 
 /**
- * Terms of a parsed document with character spans, walked from the
- * pre+text+post partition so offsets index the original text.
- * @param {any} doc
+ * @typedef {Object} RawToken
+ * @property {string} text source slice at the token span
+ * @property {number} start
+ * @property {number} end
+ * @property {string} pos wink Universal POS tag
+ * @property {string} winkLemma
+ * @property {boolean} aligned the source slice equals the wink token value
+ */
+// UPOS to the tag vocabulary consumers read, synthesized from the wink
+// label, the wink lemma, and the surface form:
+//   VERB -> Verb (+Gerund for an -ing form, +Infinitive after to, a modal,
+//     or a negated auxiliary when the form is already the base form)
+//   AUX -> Verb, Auxiliary (+Copula for be forms, +Gerund for -ing forms)
+//   NOUN -> Noun (+Plural when the lemma differs from the surface,
+//     +Verb, Gerund for -ing nouns, +Date for date words); ordinal nouns
+//     read as Value, Ordinal and today/tomorrow/yesterday/tonight as Date
+//   PROPN -> Noun, ProperNoun (+Plural, +Date for date words), except
+//     sentence-initially where ProperNoun drops; a pronoun contraction
+//     wink left unsplit (`I'm`) reads as Noun, Pronoun
+//   PRON -> Noun, Pronoun (+Possessive for my/your/his/her/its/our/their
+//     heading a nominal)
+//   DET -> Determiner; ADP -> Preposition (clausal `as` -> Conjunction);
+//   CCONJ/SCONJ -> Conjunction
+//   PART -> Negative for n't/not, Possessive for a trailing 's,
+//     Conjunction for infinitive `to`, otherwise Particle
+//   ADV -> Adverb (+Negative for never, +Date for today/tomorrow/yesterday/tonight)
+//   ADJ -> Adjective (+Value, Ordinal for ordinal forms)
+//   NUM -> Value (+Ordinal, +Date for a four-digit year)
+//   INTJ/SYM/X/PUNCT -> no tags
+const COPULA_FORMS = new Set(['is', 'are', 'was', 'were', 'be', 'been', 'being', 'am'])
+const POSSESSIVE_PRONOUNS = new Set(['my', 'your', 'his', 'her', 'its', 'our', 'their'])
+const ORDINAL_WORDS = new Set([
+  'first',
+  'second',
+  'third',
+  'fourth',
+  'fifth',
+  'sixth',
+  'seventh',
+  'eighth',
+  'ninth',
+  'tenth',
+  'eleventh',
+  'twelfth',
+])
+const DATE_WORDS = new Set([
+  'today',
+  'tomorrow',
+  'yesterday',
+  'tonight',
+  'january',
+  'february',
+  'march',
+  'april',
+  'may',
+  'june',
+  'july',
+  'august',
+  'september',
+  'october',
+  'november',
+  'december',
+  'monday',
+  'tuesday',
+  'wednesday',
+  'thursday',
+  'friday',
+  'saturday',
+  'sunday',
+  'midnight',
+  'noon',
+  'dawn',
+  'dusk',
+])
+const DATE_ADVERBS = new Set(['today', 'tomorrow', 'yesterday', 'tonight'])
+const NOMINAL_POS = new Set(['NOUN', 'PROPN', 'ADJ', 'NUM'])
+const NEGATION_PART = /^(?:n['’]?t|not)$/u
+const POSSESSIVE_PART = /^['’]s$/u
+const ORDINAL_NUMERIC = /\d+(?:st|nd|rd|th)$/iu
+const YEAR_FORM = /^\d{4}$/u
+const UNSPLIT_PRONOUN_CONTRACTION = /^(?:i|we|you|he|she|it|they)['’](?:m|ve|ll|re|d|s)$/iu
+// Word pieces with no overlapping wink term (and wink tokens whose span
+// does not slice back to their value) stay untagged; counted here so a
+// future pass can report the rate without changing any return shape.
+// biome-ignore lint/correctness/noUnusedVariables: write-only tally; no reader may change the frozen return shapes, so the count is reported from probes instead
+let untaggedPieces = 0
+
+/**
+ * Whether a form reads as a gerund: an `-ing` surface whose lemma is a
+ * different (base) form, so base verbs ending in `ing` (`sing`) stay finite.
+ * @param {string} word lowercased surface
+ * @param {string} lemma lowercased wink lemma
+ * @returns {boolean}
+ */
+function isGerundForm(word, lemma) {
+  return word.length > 3 && word.endsWith('ing') && lemma !== word
+}
+
+/**
+ * Previous token that can govern an infinitive or verb-phrase reading:
+ * scanning back over adverbs and negations only. Null at the start or
+ * past the lookback window.
+ * @param {RawToken[]} raw
+ * @param {number} at
+ * @returns {RawToken | null}
+ */
+function prevGoverning(raw, at) {
+  for (let k = at - 1; k >= 0 && at - k <= 3; k--) {
+    const token = /** @type {RawToken} */ (raw[k])
+    if (token.pos === 'ADV') continue
+    if (token.pos === 'PART' && NEGATION_PART.test(token.text.toLowerCase())) continue
+    return token
+  }
+  return null
+}
+
+/**
+ * Whether the token at `at` is the head of its verb phrase: no other verb
+ * governs it. Auxiliaries above it do not claim the head reading.
+ * @param {RawToken[]} raw
+ * @param {number} at
+ * @returns {boolean}
+ */
+function isVerbHead(raw, at) {
+  for (let k = at - 1; k >= 0 && at - k <= 4; k--) {
+    const token = /** @type {RawToken} */ (raw[k])
+    if (token.pos === 'ADV') continue
+    if (token.pos === 'PART' && NEGATION_PART.test(token.text.toLowerCase())) continue
+    if (token.pos === 'AUX') continue
+    return token.pos !== 'VERB'
+  }
+  return true
+}
+
+/**
+ * Whether the token after `at` can be the nominal a possessive pronoun
+ * heads (`her knuckles`, `her own knuckles`), as opposed to an object
+ * pronoun (`saw her.`).
+ * @param {RawToken[]} raw
+ * @param {number} at
+ * @returns {boolean}
+ */
+function nextIsNominal(raw, at) {
+  const next = raw[at + 1]
+  if (!next) return false
+  if (NOMINAL_POS.has(next.pos)) return true
+  if (next.pos !== 'ADV') return false
+  const after = raw[at + 2]
+  return !!after && NOMINAL_POS.has(after.pos)
+}
+
+/**
+ * Whether an `as` token heads a clause (`as the door closes`,
+ * `as she left`) rather than a noun phrase (`as ledger`).
+ * @param {RawToken[]} raw
+ * @param {number} at
+ * @returns {boolean}
+ */
+function isClauseAs(raw, at) {
+  const next = raw[at + 1]
+  const after = raw[at + 2]
+  const third = raw[at + 3]
+  if (!next || !after) return false
+  if (next.pos === 'PRON') return after.pos === 'VERB' || after.pos === 'AUX'
+  if (next.pos !== 'DET') return false
+  if (!NOMINAL_POS.has(after.pos)) return false
+  return !!third && (third.pos === 'VERB' || third.pos === 'AUX')
+}
+
+/**
+ * Synthesized consumer tags for one wink token; see the mapping above.
+ * @param {RawToken} token
+ * @param {number} at index in `raw`
+ * @param {RawToken[]} raw
+ * @returns {string[]}
+ */
+function tagsFor(token, at, raw) {
+  const word = token.text.toLowerCase()
+  const lemma = token.winkLemma.toLowerCase()
+  /** @type {string[]} */
+  const tags = []
+  if (token.pos === 'PROPN' && UNSPLIT_PRONOUN_CONTRACTION.test(token.text)) {
+    return ['Noun', 'Pronoun']
+  }
+  if (token.pos === 'VERB') {
+    tags.push('Verb')
+    if (isGerundForm(word, lemma)) tags.push('Gerund')
+    const governing = prevGoverning(raw, at)
+    if (
+      governing &&
+      lemma === word &&
+      (governing.text.toLowerCase() === 'to' || governing.pos === 'AUX')
+    )
+      tags.push('Infinitive')
+    return tags
+  }
+  if (token.pos === 'AUX') {
+    tags.push('Verb', 'Auxiliary')
+    if (COPULA_FORMS.has(word) || lemma === 'be') tags.push('Copula')
+    if (isGerundForm(word, lemma)) tags.push('Gerund')
+    return tags
+  }
+  if (token.pos === 'NOUN') {
+    // Temporal adverbs wink tags as nouns (`today`) carried Date only.
+    if (DATE_ADVERBS.has(word)) return ['Date']
+    if (ORDINAL_WORDS.has(word) || ORDINAL_NUMERIC.test(word)) return ['Value', 'Ordinal']
+    tags.push('Noun')
+    if (lemma && lemma !== word) tags.push('Plural')
+    if (word.length > 3 && word.endsWith('ing')) tags.push('Verb', 'Gerund')
+    if (DATE_WORDS.has(word)) tags.push('Date')
+    return tags
+  }
+  if (token.pos === 'PROPN') {
+    // Sentence-initial capitals read as plain nouns, as they did before:
+    // wink marks common nouns there (`Knuckles turning …`) proper.
+    tags.push('Noun')
+    if (at > 0) tags.push('ProperNoun')
+    if (lemma && lemma !== word) tags.push('Plural')
+    if (DATE_WORDS.has(word)) tags.push('Date')
+    return tags
+  }
+  if (token.pos === 'PRON') {
+    tags.push('Noun', 'Pronoun')
+    if (POSSESSIVE_PRONOUNS.has(word) && nextIsNominal(raw, at)) tags.push('Possessive')
+    return tags
+  }
+  if (token.pos === 'DET') return ['Determiner']
+  // Clausal `as` (`opens as the door closes`, `as she left`) is a
+  // conjunction; `as` before a noun phrase (`as ledger`) a preposition.
+  if (token.pos === 'ADP') {
+    return [word === 'as' && isClauseAs(raw, at) ? 'Conjunction' : 'Preposition']
+  }
+  if (token.pos === 'CCONJ' || token.pos === 'SCONJ') return ['Conjunction']
+  if (token.pos === 'PART') {
+    if (NEGATION_PART.test(word)) return ['Negative']
+    if (POSSESSIVE_PART.test(word)) return ['Possessive']
+    if (word === 'to') return ['Conjunction']
+    return ['Particle']
+  }
+  if (token.pos === 'ADV') {
+    tags.push('Adverb')
+    if (word === 'never') tags.push('Negative')
+    if (DATE_ADVERBS.has(word)) tags.push('Date')
+    return tags
+  }
+  if (token.pos === 'ADJ') {
+    tags.push('Adjective')
+    if (ORDINAL_WORDS.has(word) || ORDINAL_NUMERIC.test(word)) tags.push('Value', 'Ordinal')
+    return tags
+  }
+  if (token.pos === 'NUM') {
+    tags.push('Value')
+    if (ORDINAL_WORDS.has(word) || ORDINAL_NUMERIC.test(word)) tags.push('Ordinal')
+    if (YEAR_FORM.test(word)) tags.push('Date')
+    return tags
+  }
+  return tags
+}
+
+/**
+ * Lemma of a sentence-initial proper token from its lowercase alone:
+ * the lowercase surface lemmatizes as the common noun it is, when wink
+ * reads it as a noun at all. Null when it does not, or when the
+ * lowercase form is already the value.
+ * @param {any} nlp
+ * @param {string} value
+ * @param {string} fallback wink lemma of the capitalized token
+ * @returns {string | null}
+ */
+function lowercaseLemma(nlp, value, fallback) {
+  const lower = value.toLowerCase()
+  if (lower === value) return null
+  const doc = nlp.readDoc(lower)
+  const its = nlp.its
+  const poses = /** @type {string[]} */ (doc.tokens().out(its.pos))
+  if ((poses[0] ?? '') !== 'NOUN') return null
+  const lemmas = /** @type {string[]} */ (doc.tokens().out(its.lemma))
+  return lemmas[0] ?? fallback
+}
+
+/**
+ * Terms of one wink parse with character spans. Wink carries no offsets,
+ * so spans accumulate `precedingSpaces` plus each token value; a token
+ * whose span does not slice back to its value stays untagged.
+ * @param {any} nlp instantiated wink instance
+ * @param {string} text
  * @returns {Term[]}
  */
-function termsOf(doc) {
-  /** @type {Term[]} */
-  const terms = []
+function termsOf(nlp, text) {
+  const doc = nlp.readDoc(text)
+  const its = nlp.its
+  const values = /** @type {string[]} */ (doc.tokens().out(its.value))
+  const poses = /** @type {string[]} */ (doc.tokens().out(its.pos))
+  const lemmas = /** @type {string[]} */ (doc.tokens().out(its.lemma))
+  const spaces = /** @type {string[]} */ (doc.tokens().out(its.precedingSpaces))
+  /** @type {RawToken[]} */
+  const raw = []
   let offset = 0
-  for (const sentence of doc.json()) {
-    for (const term of sentence.terms) {
-      const start = offset + term.pre.length
-      terms.push({
-        text: term.text,
-        start,
-        end: start + term.text.length,
-        tags: [...term.tags],
-        key: term.index.join(':'),
-      })
-      offset += term.pre.length + term.text.length + term.post.length
-    }
+  for (let at = 0; at < values.length; at++) {
+    const value = values[at] ?? ''
+    const start = offset + (spaces[at] ?? '').length
+    const end = start + value.length
+    offset = end
+    // Punctuation stays out of the term list: the validators read gaps
+    // between terms for commas, and commas were never terms before.
+    const pos = poses[at] ?? 'X'
+    if (pos === 'SPACE' || pos === 'PUNCT') continue
+    const aligned = text.slice(start, end) === value
+    if (!aligned) untaggedPieces++
+    raw.push({
+      text: text.slice(start, end),
+      start,
+      end,
+      pos,
+      // A sentence-initial PROPN lemma is only the lowercased surface
+      // (`Knuckles` -> `knuckles`); a lowercase re-parse lemmatizes the
+      // common noun (`knuckles` -> `knuckle`) when wink reads it as one.
+      winkLemma:
+        raw.length === 0 && pos === 'PROPN'
+          ? (lowercaseLemma(nlp, value, lemmas[at] ?? '') ?? lemmas[at] ?? '')
+          : (lemmas[at] ?? ''),
+      aligned,
+    })
   }
-  return terms
+  return raw.map((token, at) => ({
+    text: token.text,
+    start: token.start,
+    end: token.end,
+    pos: token.pos,
+    winkLemma: token.winkLemma,
+    aligned: token.aligned,
+    head: token.pos === 'VERB' && isVerbHead(raw, at),
+    tags: token.aligned ? tagsFor(token, at, raw) : [],
+  }))
 }
 
 const SENTENCE_CACHE_LIMIT = 256
@@ -607,163 +967,25 @@ const SENTENCE_CACHE_LIMIT = 256
 const sentenceCache = new Map()
 
 /**
- * Transformed term text by term index. The transform runs on a clone
- * because selections mutate the terms they touch, which would corrupt
- * the spans and tags captured from the original parse.
- * @param {any} doc
- * @param {(doc: any) => any} apply
- * @returns {Map<string, string>}
- */
-function transformedByIndex(doc, apply) {
-  /** @type {Map<string, string>} */
-  const byIndex = new Map()
-  for (const sentence of apply(doc.clone()).json()) {
-    for (const term of sentence.terms) {
-      byIndex.set(term.index.join(':'), term.text)
-    }
-  }
-  return byIndex
-}
-
-/**
- * First Verb term that is neither Auxiliary nor Particle: the head
- * of a verb phrase. A later Verb term is a complement, not the head,
- * so the head claims the phrase infinitive and the complement gets
- * no lemma.
- * The infinitive marker `to` is excluded too: after the transform it
- * can carry a Verb tag and would otherwise claim the infinitive.
- * @param {any[]} terms
- * @returns {any}
- */
-function mainVerbOf(terms) {
-  return terms.find(
-    (term) =>
-      term.text.toLowerCase() !== 'to' &&
-      term.tags.includes('Verb') &&
-      !term.tags.includes('Auxiliary') &&
-      !term.tags.includes('Particle'),
-  )
-}
-
-/**
- * Infinitive by main verb term index. A document-wide toInfinitive
- * collapses an auxiliary phrase onto the auxiliary term, so run the
- * transform per verb phrase and map the result onto the main term:
- * the first Verb term that is neither Auxiliary nor Particle. The
- * transformed phrase sometimes retags the infinitive with a noun
- * reading, so fall back to the first term that is neither Auxiliary,
- * Particle, Adverb, nor Negative.
- * Each phrase transforms on its own clone: `toInfinitive` collapses
- * terms on the shared document, shifting later phrases onto earlier
- * term indexes, so a later phrase's key collides with and overwrites
- * the earlier main verb's entry (`gone` -> `V:muffle`).
- * @param {any} doc
- * @returns {Map<string, string>}
- */
-function infinitivesOf(doc) {
-  /** @type {Map<string, string>} */
-  const byIndex = new Map()
-  // Snapshot every main verb from one read of the verb phrases: `json`
-  // does not mutate terms, and the transforms below run on clones, so
-  // the snapshot itself needs no per-phrase clone.
-  /** @type {{ at: number, key: string }[]} */
-  const mains = []
-  doc
-    .verbs()
-    .json()
-    .forEach((phrase, at) => {
-      const main = mainVerbOf(phrase.terms)
-      if (main) mains.push({ at, key: main.index.join(':') })
-    })
-  for (const { at, key } of mains) {
-    const transformed = doc
-      .clone()
-      .verbs()
-      .eq(at)
-      .toInfinitive()
-      .json()
-      .flatMap((sentence) => sentence.terms)
-    const infinitive =
-      mainVerbOf(transformed) ??
-      transformed.find(
-        (term) =>
-          !term.tags.includes('Auxiliary') &&
-          !term.tags.includes('Particle') &&
-          !term.tags.includes('Adverb') &&
-          !term.tags.includes('Negative'),
-      )
-    if (infinitive) byIndex.set(key, infinitive.text)
-  }
-  return byIndex
-}
-
-/**
- * Every typed lemma of one term: a `V:` reading, a `N:` reading, or both
- * for zero-derived homographs (`audit`, `smirk`). Entry parses emit both;
- * sentence parses keep only the first via {@link lemmaOf}.
+ * Typed lemma of one wink term: `V:` plus the wink lemma for a verb
+ * phrase head, `N:` plus the wink lemma for a noun reading. The prefix
+ * keeps readings apart, so a verb entry (`logged` -> `V:log`) never
+ * matches the noun `log`. Wink lemmas are already base forms (verbs)
+ * and singulars (nouns), so no transform pass runs. Auxiliaries carry
+ * no lemma, mirroring the old sentence parses where only a verb phrase
+ * head claimed one. Returns null for other parts of speech, for terms
+ * whose span does not align with the source text, and for verbs that
+ * follow another verb in their phrase (complements, not heads).
  * @param {Term} term
- * @param {Map<string, string>} infinitives
- * @param {Map<string, string>} singulars
- * @returns {string[]}
- */
-function lemmasOf(term, infinitives, singulars) {
-  /** @type {string[]} */
-  const found = []
-  if (term.tags.includes('Verb')) {
-    const infinitive = infinitives.get(term.key)
-    if (infinitive) found.push(`V:${infinitive.toLowerCase()}`)
-  }
-  if (term.tags.includes('Noun')) {
-    if (term.tags.includes('Plural')) {
-      const singular = singulars.get(term.key)
-      if (singular) found.push(`N:${singular.toLowerCase()}`)
-    } else found.push(`N:${term.text.toLowerCase()}`)
-  }
-  return found
-}
-
-/**
- * Typed lemma of one term: `V:` plus the verb infinitive for verbs,
- * `N:` plus the singular for nouns. The prefix keeps readings apart,
- * so a verb entry (`logged` -> `V:log`) never matches the noun `log`.
- * Returns null for other parts of speech and for terms whose
- * transform produced no entry. Sentence parses keep this strict
- * first reading; entry parses use {@link lemmasOf} for both readings.
- * @param {Term} term
- * @param {Map<string, string>} infinitives
- * @param {Map<string, string>} singulars
  * @returns {string | null}
  */
-function lemmaOf(term, infinitives, singulars) {
-  return lemmasOf(term, infinitives, singulars)[0] ?? null
-}
-
-/**
- * Infinitive and singular transforms for a parsed document, each run only when a term needs it. `agree:false` stops an inserted article from reusing the plural term index.
- * @param {any} doc
- * @param {Term[]} terms
- * @returns {{ infinitives: Map<string, string>, singulars: Map<string, string> }}
- */
-function transformsOf(doc, terms) {
-  const infinitives = terms.some((term) => term.tags.includes('Verb'))
-    ? infinitivesOf(doc)
-    : new Map()
-  const singulars = terms.some((term) => term.tags.includes('Noun') && term.tags.includes('Plural'))
-    ? transformedByIndex(doc, (subject) => subject.nouns().toSingular({ agree: false }))
-    : new Map()
-  return { infinitives, singulars }
-}
-
-/**
- * @param {any} nlp
- * @param {string} text
- * @returns {{ terms: Term[], infinitives: Map<string, string>, singulars: Map<string, string> }}
- */
-function parseLemmas(nlp, text) {
-  const doc = nlp(text)
-  const terms = termsOf(doc)
-  const { infinitives, singulars } = transformsOf(doc, terms)
-  return { terms, infinitives, singulars }
+function typedLemmaOf(term) {
+  if (!term.aligned) return null
+  const lemma = term.winkLemma.toLowerCase()
+  if (!lemma) return null
+  if (term.pos === 'VERB') return term.head ? `V:${lemma}` : null
+  if (term.tags.includes('Noun')) return `N:${lemma}`
+  return null
 }
 
 /**
@@ -827,11 +1049,12 @@ const TRAP_ENTRIES = new Set([
   'outlaws',
 ])
 /**
- * Typed lemmas of whole words parsed on their own: each word is tagged
+ * Typed lemma of whole words parsed on their own: each word is tagged
  * without sentence context, so a plural entry and its singular reply
  * form (and the reverse) converge on the same lemma, within the part
- * of speech the bare word carries. Words with no verb or noun reading
- * contribute nothing.
+ * of speech the bare word carries. Wink emits one reading per word, so
+ * a verb-only or noun-only bare form lemmatizes in that reading only.
+ * Words with no verb or noun reading contribute nothing.
  * @param {string[]} words
  * @returns {Promise<Set<string>>}
  */
@@ -841,12 +1064,11 @@ async function computeEntryLemmas(words) {
   const lemmas = new Set()
   for (const word of words) {
     if (TRAP_ENTRIES.has(word.toLowerCase())) continue
-    const { terms, infinitives, singulars } = parseLemmas(nlp, word)
-    for (const term of terms) {
+    for (const term of termsOf(nlp, word)) {
       if (!term.text) continue
-      const foundLemmas = lemmasOf(term, infinitives, singulars)
-      if (foundLemmas.length === 0) continue
-      for (const lemma of foundLemmas) lemmas.add(lemma)
+      const found = typedLemmaOf(term)
+      if (!found) continue
+      lemmas.add(found)
       break
     }
   }
@@ -892,35 +1114,50 @@ async function entryLemmas(words) {
 
 /**
  * Tag and lemma annotations of one parsed sentence slice, relative to the
- * slice. Each word fragment of a term (`pieces()` splits contractions and
- * hyphenated words inside one term, `I'm` -> `I` + `m`) carries the term's
- * tags so pieces binding by span still see them. Lemmas stay on the whole
- * term span only.
- * @param {any} doc
- * @param {Term[]} terms
+ * slice, at both granularities callers bind by exact span: term-whole
+ * entries for segment-word pieces (`I'm` as one segment) and fragment
+ * entries for the smaller `pieces()` spans inside a term (`I`, `m`),
+ * which take the tags of the wink term they overlap most and carry no
+ * lemma. A word piece overlapping no term stays untagged and bumps
+ * `untaggedPieces`.
+ * @param {string} text slice text
+ * @param {Term[]} terms slice-relative wink terms
  * @returns {Annotation[]}
  */
-function annotationsOf(doc, terms) {
+function annotationsOf(text, terms) {
   /** @type {Annotation[]} */
   const annotations = []
-  if (terms.length === 0) return annotations
-  const { infinitives, singulars } = transformsOf(doc, terms)
   for (const term of terms) {
     annotations.push({
       start: term.start,
       end: term.end,
       tags: term.tags,
-      lemma: lemmaOf(term, infinitives, singulars) ?? '',
+      lemma: typedLemmaOf(term) ?? '',
     })
-    for (const piece of pieces(term.text)) {
-      if (!piece.word || (piece.start === 0 && piece.end === term.text.length)) continue
-      annotations.push({
-        start: term.start + piece.start,
-        end: term.start + piece.end,
-        tags: term.tags,
-        lemma: '',
-      })
+  }
+  for (const piece of pieces(text)) {
+    if (!piece.word) continue
+    /** @type {Term | null} */
+    let best = null
+    let bestOverlap = 0
+    for (const term of terms) {
+      const overlap = Math.min(term.end, piece.end) - Math.max(term.start, piece.start)
+      if (overlap > bestOverlap) {
+        best = term
+        bestOverlap = overlap
+      }
     }
+    if (!best) {
+      untaggedPieces++
+      continue
+    }
+    if (best.start === piece.start && best.end === piece.end) continue
+    annotations.push({
+      start: piece.start,
+      end: piece.end,
+      tags: best.tags,
+      lemma: '',
+    })
   }
   return annotations
 }
@@ -953,9 +1190,9 @@ function storeSlice(key, found) {
 }
 
 /**
- * One compromise parse of a single sentence slice, fanned out to
- * annotations and structural spans. Results are keyed by the slice string in
- * a bounded LRU so repeated sentences across pieces, lanes, and replies
+ * One wink parse of a single sentence slice, fanned out to annotations
+ * and structural spans. Results are keyed by the slice string in a
+ * bounded LRU so repeated sentences across pieces, lanes, and replies
  * parse once. Relative spans keep the entry offset-independent; binding a
  * piece adds the sentence start back.
  * @param {any} nlp
@@ -974,11 +1211,10 @@ function analyzeSlice(nlp, slice, structural = true) {
   /** @type {CachedSentence} */
   const found = { annotations: [], structural: [] }
   if (slice.trim()) {
-    const doc = nlp(slice)
-    const terms = termsOf(doc)
-    found.annotations = annotationsOf(doc, terms)
+    const terms = termsOf(nlp, slice)
+    found.annotations = annotationsOf(slice, terms)
     if (structural && hasStructuralHint(slice)) {
-      found.structural = structuralInSentence(slice, terms, doc)
+      found.structural = structuralInSentence(slice, terms)
     }
     storeSlice(key, found)
   }
@@ -1025,13 +1261,13 @@ function annotateInRange(annotated, cached, range) {
 }
 /**
  * Annotated pieces and structural spans for the given sentence ranges from
- * one compromise parse per sentence. Defaults to every Intl sentence in
- * the text. Blank text (or no ranges) returns unannotated pieces without
- * loading compromise. Only the given ranges are parsed, so callers pass
- * just the sentences holding a piece when they need only piece
- * annotations. `options.pieces` supplies the pieces to annotate at the
- * caller's granularity; it defaults to `pieces(text)`. Pieces outside
- * the parsed ranges keep empty tags and lemma.
+ * one wink parse per sentence. Defaults to every Intl sentence in the
+ * text. Blank text (or no ranges) returns unannotated pieces without
+ * loading wink. Only the given ranges are parsed, so callers pass just
+ * the sentences holding a piece when they need only piece annotations.
+ * `options.pieces` supplies the pieces to annotate at the caller's
+ * granularity; it defaults to `pieces(text)`. Pieces outside the parsed
+ * ranges keep empty tags and lemma.
  * @param {string} text
  * @param {{ start: number, end: number }[]} [ranges]
  * @param {{ structural?: boolean, packs?: { legal?: boolean, body?: boolean }, pieces?: Piece[] }} [options] `structural: false` skips trope spans for callers that discard them; `packs` filters spans by kind.

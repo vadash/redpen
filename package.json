@@ -16,7 +16,10 @@
     "@biomejs/biome": "2.6.10",
     "@huggingface/transformers": "4.3.2",
     "@types/node": "22.20.7",
+    "esbuild": "0.25.12",
     "repomix": "1.19.0",
-    "typescript": "7.0.2"
+    "typescript": "7.0.2",
+    "wink-eng-lite-web-model": "1.8.1",
+    "wink-nlp": "2.4.0"
   }
 }
