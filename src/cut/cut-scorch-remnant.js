@@ -153,13 +153,17 @@ function removedVerbs(sentence, context, inSentence) {
  * kept object (`She noted down the exact time` leaves `She the exact
  * time`): a kept `#Noun`/`#Pronoun` before it and a kept
  * `#Determiner`/`#Noun`/`#Pronoun`/`#Adjective` immediately after it,
- * with no comma between them (a clause boundary). Adverbs, negations,
- * and contraction fragments between subject and verb (`She calmly
- * noted …`, `She didn't bill …`) do not hide the subject: the scan
- * skips kept `#Adverb`/`#Negative` pieces, contraction fragments
- * joined by an apostrophe, and an `#Auxiliary` heading such a negation.
- * A plain auxiliary stops the scan: kept, it reads as a main verb
- * (`He has the ozone`).
+ * with no comma between them (a clause boundary). A kept adverb after
+ * it strands the subject the same way (`She [noted] quickly …` leaves
+ * `She quickly …`; `she [noted], right then` leaves the subject clause
+ * with no verb), so an `#Adverb` after the span strands outright: the
+ * comma check guards only a noun-phrase object that may belong to the
+ * next clause. Adverbs, negations, and contraction fragments between
+ * subject and verb (`She calmly noted …`, `She didn't bill …`) do not
+ * hide the subject: the scan skips kept `#Adverb`/`#Negative` pieces,
+ * contraction fragments joined by an apostrophe, and an `#Auxiliary`
+ * heading such a negation. A plain auxiliary stops the scan: kept, it
+ * reads as a main verb (`He has the ozone`).
  * @param {Sentence} sentence
  * @param {ScorchContext} context
  * @param {Match[]} inSentence
@@ -217,10 +221,16 @@ function strandsAt(sentence, context, inSentence, piece) {
   if (!before) return false
   const after = keptAfter(found, sentence, { start: piece.end, end: piece.end }, inSentence, before)
   if (!after) return false
+  if (after.tags.includes('Adverb')) return true
+  if (after.tags.includes('Verb') && after.tags.includes('Infinitive')) return true
   const headed = after.tags.some(
     (tag) => tag === 'Determiner' || tag === 'Noun' || tag === 'Pronoun' || tag === 'Adjective',
   )
-  return headed && !context.masked.slice(before.end, after.start).includes(',')
+  if (!headed) return false
+  // A comma only after the removed verb ends the subject's clause with
+  // no verb (`she [noted], right then`): still stranded. A comma
+  // between subject and verb puts them in different clauses.
+  return !context.masked.slice(before.end, piece.start).includes(',')
 }
 
 /**
@@ -541,14 +551,28 @@ function fallenQuoteDecision(sentence, context, inSentence) {
     // keeps `"That's ."`), and broken grammar inside a tracker is
     // acceptable where balanced tags and surviving keys are not.
     const cappedWhole = hudCapped(context, wholeStart, wholeEnd)
-    // A capped quote that would empty (its only words are the matched
-    // ones) still goes whole below: the label and attribution survive
-    // and no empty quotes husk remains in the row.
+    // A capped quote whose only words are matched still goes whole
+    // when words outside it survive on the row (`Note: "Illegal." she
+    // said.` keeps `Note: She said.`): no husk remains. With nothing
+    // outside but the label key, going whole would leave an empty
+    // field value (`Mood:`), so the cut caps to the matched words.
     const quoteEmpties = fallen.some(([quoteStart, quoteEnd]) => {
       const inside = piecesIn(context, quoteStart, quoteEnd)
       return inside.length > 0 && inside.every((piece) => removedBy(piece, inSentence))
     })
-    if (cappedWhole && !quoteEmpties) {
+    const remainderWords = context.found.filter(
+      (piece) =>
+        piece.start >= sentence.start &&
+        piece.end <= sentence.end &&
+        !removedBy(piece, inSentence) &&
+        !fallen.some(
+          ([quoteStart, quoteEnd]) => piece.start >= quoteStart && piece.end <= quoteEnd,
+        ) &&
+        !context.labels.some(
+          ([labelStart, labelEnd]) => piece.start >= labelStart && piece.end <= labelEnd,
+        ),
+    )
+    if (cappedWhole && (!quoteEmpties || remainderWords.length === 0)) {
       const verdict = partialVerdict(sentence, context, inSentence)
       return [
         {

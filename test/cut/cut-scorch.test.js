@@ -390,6 +390,12 @@ test('whole-sentence cuts keep unbalanced emphasis delimiters', async () => {
     ]),
     'She nods slowly. He turns and walks away slowly now.',
   )
+  assert.equal(
+    await run('**Heart hammering,** she walked out. She waits there today now.', [
+      'Heart hammering',
+    ]),
+    'She walked out. She waits there today now.',
+  )
 })
 
 test('when every sentence is all slop, the last sentence survives and the rest are scorched', async () => {
@@ -574,6 +580,21 @@ test('a field label with a semicolon or apostrophe still caps an opaque fallback
   assert.ok(text.includes('her new rule: every early ask pushes it further'), text)
   const labelled = "Kennedi's mood: filed down today\nHe nods there today."
   assert.equal((await scorch(labelled, { customWords: 'mood' })).text, labelled)
+})
+
+test('a quoted HUD value of only matched words caps instead of emptying the field', async () => {
+  const original =
+    '<sola_hud>\nMood: "Arithmetic."\nTrust: 42\n</sola_hud>\nShe nods and stays there a while.'
+  const { text, cuts } = await scorch(original, {
+    customWords: 'arithmetic',
+    opaqueTags: ['sola_hud'],
+    scorchOpaque: true,
+  })
+  assert.equal(
+    text,
+    '<sola_hud>\nMood: "."\nTrust: 42\n</sola_hud>\nShe nods and stays there a while.',
+  )
+  assertSpanInvariant(original, cuts)
 })
 
 test('regex entries cut structural templates plain words miss', async () => {
@@ -835,6 +856,32 @@ test('scorch whole cut extends over adjacent numeric fragment', async () => {
   assert.equal(
     (await scorch('He nods there. "Logged." No. She sits down.', defaults)).text,
     'He nods there. No. She sits down.',
+  )
+})
+
+test('a whole-reply quote cut keeps the last condemned sentence', async () => {
+  const result = await scorch(`"That's three times now. THREE. I counted."`, {
+    customWords: 'three times now|counted',
+  })
+  assert.equal(result.text, '" I counted."')
+  assert.deepEqual(
+    result.cuts.map((cut) => cut.removed),
+    [`That's three times now. THREE.`],
+  )
+})
+
+test('numeric fragments do not cross lines or steal from a kept neighbour', async () => {
+  assert.equal(
+    (
+      await scorch(`"That's three times now.\nTHREE. Look." He nods there today.`, {
+        customWords: 'three times now',
+      })
+    ).text,
+    `"\nTHREE. Look." He nods there today.`,
+  )
+  assert.equal(
+    (await scorch('He knocked three times. Three. I counted.', { customWords: 'counted' })).text,
+    'He knocked three times. Three.',
   )
 })
 
@@ -1296,6 +1343,48 @@ test('a predicate adjective between copula and deleted noun strands the copula',
     { customWords: 'treason' },
   )
   assert.equal(partial.text, "It's pure law she carried with her every day. He nods there.")
+})
+
+test('linking and transitive verbs strand a deleted predicate noun', async () => {
+  const kept = 'He nods there. She waits there.'
+  const cases = [
+    ['It became pure cold treason today now.', 'treason'],
+    ['She remained pure blatant treason today now.', 'treason'],
+    ['It turned pure blatant treason today now.', 'treason'],
+    ['He walked in today and became pure blatant treason.', 'treason'],
+    ['They showed pure blatant compliance in court today now.', 'compliance'],
+    ['He wanted pure justice in that room today now.', 'justice'],
+  ]
+  const results = await Promise.all(
+    cases.map(([trope, words]) =>
+      scorch(`He nods there. ${trope} She waits there.`, { customWords: words }),
+    ),
+  )
+  results.forEach((result, at) => {
+    assert.equal(result.text, kept, cases[at][0])
+  })
+})
+
+test('a verbless interior clause with only modifiers kept takes the whole sentence', async () => {
+  const text =
+    'He nods there. He laughed, blatant treason plain to see, and left the room today. She waits there.'
+  assert.equal(
+    (await scorch(text, { customWords: 'treason' })).text,
+    'He nods there. She waits there.',
+  )
+})
+
+test('a deleted verb before a kept adverb strands its subject', async () => {
+  const kept = 'He nods there. She waits there.'
+  for (const trope of [
+    'She noted quickly before leaving today now.',
+    'That was the one thing she noted, right then today now.',
+  ]) {
+    const result = await scorch(`He nods there. ${trope} She waits there.`, {
+      customWords: 'noted',
+    })
+    assert.equal(result.text, kept, trope)
+  }
 })
 
 test('a determiner before a pronoun continuation takes the whole sentence', async () => {

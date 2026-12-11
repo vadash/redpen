@@ -48,6 +48,11 @@ test('orphaned comma before an emphasised, quoted, digit-led, or tagged sentence
       `"I'm fine," her breath hitched. <i>He left the room.</i>`,
       `"I'm fine" <i>He left the room.</i>`,
     ],
+    [
+      `"I'm fine," her breath hitched. 'Come on.' She waits there today.`,
+      `"I'm fine" 'Come on.' She waits there today.`,
+    ],
+    [`"I'm fine," her breath hitched badly. [She turned away.]`, `"I'm fine" [She turned away.]`],
   ]
   for (const [text, expected] of cases) {
     assert.equal((await modelRun(text, ['her breath hitched'])).text, expected, text)

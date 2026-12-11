@@ -151,9 +151,14 @@ function hasFiniteVerb(pieces) {
 
 /**
  * Whether a non-comma-led match leaves its own sub-clause as a verbless
- * one-word fragment (`He came in, drop [noted], and left.`): sentence-wide
- * floors hide the damage when sibling clauses stay long, so the clause
- * itself must survive with a finite verb. Label pieces do not count.
+ * fragment (`He came in, drop [noted], and left.`, `his own blatant
+ * [treason]` in a comma clause): sentence-wide floors hide the damage
+ * when sibling clauses stay long, so the clause itself must survive
+ * with a finite verb. A longer kept remnant strands the same way when
+ * the deleted span held the clause's noun head and no kept noun or
+ * subject pronoun at or after the span can head the phrase (`blatant
+ * [treason] plain to see` leaves only modifiers). Label pieces do not
+ * count.
  * @param {Sentence} sentence
  * @param {ScorchContext} context
  * @param {Match[]} inSentence
@@ -188,11 +193,27 @@ function strandsClauseFragment(sentence, context, inSentence, match) {
       !removedBy(segment, inSentence) &&
       !context.labels.some(([s, e]) => segment.start >= s && segment.end <= e),
   )
-  return keptSegments.length === 1 && !hasFiniteVerb(kept)
+  if (keptSegments.length === 1 && !hasFiniteVerb(kept)) return true
+  if (hasFiniteVerb(kept) || keptSegments.length === 0) return false
+  const removedNoun = inside.some(
+    (piece) =>
+      piece.start >= match.start &&
+      piece.end <= match.end &&
+      removedBy(piece, inSentence) &&
+      piece.tags.includes('Noun'),
+  )
+  if (!removedNoun) return false
+  return !kept.some(
+    (piece) =>
+      piece.start >= match.start &&
+      (piece.tags.includes('Noun') ||
+        (piece.tags.includes('Pronoun') && !piece.tags.includes('Possessive'))),
+  )
 }
 
 const COPULA_WORDS = new Set(['is', 'are', 'was', 'were', 'be', 'been', 'being', 'am'])
-const COPULA_PREFIX = /^(?:seem|felt|feel|look|sound)/u
+const COPULA_PREFIX =
+  /^(?:seem|appear|remain|become|became|turn|stay|prove|felt|feel|look|sound|taste|smell|grew)/u
 const CONTRACTION_FRAGMENTS = new Set(['s', 're', 'm'])
 const NP_CONTINUATION_TAGS = new Set(['Noun', 'Adjective', 'Adverb', 'Ordinal', 'Value', 'Date'])
 const NP_OBJECT_TAGS = new Set(['Noun', 'Pronoun', 'Ordinal', 'Value', 'Date', 'Gerund'])
@@ -200,7 +221,8 @@ const NP_OBJECT_TAGS = new Set(['Noun', 'Pronoun', 'Ordinal', 'Value', 'Date', '
 /**
  * Whether a kept piece can be a copula heading a predicate: a `Copula`
  * tag, a plain copula word, a contraction fragment (`'s` in `It's`,
- * which inherits the pronoun tags), or a seem/feel/look/sound verb.
+ * which inherits the pronoun tags), or a linking verb (seem, appear,
+ * remain, become, turn, stay, prove, feel, look, sound, taste, smell).
  * @param {ScorchPiece} piece
  * @returns {boolean}
  */
@@ -210,13 +232,47 @@ function isCopulaPiece(piece) {
   if (CONTRACTION_FRAGMENTS.has(word)) return true
   return COPULA_PREFIX.test(word) && piece.tags.includes('Verb')
 }
+/**
+ * Whether a non-copula chain head strands the deleted noun phrase: a
+ * finite transitive verb or a preposition heading an adjective-led
+ * phrase whose noun head the match deleted. A complement-taking verb
+ * (`kept warm [ledger]`) leaves a readable adjective complement, so a
+ * single adjective strands only under a plain transitive verb; a
+ * stacked pair strands anywhere.
+ * @param {ScorchContext} context
+ * @param {Match} match
+ * @param {ScorchPiece} head
+ * @param {number} adjectives Adjectives counted in the kept chain.
+ * @returns {boolean}
+ */
+function strandsPredicateHead(context, match, head, adjectives) {
+  const removedNoun = context.found.some(
+    (candidate) =>
+      candidate.start >= match.start &&
+      candidate.end <= match.end &&
+      candidate.tags.includes('Noun'),
+  )
+  if (!removedNoun || adjectives < 1) return false
+  const finiteVerb =
+    head.tags.includes('Verb') &&
+    !head.tags.includes('Gerund') &&
+    !head.tags.includes('Infinitive') &&
+    !head.tags.includes('Auxiliary')
+  const transitiveStrand =
+    finiteVerb && (adjectives >= 2 || !COMPLEMENT_VERBS.has(head.text.toLowerCase()))
+  return transitiveStrand || head.tags.includes('Preposition')
+}
 
 /**
  * Whether a match directly follows a kept copula (over kept adverbs,
  * negations, or predicate adjectives) with no kept complement after it
  * in the same clause: cutting `canon` from `It's canon.` or `The shirt is canon,` leaves a
  * stranded copula. A kept noun/adjective/verb complement after the span
- * (`It's not canon law …`) keeps the cut partial.
+ * (`It's not canon law …`) keeps the cut partial. The same strand
+ * applies when the chain heads a finite transitive verb or a
+ * preposition and the deleted span held the noun head of an
+ * adjective-led phrase (`showed pure blatant compliance in court`,
+ * `in pure blatant treason`): the adjectives have no noun to modify.
  * @param {Sentence} sentence
  * @param {ScorchContext} context
  * @param {Match[]} inSentence
@@ -227,6 +283,7 @@ function strandsCopula(sentence, context, inSentence, match) {
   const piece = keptBefore(context.found, sentence, match, inSentence)
   if (!piece) return false
   let head = piece
+  let adjectives = head.tags.includes('Adjective') ? 1 : 0
   // Noun joins the walk: a predicate adjective directly before the
   // deleted noun tags Noun (`was blatant treason`), so the chain to
   // the copula runs through noun adjuncts too.
@@ -243,8 +300,9 @@ function strandsCopula(sentence, context, inSentence, match) {
     )
     if (!prev) break
     head = prev
+    if (head.tags.includes('Adjective')) adjectives++
   }
-  if (!isCopulaPiece(head)) return false
+  if (!isCopulaPiece(head) && !strandsPredicateHead(context, match, head, adjectives)) return false
   const after = keptAfter(context.found, sentence, match, inSentence, piece)
   if (!after) return true
   if (CLAUSE_BOUNDARY.test(context.masked.slice(match.end, after.start))) return true

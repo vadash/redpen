@@ -306,7 +306,7 @@ const LEADING_PUNCTUATION = /^[,;:]\s*/u
 const TRAILING_COMMA_SEMICOLON = /[,;]+$/u
 const TRAILING_QUOTED_COMMA = /[,;]+([”’»"])$/u
 const SPACE_OR_MARKER = /[\s*_]/u
-const SENTENCE_START = /[\p{Lu}\d“"«]/u
+const SENTENCE_START = /[\p{Lu}\d“"«'‘’.\-—–[(…]/u
 const FRAGMENT_TRAILING_QUOTED_COMMA = /[,;]+([”’»"])([ \t\n]*)$/u
 const ANY_WHITESPACE = /\s/u
 const OPEN_PREV = /[\s([{"'“«\-—–]/u
@@ -443,10 +443,11 @@ function clean(text, opaqueTags = [], scorchOpaque = false, cutPoints = []) {
       // A trimmed clause after a quote can leave `,".` behind.
       .replace(/,([”’»"])\s*([.!?])/gu, '$1$2')
       // Orphaned comma before a kept sentence the cut left next to the
-      // quote: capitalised, emphasised, quoted, or digit-led
-      // (`"I'm fine," She left.`, `"I'm fine," *He left.*`). Lowercase
+      // quote: capitalised, emphasised, quoted, digit-led, or restarting
+      // with punctuation (`"I'm fine," She left.`, `"I'm fine," *He left.*`,
+      // `"I'm fine," 'Come on.'`, `"I'm fine," ...`). Lowercase
       // attributions (`"I'm fine," she said.`) keep their comma.
-      .replace(/,([”’»"])(\s+)(?=[*_]*[\p{Lu}\d“"«])/gu, '$1$2')
+      .replace(/,([”’»"])(\s+)(?=[*_]*[\p{Lu}\d“"«'‘’.\-—–[(…])/gu, '$1$2')
       .replace(/[ \t]+\n/gu, '\n')
     if (start === 0) out = out.replace(LEADING_BLANK, '').replace(LEADING_PUNCTUATION, '')
     if (end === text.length)
@@ -549,8 +550,16 @@ function stripOrphanEmphasis(text, opaqueTags = []) {
       (ANY_WHITESPACE.test(prev) &&
         SENTENCE_PUNCT.test(before) &&
         (next === '' || ANY_WHITESPACE.test(next)))
-    if (canOpen || canClose) runs.push({ start: at, end, marker, canOpen, canClose, before })
-    at = end - 1
+    // A run followed by whitespace at a clause or sentence boundary can
+    // never open emphasis: a head cut left it behind (`**Heart …,** she
+    // walked` leaves `**** she walked`). Single `*` runs stay out so
+    // list bullets (`* item`) survive; `_` has no bullet meaning.
+    const stray =
+      (marker === '_' || end - at >= 2) &&
+      (before === '' || CLAUSE_PUNCT.test(before)) &&
+      (next === '' || ANY_WHITESPACE.test(next))
+    if (canOpen || canClose || stray)
+      runs.push({ start: at, end, marker, canOpen, canClose, before })
   }
   /** @type {Map<string, MarkerRun[]>} */
   const open = new Map()
@@ -570,11 +579,12 @@ function stripOrphanEmphasis(text, opaqueTags = []) {
   /** @type {Set<number>} */
   const gone = new Set()
   for (const run of drop) for (let at = run.start; at < run.end; at++) gone.add(at)
-  return text
+  const joined = text
     .split('')
     .filter((_, at) => !gone.has(at))
     .join('')
-    .replace(DOUBLE_SPACE_AFTER, ' ')
+  const trimmed = drop.some((run) => run.start === 0) ? joined.replace(LEADING_BLANK, '') : joined
+  return trimmed.replace(DOUBLE_SPACE_AFTER, ' ')
 }
 /**
  * The one cleanup order every cut remnant passes through: prune the
