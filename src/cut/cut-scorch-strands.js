@@ -7,6 +7,25 @@
 /** @typedef {import('../core/types.js').ScorchContext} ScorchContext */
 
 import { segmentWords } from '../core/text.js'
+import {
+  isAdjective,
+  isAdverb,
+  isAuxiliary,
+  isConjunction,
+  isCopula,
+  isDate,
+  isDeterminer,
+  isGerund,
+  isInfinitive,
+  isNegative,
+  isNoun,
+  isOrdinal,
+  isPossessive,
+  isPreposition,
+  isPronoun,
+  isValue,
+  isVerb,
+} from '../scorch/pos-tags.js'
 
 // Partial-cut viability guards: whether deleting the matched words
 // leaves a readable remnant (floors, dangling function words, stranded
@@ -14,10 +33,9 @@ import { segmentWords } from '../core/text.js'
 const MIN_WORDS_KEPT = 3
 const MIN_CONTENT_WORDS_KEPT = 2
 // A kept function word left heading a deleted noun phrase (`lost her`,
-// `broke the`) is not a sentence. Tags decide, with the plain words as a
-// fallback for mis-tagged phrasal particles (`waited on …`). `her` rests on
-// its Possessive tag alone: as an object pronoun it is tagged Pronoun only.
-const DANGLING_TAGS = new Set(['Determiner', 'Possessive', 'Preposition'])
+// `broke the`) is not a sentence. Predicates decide, with the plain words as a
+// fallback for mis-tagged phrasal particles (`waited on …`). `her` counts as a
+// possessive only when it heads a nominal, so an object pronoun stays partial.
 const DANGLING_WORDS = new Set(['the', 'a', 'an', 'my', 'his', 'their', 'of', 'on', 'no', 'like'])
 const GAP_PUNCTUATION = /[^\s\p{L}\p{N}]/u
 const CLAUSE_BOUNDARY = /[,.;:!?…]/u
@@ -142,10 +160,10 @@ function clauseBounds(context, sentence, from, to) {
  */
 function hasFiniteVerb(pieces) {
   return pieces.some(
-    (piece) =>
-      piece.tags.some((tag) => tag === 'Verb' || tag === 'Auxiliary' || tag === 'Copula') &&
-      !piece.tags.includes('Gerund') &&
-      !piece.tags.includes('Infinitive'),
+    (piece, at) =>
+      (isVerb(piece) || isAuxiliary(piece) || isCopula(piece)) &&
+      !isGerund(piece) &&
+      !isInfinitive(pieces, at),
   )
 }
 
@@ -200,14 +218,14 @@ function strandsClauseFragment(sentence, context, inSentence, match) {
       piece.start >= match.start &&
       piece.end <= match.end &&
       removedBy(piece, inSentence) &&
-      piece.tags.includes('Noun'),
+      isNoun(piece),
   )
   if (!removedNoun) return false
   return !kept.some(
     (piece) =>
       piece.start >= match.start &&
-      (piece.tags.includes('Noun') ||
-        (piece.tags.includes('Pronoun') && !piece.tags.includes('Possessive'))),
+      (isNoun(piece) ||
+        (isPronoun(piece) && !isPossessive(context.found, context.found.indexOf(piece)))),
   )
 }
 
@@ -215,22 +233,52 @@ const COPULA_WORDS = new Set(['is', 'are', 'was', 'were', 'be', 'been', 'being',
 const COPULA_PREFIX =
   /^(?:seem|appear|remain|become|became|turn|stay|prove|felt|feel|look|sound|taste|smell|grew)/u
 const CONTRACTION_FRAGMENTS = new Set(['s', 're', 'm'])
-const NP_CONTINUATION_TAGS = new Set(['Noun', 'Adjective', 'Adverb', 'Ordinal', 'Value', 'Date'])
-const NP_OBJECT_TAGS = new Set(['Noun', 'Pronoun', 'Ordinal', 'Value', 'Date', 'Gerund'])
 
 /**
- * Whether a kept piece can be a copula heading a predicate: a `Copula`
- * tag, a plain copula word, a contraction fragment (`'s` in `It's`,
- * which inherits the pronoun tags), or a linking verb (seem, appear,
+ * Whether a kept piece can be a copula heading a predicate: a copula
+ * reading, a plain copula word, a contraction fragment (`'s` in `It's`,
+ * which inherits the pronoun reading), or a linking verb (seem, appear,
  * remain, become, turn, stay, prove, feel, look, sound, taste, smell).
  * @param {ScorchPiece} piece
  * @returns {boolean}
  */
 function isCopulaPiece(piece) {
   const word = piece.text.toLowerCase()
-  if (piece.tags.includes('Copula') || COPULA_WORDS.has(word)) return true
+  if (isCopula(piece) || COPULA_WORDS.has(word)) return true
   if (CONTRACTION_FRAGMENTS.has(word)) return true
-  return COPULA_PREFIX.test(word) && piece.tags.includes('Verb')
+  return COPULA_PREFIX.test(word) && isVerb(piece)
+}
+/**
+ * Whether a piece can continue a noun phrase after a kept determiner:
+ * a noun, adjective, adverb, ordinal, value, or date reading.
+ * @param {ScorchPiece} piece
+ * @returns {boolean}
+ */
+function isNpContinuation(piece) {
+  return (
+    isNoun(piece) ||
+    isAdjective(piece) ||
+    isAdverb(piece) ||
+    isOrdinal(piece) ||
+    isValue(piece) ||
+    isDate(piece)
+  )
+}
+/**
+ * Whether a piece can be the object of a kept preposition: a noun,
+ * pronoun, ordinal, value, date, or gerund reading.
+ * @param {ScorchPiece} piece
+ * @returns {boolean}
+ */
+function isNpObject(piece) {
+  return (
+    isNoun(piece) ||
+    isPronoun(piece) ||
+    isOrdinal(piece) ||
+    isValue(piece) ||
+    isDate(piece) ||
+    isGerund(piece)
+  )
 }
 /**
  * Whether a non-copula chain head strands the deleted noun phrase: a
@@ -248,19 +296,15 @@ function isCopulaPiece(piece) {
 function strandsPredicateHead(context, match, head, adjectives) {
   const removedNoun = context.found.some(
     (candidate) =>
-      candidate.start >= match.start &&
-      candidate.end <= match.end &&
-      candidate.tags.includes('Noun'),
+      candidate.start >= match.start && candidate.end <= match.end && isNoun(candidate),
   )
   if (!removedNoun || adjectives < 1) return false
+  const headAt = context.found.indexOf(head)
   const finiteVerb =
-    head.tags.includes('Verb') &&
-    !head.tags.includes('Gerund') &&
-    !head.tags.includes('Infinitive') &&
-    !head.tags.includes('Auxiliary')
+    isVerb(head) && !isGerund(head) && !isInfinitive(context.found, headAt) && !isAuxiliary(head)
   const transitiveStrand =
     finiteVerb && (adjectives >= 2 || !COMPLEMENT_VERBS.has(head.text.toLowerCase()))
-  return transitiveStrand || head.tags.includes('Preposition')
+  return transitiveStrand || isPreposition(context.found, headAt)
 }
 
 /**
@@ -283,15 +327,11 @@ function strandsCopula(sentence, context, inSentence, match) {
   const piece = keptBefore(context.found, sentence, match, inSentence)
   if (!piece) return false
   let head = piece
-  let adjectives = head.tags.includes('Adjective') ? 1 : 0
-  // Noun joins the walk: a predicate adjective directly before the
-  // deleted noun tags Noun (`was blatant treason`), so the chain to
+  let adjectives = isAdjective(head) ? 1 : 0
+  // A noun joins the walk: a predicate adjective directly before the
+  // deleted noun reads as a noun (`was blatant treason`), so the chain to
   // the copula runs through noun adjuncts too.
-  while (
-    head.tags.some(
-      (tag) => tag === 'Adverb' || tag === 'Negative' || tag === 'Adjective' || tag === 'Noun',
-    )
-  ) {
+  while (isAdverb(head) || isNegative(head) || isAdjective(head) || isNoun(head)) {
     const prev = keptBefore(
       context.found,
       sentence,
@@ -300,16 +340,14 @@ function strandsCopula(sentence, context, inSentence, match) {
     )
     if (!prev) break
     head = prev
-    if (head.tags.includes('Adjective')) adjectives++
+    if (isAdjective(head)) adjectives++
   }
   if (!isCopulaPiece(head) && !strandsPredicateHead(context, match, head, adjectives)) return false
   const after = keptAfter(context.found, sentence, match, inSentence, piece)
   if (!after) return true
   if (CLAUSE_BOUNDARY.test(context.masked.slice(match.end, after.start))) return true
-  if (after.tags.includes('Conjunction')) return true
-  return !after.tags.some(
-    (tag) => tag === 'Noun' || tag === 'Pronoun' || tag === 'Adjective' || tag === 'Verb',
-  )
+  if (isConjunction(context.found, context.found.indexOf(after))) return true
+  return !(isNoun(after) || isPronoun(after) || isAdjective(after) || isVerb(after))
 }
 
 /**
@@ -324,7 +362,7 @@ function strandsCopula(sentence, context, inSentence, match) {
  * @returns {boolean}
  */
 function strandsVerblessClause(sentence, context, match, before, after) {
-  if (!after.tags.includes('Preposition')) return false
+  if (!isPreposition(context.found, context.found.indexOf(after))) return false
   const [clauseStart, clauseEnd] = clauseBounds(context, sentence, match.start, match.end)
   const clausePieces = context.found.filter(
     (candidate) =>
@@ -334,34 +372,34 @@ function strandsVerblessClause(sentence, context, match, before, after) {
       candidate.end <= sentence.end,
   )
   if (hasFiniteVerb(clausePieces)) return false
-  const undetermined = before.some(
-    (candidate) => candidate.tags.includes('Adjective') || candidate.tags.includes('Noun'),
-  )
+  const undetermined = before.some((candidate) => isAdjective(candidate) || isNoun(candidate))
   const determined = before.some(
-    (candidate) => candidate.tags.includes('Determiner') || candidate.tags.includes('Possessive'),
+    (candidate) =>
+      isDeterminer(candidate) || isPossessive(context.found, context.found.indexOf(candidate)),
   )
   return undetermined && !determined
 }
 
 /**
- * Zero-derivation adjunct: a lone `Verb`-tagged word with no noun or
+ * Zero-derivation adjunct: a lone verb-reading word with no noun or
  * subject pronoun before it, facing another finite verb across the
  * deleted noun, is a mis-tagged noun modifier (`read [receipt]
  * deployed …`), not a clause verb.
+ * @param {ScorchPiece[]} found
  * @param {ScorchPiece[]} before
  * @param {ScorchPiece} after
  * @returns {boolean}
  */
-function isHomographAdjunct(before, after) {
-  if (after.tags.includes('Gerund') || after.tags.includes('Infinitive')) return false
-  const verbsBefore = before.filter((candidate) => candidate.tags.includes('Verb'))
+function isHomographAdjunct(found, before, after) {
+  if (isGerund(after) || isInfinitive(found, found.indexOf(after))) return false
+  const verbsBefore = before.filter((candidate) => isVerb(candidate))
   return (
     verbsBefore.length === 1 &&
     !before.some(
       (candidate) =>
         candidate !== verbsBefore[0] &&
-        (candidate.tags.includes('Noun') ||
-          (candidate.tags.includes('Pronoun') && !candidate.tags.includes('Possessive'))),
+        (isNoun(candidate) ||
+          (isPronoun(candidate) && !isPossessive(found, found.indexOf(candidate)))),
     )
   )
 }
@@ -395,7 +433,7 @@ function strandsSubject(sentence, context, inSentence, match) {
       candidate.end <= match.end &&
       candidate.start >= sentence.start &&
       candidate.end <= sentence.end &&
-      candidate.tags.some((tag) => tag === 'Noun' || tag === 'Pronoun'),
+      (isNoun(candidate) || isPronoun(candidate)),
   )
   if (!removedNoun) return false
   const [clauseStart, clauseEnd] = clauseBounds(context, sentence, match.start, match.end)
@@ -406,33 +444,44 @@ function strandsSubject(sentence, context, inSentence, match) {
       !removedBy(candidate, inSentence),
   )
   if (strandsVerblessClause(sentence, context, match, before, after)) return true
+  const keptInClause = found.filter(
+    (candidate) =>
+      candidate.start >= clauseStart &&
+      candidate.end <= clauseEnd &&
+      candidate.start >= sentence.start &&
+      candidate.end <= sentence.end &&
+      !removedBy(candidate, inSentence),
+  )
   // The match deleted the clause-initial subject (a kept coordinator
   // before it is no subject) and the remainder opens with a
   // preposition phrase: `Her chest heaves [in the bra …]`,
   // `… and she tips her head [to give you …]`. No kept finite verb in
-  if (after.tags.includes('Preposition') || after.text.toLowerCase() === 'to') {
+  if (isPreposition(found, found.indexOf(after)) || after.text.toLowerCase() === 'to') {
     const keptSubject = before.some(
       (candidate) =>
-        candidate.tags.includes('Verb') ||
-        (candidate.tags.includes('Pronoun') && !candidate.tags.includes('Possessive')),
+        isVerb(candidate) ||
+        (isPronoun(candidate) && !isPossessive(found, found.indexOf(candidate))),
     )
     if (!keptSubject) {
-      const keptInClause = found.filter(
-        (candidate) =>
-          candidate.start >= clauseStart &&
-          candidate.end <= clauseEnd &&
-          candidate.start >= sentence.start &&
-          candidate.end <= sentence.end &&
-          !removedBy(candidate, inSentence),
-      )
       if (!hasFiniteVerb(keptInClause)) return true
     }
   }
-  if (!after.tags.some((tag) => tag === 'Verb' || tag === 'Auxiliary')) return false
-  if (isHomographAdjunct(before, after)) return true
-  if (before.some((candidate) => candidate.tags.includes('Verb'))) return false
+  if (!isVerb(after) && !isAuxiliary(after)) {
+    // A base verb after a plural subject can read as a noun (`bind` in `The
+    // clauses bind …`), so the piece after the span alone cannot prove a
+    // finite verb follows. A kept clause with no finite verb at all strands
+    // the same way: only modifiers are left. A kept finite verb later in
+    // the clause (`ledger reports are …`) still leaves a compound subject,
+    // so the cut stays partial then.
+    if (hasFiniteVerb(keptInClause)) return false
+    return !before.some(
+      (candidate) => isPronoun(candidate) && !isPossessive(found, found.indexOf(candidate)),
+    )
+  }
+  if (isHomographAdjunct(found, before, after)) return true
+  if (before.some((candidate) => isVerb(candidate))) return false
   return !before.some(
-    (candidate) => candidate.tags.includes('Pronoun') && !candidate.tags.includes('Possessive'),
+    (candidate) => isPronoun(candidate) && !isPossessive(found, found.indexOf(candidate)),
   )
 }
 
@@ -452,19 +501,23 @@ function strandsSubject(sentence, context, inSentence, match) {
  */
 function danglingHead(sentence, context, inSentence, match, piece) {
   let head = piece
-  const npTags = ['Determiner', 'Possessive', 'Adjective', 'Adverb', 'Ordinal', 'Value']
+  const { found } = context
   while (!CLAUSE_BOUNDARY.test(context.masked.slice(head.end, match.start))) {
-    const prev = keptBefore(
-      context.found,
-      sentence,
-      { start: head.start, end: head.start },
-      inSentence,
-    )
+    const prev = keptBefore(found, sentence, { start: head.start, end: head.start }, inSentence)
     if (!prev) break
+    const prevAt = found.indexOf(prev)
+    const prevIsNpModifier =
+      isDeterminer(prev) ||
+      isPossessive(found, prevAt) ||
+      isAdjective(prev) ||
+      isAdverb(prev) ||
+      isOrdinal(prev) ||
+      isValue(prev)
     const isModifier =
-      head.tags.some((tag) => tag === 'Adjective' || tag === 'Adverb') ||
-      (head.tags.includes('Noun') &&
-        prev.tags.some((tag) => npTags.includes(tag)) &&
+      isAdjective(head) ||
+      isAdverb(head) ||
+      (isNoun(head) &&
+        prevIsNpModifier &&
         !CLAUSE_BOUNDARY.test(context.masked.slice(prev.end, head.start)))
     if (!isModifier) break
     head = prev
@@ -484,44 +537,33 @@ function danglingHead(sentence, context, inSentence, match, piece) {
  * @returns {boolean}
  */
 function strandsFollowing(sentence, context, inSentence, match, piece, head) {
+  const { found } = context
+  const headAt = found.indexOf(head)
   const detLike =
-    head.tags.some((tag) => tag === 'Determiner' || tag === 'Possessive') ||
-    head.text.toLowerCase() === 'no'
+    isDeterminer(head) || isPossessive(found, headAt) || head.text.toLowerCase() === 'no'
   if (
-    !head.tags.some((tag) => DANGLING_TAGS.has(tag)) &&
+    !(isDeterminer(head) || isPossessive(found, headAt) || isPreposition(found, headAt)) &&
     !DANGLING_WORDS.has(head.text.toLowerCase())
   )
     return false
-  const after = keptAfter(context.found, sentence, match, inSentence, piece)
+  const after = keptAfter(found, sentence, match, inSentence, piece)
   if (!after) return true
   const gap = context.masked.slice(match.end, after.start)
   if (GAP_PUNCTUATION.test(gap)) return true
   // A determiner/possessive head needs a kept word that can continue
   // its noun phrase; a verb, pronoun, preposition, or conjunction
   // (`that's a  I just invented`, `The bill snaps shut`) strands it.
-  // Time adverbials tag as Date in compromise and continue it.
-  if (detLike && !after.tags.some((tag) => NP_CONTINUATION_TAGS.has(tag))) return true
+  // Time adverbials read as dates and continue it.
+  if (detLike && !isNpContinuation(after)) return true
   // A preposition head needs a noun-shaped object: `one of [loosely]`
   // strands `of` before the adverb.
-  if (
-    !detLike &&
-    head.tags.includes('Preposition') &&
-    !after.tags.some((tag) => NP_OBJECT_TAGS.has(tag))
-  )
-    return true
-  // A plural noun/verb ambiguous word tagged as a noun (`the receipt
-  // finishes printing` tags `finishes` as a noun compound) hides the
+  if (!detLike && isPreposition(found, headAt) && !isNpObject(after)) return true
+  // A plural noun/verb ambiguous word read as a noun (`the receipt
+  // finishes printing` reads `finishes` as a noun compound) hides the
   // verb: the remainder has no finite verb before a kept gerund.
   const word = after.text.toLowerCase()
-  if (!detLike || !after.tags.includes('Noun') || !word.endsWith('s') || word.endsWith('ss'))
-    return false
-  const next = keptAfter(
-    context.found,
-    sentence,
-    { start: after.end, end: after.end },
-    inSentence,
-    after,
-  )
+  if (!detLike || !isNoun(after) || !word.endsWith('s') || word.endsWith('ss')) return false
+  const next = keptAfter(found, sentence, { start: after.end, end: after.end }, inSentence, after)
   if (!next) return false
   return (
     next.text.toLowerCase().endsWith('ing') &&
@@ -586,29 +628,29 @@ function strandsComplement(sentence, context, inSentence, match, piece) {
   if (CLAUSE_BOUNDARY.test(context.masked.slice(piece.end, match.start))) return false
   const after = keptAfter(found, sentence, match, inSentence, piece)
   const gap = after ? context.masked.slice(match.end, after.start) : ''
+  const afterAt = after ? found.indexOf(after) : -1
   const noComplement =
     !after ||
     GAP_PUNCTUATION.test(gap) ||
-    after.tags.some((tag) => tag === 'Preposition' || tag === 'Conjunction')
+    isPreposition(found, afterAt) ||
+    isConjunction(found, afterAt)
   if (!noComplement) return false
-  const removedTags = found.filter(
+  const removed = found.filter(
     (candidate) => candidate.start >= match.start && candidate.end <= match.end,
   )
   if (
     PRONOUN_OBJECTS.has(piece.text.toLowerCase()) &&
-    piece.tags.includes('Pronoun') &&
-    removedTags.some((candidate) =>
-      candidate.tags.some((tag) => tag === 'Adjective' || tag === 'Noun'),
-    )
+    isPronoun(piece) &&
+    removed.some((candidate) => isAdjective(candidate) || isNoun(candidate))
   ) {
     const verb = keptBefore(found, sentence, { start: piece.start, end: piece.start }, inSentence)
     if (verb && COMPLEMENT_VERBS.has(verb.text.toLowerCase())) return true
   }
   if (
-    !piece.tags.includes('Verb') ||
+    !isVerb(piece) ||
     isCopulaPiece(piece) ||
-    piece.tags.includes('Auxiliary') ||
-    !removedTags.some((candidate) => candidate.tags.includes('Noun'))
+    isAuxiliary(piece) ||
+    !removed.some((candidate) => isNoun(candidate))
   )
     return false
   const prefix = context.masked.slice(sentence.start, piece.start)
@@ -622,7 +664,7 @@ function strandsComplement(sentence, context, inSentence, match, piece) {
       candidate.start >= clauseStart &&
       candidate.end <= piece.start &&
       !removedBy(candidate, inSentence) &&
-      candidate.tags.some((tag) => tag === 'Noun' || tag === 'Pronoun'),
+      (isNoun(candidate) || isPronoun(candidate)),
   )
 }
 

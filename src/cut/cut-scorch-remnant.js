@@ -25,6 +25,18 @@ import { lowercaseAfter, trailingQuote } from './cut-text.js'
 import { contains, isStopWord, mergeRanges, sentences, subtractRanges } from '../core/text.js'
 import { QUOTE_END_PUNCTUATION } from './cut-scorch-match.js'
 import {
+  isAdjective,
+  isAdverb,
+  isAuxiliary,
+  isCopula,
+  isDeterminer,
+  isInfinitive,
+  isNegative,
+  isNoun,
+  isPronoun,
+  isVerb,
+} from '../scorch/pos-tags.js'
+import {
   ALL_BLANK,
   CLAUSE_BOUNDARY,
   GUARD_ORDER,
@@ -127,7 +139,7 @@ function trimsCommaClause(sentence, context, inSentence) {
   return false
 }
 /**
- * Removed `#Verb` pieces in the sentence whose match is not a comma-led clause trim.
+ * Removed verb pieces in the sentence whose match is not a comma-led clause trim.
  * @param {Sentence} sentence
  * @param {ScorchContext} context
  * @param {Match[]} inSentence
@@ -141,7 +153,7 @@ function removedVerbs(sentence, context, inSentence) {
     for (const piece of context.found) {
       if (piece.start < match.start || piece.end > match.end) continue
       if (piece.start < sentence.start || piece.end > sentence.end) continue
-      if (!piece.tags.includes('Verb')) continue
+      if (!isVerb(piece)) continue
       verbs.push(piece)
     }
   }
@@ -151,19 +163,19 @@ function removedVerbs(sentence, context, inSentence) {
 /**
  * Whether a removed verb sits directly between its kept subject and its
  * kept object (`She noted down the exact time` leaves `She the exact
- * time`): a kept `#Noun`/`#Pronoun` before it and a kept
- * `#Determiner`/`#Noun`/`#Pronoun`/`#Adjective` immediately after it,
- * with no comma between them (a clause boundary). A kept adverb after
- * it strands the subject the same way (`She [noted] quickly …` leaves
- * `She quickly …`; `she [noted], right then` leaves the subject clause
- * with no verb), so an `#Adverb` after the span strands outright: the
- * comma check guards only a noun-phrase object that may belong to the
- * next clause. Adverbs, negations, and contraction fragments between
- * subject and verb (`She calmly noted …`, `She didn't bill …`) do not
- * hide the subject: the scan skips kept `#Adverb`/`#Negative` pieces,
- * contraction fragments joined by an apostrophe, and an `#Auxiliary`
- * heading such a negation. A plain auxiliary stops the scan: kept, it
- * reads as a main verb (`He has the ozone`).
+ * time`): a kept noun or pronoun before it and a kept determiner, noun,
+ * pronoun, or adjective immediately after it, with no comma between them
+ * (a clause boundary). A kept adverb after it strands the subject the
+ * same way (`She [noted] quickly …` leaves `She quickly …`;
+ * `she [noted], right then` leaves the subject clause with no verb), so
+ * an adverb after the span strands outright: the comma check guards only
+ * a noun-phrase object that may belong to the next clause. Adverbs,
+ * negations, and contraction fragments between subject and verb
+ * (`She calmly noted …`, `She didn't bill …`) do not hide the subject:
+ * the scan skips kept adverbs and negations, contraction fragments joined
+ * by an apostrophe, and an auxiliary heading such a negation. A plain
+ * auxiliary stops the scan: kept, it reads as a main verb (`He has the
+ * ozone`).
  * @param {Sentence} sentence
  * @param {ScorchContext} context
  * @param {Match[]} inSentence
@@ -184,35 +196,35 @@ function strandsAt(sentence, context, inSentence, piece) {
     const gap = context.masked.slice(candidate.end, right.start)
     if (CLAUSE_BOUNDARY.test(gap)) return false
     // Contraction fragments are skipped, never taken as the subject:
-    // `didn` + `t` carry Auxiliary, `ve`/`ll`/`re` inherit the pronoun's
-    // tags, and `m` may carry only Copula (`I'm invoicing`). A fragment
-    // is apostrophe-adjacent to its stem: an apostrophe gap to the next
-    // piece for auxiliary stems, or an apostrophe directly before the
+    // `didn` + `t` read as auxiliaries, `ve`/`ll`/`re` inherit the pronoun
+    // reading, and `m` may read only as a copula (`I'm invoicing`). A
+    // fragment is apostrophe-adjacent to its stem: an apostrophe gap to the
+    // next piece for auxiliary stems, or an apostrophe directly before the
     // candidate joined to the previous piece for suffix fragments. The
-    // subject stem itself (`I` in `I'm`, `we` in `we've`) is neither:
-    // its gap to the fragment is an apostrophe but it carries no
-    // Auxiliary/Copula tag and no apostrophe before it, so the scan
-    // stops there with the subject found.
+    // subject stem itself (`I` in `I'm`, `we` in `we've`) is neither: its
+    // gap to the fragment is an apostrophe but it holds no auxiliary or
+    // copula reading and no apostrophe before it, so the scan stops there
+    // with the subject found.
     const beforeChar = context.masked[candidate.start - 1]
     const joinedApostrophe =
       index > 0 &&
       /** @type {ScorchPiece} */ (found[index - 1]).end === candidate.start - 1 &&
       (beforeChar === "'" || beforeChar === '’')
-    const auxLike = candidate.tags.some((tag) => tag === 'Auxiliary' || tag === 'Copula')
+    const auxLike = isAuxiliary(candidate) || isCopula(candidate)
     const contraction =
       (auxLike && (gap === "'" || gap === '’' || joinedApostrophe)) ||
-      (joinedApostrophe && candidate.tags.includes('Pronoun'))
-    if (candidate.tags.includes('Negative') || contraction) negated = true
+      (joinedApostrophe && isPronoun(candidate))
+    if (isNegative(candidate) || contraction) negated = true
     if (
       contraction ||
-      (negated && candidate.tags.includes('Auxiliary')) ||
-      candidate.tags.includes('Adverb') ||
-      candidate.tags.includes('Negative')
+      (negated && isAuxiliary(candidate)) ||
+      isAdverb(candidate) ||
+      isNegative(candidate)
     ) {
       right = candidate
       continue
     }
-    if (candidate.tags.some((tag) => tag === 'Noun' || tag === 'Pronoun')) {
+    if (isNoun(candidate) || isPronoun(candidate)) {
       before = candidate
       break
     }
@@ -221,11 +233,9 @@ function strandsAt(sentence, context, inSentence, piece) {
   if (!before) return false
   const after = keptAfter(found, sentence, { start: piece.end, end: piece.end }, inSentence, before)
   if (!after) return false
-  if (after.tags.includes('Adverb')) return true
-  if (after.tags.includes('Verb') && after.tags.includes('Infinitive')) return true
-  const headed = after.tags.some(
-    (tag) => tag === 'Determiner' || tag === 'Noun' || tag === 'Pronoun' || tag === 'Adjective',
-  )
+  if (isAdverb(after)) return true
+  if (isVerb(after) && isInfinitive(found, found.indexOf(after))) return true
+  const headed = isDeterminer(after) || isNoun(after) || isPronoun(after) || isAdjective(after)
   if (!headed) return false
   // A comma only after the removed verb ends the subject's clause with
   // no verb (`she [noted], right then`): still stranded. A comma
