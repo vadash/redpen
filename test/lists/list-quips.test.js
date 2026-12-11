@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { DEFAULTS, redpen } from '../../src/cut/cut.js'
 import { QUIPS_PATTERNS } from '../../src/lists/list-quips.js'
 import { scorer } from '../scorer.js'
+import { readCaseRows, wrappedCases } from './harness.js'
 
 // Quips pack isolated: every other family pack off, stub scorer cold, so a
 // cut here can only come from a QUIPS_PATTERNS entry. One test per entry,
@@ -44,85 +45,20 @@ const run = async (sentence) => {
   return (await redpen(text, scorer([]), settings, [text])).text
 }
 
-/** @type {Array<[string, string]>} */
-const cases = [
-  ['most people would', 'Most people would just accept that now.'],
-  ['anyone else would', 'Anyone else would have called the guards by now.'],
-  ["most people wouldn't even", "Most people wouldn't even touch a wound like that."],
-  ['for most people, ... is', 'For most people, a warning is enough to make them fold.'],
-  ['anybody else would', 'Anybody else would have called the guards by now.'],
-  ['anyone in their right mind would', 'Anyone in their right mind would leave before dusk.'],
-  ['any sane captain would', 'Any sane captain would turn the ship around.'],
-  ['any other thief would', 'Any other thief would have taken the silver and run.'],
-  ['not just anyone can', 'Not just anyone can walk past those wards.'],
-  ['nobody else would', 'Nobody else would wait three hours in the rain.'],
-  ['nobody else ... like you do', 'Nobody else lies like you do.'],
-  ['nobody in their right mind', 'Nobody in their right mind drinks from that well.'],
-  ['normal people', "Normal people don't keep a dagger under their pillow."],
-  ['half the crew here would', 'Half the crew here would sell you out for coin.'],
-  ['only you would', 'Only you would apologize to a man holding a gun on you.'],
-  ['unlike most lords,', 'Unlike most lords, he rode at the front.'],
-  ['people like us don’t', "People like us don't get second chances."],
-  ['you have no right to', 'You have no right to read my mail.'],
-  ['you have no business', 'You have no business sniffing around the docks.'],
-  ["you're in no position to", "You're in no position to make demands."],
-  ['who do you think you are to', 'Who do you think you are to tell me how to grieve?'],
-  ['who gave you the right to', 'Who gave you the right to burn my books?'],
-  ['what gives you the right to', 'What gives you the right to decide her fate?'],
-  ['what makes you think', 'What makes you think you can outrun the crown?'],
-  ['since when do you', 'Since when do you take orders from mercenaries?'],
-  ['how dare you', 'How dare you set foot in this house.'],
-  ["you aren't allowed to", "You aren't allowed to quit halfway through."],
-  ["it's not your call", "It's not your call to make."],
-  ["it's not just fear, it's reverence", "It's not just fear, it's reverence."],
-  ["this isn't a rescue, it's a kidnapping", "This isn't a rescue, it's a kidnapping."],
-  [
-    'less about pride and more about survival',
-    'The fight was less about pride and more about survival.',
-  ],
-  ['not so much angry as', 'He was not so much angry as disappointed.'],
-  [
-    'nothing like a scholar, everything like a killer',
-    'He moved nothing like a scholar, everything like a killer.',
-  ],
-  [
-    'never a request, always an ultimatum',
-    'With her, it was never a request, always an ultimatum.',
-  ],
-  ["you don't get a say", "You don't get a say in this."],
-  ['who put you in charge', 'Who put you in charge?'],
-  ['nobody asked you', 'Nobody asked you.'],
-  ["you wouldn't dare", "You wouldn't dare touch that seal."],
-  ["it's not up to you", "It's not up to you."],
-  ["you can't decide that", "You can't decide that for her."],
-  ['beyond a shadow of a doubt that', 'He knew beyond a shadow of a doubt that she was lying.'],
-  ['equal parts butter and rage', 'The sauce was equal parts butter and rage.'],
-  ['half sister, half stranger', 'She was half sister, half stranger to him.'],
-  ['part soldier, part poet', 'He was part soldier, part poet at heart.'],
-  ['battle between duty and desire', 'It was a battle between duty and desire.'],
-  ['war between duty and desire', 'A war between duty and desire raged on.'],
-  ['tug-of-war between duty and desire', 'A tug-of-war between duty and desire pulled him apart.'],
-  [
-    'fine line between courage and recklessness',
-    'There is a fine line between courage and recklessness.',
-  ],
-  ['thin line between love and hate', 'There is a thin line between love and hate here.'],
-  ['you cant just', '"You can\'t just say that here today."'],
-  ['you dont get to', '"You don\'t get to decide that today."'],
-  ['heres the thing', '"Here\'s the thing about today now."'],
-  ['i havent decided', '"I haven\'t decided on that yet today."'],
-]
+const rows = readCaseRows('quips', { patterns: 1 })
 
 test('one test case per QUIPS_PATTERNS entry', () => {
-  assert.equal(cases.length, QUIPS_PATTERNS.length)
-  assert.equal(cases.length, 53)
+  assert.equal(rows.patterns.length, QUIPS_PATTERNS.length)
+  assert.equal(rows.patterns.length, 53)
 })
 
-for (const [index, [label, sentence]] of cases.entries()) {
-  test(`quips #${index} ${label} cuts`, async () => {
-    assert.equal(await run(sentence), kept)
-  })
-}
+wrappedCases('quips', rows.patterns, async (sentence) => {
+  const text = `He nods there. ${sentence} She sits down.`
+  // Quips entries are repeat-gated, so the same text as its own prior opens
+  // the gate; first-hit entries fire regardless.
+  const actual = await redpen(text, scorer([]), settings, [text])
+  return { actual, expected: kept }
+})
 
 test('packQuips off spares a quip sentence', async () => {
   const text = 'He nods there. Most people would just accept that now. She sits down.'

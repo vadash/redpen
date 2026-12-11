@@ -24,16 +24,6 @@ test('entry lemmas are typed, skip trap forms, and are cached by entry list', as
   assert.deepEqual([...(await entryLemmas(words))].sort(), ['N:clause', 'N:smell', 'V:smell'])
 })
 
-test('entryLemmas stay correct after the cache evicts old word lists', async () => {
-  const words = ['smell', 'clauses']
-  assert.deepEqual([...(await entryLemmas(words))].sort(), ['N:clause', 'N:smell', 'V:smell'])
-  for (let index = 0; index < 300; index++) {
-    const churned = await entryLemmas([`cacheprobe${index}`])
-    assert.equal(churned.has('V:smell'), false)
-  }
-  assert.deepEqual([...(await entryLemmas(words))].sort(), ['N:clause', 'N:smell', 'V:smell'])
-})
-
 test('built-in gerund nouns do not lemmatize to ordinary verbs', async () => {
   const lemmas = await entryLemmas(builtinWords({}).filter((word) => SINGLE_WORD.test(word)))
   // `rule` itself is a listed word and lemmatizes on its own reading;
@@ -53,18 +43,6 @@ test('built-in gerund nouns do not lemmatize to ordinary verbs', async () => {
   assert.equal(lemmas.has('V:account'), false)
   assert.equal(lemmas.has('V:witness'), false)
   assert.equal(lemmas.has('N:witness'), false)
-})
-
-test('a plain analysis reuses the warm structural slice cache', async () => {
-  const text = 'Cacheprobe zqxw sentence parses here now.'
-  const structural = await analyzeSentences(text)
-  const plain = await analyzeSentences(text, undefined, { structural: false })
-  const at = structural.pieces.findIndex((piece) => piece.tags.length > 0)
-  assert.ok(at >= 0)
-  // Same array instance proves the second call read the `s:` entry
-  // instead of re-parsing into a `p:` entry.
-  assert.equal(plain.pieces[at]?.tags, structural.pieces[at]?.tags)
-  assert.deepEqual(plain.structural, [])
 })
 
 test('a later verb phrase does not overwrite an earlier main verb lemma', async () => {

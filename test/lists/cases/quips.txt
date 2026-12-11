@@ -1,0 +1,58 @@
+# quips pack test cases. One case per line, TAB-separated fields.
+# Add a case by adding a line; delete a case by deleting its line.
+# Sections: patterns (1 field).
+
+## patterns
+Most people would just accept that now.
+Anyone else would have called the guards by now.
+Most people wouldn't even touch a wound like that.
+For most people, a warning is enough to make them fold.
+Anybody else would have called the guards by now.
+Anyone in their right mind would leave before dusk.
+Any sane captain would turn the ship around.
+Any other thief would have taken the silver and run.
+Not just anyone can walk past those wards.
+Nobody else would wait three hours in the rain.
+Nobody else lies like you do.
+Nobody in their right mind drinks from that well.
+Normal people don't keep a dagger under their pillow.
+Half the crew here would sell you out for coin.
+Only you would apologize to a man holding a gun on you.
+Unlike most lords, he rode at the front.
+People like us don't get second chances.
+You have no right to read my mail.
+You have no business sniffing around the docks.
+You're in no position to make demands.
+Who do you think you are to tell me how to grieve?
+Who gave you the right to burn my books?
+What gives you the right to decide her fate?
+What makes you think you can outrun the crown?
+Since when do you take orders from mercenaries?
+How dare you set foot in this house.
+You aren't allowed to quit halfway through.
+It's not your call to make.
+It's not just fear, it's reverence.
+This isn't a rescue, it's a kidnapping.
+The fight was less about pride and more about survival.
+He was not so much angry as disappointed.
+He moved nothing like a scholar, everything like a killer.
+With her, it was never a request, always an ultimatum.
+You don't get a say in this.
+Who put you in charge?
+Nobody asked you.
+You wouldn't dare touch that seal.
+It's not up to you.
+You can't decide that for her.
+He knew beyond a shadow of a doubt that she was lying.
+The sauce was equal parts butter and rage.
+She was half sister, half stranger to him.
+He was part soldier, part poet at heart.
+It was a battle between duty and desire.
+A war between duty and desire raged on.
+A tug-of-war between duty and desire pulled him apart.
+There is a fine line between courage and recklessness.
+There is a thin line between love and hate here.
+"You can't just say that here today."
+"You don't get to decide that today."
+"Here's the thing about today now."
+"I haven't decided on that yet today."
