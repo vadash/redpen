@@ -9,9 +9,28 @@
 // its reading from the UPOS label plus the surface form and lemma.
 // Context predicates take word pieces (the consumers' `found` lists),
 // not the full piece stream with spaces and punctuation.
-export const COPULA_FORMS = new Set(['is', 'are', 'was', 'were', 'be', 'been', 'being', 'am'])
-export const POSSESSIVE_PRONOUNS = new Set(['my', 'your', 'his', 'her', 'its', 'our', 'their'])
-export const ORDINAL_WORDS = new Set([
+const UPOS_TAGS = new Set([
+  'ADJ',
+  'ADP',
+  'ADV',
+  'AUX',
+  'CCONJ',
+  'DET',
+  'INTJ',
+  'NOUN',
+  'NUM',
+  'PART',
+  'PRON',
+  'PROPN',
+  'SCONJ',
+  'SYM',
+  'VERB',
+  'X',
+])
+const NOMINAL_UPOS = new Set(['NOUN', 'PROPN', 'ADJ', 'NUM'])
+const COPULA_FORMS = new Set(['is', 'are', 'was', 'were', 'be', 'been', 'being', 'am'])
+const POSSESSIVE_PRONOUNS = new Set(['my', 'your', 'his', 'her', 'its', 'our', 'their'])
+const ORDINAL_WORDS = new Set([
   'first',
   'second',
   'third',
@@ -25,7 +44,7 @@ export const ORDINAL_WORDS = new Set([
   'eleventh',
   'twelfth',
 ])
-export const DATE_WORDS = new Set([
+const DATE_WORDS = new Set([
   'today',
   'tomorrow',
   'yesterday',
@@ -54,39 +73,19 @@ export const DATE_WORDS = new Set([
   'dawn',
   'dusk',
 ])
-export const DATE_ADVERBS = new Set(['today', 'tomorrow', 'yesterday', 'tonight'])
-export const NEGATION_PART = /^(?:n['’]?t|not)$/u
-export const POSSESSIVE_PART = /^['’]s$/u
-export const ORDINAL_NUMERIC = /\d+(?:st|nd|rd|th)$/iu
-export const YEAR_FORM = /^\d{4}$/u
-export const UNSPLIT_PRONOUN_CONTRACTION = /^(?:i|we|you|he|she|it|they)['’](?:m|ve|ll|re|d|s)$/iu
-
-const UPOS_TAGS = new Set([
-  'ADJ',
-  'ADP',
-  'ADV',
-  'AUX',
-  'CCONJ',
-  'DET',
-  'INTJ',
-  'NOUN',
-  'NUM',
-  'PART',
-  'PRON',
-  'PROPN',
-  'SCONJ',
-  'SYM',
-  'VERB',
-  'X',
-])
-const NOMINAL_UPOS = new Set(['NOUN', 'PROPN', 'ADJ', 'NUM'])
+const DATE_ADVERBS = new Set(['today', 'tomorrow', 'yesterday', 'tonight'])
+const NEGATION_PART = /^(?:n['’]?t|not)$/u
+const POSSESSIVE_PART = /^['’]s$/u
+const ORDINAL_NUMERIC = /\d+(?:st|nd|rd|th)$/iu
+const YEAR_FORM = /^\d{4}$/u
+const UNSPLIT_PRONOUN_CONTRACTION = /^(?:i|we|you|he|she|it|they)['’](?:m|ve|ll|re|d|s)$/iu
 
 /**
  * Universal POS label of a piece, or '' when the piece carries none.
  * @param {AnnotatedPiece} piece
  * @returns {string}
  */
-export function uposOf(piece) {
+function uposOf(piece) {
   return piece.tags.find((tag) => UPOS_TAGS.has(tag)) ?? ''
 }
 
@@ -130,7 +129,7 @@ function isOrdinalForm(piece) {
  * @param {AnnotatedPiece} piece
  * @returns {boolean}
  */
-export function isVerb(piece) {
+function isVerb(piece) {
   const pos = uposOf(piece)
   return pos === 'VERB' || pos === 'AUX' || (pos === 'NOUN' && ingForm(piece))
 }
@@ -139,7 +138,7 @@ export function isVerb(piece) {
  * @param {AnnotatedPiece} piece
  * @returns {boolean}
  */
-export function isAuxiliary(piece) {
+function isAuxiliary(piece) {
   return uposOf(piece) === 'AUX'
 }
 
@@ -147,7 +146,7 @@ export function isAuxiliary(piece) {
  * @param {AnnotatedPiece} piece
  * @returns {boolean}
  */
-export function isCopula(piece) {
+function isCopula(piece) {
   return uposOf(piece) === 'AUX' && (COPULA_FORMS.has(wordOf(piece)) || baseOf(piece) === 'be')
 }
 
@@ -155,7 +154,7 @@ export function isCopula(piece) {
  * @param {AnnotatedPiece} piece
  * @returns {boolean}
  */
-export function isGerund(piece) {
+function isGerund(piece) {
   const pos = uposOf(piece)
   if (pos === 'NOUN') return ingForm(piece)
   if (pos !== 'VERB' && pos !== 'AUX') return false
@@ -188,7 +187,7 @@ function governingAt(pieces, at) {
  * @param {number} at
  * @returns {boolean}
  */
-export function isInfinitive(pieces, at) {
+function isInfinitive(pieces, at) {
   const piece = pieces[at]
   if (!piece) return false
   if (uposOf(piece) !== 'VERB') return false
@@ -203,7 +202,7 @@ export function isInfinitive(pieces, at) {
  * @param {AnnotatedPiece} piece
  * @returns {boolean}
  */
-export function isNoun(piece) {
+function isNoun(piece) {
   const pos = uposOf(piece)
   if (pos === 'PROPN' || pos === 'PRON') return true
   // A noun wink tags `today` reads as a date only, and an ordinal noun
@@ -217,7 +216,7 @@ export function isNoun(piece) {
  * @param {AnnotatedPiece} piece
  * @returns {boolean}
  */
-export function isPronoun(piece) {
+function isPronoun(piece) {
   return (
     uposOf(piece) === 'PRON' ||
     (uposOf(piece) === 'PROPN' && UNSPLIT_PRONOUN_CONTRACTION.test(piece.text))
@@ -247,7 +246,7 @@ function nextIsNominal(pieces, at) {
  * @param {number} at
  * @returns {boolean}
  */
-export function isPossessive(pieces, at) {
+function isPossessive(pieces, at) {
   const piece = pieces[at]
   if (!piece) return false
   const pos = uposOf(piece)
@@ -263,7 +262,7 @@ export function isPossessive(pieces, at) {
  * @param {number} at
  * @returns {boolean}
  */
-export function isProperNoun(pieces, at) {
+function isProperNoun(pieces, at) {
   const piece = pieces[at]
   if (!piece) return false
   return at > 0 && uposOf(piece) === 'PROPN' && !UNSPLIT_PRONOUN_CONTRACTION.test(piece.text)
@@ -273,7 +272,7 @@ export function isProperNoun(pieces, at) {
  * @param {AnnotatedPiece} piece
  * @returns {boolean}
  */
-export function isPlural(piece) {
+function isPlural(piece) {
   const pos = uposOf(piece)
   if (pos !== 'NOUN' && pos !== 'PROPN') return false
   const base = baseOf(piece)
@@ -284,7 +283,7 @@ export function isPlural(piece) {
  * @param {AnnotatedPiece} piece
  * @returns {boolean}
  */
-export function isNegative(piece) {
+function isNegative(piece) {
   const pos = uposOf(piece)
   const word = wordOf(piece)
   // A bare `t` fragment (the `n't` in `didn't`, split at the apostrophe)
@@ -299,7 +298,7 @@ export function isNegative(piece) {
  * @param {AnnotatedPiece} piece
  * @returns {boolean}
  */
-export function isDate(piece) {
+function isDate(piece) {
   const pos = uposOf(piece)
   const word = wordOf(piece)
   if (pos === 'NOUN' || pos === 'PROPN') return DATE_WORDS.has(word)
@@ -312,7 +311,7 @@ export function isDate(piece) {
  * @param {AnnotatedPiece} piece
  * @returns {boolean}
  */
-export function isOrdinal(piece) {
+function isOrdinal(piece) {
   const pos = uposOf(piece)
   return (pos === 'NOUN' || pos === 'ADJ' || pos === 'NUM') && isOrdinalForm(piece)
 }
@@ -320,7 +319,7 @@ export function isOrdinal(piece) {
  * @param {AnnotatedPiece} piece
  * @returns {boolean}
  */
-export function isValue(piece) {
+function isValue(piece) {
   const pos = uposOf(piece)
   if (pos === 'NUM') return true
   return (pos === 'NOUN' || pos === 'ADJ') && isOrdinalForm(piece)
@@ -330,7 +329,7 @@ export function isValue(piece) {
  * @param {AnnotatedPiece} piece
  * @returns {boolean}
  */
-export function isParticle(piece) {
+function isParticle(piece) {
   if (uposOf(piece) !== 'PART') return false
   const word = wordOf(piece)
   return !NEGATION_PART.test(word) && !POSSESSIVE_PART.test(word) && word !== 'to'
@@ -364,7 +363,7 @@ function isClauseAs(pieces, at) {
  * @param {number} at
  * @returns {boolean}
  */
-export function isConjunction(pieces, at) {
+function isConjunction(pieces, at) {
   const piece = pieces[at]
   if (!piece) return false
   const pos = uposOf(piece)
@@ -378,7 +377,7 @@ export function isConjunction(pieces, at) {
  * @param {number} at
  * @returns {boolean}
  */
-export function isPreposition(pieces, at) {
+function isPreposition(pieces, at) {
   const piece = pieces[at]
   if (!piece) return false
   if (uposOf(piece) !== 'ADP') return false
@@ -389,7 +388,7 @@ export function isPreposition(pieces, at) {
  * @param {AnnotatedPiece} piece
  * @returns {boolean}
  */
-export function isDeterminer(piece) {
+function isDeterminer(piece) {
   return uposOf(piece) === 'DET'
 }
 
@@ -397,7 +396,7 @@ export function isDeterminer(piece) {
  * @param {AnnotatedPiece} piece
  * @returns {boolean}
  */
-export function isAdjective(piece) {
+function isAdjective(piece) {
   return uposOf(piece) === 'ADJ'
 }
 
@@ -405,6 +404,40 @@ export function isAdjective(piece) {
  * @param {AnnotatedPiece} piece
  * @returns {boolean}
  */
-export function isAdverb(piece) {
+function isAdverb(piece) {
   return uposOf(piece) === 'ADV'
+}
+
+export {
+  COPULA_FORMS,
+  POSSESSIVE_PRONOUNS,
+  ORDINAL_WORDS,
+  DATE_WORDS,
+  DATE_ADVERBS,
+  NEGATION_PART,
+  POSSESSIVE_PART,
+  ORDINAL_NUMERIC,
+  YEAR_FORM,
+  UNSPLIT_PRONOUN_CONTRACTION,
+  uposOf,
+  isVerb,
+  isAuxiliary,
+  isCopula,
+  isGerund,
+  isInfinitive,
+  isNoun,
+  isPronoun,
+  isPossessive,
+  isProperNoun,
+  isPlural,
+  isNegative,
+  isDate,
+  isOrdinal,
+  isValue,
+  isParticle,
+  isConjunction,
+  isPreposition,
+  isDeterminer,
+  isAdjective,
+  isAdverb,
 }

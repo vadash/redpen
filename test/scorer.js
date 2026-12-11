@@ -290,7 +290,10 @@ async function fakeUdTokens(text) {
           const ahead = list
             .slice(runHeadPos + 1)
             .find((member, off) => isVerbTok(member) && !npInternal(list, runHeadPos + 1 + off))
-          attach(headToken.at, ahead ? ahead.at : segHead >= 0 ? segHead : segVerb, 'nsubj')
+          let subjectHead = segVerb
+          if (segHead >= 0) subjectHead = segHead
+          if (ahead) subjectHead = ahead.at
+          attach(headToken.at, subjectHead, 'nsubj')
           subjectDone = true
         } else if (currentVerb >= 0) {
           attach(headToken.at, currentVerb, 'obj')
@@ -307,7 +310,10 @@ async function fakeUdTokens(text) {
         let rel = 'conj'
         if (isInfinitive(wordPieces, token.wordAt)) rel = 'xcomp'
         else if (isGerund(token.piece)) rel = 'advcl'
-        attach(token.at, currentVerb >= 0 ? currentVerb : segHead >= 0 ? segHead : rootAt, rel)
+        let verbHead = rootAt
+        if (segHead >= 0) verbHead = segHead
+        if (currentVerb >= 0) verbHead = currentVerb
+        attach(token.at, verbHead, rel)
         currentVerb = token.at
         seenVerb = true
         subjectDone = false
@@ -322,15 +328,18 @@ async function fakeUdTokens(text) {
         const nextVerb = list
           .slice(pos + 1)
           .find((member) => isVerbTok(member) || member.at === segVerb)
-        attach(
-          token.at,
-          nextVerb ? nextVerb.at : currentVerb >= 0 ? currentVerb : segHead >= 0 ? segHead : rootAt,
-          nextVerb ? 'aux' : 'advmod',
-        )
+        let auxHead = rootAt
+        if (segHead >= 0) auxHead = segHead
+        if (currentVerb >= 0) auxHead = currentVerb
+        if (nextVerb) auxHead = nextVerb.at
+        attach(token.at, auxHead, nextVerb ? 'aux' : 'advmod')
         continue
       }
       if (SUBORDINATORS.has(lower)) {
-        attach(token.at, segVerb >= 0 ? segVerb : segHead >= 0 ? segHead : rootAt, 'mark')
+        let markHead = rootAt
+        if (segHead >= 0) markHead = segHead
+        if (segVerb >= 0) markHead = segVerb
+        attach(token.at, markHead, 'mark')
         continue
       }
       if (COORDINATORS.has(lower) || token.upos === 'CCONJ') {
@@ -346,17 +355,11 @@ async function fakeUdTokens(text) {
         continue
       }
       if (token.upos === 'ADP') {
-        attach(
-          token.at,
-          currentVerb >= 0
-            ? currentVerb
-            : lastNominal >= 0
-              ? lastNominal
-              : segHead >= 0
-                ? segHead
-                : rootAt,
-          'prep',
-        )
+        let prepHead = rootAt
+        if (segHead >= 0) prepHead = segHead
+        if (lastNominal >= 0) prepHead = lastNominal
+        if (currentVerb >= 0) prepHead = currentVerb
+        attach(token.at, prepHead, 'prep')
         pendingPrep = token.at
         continue
       }
@@ -365,8 +368,10 @@ async function fakeUdTokens(text) {
         attach(token.at, nextVerb ? nextVerb.at : rootAt, 'mark')
         continue
       }
-      const verbTarget =
-        currentVerb >= 0 ? currentVerb : segVerb >= 0 ? segVerb : segHead >= 0 ? segHead : rootAt
+      let verbTarget = rootAt
+      if (segHead >= 0) verbTarget = segHead
+      if (segVerb >= 0) verbTarget = segVerb
+      if (currentVerb >= 0) verbTarget = currentVerb
       attach(token.at, verbTarget, token.upos === 'ADJ' && currentVerb < 0 ? 'amod' : 'advmod')
     }
   }

@@ -76,11 +76,11 @@ const dot = (a, b) => {
 }
 
 /**
- * Maximum spanning arborescence rooted at 0 by Chu-Liu/Edmonds contraction.
- * @param {number[][]} scores scores[d][h] is the score of head h for token d
- * @returns {number[]} parent per node, 0 for the root
+ * Best-scoring parent per node, ignoring self arcs. The root keeps 0.
+ * @param {number[][]} scores
+ * @returns {number[]}
  */
-export function directedMST(scores) {
+function initialParents(scores) {
   const n = scores.length
   const p = new Array(n).fill(0)
   for (let d = 1; d < n; d++) {
@@ -91,23 +91,46 @@ export function directedMST(scores) {
         p[d] = h
       }
   }
-  /** @type {number[] | null} */
-  let cycle = null
-  for (let start = 1; start < n && !cycle; start++) {
+  return p
+}
+
+/**
+ * First parent cycle reachable from nodes 1..n-1, or null when the
+ * parent pointers are acyclic.
+ * @param {number[]} p
+ * @returns {number[] | null}
+ */
+function findCycle(p) {
+  for (let start = 1; start < p.length; start++) {
     const seen = new Map()
     let v = start
     while (v !== 0 && !seen.has(v)) {
       seen.set(v, seen.size)
       v = p[v]
     }
-    if (v !== 0) cycle = [...seen.keys()].slice(seen.get(v))
+    if (v !== 0) return [...seen.keys()].slice(seen.get(v))
   }
-  if (!cycle) return p
-  const cs = new Set(cycle)
-  const outside = Array.from({ length: n }, (_, i) => i).filter((i) => !cs.has(i))
+  return null
+}
+
+/**
+ * Contract one cycle into a supernode. Outside-to-outside scores stay;
+ * each outside node keeps its best arc into the cycle (`outgoing`) and
+ * its best replacement arc from a cycle member (`incoming`), with the
+ * replaced cycle-internal score removed so the contraction gains the
+ * cycle total once.
+ * @param {number[][]} scores
+ * @param {number[]} p
+ * @param {number[]} cycle
+ * @param {number[]} outside
+ * @returns {{ small: number[][], outgoing: Map<number, number>, incoming: Map<number, number> }}
+ */
+function contractCycle(scores, p, cycle, outside) {
   const k = outside.length
   const small = Array.from({ length: k + 1 }, () => new Array(k + 1).fill(-Infinity))
+  /** @type {Map<number, number>} */
   const outgoing = new Map()
+  /** @type {Map<number, number>} */
   const incoming = new Map()
   const total = cycle.reduce((s, c) => s + scores[c][p[c]], 0)
   for (let i = 0; i < k; i++)
@@ -131,11 +154,42 @@ export function directedMST(scores) {
     }
     small[k][i] = best
   }
-  const np = directedMST(small)
+  return { small, outgoing, incoming }
+}
+
+/**
+ * Expand contracted parents back into `p` in place. An outside node
+ * whose contracted parent is the supernode takes its outgoing cycle
+ * member; the cycle member whose incoming arc the supernode took
+ * points back at the outside head.
+ * @param {number[]} p
+ * @param {number[]} outside
+ * @param {number[]} contracted
+ * @param {Map<number, number>} outgoing
+ * @param {Map<number, number>} incoming
+ */
+function applyContraction(p, outside, contracted, outgoing, incoming) {
+  const k = outside.length
   for (let i = 1; i < k; i++)
-    p[outside[i]] = np[i] === k ? (outgoing.get(outside[i]) ?? 0) : outside[np[i]]
-  const outsideHead = outside[np[k]]
+    p[outside[i]] = contracted[i] === k ? (outgoing.get(outside[i]) ?? 0) : outside[contracted[i]]
+  const outsideHead = outside[contracted[k]]
   p[incoming.get(outsideHead) ?? 0] = outsideHead
+}
+
+/**
+ * Maximum spanning arborescence rooted at 0 by Chu-Liu/Edmonds contraction.
+ * @param {number[][]} scores scores[d][h] is the score of head h for token d
+ * @returns {number[]} parent per node, 0 for the root
+ */
+function directedMST(scores) {
+  const p = initialParents(scores)
+  const cycle = findCycle(p)
+  if (!cycle) return p
+  const cs = new Set(cycle)
+  const outside = Array.from({ length: scores.length }, (_, i) => i).filter((i) => !cs.has(i))
+  const { small, outgoing, incoming } = contractCycle(scores, p, cycle, outside)
+  const contracted = directedMST(small)
+  applyContraction(p, outside, contracted, outgoing, incoming)
   return p
 }
 
@@ -145,7 +199,7 @@ export function directedMST(scores) {
  * @param {Array<[number, number]>} spans per-word [start,end) piece ranges
  * @returns {Float32Array} flat [n,256]
  */
-export function meanPool(hidden, spans) {
+function meanPool(hidden, spans) {
   const out = new Float32Array(spans.length * 256)
   spans.forEach(([a, b], w) => {
     const cnt = Math.max(1, b - a)
@@ -158,12 +212,44 @@ export function meanPool(hidden, spans) {
 }
 
 /**
+ * Best label index for one deprel biaffine scoring pass: the
+ * dependent term, then the dependent-to-head term over the head
+ * vector, then the head term. The first label wins ties.
+ * @param {UdHeads} H
+ * @param {Float32Array} rdepVec
+ * @param {Float32Array} hv
+ * @returns {number}
+ */
+function bestLabelIndex(H, rdepVec, hv) {
+  const relDim = H.rel_root.length
+  const L = H.labels.length
+  let best = -Infinity
+  let arg = 0
+  for (let l = 0; l < L; l++) {
+    let s = H.rel_b[l]
+    const U = H.rel_U[l]
+    for (let d = 0; d < relDim; d++) {
+      s += H.rel_wdep[l][d] * rdepVec[d]
+      let t = 0
+      for (let e = 0; e < relDim; e++) t += U[d][e] * hv[e]
+      s += rdepVec[d] * t
+    }
+    for (let e = 0; e < relDim; e++) s += H.rel_whead[l][e] * hv[e]
+    if (s > best) {
+      best = s
+      arg = l
+    }
+  }
+  return arg
+}
+
+/**
  * Decode arcs, deprels, and UPOS labels from word vectors.
  * @param {Float32Array} wordVecs flat [n,256]
  * @param {UdHeads} H parsed heads file
  * @returns {DecodedToken[]} head 0=root, else 1-based token id
  */
-export function decodeUD(wordVecs, H) {
+function decodeUD(wordVecs, H) {
   if (wordVecs.length === 0) return []
   const n = wordVecs.length / 256
   const vec = (i) => wordVecs.subarray(i * 256, (i + 1) * 256)
@@ -199,7 +285,6 @@ export function decodeUD(wordVecs, H) {
   }
   const heads = directedMST(scores).slice(1)
   const relDim = H.rel_root.length
-  const L = H.labels.length
   /** @type {Float32Array[]} */
   const rdep = []
   /** @type {Float32Array[]} */
@@ -225,25 +310,105 @@ export function decodeUD(wordVecs, H) {
     : null
   return heads.map((h, i) => {
     const hv = h === 0 ? rroot : rhead[h - 1]
-    let best = -Infinity
-    let arg = 0
-    for (let l = 0; l < L; l++) {
-      let s = H.rel_b[l]
-      const U = H.rel_U[l]
-      for (let d = 0; d < relDim; d++) {
-        s += H.rel_wdep[l][d] * rdep[i][d]
-        let t = 0
-        for (let e = 0; e < relDim; e++) t += U[d][e] * hv[e]
-        s += rdep[i][d] * t
-      }
-      for (let e = 0; e < relDim; e++) s += H.rel_whead[l][e] * hv[e]
-      if (s > best) {
-        best = s
-        arg = l
-      }
+    return {
+      head: h,
+      deprel: H.labels[bestLabelIndex(H, rdep[i], hv)],
+      ...(upos ? { upos: upos[i] } : {}),
     }
-    return { head: h, deprel: H.labels[arg], ...(upos ? { upos: upos[i] } : {}) }
   })
+}
+
+/**
+ * Head index of `t` inside `[lo, hi)`, or -1 when the head is root
+ * or outside the slice.
+ * @param {{head: number}} t
+ * @param {number} lo
+ * @param {number} hi
+ * @returns {number}
+ */
+function arcHeadAt(t, lo, hi) {
+  if (t.head === 0) return -1
+  const at = t.head - 1
+  return at >= lo && at < hi ? at : -1
+}
+
+/**
+ * Deprel base before any `:` subtype.
+ * @param {{deprel: string}} t
+ * @returns {string}
+ */
+function deprelBase(t) {
+  return t.deprel.split(':')[0]
+}
+
+/**
+ * Reason to promote when a kept token hangs from a deleted head and
+ * cannot reattach: a reattach-kind dependent with a surviving head
+ * never promotes. Null when no token in the slice promotes this way.
+ * @param {Array<{head: number, deprel: string}>} tokens
+ * @param {ReadonlySet<number>} deleted
+ * @param {number} lo
+ * @param {number} hi
+ * @returns {string | null}
+ */
+function keptArcReason(tokens, deleted, lo, hi) {
+  for (let i = lo; i < hi; i++) {
+    const t = tokens[i]
+    if (deleted.has(i) || t.deprel === 'punct') continue
+    const headIdx = arcHeadAt(t, lo, hi)
+    if (headIdx < 0 || !deleted.has(headIdx)) continue
+    const headTok = tokens[headIdx]
+    const reHead = arcHeadAt(headTok, lo, hi)
+    if (REATTACH.has(deprelBase(t)) && reHead >= 0 && !deleted.has(reHead)) continue
+    return `kept ${t.deprel} head deleted`
+  }
+  return null
+}
+
+/**
+ * Reason to promote when a deleted subject belongs to a kept head.
+ * Null when no deleted token in the slice is such a subject.
+ * @param {Array<{head: number, deprel: string}>} tokens
+ * @param {ReadonlySet<number>} deleted
+ * @param {number} lo
+ * @param {number} hi
+ * @returns {string | null}
+ */
+function deletedSubjectReason(tokens, deleted, lo, hi) {
+  for (let i = lo; i < hi; i++) {
+    const t = tokens[i]
+    if (!deleted.has(i)) continue
+    const headIdx = arcHeadAt(t, lo, hi)
+    if (headIdx < 0 || deleted.has(headIdx)) continue
+    if (deprelBase(t) === 'nsubj' || deprelBase(t) === 'csubj')
+      return 'deleted subject of kept head'
+  }
+  return null
+}
+
+/**
+ * Reason to promote when a deleted copula belongs to a predicate with
+ * a kept subject. Null when no deleted token in the slice is such a
+ * copula.
+ * @param {Array<{head: number, deprel: string}>} tokens
+ * @param {ReadonlySet<number>} deleted
+ * @param {number} lo
+ * @param {number} hi
+ * @returns {string | null}
+ */
+function deletedCopulaReason(tokens, deleted, lo, hi) {
+  for (let i = lo; i < hi; i++) {
+    const t = tokens[i]
+    if (!deleted.has(i) || t.deprel !== 'cop') continue
+    const headIdx = arcHeadAt(t, lo, hi)
+    if (headIdx < 0 || deleted.has(headIdx)) continue
+    for (let j = lo; j < hi; j++) {
+      const s = tokens[j]
+      if (arcHeadAt(s, lo, hi) === headIdx && deprelBase(s) === 'nsubj' && !deleted.has(j))
+        return 'deleted copula of predicate'
+    }
+  }
+  return null
 }
 
 /**
@@ -256,52 +421,15 @@ export function decodeUD(wordVecs, H) {
  * @param {number} [sliceEnd] slice end, exclusive
  * @returns {{promote: boolean, reason: string}}
  */
-export function arcRule(tokens, deleted, sliceStart = 0, sliceEnd = tokens.length) {
+function arcRule(tokens, deleted, sliceStart = 0, sliceEnd = tokens.length) {
   if (tokens.length === 0) return { promote: false, reason: '' }
   const lo = Math.max(0, sliceStart)
   const hi = Math.min(tokens.length, sliceEnd)
-  /** @param {number} at @returns {boolean} */
-  const inSlice = (at) => at >= lo && at < hi
-  /**
-   * Head index inside the slice, or -1 when the head is root or outside it.
-   * @param {{head: number}} t
-   * @returns {number}
-   */
-  const headAt = (t) => {
-    if (t.head === 0) return -1
-    const at = t.head - 1
-    return inSlice(at) ? at : -1
-  }
-  /** @param {{deprel: string}} t @returns {string} */
-  const bit = (t) => t.deprel.split(':')[0]
-  for (let i = lo; i < hi; i++) {
-    const t = tokens[i]
-    if (deleted.has(i) || t.deprel === 'punct') continue
-    const headIdx = headAt(t)
-    if (headIdx < 0 || !deleted.has(headIdx)) continue
-    const headTok = tokens[headIdx]
-    const reHead = headAt(headTok)
-    if (REATTACH.has(bit(t)) && reHead >= 0 && !deleted.has(reHead)) continue
-    return { promote: true, reason: `kept ${t.deprel} head deleted` }
-  }
-  for (let i = lo; i < hi; i++) {
-    const t = tokens[i]
-    if (!deleted.has(i)) continue
-    const headIdx = headAt(t)
-    if (headIdx < 0 || deleted.has(headIdx)) continue
-    if (bit(t) === 'nsubj' || bit(t) === 'csubj')
-      return { promote: true, reason: 'deleted subject of kept head' }
-  }
-  for (let i = lo; i < hi; i++) {
-    const t = tokens[i]
-    if (!deleted.has(i) || t.deprel !== 'cop') continue
-    const headIdx = headAt(t)
-    if (headIdx < 0 || deleted.has(headIdx)) continue
-    for (let j = lo; j < hi; j++) {
-      const s = tokens[j]
-      if (headAt(s) === headIdx && bit(s) === 'nsubj' && !deleted.has(j))
-        return { promote: true, reason: 'deleted copula of predicate' }
-    }
-  }
-  return { promote: false, reason: '' }
+  const reason =
+    keptArcReason(tokens, deleted, lo, hi) ??
+    deletedSubjectReason(tokens, deleted, lo, hi) ??
+    deletedCopulaReason(tokens, deleted, lo, hi)
+  return reason ? { promote: true, reason } : { promote: false, reason: '' }
 }
+
+export { directedMST, meanPool, decodeUD, arcRule }

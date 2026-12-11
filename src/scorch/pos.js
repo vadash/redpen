@@ -519,6 +519,120 @@ const KNUCKLES_VERBS = new Set([
 ])
 
 /**
+ * Terms of the run starting at `at`, extending while `follows` holds for
+ * each next term. The starting term always heads the run.
+ * @param {Term[]} terms
+ * @param {number} at
+ * @param {(term: Term) => boolean} follows
+ * @returns {Term[]}
+ */
+function followingRun(terms, at, follows) {
+  /** @type {Term[]} */
+  const matched = [/** @type {Term} */ (terms[at])]
+  for (let next = at + 1; next < terms.length; next++) {
+    const term = /** @type {Term} */ (terms[next])
+    if (!follows(term)) break
+    matched.push(term)
+  }
+  return matched
+}
+
+/**
+ * White-knuckles spans of one sentence slice: `knuckles that? aux?
+ * colour-verb` validated by `knucklesRange`, or `knuckles be
+ * white|pale` taken directly. Each span extends over a preceding
+ * possessive.
+ * @param {string} text
+ * @param {Term[]} terms
+ * @param {(at: number) => string} wordOf
+ * @returns {MatchRange[]}
+ */
+function knucklesSpans(text, terms, wordOf) {
+  if (!KNUCKLES_HINT.test(text)) return []
+  /** @type {MatchRange[]} */
+  const spans = []
+  for (let at = 0; at < terms.length; at++) {
+    if (wordOf(at) !== 'knuckles') continue
+    const first = /** @type {Term} */ (terms[at])
+    let verbAt = at + 1
+    if (wordOf(verbAt) === 'that') verbAt++
+    if (KNUCKLES_AUX.has(wordOf(verbAt))) verbAt++
+    if (KNUCKLES_VERBS.has(wordOf(verbAt))) {
+      const span = knucklesRange(text, terms, [first, /** @type {Term} */ (terms[verbAt])])
+      if (span) spans.push(extendOverPossessive(text, terms, span))
+    }
+    if (
+      KNUCKLES_BE.has(wordOf(at + 1)) &&
+      (wordOf(at + 2) === 'white' || wordOf(at + 2) === 'pale')
+    ) {
+      spans.push(
+        extendOverPossessive(text, terms, {
+          start: first.start,
+          end: /** @type {Term} */ (terms[at + 2]).end,
+        }),
+      )
+    }
+  }
+  return spans
+}
+
+/**
+ * Goldfish-mouth spans of one sentence slice: a mouth term with a
+ * following that/adverb/adjective/verb run beyond the mouth term,
+ * validated by `goldfishRange`. Each span extends over a preceding
+ * possessive.
+ * @param {string} text
+ * @param {Term[]} terms
+ * @param {(at: number) => string} wordOf
+ * @returns {MatchRange[]}
+ */
+function mouthSpans(text, terms, wordOf) {
+  if (!MOUTH_HINT.test(text)) return []
+  /** @type {MatchRange[]} */
+  const spans = []
+  for (let at = 0; at < terms.length; at++) {
+    if (!MOUTH_WORDS.has(wordOf(at))) continue
+    const matched = followingRun(
+      terms,
+      at,
+      (term) =>
+        term.text.toLowerCase() === 'that' || isAdverb(term) || isAdjective(term) || isVerb(term),
+    )
+    if (matched.length < 2) continue
+    const span = goldfishRange(terms, matched)
+    if (span) spans.push(extendOverPossessive(text, terms, span))
+  }
+  return spans
+}
+
+/**
+ * Courtroom-indictment spans of one sentence slice: a sentence-opening
+ * `you` with a following adverb/negative/verb run, validated by
+ * `indictmentRange`.
+ * @param {string} text
+ * @param {Term[]} terms
+ * @param {(at: number) => string} wordOf
+ * @returns {MatchRange[]}
+ */
+function indictmentSpans(text, terms, wordOf) {
+  if (!LEADING_YOU.test(text) || !LOCATIVE_COMMA.test(text)) return []
+  /** @type {MatchRange[]} */
+  const spans = []
+  for (let at = 0; at < terms.length; at++) {
+    if (wordOf(at) !== 'you') continue
+    const matched = followingRun(
+      terms,
+      at,
+      (term) => isAdverb(term) || isNegative(term) || isVerb(term),
+    )
+    if (matched.length < 2) continue
+    const span = indictmentRange(text, terms, matched)
+    if (span) spans.push(span)
+  }
+  return spans
+}
+
+/**
  * Structural spans of one parsed Intl sentence slice, located by term
  * scans and validated on terms exactly as the old match views were:
  * white knuckles by `knuckles that? aux? colour-verb` (or `knuckles be
@@ -547,72 +661,9 @@ function structuralInSentence(text, terms) {
   const push = (span, kind, trope) => {
     if (span) found.push({ ...span, kind, trope })
   }
-  if (KNUCKLES_HINT.test(text)) {
-    for (let at = 0; at < terms.length; at++) {
-      if (wordOf(at) !== 'knuckles') continue
-      const first = /** @type {Term} */ (terms[at])
-      let verbAt = at + 1
-      if (wordOf(verbAt) === 'that') verbAt++
-      if (KNUCKLES_AUX.has(wordOf(verbAt))) verbAt++
-      if (KNUCKLES_VERBS.has(wordOf(verbAt))) {
-        const span = knucklesRange(text, terms, [first, /** @type {Term} */ (terms[verbAt])])
-        push(span ? extendOverPossessive(text, terms, span) : null, 'body', 'knuckles')
-      }
-      if (
-        KNUCKLES_BE.has(wordOf(at + 1)) &&
-        (wordOf(at + 2) === 'white' || wordOf(at + 2) === 'pale')
-      ) {
-        push(
-          extendOverPossessive(text, terms, {
-            start: first.start,
-            end: /** @type {Term} */ (terms[at + 2]).end,
-          }),
-          'body',
-          'knuckles',
-        )
-      }
-    }
-  }
-  if (MOUTH_HINT.test(text)) {
-    for (let at = 0; at < terms.length; at++) {
-      if (!MOUTH_WORDS.has(wordOf(at))) continue
-      /** @type {Term[]} */
-      const matched = [/** @type {Term} */ (terms[at])]
-      for (
-        let next = at + 1;
-        next < terms.length &&
-        (wordOf(next) === 'that' ||
-          isAdverb(/** @type {Term} */ (terms[next])) ||
-          isAdjective(/** @type {Term} */ (terms[next])) ||
-          isVerb(/** @type {Term} */ (terms[next])));
-        next++
-      ) {
-        matched.push(/** @type {Term} */ (terms[next]))
-      }
-      if (matched.length < 2) continue
-      const span = goldfishRange(terms, matched)
-      push(span ? extendOverPossessive(text, terms, span) : null, 'body', 'goldfish')
-    }
-  }
-  if (LEADING_YOU.test(text) && LOCATIVE_COMMA.test(text)) {
-    for (let at = 0; at < terms.length; at++) {
-      if (wordOf(at) !== 'you') continue
-      /** @type {Term[]} */
-      const matched = [/** @type {Term} */ (terms[at])]
-      for (
-        let next = at + 1;
-        next < terms.length &&
-        (isAdverb(/** @type {Term} */ (terms[next])) ||
-          isNegative(/** @type {Term} */ (terms[next])) ||
-          isVerb(/** @type {Term} */ (terms[next])));
-        next++
-      ) {
-        matched.push(/** @type {Term} */ (terms[next]))
-      }
-      if (matched.length < 2) continue
-      push(indictmentRange(text, terms, matched), 'legal', 'indictment')
-    }
-  }
+  for (const span of knucklesSpans(text, terms, wordOf)) push(span, 'body', 'knuckles')
+  for (const span of mouthSpans(text, terms, wordOf)) push(span, 'body', 'goldfish')
+  for (const span of indictmentSpans(text, terms, wordOf)) push(span, 'legal', 'indictment')
   return found
 }
 
@@ -689,7 +740,7 @@ function lowercaseLemma(nlp, value, fallback) {
   const lower = value.toLowerCase()
   if (lower === value) return null
   const doc = nlp.readDoc(lower)
-  const its = nlp.its
+  const { its } = nlp
   const poses = /** @type {string[]} */ (doc.tokens().out(its.pos))
   if ((poses[0] ?? '') !== 'NOUN') return null
   const lemmas = /** @type {string[]} */ (doc.tokens().out(its.lemma))
@@ -706,7 +757,7 @@ function lowercaseLemma(nlp, value, fallback) {
  */
 function termsOf(nlp, text) {
   const doc = nlp.readDoc(text)
-  const its = nlp.its
+  const { its } = nlp
   const values = /** @type {string[]} */ (doc.tokens().out(its.value))
   const poses = /** @type {string[]} */ (doc.tokens().out(its.pos))
   const lemmas = /** @type {string[]} */ (doc.tokens().out(its.lemma))
@@ -845,6 +896,22 @@ const TRAP_ENTRIES = new Set([
   'outlaws',
 ])
 /**
+ * Typed lemma of the first term matching `target` in one frame, or null
+ * when no term matches or the matching term carries no typed lemma.
+ * @param {any} nlp
+ * @param {string} frame
+ * @param {string} target
+ * @returns {string | null}
+ */
+function lemmaInFrame(nlp, frame, target) {
+  for (const term of termsOf(nlp, frame)) {
+    if (term.text.toLowerCase() !== target) continue
+    return typedLemmaOf(term)
+  }
+  return null
+}
+
+/**
  * Typed lemmas of whole words parsed in three frames: alone, after
  * `to`, and after `the`. A bare zero-derived word (`smell`, `claim`)
  * carries one reading alone, so the verb frame and the noun frame
@@ -863,12 +930,8 @@ async function computeEntryLemmas(words) {
     if (TRAP_ENTRIES.has(word.toLowerCase())) continue
     const target = word.toLowerCase()
     for (const frame of [word, `to ${word}`, `the ${word}`]) {
-      for (const term of termsOf(nlp, frame)) {
-        if (term.text.toLowerCase() !== target) continue
-        const found = typedLemmaOf(term)
-        if (found) lemmas.add(found)
-        break
-      }
+      const found = lemmaInFrame(nlp, frame, target)
+      if (found) lemmas.add(found)
     }
   }
   return lemmas
