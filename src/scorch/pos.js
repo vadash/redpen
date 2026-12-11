@@ -702,11 +702,7 @@ const POSSESSIVE_PART = /^['’]s$/u
 const ORDINAL_NUMERIC = /\d+(?:st|nd|rd|th)$/iu
 const YEAR_FORM = /^\d{4}$/u
 const UNSPLIT_PRONOUN_CONTRACTION = /^(?:i|we|you|he|she|it|they)['’](?:m|ve|ll|re|d|s)$/iu
-// Word pieces with no overlapping wink term (and wink tokens whose span
-// does not slice back to their value) stay untagged; counted here so a
-// future pass can report the rate without changing any return shape.
-// biome-ignore lint/correctness/noUnusedVariables: write-only tally; no reader may change the frozen return shapes, so the count is reported from probes instead
-let untaggedPieces = 0
+// Word pieces with no overlapping wink term stay untagged.
 
 /**
  * Whether a form reads as a gerund: an `-ing` surface whose lemma is a
@@ -717,6 +713,14 @@ let untaggedPieces = 0
  */
 function isGerundForm(word, lemma) {
   return word.length > 3 && word.endsWith('ing') && lemma !== word
+}
+
+/**
+ * @param {string} word lowercased surface
+ * @returns {boolean}
+ */
+function isOrdinalForm(word) {
+  return ORDINAL_WORDS.has(word) || ORDINAL_NUMERIC.test(word)
 }
 
 /**
@@ -834,7 +838,7 @@ function tagsFor(token, at, raw) {
   if (token.pos === 'NOUN') {
     // Temporal adverbs wink tags as nouns (`today`) carried Date only.
     if (DATE_ADVERBS.has(word)) return ['Date']
-    if (ORDINAL_WORDS.has(word) || ORDINAL_NUMERIC.test(word)) return ['Value', 'Ordinal']
+    if (isOrdinalForm(word)) return ['Value', 'Ordinal']
     tags.push('Noun')
     if (lemma && lemma !== word) tags.push('Plural')
     if (word.length > 3 && word.endsWith('ing')) tags.push('Verb', 'Gerund')
@@ -876,12 +880,12 @@ function tagsFor(token, at, raw) {
   }
   if (token.pos === 'ADJ') {
     tags.push('Adjective')
-    if (ORDINAL_WORDS.has(word) || ORDINAL_NUMERIC.test(word)) tags.push('Value', 'Ordinal')
+    if (isOrdinalForm(word)) tags.push('Value', 'Ordinal')
     return tags
   }
   if (token.pos === 'NUM') {
     tags.push('Value')
-    if (ORDINAL_WORDS.has(word) || ORDINAL_NUMERIC.test(word)) tags.push('Ordinal')
+    if (isOrdinalForm(word)) tags.push('Ordinal')
     if (YEAR_FORM.test(word)) tags.push('Date')
     return tags
   }
@@ -937,7 +941,6 @@ function termsOf(nlp, text) {
     const pos = poses[at] ?? 'X'
     if (pos === 'SPACE' || pos === 'PUNCT') continue
     const aligned = text.slice(start, end) === value
-    if (!aligned) untaggedPieces++
     raw.push({
       text: text.slice(start, end),
       start,
@@ -1126,8 +1129,7 @@ async function entryLemmas(words) {
  * entries for segment-word pieces (`I'm` as one segment) and fragment
  * entries for the smaller `pieces()` spans inside a term (`I`, `m`),
  * which take the tags of the wink term they overlap most and carry no
- * lemma. A word piece overlapping no term stays untagged and bumps
- * `untaggedPieces`.
+ * lemma. A word piece overlapping no term stays untagged.
  * @param {string} text slice text
  * @param {Term[]} terms slice-relative wink terms
  * @returns {Annotation[]}
@@ -1155,10 +1157,7 @@ function annotationsOf(text, terms) {
         bestOverlap = overlap
       }
     }
-    if (!best) {
-      untaggedPieces++
-      continue
-    }
+    if (!best) continue
     if (best.start === piece.start && best.end === piece.end) continue
     annotations.push({
       start: piece.start,
