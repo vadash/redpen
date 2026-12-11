@@ -86,3 +86,67 @@ test('runBatch saves earlier cuts and reports the stop when a later message hits
     'Redpen stopped. Cuts made so far were saved; remaining replies were left unchanged.',
   )
 })
+
+test('runBatch stopped toast says nothing was saved when the chat changed during the failing message', async () => {
+  const boom = 'Boom she puts the ledger down today now.'
+  const chat = [msg('A greeting.'), msg(worked), msg(boom), msg(worked)]
+  /** @type {string[]} */
+  const statuses = []
+  /** @type {unknown[][]} */
+  const errors = []
+  /** @type {number[]} */
+  const rendered = []
+  let saves = 0
+  /** @type {{ chatChanged: boolean } | undefined} */
+  let liveDeps
+  const udParse = (/** @type {string[]} */ texts) => {
+    if (texts.some((text) => text.includes('Boom'))) {
+      if (liveDeps) liveDeps.chatChanged = true
+      const error = /** @type {Error & { code?: string }} */ (new Error('model asset missing'))
+      error.code = 'REDPEN_ASSET'
+      throw error
+    }
+    return fakeUdParse(texts)
+  }
+  const score = scorer(['Her breath hitches', 'jaw tight'], 0.999, udParse)
+  const deps = {
+    batchRunning: false,
+    batchCancelled: false,
+    revertRunning: false,
+    chatChanged: false,
+    chatEpoch: 1,
+    processButton: null,
+    exportButton: null,
+    restoreButton: null,
+    ticsEl: null,
+    context: () => ({ chat }),
+    settings: () => settings,
+    loadedScorer: async () => score,
+    setStatus: (/** @type {string} */ text) => statuses.push(text),
+    reportError: (/** @type {...unknown[]} */ ...args) => errors.push(args),
+    errorToast: () => undefined,
+    trySave: () => {
+      saves++
+      return Promise.resolve()
+    },
+    renderMessage: (/** @type {number} */ index) => rendered.push(index),
+    refreshCounts: () => undefined,
+  }
+  liveDeps = deps
+  await runBatch(/** @type {Parameters<typeof runBatch>[0]} */ (/** @type {unknown} */ (deps)))
+  assert.equal(chat[2].mes, boom)
+  assert.equal(chat[3].mes, worked)
+  assert.deepEqual(rendered, [])
+  assert.equal(saves, 0)
+  assert.equal(
+    statuses.at(-1),
+    'Cut 1 · Clean 0 · Failed 0 · Already processed 0 · Stopped at 1 of 3 · Nothing saved (chat changed)',
+  )
+  assert.equal(errors.length, 1)
+  assert.equal(/** @type {{ code?: string }} */ (errors[0][0]).code, 'REDPEN_ASSET')
+  assert.equal(errors[0][1], 'Redpen stopped the batch:')
+  assert.equal(
+    errors[0][2],
+    'Redpen stopped. Nothing was saved (chat changed); remaining replies were left unchanged.',
+  )
+})

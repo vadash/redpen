@@ -247,7 +247,9 @@ async function runBatch(deps) {
       deps.reportError(
         counts.error,
         'Redpen stopped the batch:',
-        'Redpen stopped. Cuts made so far were saved; remaining replies were left unchanged.',
+        deps.chatChanged
+          ? 'Redpen stopped. Nothing was saved (chat changed); remaining replies were left unchanged.'
+          : 'Redpen stopped. Cuts made so far were saved; remaining replies were left unchanged.',
       )
     }
     const attempted = counts.cut + counts.clean + counts.failed + counts.recorded
