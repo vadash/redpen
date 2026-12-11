@@ -64,3 +64,9 @@ test('a later verb phrase does not overwrite an earlier main verb lemma', async 
   assert.equal(await lemmaOfWord('The sound has gone muffled.', 'gone'), 'V:go')
   assert.equal(await lemmaOfWord('All I can hear is it dripping.', 'hear'), 'V:hear')
 })
+
+test('trap entries absent from built-in packs lemmatize when listed by the user', async () => {
+  const lemmas = await entryLemmas(['claim', 'spark'])
+  assert.equal(lemmas.has('V:claim'), true)
+  assert.equal(lemmas.has('V:spark'), true)
+})

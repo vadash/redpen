@@ -142,6 +142,18 @@ test('drops a proper noun without breaking the phrase that follows it', async ()
   }
 })
 
+test('an invented name tagged proper elsewhere in the reply drops its sentence-initial uses', async () => {
+  const reply =
+    'Kaelen stepped across the room slowly toward the door. She waved at Kaelen warmly today.'
+  const messages = [
+    { mes: 'Hello.' },
+    ...Array.from({ length: 7 }, () => ({ mes: reply })),
+    { mes: 'Goodbye.' },
+  ]
+  const rows = await findTics(messages)
+  assert.ok(!rows.some((found) => found.key.toLowerCase().includes('kaelen')))
+})
+
 test('phrase and example come from masked text, without tag fragments', async () => {
   const messages = [
     { mes: 'Hello.' },

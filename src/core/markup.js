@@ -118,10 +118,43 @@ const BLOCK_TAGS = new Set([
   'tr',
   'ul',
 ])
+// Unknown tags are trusted only when a matching close exists; unpaired
+// unknown tags (`<sigh>`) must not blind the rest of the reply. An unpaired
+// unknown tag self-closes only when whitespace (or end-of-text) follows its
+// open end, so a content-hugging unclosed custom tag stays opaque.
+const KNOWN_TAGS = new Set([
+  ...BLOCK_TAGS,
+  ...VOID_TAGS,
+  ...RAW_TAGS,
+  ...TECHNICAL_TAGS,
+  'span',
+  'em',
+  'strong',
+  'b',
+  'i',
+  'u',
+  's',
+  'a',
+  'small',
+  'sub',
+  'sup',
+  'mark',
+  'q',
+  'cite',
+  'abbr',
+  'time',
+  'font',
+  'center',
+  'strike',
+  'tt',
+  'big',
+])
 const HAS_CONTENT = /\S/u
 const ALL_WHITESPACE = /^\s*$/u
 const OPEN_TAG = /<([A-Za-z][A-Za-z0-9:_-]*)(?=[\s/>])/uy
 const CLOSE_TAG = /<\/([A-Za-z][A-Za-z0-9:_-]*)\s*>/uy
+// A styled div is a layout/HUD mock while an unstyled div is a prose container.
+const DIV_STYLE_ATTR = /\sstyle\s*=/iu
 // Boolean attributes carry no value; any other bare word in a tag open
 // is prose, not markup (see `tagAttrsRead`).
 const BOOLEAN_ATTRS = new Set([
@@ -276,6 +309,8 @@ function fenceLines(text) {
   /** @type {{ start: number, lineEnd: number }[]} */
   const found = []
   for (const match of text.matchAll(FENCE_LINE)) {
+    // Single-line inline code such as ```code``` is not a block fence opener.
+    if (match[0].slice(3).includes('```')) continue
     found.push({ start: match.index, lineEnd: match.index + match[0].length })
   }
   return found
@@ -289,6 +324,11 @@ function fenceLines(text) {
 function innermostTagIndex(stack, name) {
   for (let at = stack.length - 1; at >= 0; at--) {
     if (stack[at]?.name === name) return at
+  }
+  for (let at = stack.length - 1; at >= 0; at--) {
+    const stackName = stack[at]?.name
+    if (stackName && (stackName.startsWith(`${name}:`) || name.startsWith(`${stackName}:`)))
+      return at
   }
   return -1
 }
@@ -311,6 +351,8 @@ function scanMarkup(text, { opaqueTags = [] } = {}) {
   const rawRanges = []
   /** @type {Tag[]} */
   const stack = []
+  /** @type {Set<string>} */
+  const unpairedUnknown = new Set()
   let at = 0
   let strayCloses = 0
   const fences = fenceLines(text)
@@ -396,6 +438,7 @@ function scanMarkup(text, { opaqueTags = [] } = {}) {
         .trimEnd()
         .endsWith('/')
     const raw = RAW_TAGS.has(name)
+    const styledDiv = name === 'div' && DIV_STYLE_ATTR.test(text.slice(start, openEnd))
     /** @type {Tag} */
     const tag = {
       name,
@@ -407,7 +450,7 @@ function scanMarkup(text, { opaqueTags = [] } = {}) {
       end: openEnd,
       selfClosing,
       unclosed: false,
-      opaque: raw || opaqueNames.has(name),
+      opaque: raw || (opaqueNames.has(name) && (name !== 'div' || styledDiv)),
       raw,
     }
 
@@ -434,6 +477,21 @@ function scanMarkup(text, { opaqueTags = [] } = {}) {
         rawRanges.push([openEnd, text.length])
         at = text.length
       }
+      continue
+    }
+
+    const unknownUnpaired =
+      !tag.selfClosing &&
+      !tag.raw &&
+      !KNOWN_TAGS.has(name) &&
+      !opaqueNames.has(name) &&
+      (openEnd >= text.length || WS_CHAR.test(text[openEnd] ?? '')) &&
+      (unpairedUnknown.has(name) ||
+        (!rawClose(name, text, openEnd) &&
+          !(name.includes(':') && rawClose(name.split(':')[0], text, openEnd))))
+    if (unknownUnpaired) {
+      unpairedUnknown.add(name)
+      tag.selfClosing = true
       continue
     }
 
@@ -734,6 +792,7 @@ function pruneEmptyTags(text, options = {}) {
 }
 const DIGIT_CHAR = /\d/u
 const INCH_MEASURE = /\d['‘’]\d+$/u
+const BLANK_LINE = /\n[ \t]*\n/u
 const STATUS_LINE = /^\s*\[[^\]]*\]\s*$/u
 const FIELD_LABEL =
   /^\s*(?:[-*•]\s*)?[*_]{0,2}\s*(?:\[[^\]]*\]\s*)?[*_]{0,2}\s*[A-Za-z][A-Za-z0-9 _'’;-]{0,40}(?:\s*:[*_]{0,2}|[*_]{0,2}\s*:)/u
@@ -898,6 +957,24 @@ function quoteReopens(text, at) {
 }
 
 /**
+ * Whether a digit-followed `"`, while a quote is open, is a bare inch
+ * mark rather than the close: the next `"` in the same paragraph exists
+ * and is attached to the preceding word/punctuation (a real close, e.g.
+ * `pipe!"`). When the next quote is whitespace-preceded (a later opening
+ * quote) the digit quote still closes.
+ * @param {string} text
+ * @param {number} at
+ * @returns {boolean}
+ */
+function bareInch(text, at) {
+  const next = text.indexOf('"', at + 1)
+  if (next < 0 || next === at + 1) return false
+  if (BLANK_LINE.test(text.slice(at, next))) return false
+  const before = text[next - 1]
+  return before !== undefined && !WS_CHAR.test(before)
+}
+
+/**
  * @param {string} text
  * @param {number} at
  * @param {number} open
@@ -913,7 +990,11 @@ function quoteStep(text, at, open, found) {
     // dialogue (`5'10"`) ends digit-apostrophe-digit before the mark and
     // is skipped even while a quote is open.
     const inch = INCH_MEASURE.test(text.slice(Math.max(0, at - 16), at))
-    if (DIGIT_CHAR.test(text[at - 1] ?? '') && (open < 0 || inch)) return open
+    if (
+      DIGIT_CHAR.test(text[at - 1] ?? '') &&
+      (open < 0 || inch || (open >= 0 && bareInch(text, at)))
+    )
+      return open
     if (open >= 0 && atLineStart(text, at) && quoteReopens(text, at)) {
       found.push([open, at])
       return at
@@ -931,9 +1012,39 @@ function quoteStep(text, at, open, found) {
 }
 
 /**
+ * Whether `at` (a newline) begins a blank line.
+ * @param {string} text
+ * @param {number} at
+ * @returns {boolean}
+ */
+function blankLineAt(text, at) {
+  if (text[at] !== '\n') return false
+  return text[at + 1] === '\n'
+}
+
+/**
+ * The first character of the paragraph following a blank line at `at`.
+ * @param {string} text
+ * @param {number} at
+ * @returns {string}
+ */
+function paragraphLead(text, at) {
+  let next = at + 1
+  while (next < text.length) {
+    const char = text[next] ?? ''
+    if (!WS_CHAR.test(char) && char !== '*' && char !== '_') break
+    next++
+  }
+  return text[next] ?? ''
+}
+
+/**
  * Quotes are scanned over the whole text because dialogue routinely spans
  * paragraphs. A paragraph that reopens its quote (`"Para one\n\n"Para two"`)
  * closes the previous span at the reopening quote instead of carrying it.
+ * A blank line whose next paragraph does not reopen the quote closes the
+ * span there, so one unclosed quote cannot swallow following narration
+ * paragraphs.
  * A quote left open at EOF names no range: a stray `"` (an inch mark, a
  * missed close) would otherwise turn the whole narration tail into dialogue.
  * @param {string} text
@@ -943,7 +1054,17 @@ function quoteRanges(text) {
   /** @type {Range[]} */
   const found = []
   let open = -1
-  for (let at = 0; at < text.length; at++) open = quoteStep(text, at, open, found)
+  for (let at = 0; at < text.length; at++) {
+    if (open >= 0 && text[open] === '"' && blankLineAt(text, at)) {
+      const lead = paragraphLead(text, at)
+      if (lead !== '"' && !OPENING_QUOTES.has(lead)) {
+        found.push([open, at])
+        open = -1
+        continue
+      }
+    }
+    open = quoteStep(text, at, open, found)
+  }
   return found
 }
 

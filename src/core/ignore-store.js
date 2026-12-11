@@ -103,17 +103,12 @@ const TROPE_PHRASES = {
 }
 
 /**
- * Singular and plural forms of a single word: ies→y, es-strip, and s-strip
- * (guarded against ss/us endings) for plurals; +s, +es after s/x/z/ch/sh,
- * and consonant-y→ies for singulars.
- * @param {string} word
+ * Singular forms of a plural word: ies→y, es-strip, and s-strip
+ * (guarded against ss/us endings).
+ * @param {string} normalized
  * @returns {string[]}
  */
-function wordVariants(word) {
-  const normalized = normalizeWordKey(word)
-  if (!normalized) return []
-  /** @type {Set<string>} */
-  const variants = new Set([normalized])
+function singularsOf(normalized) {
   /** @type {string[]} */
   const singulars = []
   if (normalized.length > 3 && normalized.endsWith('ies')) {
@@ -132,19 +127,47 @@ function wordVariants(word) {
       if (!singulars.includes(stripped)) singulars.push(stripped)
     }
   }
+  return singulars
+}
+
+/**
+ * Plural form of a singular word: consonant-y→ies, +es after s/x/z/ch/sh,
+ * else +s. An empty word yields `''`.
+ * @param {string} singular
+ * @returns {string}
+ */
+function pluralOf(singular) {
+  if (!singular) return ''
+  if (
+    singular.length > 1 &&
+    singular.endsWith('y') &&
+    !VOWEL.test(singular.charAt(singular.length - 2))
+  ) {
+    return `${singular.slice(0, -1)}ies`
+  }
+  if (SIBILANT_ENDING.test(singular)) {
+    return `${singular}es`
+  }
+  return `${singular}s`
+}
+
+/**
+ * Singular and plural forms of a single word: ies→y, es-strip, and s-strip
+ * (guarded against ss/us endings) for plurals; +s, +es after s/x/z/ch/sh,
+ * and consonant-y→ies for singulars.
+ * @param {string} word
+ * @returns {string[]}
+ */
+function wordVariants(word) {
+  const normalized = normalizeWordKey(word)
+  if (!normalized) return []
+  /** @type {Set<string>} */
+  const variants = new Set([normalized])
+  const singulars = singularsOf(normalized)
   for (const singular of singulars) variants.add(singular)
   for (const singular of [normalized, ...singulars]) {
-    if (
-      singular.length > 1 &&
-      singular.endsWith('y') &&
-      !VOWEL.test(singular.charAt(singular.length - 2))
-    ) {
-      variants.add(`${singular.slice(0, -1)}ies`)
-    } else if (SIBILANT_ENDING.test(singular)) {
-      variants.add(`${singular}es`)
-    } else if (singular) {
-      variants.add(`${singular}s`)
-    }
+    const plural = pluralOf(singular)
+    if (plural) variants.add(plural)
   }
   return [...variants]
 }

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { LANES, parseMarkup, pruneEmptyTags, removeRanges } from '../../src/core/markup.js'
 import { sentences } from '../../src/core/text.js'
+import { effectiveOpaqueTags } from '../../src/lists/lists.js'
 import { run } from '../scorer.js'
 
 test('parse with scorchOpaque blanks opaque for the model but not for scorch', () => {
@@ -248,4 +249,87 @@ test('a fence line inside a style block does not shift later fence pairing', asy
   assert.ok(
     parsed.lane(LANES.scorch).guarded.some(([a, b]) => text.slice(a, b).includes('breath hitches')),
   )
+})
+
+test('prose containers are visible, styled divs stay opaque by default', () => {
+  const opaqueTags = effectiveOpaqueTags({})
+  const defaultTags = Array.from(opaqueTags)
+  assert.equal(defaultTags.includes('div'), true)
+  assert.equal(defaultTags.includes('section'), false)
+  assert.equal(defaultTags.includes('article'), false)
+  assert.equal(defaultTags.includes('li'), false)
+  const texts = [
+    '<div class="prose">Her breath hitching badly.</div>',
+    '<section>Her breath hitching badly.</section>',
+    '<ul><li>Her breath hitching badly.</li></ul>',
+  ]
+  for (const text of texts) {
+    const parsed = parseMarkup(text, { opaqueTags })
+    assert.equal(parsed.lane(LANES.scorch).masked.includes('breath hitching'), true)
+  }
+  for (const text of texts.slice(1)) {
+    const parsed = parseMarkup(text, { opaqueTags })
+    assert.equal(parsed.lane(LANES.model).masked.includes('breath hitching'), true)
+  }
+  const styled = '<div style="width:340px">HUDTEXT here</div> tail'
+  const parsedStyled = parseMarkup(styled, { opaqueTags })
+  assert.equal(parsedStyled.lane(LANES.model).masked.includes('HUDTEXT'), false)
+})
+
+test('pruneEmptyTags prunes a cut-emptied tag inside an unstyled div', () => {
+  const text = '<div>Hello. <em></em></div>'
+  const point = text.indexOf('<em>') + 4
+  assert.equal(pruneEmptyTags(text, { opaqueTags: ['div'], cuts: [point] }), '<div>Hello. </div>')
+})
+
+test('a bare inch mark inside dialogue does not close the quote', () => {
+  const text = '"Grab that 10" pipe!" she said.'
+  const parsed = parseMarkup(text)
+  assert.deepEqual(
+    [...parsed.lane(LANES.scorch).quotes].map(([a, b]) => text.slice(a, b)),
+    ['"Grab that 10" pipe!"'],
+  )
+})
+
+test('an unclosed quote closes at a blank line before narration', () => {
+  const text = '"Leave now and never come back.\n\nShe said, "Leave." He nodded.'
+  const parsed = parseMarkup(text)
+  assert.deepEqual(
+    [...parsed.lane(LANES.scorch).quotes].map(([a, b]) => text.slice(a, b)),
+    ['"Leave now and never come back.', '"Leave."'],
+  )
+  const reopening = '"Para one\n\n"Para two" she said.'
+  const parsedReopening = parseMarkup(reopening)
+  assert.deepEqual(
+    [...parsedReopening.lane(LANES.scorch).quotes].map(([a, b]) => reopening.slice(a, b)),
+    ['"Para one\n\n"Para two"'],
+  )
+})
+
+test('a single-line triple-backtick code span is not a fence opener', () => {
+  const text = 'Intro line here.\n```inline code```\nHer breath hitching badly today.'
+  const parsed = parseMarkup(text)
+  assert.equal(parsed.lane(LANES.scorch).masked.includes('breath hitching'), true)
+})
+
+test('an unpaired unknown emote tag does not blind the rest', () => {
+  const sigh = 'He paused. <sigh> Her breath hitching badly today.'
+  assert.equal(parseMarkup(sigh).lane(LANES.scorch).masked.includes('breath hitching'), true)
+  const chuckles = 'He laughed. <chuckles softly> Her breath hitching badly today.'
+  assert.equal(parseMarkup(chuckles).lane(LANES.scorch).masked.includes('breath hitching'), true)
+  const heavy = 'It landed <heavy>SMACK.</heavy> Hard today.'
+  const heavyMasked = parseMarkup(heavy).lane(LANES.scorch).masked
+  assert.equal(heavyMasked.includes('SMACK'), true)
+  assert.equal(heavyMasked.includes('<heavy>'), false)
+  assert.equal(heavyMasked.includes('</heavy>'), false)
+})
+
+test('a colon-variant custom tag closes on its base-name close', () => {
+  const text =
+    '<hotpink:heavy>"OH MY GOD," she yelled. Her breath hitching badly today.</hotpink> He waits there now.'
+  const { masked } = parseMarkup(text).lane(LANES.scorch)
+  assert.equal(masked.includes('breath hitching'), true)
+  assert.equal(masked.includes('He waits'), true)
+  assert.equal(masked.includes('<hotpink:heavy>'), false)
+  assert.equal(masked.includes('</hotpink>'), false)
 })

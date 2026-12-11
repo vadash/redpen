@@ -384,7 +384,6 @@ function closingStraightOf(text, tokenRanges) {
  * @param {number[]} [cutPoints] Collapse points to remap into cleaned coordinates.
  * @returns {{ text: string, cuts: number[] }}
  */
-// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: one scrub pass over fragments; splitting it scatters the quote and comma rules
 function clean(text, opaqueTags = [], scorchOpaque = false, cutPoints = []) {
   const lane = parseMarkup(text, { opaqueTags }).lane(LANES.model)
   const skip = lane.skipRanges

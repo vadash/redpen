@@ -88,6 +88,11 @@ const PATTERN_CASES = [
     'listen to me, listen to me',
   ],
   [
+    'triple phrase repeat mixed punctuation',
+    'I know. I know. I know, she whispered then.',
+    'i know. i know. i know',
+  ],
+  [
     'as <adj> as <thing>, as <adj> as <thing>',
     'His tone was as sharp as a razor, as unforgiving as stone.',
     'as sharp as a razor, as unforgiving as stone',

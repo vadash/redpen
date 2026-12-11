@@ -6,7 +6,7 @@
 /** @typedef {import('../../index.js').RedpenDeps} RedpenDeps */
 
 import { patternKey, wordKey } from '../core/ignore-store.js'
-import { builtinWords, effectiveOpaqueTags, regexOf, splitList } from '../lists/lists.js'
+import { effectiveOpaqueTags, regexOf, splitList, tieredBuiltinWords } from '../lists/lists.js'
 import { adoptionEntry, findTics } from './tic.js'
 import { ensureTicListsOf, ticListsOf } from './ui-helpers.js'
 
@@ -222,7 +222,12 @@ async function refreshTics(deps) {
         opaqueTags: effectiveOpaqueTags(options),
         dismissed: lists.dismissed,
         adopted: lists.adopted,
-        listed: [...builtinWords(options), ...splitList(options.customWords)],
+        // Only first-hit builtins: repeat-gated entries must not suppress
+        // suggestions for phrases scorch has not cut.
+        listed: [
+          ...tieredBuiltinWords(options).first.map(({ entry }) => entry),
+          ...splitList(options.customWords),
+        ],
       })
     } catch (error) {
       deps.reportError(error, 'Redpen could not look for repeated phrases:')

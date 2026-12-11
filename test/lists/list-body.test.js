@@ -461,3 +461,40 @@ test('second-person bite-lip tell gates from a matching prior', async () => {
   assert.equal(gated.text.includes('bit your lip'), false)
   assertSpanInvariant(text, gated.cuts)
 })
+
+const EXTRA_PATTERN_CASES = [
+  ['proper-name subject', 'Elena bit her lip hard.', 'bit her lip'],
+  [
+    'running hand',
+    'Running a hand down his face, she sighed hard.',
+    'running a hand down his face',
+  ],
+  ['lowering gaze', 'Lowering her gaze, she wept quietly today.', 'lowering her gaze'],
+  ['tearing gaze', 'Tearing her eyes away, she fled the room.', 'tearing her eyes'],
+  ['gnawing lip', 'Gnawing at her lip, she waited there.', 'gnawing at her lip'],
+  ['nipping lip', 'Nipping at her lip, she waited there.', 'nipping at her lip'],
+  ['crimson neck', 'Crimson crept up her neck slowly.', 'crimson crept up her neck'],
+  ['scarlet face', 'Scarlet spread across his face.', 'scarlet spread across his face'],
+]
+
+for (const [label, sentence, anchor] of EXTRA_PATTERN_CASES) {
+  test(`body pattern cuts: ${label}`, async () => {
+    const text = `${CARRIER} ${sentence}`
+    const result = await runBody(text)
+    assert.notEqual(result.text, text)
+    assert.ok(result.text.startsWith(CARRIER), result.text)
+    assert.ok(
+      !result.text.toLowerCase().includes(anchor.toLowerCase()),
+      `slop span survived: ${anchor}`,
+    )
+    assert.ok(
+      result.cuts.some((cut) =>
+        (cut.why?.hits ?? []).some(
+          (hit) => hit.source === 'regex' && hit.text.toLowerCase().includes(anchor.toLowerCase()),
+        ),
+      ),
+      `no regex hit carrying ${anchor}`,
+    )
+    assertSpanInvariant(text, result.cuts)
+  })
+}

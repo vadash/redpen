@@ -135,9 +135,15 @@ function splitAtQuotes(analyzed, quotes) {
  * @param {AnnotatedPiece[]} found
  */
 function fillSkeletonTokens(analyzed, ranges, found) {
+  const properForms = new Set(
+    found
+      .filter((piece) => piece.tags.includes('ProperNoun'))
+      .map((piece) => piece.text.toLowerCase()),
+  )
   found.forEach((piece) => {
     if (isStopWord(piece.text)) return
     if (piece.tags.includes('ProperNoun') || CAPITALISED_POSSESSIVE.test(piece.text)) return
+    if (properForms.has(piece.text.toLowerCase())) return
     const rangeAt = ranges.findIndex(
       (range) => piece.start >= range.start && piece.start < range.end,
     )
