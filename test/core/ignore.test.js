@@ -292,6 +292,22 @@ test('ignoring a pattern leaves the lemma hit on the same span', async () => {
   ])
 })
 
+test('a user-typed regex ignore stops hits whose surface it matches', async () => {
+  const original = 'He smelled of ozone today now. She waits there.'
+  const settings = { customWords: '/smelled/' }
+  const stopped = await scorch(original, {
+    ...settings,
+    ignoredKeys: ['pattern:/smell(ed|ing)/iu'],
+  })
+  assert.equal(stopped.text, original)
+  assert.deepEqual(stopped.cuts, [])
+  const kept = await scorch(original, { ...settings, ignoredKeys: ['pattern:/xyzzy/iu'] })
+  assert.notEqual(kept.text, original)
+  assert.ok(
+    hitsIntersect([{ text: 'legal', source: 'word', entry: 'word:legal' }], ['pattern:/leg/iu']),
+  )
+})
+
 test('hit candidates cover entry, bare word, and raw pattern or trope forms', () => {
   const lemmaHit = { text: 'filed', source: 'lemma', lemma: 'V:file', entry: 'lemma:V:file' }
   assert.ok(hitCandidateKeys(lemmaHit).includes('lemma:V:file'))

@@ -16,6 +16,7 @@ import {
   lemmaKey,
   normalizeWordKey,
   patternKey,
+  patternIgnoresSurface,
   tropeKey,
   wordKey,
 } from '../core/ignore-store.js'
@@ -147,13 +148,15 @@ function singleWordEntries(entries) {
  * @param {string[]} custom
  * @param {Array<{ entry: string, pack: string }>} first
  * @param {Array<{ entry: string, pack: string }>} repeat
- * @returns {{ regexByEntry: Map<string, TierInfo>, plainByNormalized: Map<string, TierInfo> }}
+ * @returns {{ regexByEntry: Map<string, TierInfo>, plainByNormalized: Map<string, TierInfo>, authoredPatterns: Set<string> }}
  */
 function tierMaps(custom, first, repeat) {
   /** @type {Map<string, TierInfo>} */
   const regexByEntry = new Map()
   /** @type {Map<string, TierInfo>} */
   const plainByNormalized = new Map()
+  /** @type {Set<string>} */
+  const authoredPatterns = new Set()
   /**
    * @param {'custom' | 'first' | 'repeat'} tier
    * @param {string} pack
@@ -161,6 +164,7 @@ function tierMaps(custom, first, repeat) {
    */
   const register = (tier, pack, entry) => {
     if (entryIsRegex(entry)) {
+      authoredPatterns.add(patternKey(entry))
       if (!regexByEntry.has(entry)) regexByEntry.set(entry, { tier, pack })
     } else {
       const key = normalizeWordKey(entry)
@@ -170,7 +174,7 @@ function tierMaps(custom, first, repeat) {
   for (const entry of custom) register('custom', 'custom', entry)
   for (const { entry, pack } of first) register('first', pack, entry)
   for (const { entry, pack } of repeat) register('repeat', pack, entry)
-  return { regexByEntry, plainByNormalized }
+  return { regexByEntry, plainByNormalized, authoredPatterns }
 }
 /**
  * Adds `candidates` to `matches` in place, skipping spans inside a label.
@@ -250,25 +254,31 @@ function structuralEntry(span, surface) {
  * `hitCandidateKeys` — the same set recut selection uses — so a
  * settings-typed word or phrase (`word:<surface>`) stops a hit whatever
  * its source: word, lemma, regex surface, or structural surface. A
- * pattern or trope key still stops every hit of that entry.
+ * pattern or trope key still stops every hit of that entry. A
+ * user-typed `pattern:` key that names no authored entry stops any hit
+ * whose surface its regex matches; authored pattern keys stay
+ * entry-scoped, so they do not drop same-span hits of other sources.
  * @param {Match} match
  * @param {string} surface
  * @param {ReadonlySet<string>} ignored
+ * @param {ReadonlySet<string>} authoredPatterns Authored `pattern:` keys, excluded from surface matching.
  * @returns {boolean}
  */
-function matchIgnored(match, surface, ignored) {
+function matchIgnored(match, surface, ignored, authoredPatterns) {
   if (ignored.size === 0) return false
-  return hitCandidateKeys({
-    text: surface,
-    source: match.source ?? '',
-    entry: match.entry,
-    lemma: match.lemma,
-  }).some((key) => ignored.has(key))
+  return (
+    hitCandidateKeys({
+      text: surface,
+      source: match.source ?? '',
+      entry: match.entry,
+      lemma: match.lemma,
+    }).some((key) => ignored.has(key)) || patternIgnoresSurface(ignored, surface, authoredPatterns)
+  )
 }
 
 /**
  * @typedef {{ tier: 'custom' | 'first' | 'repeat', pack: string }} TierInfo
- * @typedef {{ regexByEntry: Map<string, TierInfo>, plainByNormalized: Map<string, TierInfo>, customLemmas: Set<string>, firstLemmaPack: Map<string, string>, repeatLemmaPack: Map<string, string> }} TierLookup
+ * @typedef {{ regexByEntry: Map<string, TierInfo>, plainByNormalized: Map<string, TierInfo>, authoredPatterns: Set<string>, customLemmas: Set<string>, firstLemmaPack: Map<string, string>, repeatLemmaPack: Map<string, string> }} TierLookup
  */
 
 /**
@@ -481,7 +491,12 @@ function initialMatches(
     const key = `${match.start}:${match.end}:${match.entry}`
     if (seenEntries.has(key)) return false
     seenEntries.add(key)
-    return !matchIgnored(match, masked.slice(match.start, match.end), ignored)
+    return !matchIgnored(
+      match,
+      masked.slice(match.start, match.end),
+      ignored,
+      lookup.authoredPatterns,
+    )
   })
   for (const match of matches)
     annotateTier(match, masked.slice(match.start, match.end), lookup, gate)
@@ -616,6 +631,25 @@ async function udForSentences(allSentences, ranges, kept, masked, udParse) {
 }
 
 /**
+ * Whether one appended candidate survives the repeat gate and the ignore
+ * list, judged on its frame-masked surface.
+ * @param {Match} match
+ * @param {string} masked
+ * @param {ReadonlySet<string>} ignored
+ * @param {TierLookup} lookup
+ * @param {Map<string, number>} gate
+ * @returns {boolean}
+ */
+function gateSurvives(match, masked, ignored, lookup, gate) {
+  const gateOpen =
+    match.tier !== 'repeat' || (match.gateKey !== undefined && gate.has(match.gateKey))
+  return (
+    gateOpen &&
+    !matchIgnored(match, masked.slice(match.start, match.end), ignored, lookup.authoredPatterns)
+  )
+}
+
+/**
  * @param {string} text
  * @param {Settings} settings
  * @param {string[]} [priors] Previous replies' texts, source-selected and windowed by the caller; absent means repeat-gated entries never fire.
@@ -657,12 +691,6 @@ async function scorchContext(text, settings, priors, udParse) {
     priorTexts.length > 0
       ? await repeatGateKeys(priorTexts, settings, repeatMatchers, lookup)
       : new Map()
-  /**
-   * @param {Match} match
-   * @returns {boolean}
-   */
-  const gateOpen = (match) =>
-    match.tier !== 'repeat' || (match.gateKey !== undefined && gate.has(match.gateKey))
 
   const ignored = new Set(settings.ignoredKeys ?? [])
   const matches = initialMatches(
@@ -696,10 +724,7 @@ async function scorchContext(text, settings, priors, udParse) {
     ...matches.slice(0, candidatesAt),
     ...matches
       .slice(candidatesAt)
-      .filter(
-        (match) =>
-          gateOpen(match) && !matchIgnored(match, masked.slice(match.start, match.end), ignored),
-      ),
+      .filter((match) => gateSurvives(match, masked, ignored, lookup, gate)),
   ]
   if (kept.length === 0) return null
   const ud = await udForSentences(allSentences, ranges, kept, masked, udParse)

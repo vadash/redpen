@@ -154,6 +154,19 @@ test('an invented name tagged proper elsewhere in the reply drops its sentence-i
   assert.ok(!rows.some((found) => found.key.toLowerCase().includes('kaelen')))
 })
 
+test('a capitalised dialogue opener is not a proper noun form', async () => {
+  const messages = [
+    { mes: 'Hello.' },
+    ...Array.from({ length: 7 }, () => ({ mes: 'She shouted, "Stop!"' })),
+    { mes: 'Goodbye.' },
+  ]
+  const rows = await findTics(messages)
+  assert.ok(
+    rows.some((found) => found.phrase.toLowerCase().includes('stop')),
+    JSON.stringify(rows),
+  )
+})
+
 test('a listed base word suppresses its inflected candidate by lemma token', async () => {
   const fillers = ['alpha', 'bravo', 'charlie', 'delta', 'echo', 'foxtrot', 'golf', 'hotel']
   const messages = [

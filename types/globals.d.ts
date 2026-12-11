@@ -68,6 +68,7 @@ interface RedpenExtensionSettings {
   customWords?: string
   /** Legacy single-wall list; migrated once by the settings loader. */
   words?: string
+  /** Legacy effective opaque list; migrated once by the settings loader. */
   opaqueTags?: string
   scorchOpaque?: boolean
   packClerical?: boolean

@@ -49,7 +49,7 @@ const rows = readCaseRows('quips', { patterns: 1, extra: 1, plain: 2 })
 
 test('one test case per quips pattern entry (both tiers)', () => {
   assert.equal(rows.patterns.length, QUIPS_PATTERNS.length + QUIPS_FIRST_PATTERNS.length)
-  assert.equal(rows.patterns.length, 61)
+  assert.equal(rows.patterns.length, 58)
 })
 
 wrappedCases('quips', rows.patterns, async (sentence) => {

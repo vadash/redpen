@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { DEFAULTS, fingerprintOf } from '../../src/cut/cut.js'
-import { modelRun } from '../scorer.js'
+import { modelRun, scorch } from '../scorer.js'
 
 test('settings fingerprint covers every default and normalizes list spellings', () => {
   const expected =
@@ -69,5 +69,35 @@ test('orphaned comma inside a closing tag at the reply end is dropped, a tagged 
   assert.equal(
     (await modelRun(`${lead}<em>"I'm fine,"</em> she whispered quietly.`, hot)).text,
     `She filed the paper. <em>"I'm fine,"</em> she whispered quietly.`,
+  )
+})
+
+test('a cut elsewhere keeps the comma in normal dialogue', async () => {
+  const text = '"Stop it," Alice snapped at him today. The illegal clause binds them today now.'
+  assert.equal(
+    (await scorch(text, { customWords: 'illegal' })).text,
+    '"Stop it," Alice snapped at him today. The clause binds them today now.',
+  )
+  const yes = '"Yes," I agreed with her today. The illegal clause binds them today now.'
+  assert.equal(
+    (await scorch(yes, { customWords: 'illegal' })).text,
+    '"Yes," I agreed with her today. The clause binds them today now.',
+  )
+})
+
+test('a leading decimal inside quotes keeps its dot', async () => {
+  const text =
+    'She raised the ".50 caliber" pistol up today. The illegal clause binds them today now.'
+  assert.equal(
+    (await scorch(text, { customWords: 'illegal' })).text,
+    'She raised the ".50 caliber" pistol up today. The clause binds them today now.',
+  )
+})
+
+test('a fallen mid-sentence quote leaves its continuation lowercase', async () => {
+  const text = `She whispered, "That's arithmetic," and bolted from the room today.`
+  assert.equal(
+    (await scorch(text, { customWords: 'arithmetic' })).text,
+    'She whispered, and bolted from the room today.',
   )
 })

@@ -208,6 +208,70 @@ function capitalise(ranges, removal, letterOf) {
   return out
 }
 
+/** Words that continue a kept clause after a removed quote, never open one. */
+const CONTINUATION_WORDS = new Set([
+  'and',
+  'but',
+  'or',
+  'nor',
+  'yet',
+  'so',
+  'then',
+  'while',
+  'when',
+  'as',
+  'after',
+  'before',
+  'until',
+  'because',
+])
+
+const LABEL_TERMINATOR = /[.!?…]/u
+const WORD_LETTERS = /^\p{L}+/u
+
+/**
+ * Whether the removed range at `at` opened a sentence (or a HUD label
+ * row): walking back over spaces, emphasis, opening quotes, and tags
+ * reaches the string start, a sentence terminator, or a label colon.
+ * A mid-sentence quote (`She whispered, "...," and bolted.`) reaches a
+ * comma instead, and its following word continues the kept clause.
+ * @param {string} text
+ * @param {number} at
+ * @returns {boolean}
+ */
+function quoteOpensSentence(text, at) {
+  let i = at - 1
+  while (i >= 0) {
+    const char = text[i]
+    if (
+      char === ' ' ||
+      char === '\t' ||
+      char === '*' ||
+      char === '_' ||
+      char === '"' ||
+      char === '“' ||
+      char === '«'
+    ) {
+      i--
+      continue
+    }
+    if (char === '>') {
+      const open = text.lastIndexOf('<', i)
+      if (open < 0) break
+      i = open - 1
+      continue
+    }
+    break
+  }
+  if (i < 0) return true
+  const char = text[i]
+  if (char === '\n' || char === '.' || char === '!' || char === '?' || char === '…') return true
+  if (char !== ':') return false
+  const lineStart = Math.max(text.lastIndexOf('\n', i - 1), text.lastIndexOf('>', i - 1)) + 1
+  const label = text.slice(lineStart, i).trim()
+  return label.length > 0 && label.length <= 40 && !LABEL_TERMINATOR.test(label)
+}
+
 /**
  * A removed quote can orphan its lowercase attribution (`"..." she`): capitalise that letter so the kept sentence still reads as a sentence. Emphasis markers and HTML tags may sit between the quote and the attribution, but a space or tab in the gap is still required.
  * @param {string} text
@@ -217,8 +281,14 @@ function capitalise(ranges, removal, letterOf) {
  */
 function capitaliseAttributions(text, ranges, removal) {
   return capitalise(ranges, removal, (start, end) => {
+    // A conjunction or adverb after the quote continues the kept clause
+    // (`She whispered, and bolted.`), never a new sentence opener.
     const quote = trailingQuote(text, start, end)
-    return quote < 0 ? -1 : lowercaseAfter(text, quote + 1, { spaced: true, ranges })
+    if (quote < 0 || !quoteOpensSentence(text, start)) return -1
+    const letter = lowercaseAfter(text, quote + 1, { spaced: true, ranges })
+    if (letter < 0) return -1
+    const bare = (WORD_LETTERS.exec(text.slice(letter))?.[0] ?? '').toLowerCase()
+    return CONTINUATION_WORDS.has(bare) || bare.endsWith('ly') ? -1 : letter
   })
 }
 
@@ -231,8 +301,11 @@ function capitaliseAttributions(text, ranges, removal) {
  * @returns {string}
  */
 function capitaliseHeads(text, heads, ranges, removal) {
-  return capitalise(heads, removal, (_start, end) =>
-    lowercaseAfter(text, end, { newline: true, ranges }),
+  return capitalise(heads, removal, (start, end) =>
+    // A head cut after a quote (`"Wait," her jaw clenched, she walked.`)
+    // leaves a continuation of the opening sentence, not a new one:
+    // capitalising it would fake a sentence break at the seam.
+    isSentenceOpening(text, start) ? lowercaseAfter(text, end, { newline: true, ranges }) : -1,
   )
 }
 
@@ -378,6 +451,35 @@ function closingStraightOf(text, tokenRanges) {
 }
 
 /**
+ * First index at or after `from` past skip ranges, whitespace, and
+ * emphasis markers, or the text end when nothing follows.
+ * @param {string} text
+ * @param {ReadonlyArray<ReadonlyRange>} skip
+ * @param {number} from
+ * @returns {number}
+ */
+function pastSkip(text, skip, from) {
+  let at = from
+  while (at < text.length) {
+    let jumped = false
+    for (const [rangeStart, rangeEnd] of skip) {
+      if (rangeStart > at) break
+      if (at < rangeEnd) {
+        at = rangeEnd
+        jumped = true
+        break
+      }
+    }
+    if (jumped) continue
+    if (SPACE_OR_MARKER.test(text[at])) {
+      at++
+      continue
+    }
+    break
+  }
+  return at
+}
+/**
  * @param {string} text
  * @param {string | string[]} [opaqueTags]
  * @param {boolean} [scorchOpaque] Scrub opaque spacing only when the scorch lane may cut inside opaque tags; otherwise HUD text stays verbatim.
@@ -400,40 +502,43 @@ function clean(text, opaqueTags = [], scorchOpaque = false, cutPoints = []) {
       .replace(/«[ \t]*»/gu, '')
   /**
    * Whether the text at `from` (a fragment end, just before a skip
-   * range) resumes with a new sentence: skipping tags, whitespace,
-   * and emphasis markers, it reaches a capital, a digit, an opening
-   * quote, or the end of the text. A lowercase letter is an
-   * attribution continuing the quote, so its comma stays.
+   * range) resumes with a new sentence: past the skip it reaches a
+   * capital, a digit, an opening quote, or the end of the text. A
+   * lowercase letter is an attribution continuing the quote, so its
+   * comma stays.
    * @param {number} from
    * @returns {boolean}
    */
-  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: one forward peek over skip ranges, whitespace, and markers
   const nextIsSentence = (from) => {
-    let at = from
-    while (at < text.length) {
-      let jumped = false
-      for (const [rangeStart, rangeEnd] of skip) {
-        if (rangeStart > at) break
-        if (at < rangeEnd) {
-          at = rangeEnd
-          jumped = true
-          break
-        }
-      }
-      if (jumped) continue
-      if (SPACE_OR_MARKER.test(text[at])) {
-        at++
-        continue
-      }
-      break
-    }
+    const at = pastSkip(text, skip, from)
     return at >= text.length || SENTENCE_START.test(text[at])
   }
+  /**
+   * Whether nothing but skip ranges, whitespace, and emphasis markers
+   * follows `from`: a quoted comma there ends the reply, so it is
+   * orphaned even when the cut seam landed in an earlier fragment.
+   * @param {number} from
+   * @returns {boolean}
+   */
+  const nothingAfter = (from) => pastSkip(text, skip, from) >= text.length
   /** @type {(fragment: string, start: number, end: number) => string} */
   const scrub = (fragment, start, end) => {
-    let out = stripEmptyQuotes(closeQuoteSpaces(fragment, start, closingStraight))
-      // A deletion at a quote's start can leave `", ` behind.
-      .replace(/(^|\s)(["“«])\s*(?:[,;:]+|\.(?!\.))\s*/gu, '$1$2')
+    // A cut seam between a quoted comma and what follows: the collapse
+    // point lands in that gap. Normal dialogue (`"Stop it," Alice
+    // snapped.`) has no seam there, so its comma stays.
+    /** @type {(from: number, to: number) => boolean} */
+    const atCut = (from, to) => cutPoints.some((point) => point > from && point <= to)
+    const rawTrailing = FRAGMENT_TRAILING_QUOTED_COMMA.exec(fragment)
+    const orphanAtEnd = rawTrailing !== null && atCut(start + rawTrailing.index, end)
+    let out = fragment.replace(
+      /,([”’»"])(\s+)(?=[*_]*[\p{Lu}\d“"«'‘’.\-—–[(…])/gu,
+      (whole, quote, spaces, offset) =>
+        atCut(start + offset, start + offset + whole.length) ? `${quote}${spaces}` : whole,
+    )
+    out = stripEmptyQuotes(closeQuoteSpaces(out, start, closingStraight))
+      // A deletion at a quote's start can leave `", ` behind. A dot before
+      // a digit is a decimal (`".50 caliber"`), never that orphan.
+      .replace(/(^|\s)(["“«])\s*(?:[,;:]+|\.(?![\d.]))\s*/gu, '$1$2')
     // Scrubbing a quote down to its punctuation can empty it (`"."` -> `""`).
     out = stripEmptyQuotes(out)
       .replace(/[ \t]{2,}/gu, ' ')
@@ -442,26 +547,21 @@ function clean(text, opaqueTags = [], scorchOpaque = false, cutPoints = []) {
       .replace(/([,;:])\s*([.!?])/gu, '$2')
       // A trimmed clause after a quote can leave `,".` behind.
       .replace(/,([”’»"])\s*([.!?])/gu, '$1$2')
-      // Orphaned comma before a kept sentence the cut left next to the
-      // quote: capitalised, emphasised, quoted, digit-led, or restarting
-      // with punctuation (`"I'm fine," She left.`, `"I'm fine," *He left.*`,
-      // `"I'm fine," 'Come on.'`, `"I'm fine," ...`). Lowercase
-      // attributions (`"I'm fine," she said.`) keep their comma.
-      .replace(/,([”’»"])(\s+)(?=[*_]*[\p{Lu}\d“"«'‘’.\-—–[(…])/gu, '$1$2')
       .replace(/[ \t]+\n/gu, '\n')
     if (start === 0) out = out.replace(LEADING_BLANK, '').replace(LEADING_PUNCTUATION, '')
-    if (end === text.length)
-      out = out
-        .replace(TRAILING_BLANK, '')
-        // Terminal orphaned comma inside the closing quote (`"I'm fine,"`):
-        // the narration it joined was cut, leaving nothing after the quote.
-        .replace(TRAILING_QUOTED_COMMA, '$1')
-        .replace(TRAILING_COMMA_SEMICOLON, '')
-        .replace(TRAILING_BLANK, '')
+    if (end === text.length) {
+      out = out.replace(TRAILING_BLANK, '')
+      // Terminal orphaned comma inside the closing quote (`"I'm fine,"`):
+      // the narration it joined was cut at that seam, leaving nothing
+      // after the quote.
+      if (orphanAtEnd) out = out.replace(TRAILING_QUOTED_COMMA, '$1')
+      out = out.replace(TRAILING_COMMA_SEMICOLON, '').replace(TRAILING_BLANK, '')
+    }
     // A quoted comma at a fragment end (just before a tag) is orphaned
-    // the same way when what follows the tag starts a sentence or
-    // nothing follows at all (`<em>"I'm fine,"</em>` at the reply end).
-    if (end < text.length && nextIsSentence(end)) {
+    // the same way when a cut seam sits there, nothing follows at all,
+    // and what follows the tag starts a sentence
+    // (`<em>"I'm fine,"</em>` at the reply end).
+    if (end < text.length && (orphanAtEnd || nothingAfter(end)) && nextIsSentence(end)) {
       const trailing = FRAGMENT_TRAILING_QUOTED_COMMA.exec(out)
       if (trailing) out = out.slice(0, trailing.index) + trailing[1] + trailing[2]
     }

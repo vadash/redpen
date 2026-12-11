@@ -7,7 +7,7 @@ import {
   ensureTicListsOf,
   ticListsOf,
 } from '../../src/app/ui-helpers.js'
-import { effectiveOpaqueTags } from '../../src/lists/lists.js'
+import { DEFAULT_OPAQUE, effectiveOpaqueTags } from '../../src/lists/lists.js'
 
 const INITIAL = { enabled: true, threshold: 0.95, useDefaultWords: true, customWords: '' }
 
@@ -35,6 +35,29 @@ test('effectiveOpaqueTags resolves packs', () => {
   assert.deepEqual(effectiveOpaqueTags({ useDefaultOpaqueTags: false, customOpaqueTags: 'bond' }), [
     'bond',
   ])
+})
+
+test('applySettings migrates legacy words and opaqueTags once', () => {
+  const initial = { ...INITIAL, useDefaultOpaqueTags: true, customOpaqueTags: '' }
+  const subset = applySettings({ words: 'legal', opaqueTags: 'sola_hud|my_hud' }, { ...initial })
+  assert.equal(subset.customWords, 'legal')
+  assert.equal(subset.words, undefined)
+  assert.equal(subset.opaqueTags, undefined)
+  assert.equal(subset.useDefaultOpaqueTags, false)
+  assert.equal(subset.customOpaqueTags, 'sola_hud|my_hud')
+  assert.deepEqual(effectiveOpaqueTags(subset).sort(), ['my_hud', 'sola_hud'])
+  const full = applySettings({ opaqueTags: `${DEFAULT_OPAQUE}|my_hud` }, { ...initial })
+  assert.equal(full.useDefaultOpaqueTags, true)
+  assert.equal(full.customOpaqueTags, 'my_hud')
+  assert.ok(effectiveOpaqueTags(full).includes('my_hud'))
+  assert.ok(effectiveOpaqueTags(full).includes('internal_states'))
+  const both = applySettings(
+    { opaqueTags: 'bond', useDefaultOpaqueTags: false, customOpaqueTags: 'hud' },
+    { ...initial },
+  )
+  assert.equal(both.useDefaultOpaqueTags, false)
+  assert.equal(both.customOpaqueTags, 'hud')
+  assert.equal(both.opaqueTags, undefined)
 })
 
 test('cutsBody renders a spans-only record as the plain original', () => {

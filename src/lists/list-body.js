@@ -93,11 +93,10 @@ export const BODY_PATTERNS = [
   String.raw`/\b(?:every muscle|all the muscles)\s+in\s+(?:his|her|their|my|your)\s+(?:body|back|shoulders|jaw|face)\s+(?:tense|tenses|tensed|lock|locks|locked|stiffen|stiffens|stiffened|coil|coils|coiled|unwind|unwinds|unwound|relax|relaxes|relaxed)\b/iu`,
   // KEEP-PHRASES folded in as person/subject variants (adjudicated preferred
   // fold; not also listed as plain phrases below).
-  String.raw`/\b(?:(?:he|she|they|i|you) )?(?:catch|catches|caught|catching) (?:his|her|their|my|your) breath\b/iu`,
+  String.raw`/\b(?:(?:(?:he|she|they|i|you) )?(?:catch|catches|caught|catching) (?:his|her|their|my|your) breath|(?:breaths?) (?:caught|catches|catching))\b/iu`,
   String.raw`/\b(?:(?:he|she|they|i|you) )?(?:crack|cracks|cracked|cracking|pop|pops|popped|popping) (?:his|her|their|my|your) knuckles\b/iu`,
   String.raw`/\b(?:his|her|their|my|your) (?:cheeks|ears) (?:flush|flushes|flushed|flushing|burn|burns|burned|burning) (?:pink|red)\b/iu`,
   String.raw`/\b(?:(?:he|she|they|i|you) )?(?:crick|cricks|cricked|cricking) (?:his|her|their|my|your) neck\b/iu`,
-  String.raw`/\b(?:breath|breaths)\s+(?:caught|catches|catching)\b/iu`,
   String.raw`/\bpupils\s+(?:dilate|dilated|dilating|dilates)\b/iu`,
   String.raw`/\b(?:glassy|glazed|half-lidded|heavy-lidded|hooded)\s+eyes\b/iu`,
   String.raw`/\b(?:his|her|their|my|your)\s+(?:eyes|gaze)\s+(?:were|was|looked|grew|went)\s+(?:glassy|glazed|half-lidded|heavy-lidded|hooded)\b/iu`,

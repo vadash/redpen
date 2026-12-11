@@ -7,6 +7,7 @@
 /** @typedef {import('./types.js').WhyHit} WhyHit */
 
 import pluralize from '../../3rdparty/pluralize-esm-9.0.5.mjs'
+import { regexOf } from '../lists/lists.js'
 const TYPED_LEMMA = /^([NV]):(.*)$/iu
 const CONSONANT_Y = /[^aeiou]y$/u
 
@@ -50,6 +51,52 @@ function patternKey(entry) {
  */
 function tropeKey(trope) {
   return `trope:${trope.trim()}`
+}
+
+/** Compiled `/.../flags` ignores by entry text, bounded like the matcher cache. */
+const PATTERN_IGNORE_CACHE_LIMIT = 64
+/** @type {Map<string, RegExp | null>} */
+const patternIgnoreCache = new Map()
+
+/**
+ * Compiled regex behind one `pattern:` ignore key, or null when the key is
+ * not a pattern or its entry does not compile. `global` is off so `.test()`
+ * stays stateless.
+ * @param {string} key
+ * @returns {RegExp | null}
+ */
+function patternIgnoreOf(key) {
+  if (!key.startsWith('pattern:')) return null
+  const entry = key.slice('pattern:'.length)
+  const cached = patternIgnoreCache.get(entry)
+  if (cached !== undefined) return cached
+  const compiled = regexOf(entry, false)
+  if (patternIgnoreCache.size >= PATTERN_IGNORE_CACHE_LIMIT) {
+    const oldest = patternIgnoreCache.keys().next().value
+    if (oldest !== undefined) patternIgnoreCache.delete(oldest)
+  }
+  patternIgnoreCache.set(entry, compiled)
+  return compiled
+}
+
+/**
+ * Whether any `pattern:` key in `keys` compiles to a regex matching
+ * `surface`: a user-typed `/…/flags` ignore names no authored entry, so
+ * exact candidate keys alone leave it inert. Keys in `skip` (authored
+ * pattern keys) are excluded: those stay entry-scoped, so ignoring an
+ * authored pattern does not drop a same-span lemma hit on its surface.
+ * @param {Iterable<string>} keys
+ * @param {string} surface
+ * @param {ReadonlySet<string>} [skip]
+ * @returns {boolean}
+ */
+function patternIgnoresSurface(keys, surface, skip) {
+  for (const key of keys) {
+    if (skip?.has(key)) continue
+    const pattern = patternIgnoreOf(key)
+    if (pattern?.test(surface)) return true
+  }
+  return false
 }
 
 /**
@@ -340,7 +387,11 @@ function hitCandidateKeys(hit) {
 function hitsIntersect(hits, changedKeys) {
   const changed = new Set(changedKeys)
   if (changed.size === 0) return false
-  return hits.some((hit) => hitCandidateKeys(hit).some((key) => changed.has(key)))
+  return hits.some(
+    (hit) =>
+      hitCandidateKeys(hit).some((key) => changed.has(key)) ||
+      patternIgnoresSurface(changed, hit.text),
+  )
 }
 
 /**
@@ -386,6 +437,7 @@ export {
   lemmaKey,
   mergeIgnore,
   normalizeWordKey,
+  patternIgnoresSurface,
   patternKey,
   stampEntry,
   tropeKey,

@@ -8,6 +8,7 @@
 /** @typedef {import('../core/types.js').WhyHit} WhyHit */
 
 import { hitCandidateKeys } from '../core/ignore-store.js'
+import { DEFAULT_OPAQUE, splitList } from '../lists/lists.js'
 
 /**
  * Merge stored settings over defaults in place: drop stored
@@ -18,6 +19,26 @@ import { hitCandidateKeys } from '../core/ignore-store.js'
  * @returns {Record<string, any>}
  */
 function applySettings(current, initial) {
+  // Legacy single-field settings, migrated once: `words` became
+  // `customWords`, and the old effective `opaqueTags` list became
+  // `useDefaultOpaqueTags` + `customOpaqueTags`, preserving the
+  // effective opaque list exactly. Stored new fields win; the legacy
+  // keys are then dropped so the drawer controls govern again.
+  if (current.words !== undefined) {
+    if (current.customWords === undefined) current.customWords = current.words
+    current.words = undefined
+  }
+  if (current.opaqueTags !== undefined) {
+    const legacy = splitList(current.opaqueTags)
+    const defaults = splitList(DEFAULT_OPAQUE)
+    const coversDefaults = defaults.every((tag) => legacy.includes(tag))
+    if (current.useDefaultOpaqueTags === undefined) current.useDefaultOpaqueTags = coversDefaults
+    if (current.customOpaqueTags === undefined)
+      current.customOpaqueTags = (
+        coversDefaults ? legacy.filter((tag) => !defaults.includes(tag)) : legacy
+      ).join('|')
+    current.opaqueTags = undefined
+  }
   // A stored `undefined` must not override the initial value it shadows.
   for (const key of Object.keys(initial)) {
     if (current[key] === undefined) delete current[key]

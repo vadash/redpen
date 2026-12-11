@@ -1909,6 +1909,35 @@ test('repeat gate groups variants inside one entry, not distinct entries', async
   assert.equal((await gatedRun(caught, [caughtPrior])).text, metKept)
 })
 
+test('repeat gate opens across tense and frame variants of one entry', async () => {
+  const melodrama = { ...gateSettings, packBody: false, packMelodrama: true }
+  const little =
+    'He nods there. Little does she know, the messenger had arrived today. She sits down.'
+  assert.equal(
+    (await gatedRun(little, ['Little did she know, the messenger had left earlier.'], melodrama))
+      .text,
+    'He nods there. She sits down.',
+  )
+  const whether = 'He nods there. She went whether she wanted it or not today. She sits down.'
+  assert.equal(
+    (await gatedRun(whether, ['She stayed whether she liked it or not back then.'], melodrama))
+      .text,
+    'He nods there. She sits down.',
+  )
+  const shake =
+    "He nods there. She can't shake the feeling that something was wrong today. She sits down."
+  assert.equal(
+    (
+      await gatedRun(
+        shake,
+        ["She couldn't shake the feeling that something was off then."],
+        melodrama,
+      )
+    ).text,
+    'He nods there. She sits down.',
+  )
+})
+
 test('repeats inside the current reply alone never open the gate', async () => {
   const twice =
     'He nods there. She met his eyes across the room. He met his eyes back. She sits down.'

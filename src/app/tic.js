@@ -130,14 +130,34 @@ function splitAtQuotes(analyzed, quotes) {
 }
 
 /**
+ * Whether `piece` opens a quote: walking back over spaces and emphasis
+ * markers reaches an opening quote. A capital there is dialogue casing
+ * (`She shouted, "Stop!"`), not a name, so it must not enter
+ * `properForms` and suppress the word across the reply.
+ * @param {string} masked
+ * @param {AnnotatedPiece} piece
+ * @returns {boolean}
+ */
+function isQuoteInitial(masked, piece) {
+  let at = piece.start - 1
+  while (
+    at >= 0 &&
+    (masked[at] === ' ' || masked[at] === '\t' || masked[at] === '*' || masked[at] === '_')
+  )
+    at--
+  return at >= 0 && '"“«‘’\''.includes(masked[at])
+}
+
+/**
  * Fills skeleton tokens from annotated word pieces, skipping stopwords
  * and proper nouns. A piece keeps its lowercased form unless the shared
  * sentence analysis carries a lemma for it.
  * @param {AnalyzedSentence[]} analyzed
  * @param {{ start: number, end: number }[]} ranges
  * @param {AnnotatedPiece[]} found
+ * @param {string} masked Masked message text the pieces index into.
  */
-function fillSkeletonTokens(analyzed, ranges, found) {
+function fillSkeletonTokens(analyzed, ranges, found, masked) {
   // The first found piece of a range is its sentence head. It never
   // counts as a name, because wink reads a capitalised common noun
   // there as a proper noun and a capital alone proves nothing.
@@ -157,7 +177,8 @@ function fillSkeletonTokens(analyzed, ranges, found) {
       headIndexes.add(at)
       return
     }
-    if (CAPITAL_START.test(piece.text)) properForms.add(piece.text.toLowerCase())
+    if (CAPITAL_START.test(piece.text) && !isQuoteInitial(masked, piece))
+      properForms.add(piece.text.toLowerCase())
   })
   /**
    * Whether `found[at]` is a name: a proper noun past its sentence
@@ -213,7 +234,7 @@ async function analyze(mes, opaqueTags) {
     end: range.end,
     tokens: [],
   }))
-  fillSkeletonTokens(analyzed, ranges, annotated)
+  fillSkeletonTokens(analyzed, ranges, annotated, masked)
   // Tokens either side of a blanked opaque/status range are not
   // contiguous prose: split the sentence there so no gram bridges it.
   // Plain markup (`<em>`) is not guarded, so emphasis still joins.

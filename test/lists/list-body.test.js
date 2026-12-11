@@ -54,7 +54,7 @@ const runSentence = async (sentence) => {
 
 test('pattern cases cover every body pattern entry', () => {
   assert.equal(rows.patterns.length, BODY_PATTERNS.length + BODY_FIRST_PATTERNS.length)
-  assert.equal(rows.patterns.length, 112)
+  assert.equal(rows.patterns.length, 111)
 })
 
 patternCases('body', CARRIER, rows.patterns, runSentence)

@@ -48,10 +48,7 @@ The sauce was equal parts butter and rage.
 She was half sister, half stranger to him.
 He was part soldier, part poet at heart.
 It was a battle between duty and desire.
-A war between duty and desire raged on.
-A tug-of-war between duty and desire pulled him apart.
 There is a fine line between courage and recklessness.
-There is a thin line between love and hate here.
 "You can't just say that here today."
 "You don't get to decide that today."
 "Here's the thing about today now."
@@ -68,6 +65,9 @@ No one has ever spoken to me like that before.
 ## extra
 "Full disclosure, I never planned on keeping that promise."
 "That's the whole job."
+A war between duty and desire raged on.
+A tug-of-war between duty and desire pulled him apart.
+There is a thin line between love and hate here.
 "Here's how this works when you stay here."
 
 ## plain

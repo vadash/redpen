@@ -95,7 +95,6 @@ sweat beaded on brow	Sweat beaded on his brow despite the cold air.	sweat beaded
 vein throbbed at temple	A vein throbbed at his temple as he kept silent.	vein throbbed at his temple
 face fell	Her face fell the second she heard the door latch.	face fell
 every muscle in back coiled	Every muscle in his back coiled at the sound.	every muscle in his back coiled
-caught her breath	She caught her breath before she answered.	caught her breath
 cracked knuckles	He cracked his knuckles one by one.	cracked his knuckles
 cheeks flushed pink	Her cheeks flushed pink as he stared.	cheeks flushed pink
 cricked neck	She cricked her neck to ease the stiffness.	cricked her neck
@@ -137,4 +136,5 @@ lungs burned as if	Her lungs burned as if she had forgotten how to breathe.	lung
 cold shiver ran down spine	A cold shiver ran down his spine.	cold shiver ran down his spine
 wiped damp palms	He wiped his damp palms on his jeans.	wiped his damp palms
 heat up the back of neck	Heat crept up the back of her neck.	heat crept up the back of her neck
+caught her breath	She caught her breath before she answered.	caught her breath
 let out a breath bare	She let out a breath and sat down.	let out a breath
