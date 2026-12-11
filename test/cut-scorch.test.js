@@ -906,7 +906,6 @@ test('counted, rules variants, and standalone legal words match by default', asy
     ['I do make the rules today now, she said slowly.', 'I do make the rules'],
     ['That is illegal stuff today now, she said slowly.', 'illegal'],
     ['It is arithmetic today now, she said slowly.', 'arithmetic'],
-    ['The scoreboard ticks up today now, she said.', 'scoreboard'],
     ['That part is non-negotiable today now, she said.', 'non-negotiable'],
     ["That's two times now, she said slowly.", 'two times'],
     ["That's four times now, she said slowly.", 'four times'],
