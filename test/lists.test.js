@@ -22,7 +22,7 @@ test('splitList does not let an unclosed regex swallow following lines', () => {
 
 test('default pool includes dissolved aggressive words and erotica by default', () => {
   const pool = builtinWords({})
-  for (const entry of ['ledger', 'invoice', 'velvet', 'filed', 'clause']) {
+  for (const entry of ['ledger', 'invoice', 'guttural', 'filed', 'clause']) {
     assert.ok(pool.includes(entry), entry)
   }
   assert.equal(new Set(pool).size, pool.length)
@@ -52,7 +52,7 @@ test('each family pack gates its own entries', () => {
     ['packQuips', 'people|men'],
     ['packMelodrama', '(okay|wait|stop'],
     ['packBody', 'hitches'],
-    ['packErotica', 'velvet'],
+    ['packErotica', 'guttural'],
   ]
   for (const [key, marker] of cases) {
     assert.ok(

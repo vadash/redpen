@@ -598,12 +598,12 @@ test('scorch packs gate their entries independently', async () => {
   const ledger = 'He nods there. He kept the ledger at the counter today.'
   assert.equal((await scorch(ledger, defaults)).text, 'He nods there.')
   assert.equal((await scorch(ledger, { ...defaults, packClerical: false })).text, ledger)
-  const velvet = 'He nods there. She spoke in a velvet voice today now.'
+  const guttural = 'He nods there. She spoke in a guttural voice today now.'
   assert.equal(
-    (await scorch(velvet, defaults)).text,
+    (await scorch(guttural, defaults)).text,
     'He nods there. She spoke in a voice today now.',
   )
-  assert.equal((await scorch(velvet, { ...defaults, packErotica: false })).text, velvet)
+  assert.equal((await scorch(guttural, { ...defaults, packErotica: false })).text, guttural)
   const breath = 'He nods there. Her breath hitches in her chest today.'
   assert.equal((await scorch(breath, { ...defaults, packBody: false })).text, breath)
   assert.equal((await scorch(breath, defaults)).text, 'He nods there.')

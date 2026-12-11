@@ -13,8 +13,9 @@ import { assertSpanInvariant, scorer } from './scorer.js'
 // a cut's why payload. Each slop sentence rides behind a clean carrier
 // sentence, since a reply whose only sentence falls is left untouched.
 //
-// One case per EROTICA_PATTERNS entry, in pack order (44 = 7 part-1 +
-// 1 part-2 + 36 part-3; the 10 bare Part-1 verb patterns were trimmed).
+// One case per EROTICA_PATTERNS entry, in pack order (42 = 5 head
+// patterns + 1 part-2 + 36 part-3; the bare Part-1 fire-verb patterns
+// are anchored to erotic subjects and liquefy is dropped).
 // examples (the adjudication lists regex forms only); part 2's example
 // and most part-3 examples are the adjudicated 07-erotica examples.
 // Part 3 has 37 adjudicated patterns but only 36 erotica entries: the
@@ -60,11 +61,13 @@ const runErotica = (text) => redpen(text, scorer([]), EROTICA_ONLY)
 // fixed text, so it must sit inside the regex hit whenever it fires.
 const PATTERN_CASES = [
   ['breathless', 'His voice turned breathless in the quiet room.', 'breathless'],
-  ['blaze', 'A blazing look crossed his face in the doorway.', 'blazing'],
-  ['erupt', 'A laugh erupted from her before she could stop it.', 'erupted'],
-  ['ignite', 'The match could ignite the dry leaves on the pile.', 'ignite'],
-  ['kindle', 'Her words kindled something old in his chest.', 'kindled'],
-  ['liquefy', 'The wax liquefied beside the warm lamp.', 'liquefied'],
+  ['desire blazed', 'Desire blazed between them in the doorway.', 'desire blazed'],
+  ['eyes blazed with lust', 'Her eyes blazed with lust in the doorway.', 'eyes blazed with lust'],
+  [
+    'molten lava in her veins',
+    'Molten lava in her veins burned as she swayed.',
+    'molten lava in her veins',
+  ],
   ['mewl', 'The hungry kitten mewled beside the warm stove.', 'mewled'],
   ['sexual tension', 'The sexual tension between them was hard to ignore.', 'sexual tension'],
   [
@@ -259,9 +262,9 @@ for (const [label, sentence, anchor] of PATTERN_CASES) {
 // pre-existing Slice A plain entries: [group, entry, sentence]. The
 // entry must leave the result and appear as an exact word-sourced hit.
 const PLAIN_CASES = [
-  ['slice-a plain', 'velvet', 'The velvet curtain hung behind the stage.'],
+  ['slice-a plain', 'guttural', 'A guttural laugh rolled across the stage.'],
   ['slice-a plain', 'molten', 'The molten wax dripped down the candle side.'],
-  ['slice-a plain', 'ozone', 'A sharp ozone smell hung in the cold air.'],
+  ['slice-a plain', 'ozone and musk', 'A sharp ozone and musk smell hung in the cold air.'],
   [
     'slice-a phrase',
     'ruined for anyone else',
@@ -271,7 +274,7 @@ const PLAIN_CASES = [
   ['part1 keep-word', 'incandescent', 'The incandescent lamp lit the whole workshop.'],
   ['part1 keep-word', 'languid', 'Her languid movements slowed the dance in the hall.'],
   ['part2 keep-word', 'musk', 'A hint of musk clung to the old coat.'],
-  ['part2 keep-word', 'porcelain', 'The porcelain cup sat on the mantel shelf.'],
+  ['part2 keep-word', 'porcelain skin', 'Her porcelain skin caught the morning light.'],
   ['part2 keep-word', 'sultry', 'The sultry afternoon pressed on the crowd outside.'],
   ['part3 keep-phrase', 'liquid fire', 'The kitchen sauce was liquid fire on the tongue.'],
   [
@@ -279,6 +282,10 @@ const PLAIN_CASES = [
     'featherlight touch',
     'He offered a featherlight touch to the bruised leaf.',
   ],
+  ['converted literal', 'ivory skin', 'Her ivory skin caught the morning light.'],
+  ['converted literal', 'furnace of her chest', 'The furnace of her chest burned under his palm.'],
+  ['converted literal', 'embers of desire', 'Embers of desire glowed in her chest.'],
+  ['converted literal', 'ravaged her lips', 'He ravaged her lips without pause.'],
 ]
 
 for (const [group, entry, sentence] of PLAIN_CASES) {
@@ -303,6 +310,9 @@ for (const [group, entry, sentence] of PLAIN_CASES) {
 // the erotica pack as everyday words, so neither the exact forms nor
 // their unlisted inflections cut. Kept-phrase forms (`burned like a
 // brand`, `swallowed her moan`) still cover the slop contexts.
+// `cascade`/`drench` families stay exact-only via TRAP_ENTRIES
+// (src/pos.js): unlisted inflections do not cut by lemma, while the
+// listed forms (`cascaded`, `drenched`) still cut exactly.
 
 const TRAP_INFLECTION_CASES = [
   ['slick', 'His hair looked slick before the photograph.'],
@@ -312,6 +322,8 @@ const TRAP_INFLECTION_CASES = [
   ['slicked', 'She slicked her hair back before breakfast.'],
   ['charging', 'He was charging the phone by the door.'],
   ['charges', 'The shop charges a fee for every bag.'],
+  ['cascades', 'The waterfall cascades down the cliff beside the trail.'],
+  ['drenches', 'Rain drenches the fields beyond the fence by morning.'],
 ]
 
 for (const [form, sentence] of TRAP_INFLECTION_CASES) {
@@ -335,6 +347,12 @@ const NEGATIVE_CASES = [
   ['jaw clenched with anger', 'His jaw clenched with anger as he listened to the news.'],
   ['pupils blown wide', 'With pupils blown wide, he stared at the dark doorway.'],
   ['breath hitched', 'Her breath hitched as she reached for the handle.'],
+  ['volcano erupted', 'The volcano erupted at dawn over the island.'],
+  ['wolf snarled', 'The wolf snarled at the hunters by the fence.'],
+  ['velvet gown', 'She wore a green velvet gown to the winter ball.'],
+  ['porcelain cup', 'She washed the porcelain cup in the sink.'],
+  ['campfire embers', 'The campfire embers faded beside the tents.'],
+  ['child devoured meal', 'The starving child devoured the meal at noon.'],
 ]
 
 for (const [label, sentence] of NEGATIVE_CASES) {

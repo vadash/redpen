@@ -15,8 +15,9 @@ import { scorer } from './scorer.js'
 // - #42: adjudicated "He didn't look so much angry as disappointed." —
 //   lacks the pattern's `not so much` anchor. Replaced with the faithful
 //   "He was not so much angry as disappointed."
-// The slice brief said 52 entries; the file carries 64 (4 pre-existing +
-// 48 adjudicated + 12 wired in from lists.js). Count test pins the real 64.
+// The slice brief said 52 entries; the file carries 55 after trimming
+// 8 boundary patterns and the quote-attribution pattern as natural
+// dialogue. Count test pins the real 55.
 
 const settings = {
   ...DEFAULTS,
@@ -106,12 +107,11 @@ const cases = [
     'There is a fine line between courage and recklessness.',
   ],
   ['thin line between love and hate', 'There is a thin line between love and hate here.'],
-  ['quote attribution', '"Enough," she whispered, drawing her cloak tighter.'],
 ]
 
 test('one test case per QUIPS_PATTERNS entry', () => {
   assert.equal(cases.length, QUIPS_PATTERNS.length)
-  assert.equal(cases.length, 56)
+  assert.equal(cases.length, 55)
 })
 
 for (const [index, [label, sentence]] of cases.entries()) {
@@ -124,6 +124,11 @@ test('packQuips off spares a quip sentence', async () => {
   const text = 'He nods there. Most people would just accept that now. She sits down.'
   const result = await redpen(text, scorer([]), { ...settings, packQuips: false })
   assert.equal(result.text, text)
+})
+
+test('quote attribution spares natural dialogue', async () => {
+  const sentence = '"Enough," she whispered, drawing her cloak tighter.'
+  assert.equal(await run(sentence), `He nods there. ${sentence} She sits down.`)
 })
 
 test('tight contrast across sentences does not cut (not just)', async () => {
