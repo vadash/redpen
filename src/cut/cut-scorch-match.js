@@ -336,17 +336,18 @@ function noteGateKey(gate, match, at) {
 
 /**
  * Gate identities from one prior reply, at priors index `at`. Detection
- * mirrors current matching minus the ignore list. Returns a fresh map so
- * callers can parse priors concurrently and merge in priors order.
+ * mirrors current matching minus the ignore list, minus structural spans:
+ * every trope in `TROPE_TIERS` is first-hit, so a structural hit could
+ * never open the repeat gate. Returns a fresh map so callers can parse
+ * priors concurrently and merge in priors order.
  * @param {string} priorText
  * @param {Settings} settings
  * @param {Matcher[]} repeatMatchers
  * @param {TierLookup} lookup
- * @param {boolean} bodyPackOn
  * @param {number} at
  * @returns {Promise<Map<string, number>>}
  */
-async function gateKeysOfPrior(priorText, settings, repeatMatchers, lookup, bodyPackOn, at) {
+async function gateKeysOfPrior(priorText, settings, repeatMatchers, lookup, at) {
   /** @type {Map<string, number>} */
   const gate = new Map()
   if (typeof priorText !== 'string' || !priorText.trim()) return gate
@@ -365,14 +366,14 @@ async function gateKeysOfPrior(priorText, settings, repeatMatchers, lookup, body
       noteGateKey(gate, match, at)
     }
   }
-  if (lookup.repeatLemmaPack.size === 0 && !bodyPackOn) return gate
+  if (lookup.repeatLemmaPack.size === 0) return gate
   const found = textPieces(masked).filter((piece) => piece.word)
   if (found.length === 0) return gate
   const ranges = sentences(masked).filter((range) =>
     found.some((piece) => piece.start >= range.start && piece.start < range.end),
   )
-  const { pieces: tagged, structural } = await analyzeSentences(masked, ranges, {
-    packs: { legal: false, body: bodyPackOn },
+  const { pieces: tagged } = await analyzeSentences(masked, ranges, {
+    structural: false,
     pieces: found,
   })
   /** @type {Match[]} */
@@ -382,18 +383,6 @@ async function gateKeysOfPrior(priorText, settings, repeatMatchers, lookup, body
     priorHits,
     tagged.filter((piece) => lookup.repeatLemmaPack.has(piece.lemma)),
     'lemma',
-  )
-  addMatches(
-    labels,
-    priorHits,
-    structural
-      .filter((span) => span.trope)
-      .map((span) => ({
-        start: span.start,
-        end: span.end,
-        entry: structuralEntry(span, masked.slice(span.start, span.end)),
-      })),
-    'structural',
   )
   for (const match of priorHits) {
     annotateTier(match, masked.slice(match.start, match.end), lookup, gate)
@@ -503,29 +492,27 @@ function initialMatches(
 /**
  * Repeat-gate identities found in prior replies, mapped to the first priors
  * index carrying each identity. Detection mirrors current hit detection for
- * word, regex, lemma, and structural entries, minus the ignore list: an
- * ignored entry still counts textually in priors. Ordinary-language packs
- * (`body`, `melodrama`) need two distinct priors carrying the identity: one
- * prior in a five-reply window is normal blocking or stock phrasing, not
- * yet the habit; quips formulas and erotica vocabulary keep the one-prior
+ * word, regex, and lemma entries, minus the ignore list: an ignored entry
+ * still counts textually in priors. Structural tropes never gate (all are
+ * first-hit in `TROPE_TIERS`). Ordinary-language packs (`body`,
+ * `melodrama`) need two distinct priors carrying the identity: one prior
+ * in a five-reply window is normal blocking or stock phrasing, not yet
+ * the habit; quips formulas and erotica vocabulary keep the one-prior
  * gate.
  * @param {string[]} priors
  * @param {Settings} settings
  * @param {Matcher[]} repeatMatchers
  * @param {TierLookup} lookup
- * @param {boolean} bodyPackOn
  * @returns {Promise<Map<string, number>>}
  */
-async function repeatGateKeys(priors, settings, repeatMatchers, lookup, bodyPackOn) {
+async function repeatGateKeys(priors, settings, repeatMatchers, lookup) {
   /** @type {Map<string, number>} */
   const gate = new Map()
-  if (repeatMatchers.length === 0 && lookup.repeatLemmaPack.size === 0 && !bodyPackOn) return gate
+  if (repeatMatchers.length === 0 && lookup.repeatLemmaPack.size === 0) return gate
   // Priors parse concurrently; identities merge in priors order so each
   // key keeps its first index, exactly as sequential reading did.
   const perPrior = await Promise.all(
-    priors.map((priorText, at) =>
-      gateKeysOfPrior(priorText, settings, repeatMatchers, lookup, bodyPackOn, at),
-    ),
+    priors.map((priorText, at) => gateKeysOfPrior(priorText, settings, repeatMatchers, lookup, at)),
   )
   /** @type {Map<string, number>} */
   const counts = new Map()
@@ -678,7 +665,7 @@ async function scorchContext(text, settings, priors, udParse) {
   // reuses the compiled repeat matchers.
   const gate =
     priorTexts.length > 0
-      ? await repeatGateKeys(priorTexts, settings, repeatMatchers, lookup, packs.body)
+      ? await repeatGateKeys(priorTexts, settings, repeatMatchers, lookup)
       : new Map()
   /**
    * @param {Match} match
@@ -709,13 +696,21 @@ async function scorchContext(text, settings, priors, udParse) {
     packs,
     pieces: found,
   })
+  const candidatesAt = matches.length
   addCandidateMatches(labels, matches, tagged, structural, masked, unionLemmas, needStructural)
-  for (const match of matches)
+  // initialMatches already annotated and ignore/gate-filtered its hits;
+  // only the appended lemma/structural candidates still need both.
+  for (const match of matches.slice(candidatesAt))
     annotateTier(match, masked.slice(match.start, match.end), lookup, gate)
-  const kept = matches.filter(
-    (match) =>
-      gateOpen(match) && !matchIgnored(match, masked.slice(match.start, match.end), ignored),
-  )
+  const kept = [
+    ...matches.slice(0, candidatesAt),
+    ...matches
+      .slice(candidatesAt)
+      .filter(
+        (match) =>
+          gateOpen(match) && !matchIgnored(match, masked.slice(match.start, match.end), ignored),
+      ),
+  ]
   if (kept.length === 0) return null
   const ud = await udForSentences(allSentences, ranges, kept, masked, udParse)
 

@@ -28,7 +28,6 @@ const UPOS_TAGS = new Set([
   'X',
 ])
 const NOMINAL_UPOS = new Set(['NOUN', 'PROPN', 'ADJ', 'NUM'])
-const COPULA_FORMS = new Set(['is', 'are', 'was', 'were', 'be', 'been', 'being', 'am'])
 const POSSESSIVE_PRONOUNS = new Set(['my', 'your', 'his', 'her', 'its', 'our', 'their'])
 const ORDINAL_WORDS = new Set([
   'first',
@@ -44,40 +43,11 @@ const ORDINAL_WORDS = new Set([
   'eleventh',
   'twelfth',
 ])
-const DATE_WORDS = new Set([
-  'today',
-  'tomorrow',
-  'yesterday',
-  'tonight',
-  'january',
-  'february',
-  'march',
-  'april',
-  'may',
-  'june',
-  'july',
-  'august',
-  'september',
-  'october',
-  'november',
-  'december',
-  'monday',
-  'tuesday',
-  'wednesday',
-  'thursday',
-  'friday',
-  'saturday',
-  'sunday',
-  'midnight',
-  'noon',
-  'dawn',
-  'dusk',
-])
+
 const DATE_ADVERBS = new Set(['today', 'tomorrow', 'yesterday', 'tonight'])
 const NEGATION_PART = /^(?:n['’]?t|not)$/u
 const POSSESSIVE_PART = /^['’]s$/u
 const ORDINAL_NUMERIC = /\d+(?:st|nd|rd|th)$/iu
-const YEAR_FORM = /^\d{4}$/u
 const UNSPLIT_PRONOUN_CONTRACTION = /^(?:i|we|you|he|she|it|they)['’](?:m|ve|ll|re|d|s)$/iu
 
 /**
@@ -95,16 +65,6 @@ function uposOf(piece) {
  */
 function wordOf(piece) {
   return piece.text.toLowerCase()
-}
-
-/**
- * Untyped base of a typed lemma (`V:go` -> `go`); '' when none.
- * @param {AnnotatedPiece} piece
- * @returns {string}
- */
-function baseOf(piece) {
-  const at = piece.lemma.indexOf(':')
-  return at >= 0 ? piece.lemma.slice(at + 1) : piece.lemma
 }
 
 /**
@@ -132,70 +92,6 @@ function isOrdinalForm(piece) {
 function isVerb(piece) {
   const pos = uposOf(piece)
   return pos === 'VERB' || pos === 'AUX' || (pos === 'NOUN' && ingForm(piece))
-}
-
-/**
- * @param {AnnotatedPiece} piece
- * @returns {boolean}
- */
-function isAuxiliary(piece) {
-  return uposOf(piece) === 'AUX'
-}
-
-/**
- * @param {AnnotatedPiece} piece
- * @returns {boolean}
- */
-function isCopula(piece) {
-  return uposOf(piece) === 'AUX' && (COPULA_FORMS.has(wordOf(piece)) || baseOf(piece) === 'be')
-}
-
-/**
- * @param {AnnotatedPiece} piece
- * @returns {boolean}
- */
-function isGerund(piece) {
-  const pos = uposOf(piece)
-  if (pos === 'NOUN') return ingForm(piece)
-  if (pos !== 'VERB' && pos !== 'AUX') return false
-  return ingForm(piece) && baseOf(piece) !== wordOf(piece)
-}
-
-/**
- * Previous piece that can govern an infinitive reading, scanning back
- * over adverbs and negated particles within a three-piece window.
- * @param {AnnotatedPiece[]} pieces
- * @param {number} at
- * @returns {AnnotatedPiece | null}
- */
-function governingAt(pieces, at) {
-  for (let k = at - 1; k >= 0 && at - k <= 3; k--) {
-    const piece = pieces[k]
-    if (!piece) continue
-    const pos = uposOf(piece)
-    if (pos === 'ADV') continue
-    if (pos === 'PART' && isNegative(piece)) continue
-    return piece
-  }
-  return null
-}
-
-/**
- * Whether the piece at `at` is an infinitive: a base-form verb governed
- * by `to`, a modal auxiliary, or a negated auxiliary.
- * @param {AnnotatedPiece[]} pieces
- * @param {number} at
- * @returns {boolean}
- */
-function isInfinitive(pieces, at) {
-  const piece = pieces[at]
-  if (!piece) return false
-  if (uposOf(piece) !== 'VERB') return false
-  const base = baseOf(piece)
-  if (base && base !== wordOf(piece)) return false
-  const governing = governingAt(pieces, at)
-  if (!governing) return false
-  return wordOf(governing) === 'to' || uposOf(governing) === 'AUX'
 }
 
 /**
@@ -272,17 +168,6 @@ function isProperNoun(pieces, at) {
  * @param {AnnotatedPiece} piece
  * @returns {boolean}
  */
-function isPlural(piece) {
-  const pos = uposOf(piece)
-  if (pos !== 'NOUN' && pos !== 'PROPN') return false
-  const base = baseOf(piece)
-  return !!base && base !== wordOf(piece)
-}
-
-/**
- * @param {AnnotatedPiece} piece
- * @returns {boolean}
- */
 function isNegative(piece) {
   const pos = uposOf(piece)
   const word = wordOf(piece)
@@ -292,47 +177,6 @@ function isNegative(piece) {
     (pos === 'PART' && (NEGATION_PART.test(word) || word === 't')) ||
     (pos === 'ADV' && word === 'never')
   )
-}
-
-/**
- * @param {AnnotatedPiece} piece
- * @returns {boolean}
- */
-function isDate(piece) {
-  const pos = uposOf(piece)
-  const word = wordOf(piece)
-  if (pos === 'NOUN' || pos === 'PROPN') return DATE_WORDS.has(word)
-  if (pos === 'ADV') return DATE_ADVERBS.has(word)
-  if (pos === 'NUM') return YEAR_FORM.test(word)
-  return false
-}
-
-/**
- * @param {AnnotatedPiece} piece
- * @returns {boolean}
- */
-function isOrdinal(piece) {
-  const pos = uposOf(piece)
-  return (pos === 'NOUN' || pos === 'ADJ' || pos === 'NUM') && isOrdinalForm(piece)
-}
-/**
- * @param {AnnotatedPiece} piece
- * @returns {boolean}
- */
-function isValue(piece) {
-  const pos = uposOf(piece)
-  if (pos === 'NUM') return true
-  return (pos === 'NOUN' || pos === 'ADJ') && isOrdinalForm(piece)
-}
-
-/**
- * @param {AnnotatedPiece} piece
- * @returns {boolean}
- */
-function isParticle(piece) {
-  if (uposOf(piece) !== 'PART') return false
-  const word = wordOf(piece)
-  return !NEGATION_PART.test(word) && !POSSESSIVE_PART.test(word) && word !== 'to'
 }
 
 /**
@@ -409,32 +253,14 @@ function isAdverb(piece) {
 }
 
 export {
-  COPULA_FORMS,
-  POSSESSIVE_PRONOUNS,
-  ORDINAL_WORDS,
-  DATE_WORDS,
-  DATE_ADVERBS,
   NEGATION_PART,
-  POSSESSIVE_PART,
-  ORDINAL_NUMERIC,
-  YEAR_FORM,
-  UNSPLIT_PRONOUN_CONTRACTION,
   uposOf,
   isVerb,
-  isAuxiliary,
-  isCopula,
-  isGerund,
-  isInfinitive,
   isNoun,
   isPronoun,
   isPossessive,
   isProperNoun,
-  isPlural,
   isNegative,
-  isDate,
-  isOrdinal,
-  isValue,
-  isParticle,
   isConjunction,
   isPreposition,
   isDeterminer,

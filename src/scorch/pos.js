@@ -700,7 +700,7 @@ async function nlpFactory() {
  * @property {boolean} aligned the source slice equals the wink token value
  */
 // Pieces carry the wink UPOS label only. The older consumer readings
-// (verb, gerund, possessive, and the rest) come from the pos-tags
+// (verb, possessive, and the rest) come from the pos-tags
 // predicates, which derive them from the label, surface, and lemma.
 // Word pieces with no overlapping wink term stay untagged.
 
@@ -983,48 +983,19 @@ async function entryLemmas(words) {
 
 /**
  * Tag and lemma annotations of one parsed sentence slice, relative to the
- * slice, at both granularities callers bind by exact span: term-whole
- * entries for segment-word pieces (`I'm` as one segment) and fragment
- * entries for the smaller `textPieces()` spans inside a term (`I`, `m`),
- * which take the tags of the wink term they overlap most and carry no
- * lemma. A word piece overlapping no term stays untagged.
- * @param {string} text slice text
+ * slice, one entry per wink term at the term's exact span. Pieces at a
+ * different granularity (contraction fragments inside a term, or a
+ * segment-word span covering several terms) bind in `annotateInRange`.
  * @param {Term[]} terms slice-relative wink terms
  * @returns {Annotation[]}
  */
-function annotationsOf(text, terms) {
-  /** @type {Annotation[]} */
-  const annotations = []
-  for (const term of terms) {
-    annotations.push({
-      start: term.start,
-      end: term.end,
-      tags: term.tags,
-      lemma: typedLemmaOf(term) ?? '',
-    })
-  }
-  for (const piece of textPieces(text)) {
-    if (!piece.word) continue
-    /** @type {Term | null} */
-    let best = null
-    let bestOverlap = 0
-    for (const term of terms) {
-      const overlap = Math.min(term.end, piece.end) - Math.max(term.start, piece.start)
-      if (overlap > bestOverlap) {
-        best = term
-        bestOverlap = overlap
-      }
-    }
-    if (!best) continue
-    if (best.start === piece.start && best.end === piece.end) continue
-    annotations.push({
-      start: piece.start,
-      end: piece.end,
-      tags: best.tags,
-      lemma: '',
-    })
-  }
-  return annotations
+function annotationsOf(terms) {
+  return terms.map((term) => ({
+    start: term.start,
+    end: term.end,
+    tags: term.tags,
+    lemma: typedLemmaOf(term) ?? '',
+  }))
 }
 
 /**
@@ -1077,7 +1048,7 @@ function analyzeSlice(nlp, slice, structural = true) {
   const found = { annotations: [], structural: [] }
   if (slice.trim()) {
     const terms = termsOf(nlp, slice)
-    found.annotations = annotationsOf(slice, terms)
+    found.annotations = annotationsOf(terms)
     if (structural && hasStructuralHint(slice)) {
       found.structural = structuralInSentence(slice, terms)
     }
@@ -1107,7 +1078,11 @@ function pushStructural(cached, structural, packs, offset) {
 }
 /**
  * Annotates the pieces inside `range` from a cached slice entry, matching
- * on exact span rebased by the range start.
+ * on exact span rebased by the range start. A piece at another
+ * granularity (a `textPieces` fragment inside a term, or a `segmentWords`
+ * span covering several terms) takes the tags of its largest-overlap
+ * entry and no lemma, so fragments claim no whole term's lemma while
+ * contraction spans (`didn't`, `knight's`) still get a reading.
  * @param {AnnotatedPiece[]} annotated
  * @param {CachedSentence} cached
  * @param {{ start: number, end: number }} range
@@ -1119,9 +1094,24 @@ function annotateInRange(annotated, cached, range) {
     const hit = cached.annotations.find(
       (entry) => entry.start + range.start === piece.start && entry.end + range.start === piece.end,
     )
-    if (!hit) continue
-    piece.tags = hit.tags
-    piece.lemma = hit.lemma
+    if (hit) {
+      piece.tags = hit.tags
+      piece.lemma = hit.lemma
+      continue
+    }
+    /** @type {Annotation | undefined} */
+    let best
+    let bestOverlap = 0
+    for (const entry of cached.annotations) {
+      const overlap =
+        Math.min(entry.end + range.start, piece.end) -
+        Math.max(entry.start + range.start, piece.start)
+      if (overlap > bestOverlap) {
+        best = entry
+        bestOverlap = overlap
+      }
+    }
+    if (best) piece.tags = best.tags
   }
 }
 /**

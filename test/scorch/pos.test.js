@@ -2,17 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { builtinWords } from '../../src/lists/lists.js'
 import { analyzeSentences, entryLemmas } from '../../src/scorch/pos.js'
-import {
-  isCopula,
-  isDate,
-  isGerund,
-  isInfinitive,
-  isNoun,
-  isPlural,
-  isPossessive,
-  isProperNoun,
-  isVerb,
-} from '../../src/scorch/pos-tags.js'
+import { isNoun, isPossessive, isProperNoun, isVerb } from '../../src/scorch/pos-tags.js'
 
 const SINGLE_WORD = /^[\p{L}\p{N}]+$/u
 
@@ -79,23 +69,12 @@ test('pos-tag predicates read word pieces in sentence context', async () => {
   }
   let words = await wordsOf('She has to smell them, her knuckles white.')
   assert.equal(isVerb(pieceAt(words, 'smell')), true)
-  assert.equal(isInfinitive(words, atWord(words, 'smell')), true)
   assert.equal(isPossessive(words, atWord(words, 'her')), true)
   assert.equal(isNoun(pieceAt(words, 'knuckles')), true)
-  assert.equal(isPlural(pieceAt(words, 'knuckles')), true)
   words = await wordsOf('She saw her.')
   assert.equal(isPossessive(words, atWord(words, 'her')), false)
-  words = await wordsOf('All I can hear is it dripping.')
-  assert.equal(isCopula(pieceAt(words, 'is')), true)
-  assert.equal(isGerund(pieceAt(words, 'dripping')), true)
-  assert.equal(isGerund({ ...pieceAt(words, 'dripping'), tags: ['VERB'] }), true)
-  words = await wordsOf('He is being watched.')
-  assert.equal(isGerund({ ...pieceAt(words, 'being'), tags: ['AUX'] }), true)
-  words = await wordsOf('They sing loudly today.')
-  assert.equal(isGerund({ ...pieceAt(words, 'sing'), tags: ['VERB'] }), false)
   words = await wordsOf('She saw Mary today.')
   assert.equal(isProperNoun(words, atWord(words, 'mary')), true)
-  assert.equal(isDate(pieceAt(words, 'today')), true)
   words = await wordsOf('Mary saw ruby clauses.')
   assert.equal(isProperNoun(words, atWord(words, 'mary')), false)
 })

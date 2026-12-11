@@ -3,6 +3,7 @@ interface RedpenWhyHit {
   source: string
   entry?: string
   lemma?: string
+  pack?: string
   repeatFrom?: number
 }
 
@@ -10,6 +11,9 @@ interface RedpenScorchWhy {
   hits: RedpenWhyHit[]
   verdict: 'partial' | 'whole'
   guards: string[]
+  fraction?: number
+  keptPieces?: number
+  keptContent?: number
 }
 
 interface RedpenIgnoreEntry {

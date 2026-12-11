@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { DEFAULTS, redpen } from '../src/cut/cut.js'
 import { pieces } from '../src/core/text.js'
 import { analyzeSentences } from '../src/scorch/pos.js'
-import { COPULA_FORMS, isGerund, isInfinitive, isNoun, uposOf } from '../src/scorch/pos-tags.js'
+import { isNegative, isNoun, uposOf } from '../src/scorch/pos-tags.js'
 
 // Deterministic offline fake UD trees for tests. One projective tree per
 // sentence: wink tags pick each clause head (copula predicate, else first
@@ -32,6 +32,84 @@ const COORDINATORS = new Set(['and', 'but', 'or', 'nor', 'so', 'yet'])
 const CLAUSE_PUNCT = new Set([',', ';', ':', '—', '–', '…'])
 const COP_FRAGMENTS = new Set(['s', 'm', 're'])
 const AUX_FRAGMENTS = new Set(['ve', 'll', 'd', 'nt', 't'])
+
+/** @typedef {import('../src/core/types.js').AnnotatedPiece} ScorerPiece */
+const COPULA_FORMS = new Set(['is', 'are', 'was', 'were', 'be', 'been', 'being', 'am'])
+
+/**
+ * @param {ScorerPiece} piece
+ * @returns {string}
+ */
+function wordOf(piece) {
+  return piece.text.toLowerCase()
+}
+
+/**
+ * Untyped base of a typed lemma (`V:go` -> `go`); '' when none.
+ * @param {ScorerPiece} piece
+ * @returns {string}
+ */
+function baseOf(piece) {
+  const at = piece.lemma.indexOf(':')
+  return at >= 0 ? piece.lemma.slice(at + 1) : piece.lemma
+}
+
+/**
+ * @param {ScorerPiece} piece
+ * @returns {boolean}
+ */
+function ingForm(piece) {
+  const word = wordOf(piece)
+  return word.length > 3 && word.endsWith('ing')
+}
+
+/**
+ * @param {ScorerPiece} piece
+ * @returns {boolean}
+ */
+function isGerund(piece) {
+  const pos = uposOf(piece)
+  if (pos === 'NOUN') return ingForm(piece)
+  if (pos !== 'VERB' && pos !== 'AUX') return false
+  return ingForm(piece) && baseOf(piece) !== wordOf(piece)
+}
+
+/**
+ * Previous piece that can govern an infinitive reading, scanning back
+ * over adverbs and negated particles within a three-piece window.
+ * @param {ScorerPiece[]} wordPieces
+ * @param {number} at
+ * @returns {ScorerPiece | null}
+ */
+function governingAt(wordPieces, at) {
+  for (let k = at - 1; k >= 0 && at - k <= 3; k--) {
+    const piece = wordPieces[k]
+    if (!piece) continue
+    const pos = uposOf(piece)
+    if (pos === 'ADV') continue
+    if (pos === 'PART' && isNegative(piece)) continue
+    return piece
+  }
+  return null
+}
+
+/**
+ * Whether the piece at `at` is an infinitive: a base-form verb governed
+ * by `to`, a modal auxiliary, or a negated auxiliary.
+ * @param {ScorerPiece[]} wordPieces
+ * @param {number} at
+ * @returns {boolean}
+ */
+function isInfinitive(wordPieces, at) {
+  const piece = wordPieces[at]
+  if (!piece) return false
+  if (uposOf(piece) !== 'VERB') return false
+  const base = baseOf(piece)
+  if (base && base !== wordOf(piece)) return false
+  const governing = governingAt(wordPieces, at)
+  if (!governing) return false
+  return wordOf(governing) === 'to' || uposOf(governing) === 'AUX'
+}
 
 /**
  * @param {string} text
