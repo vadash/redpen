@@ -1,10 +1,5 @@
 // @ts-strict
 // Quips pack: contrastive one-liners.
-// Adjudicated 2026-12-11 (wordlist-input/adjudicated/04-quips.md):
-// 56 patterns minus the quote-attribution pattern, trimmed as natural
-// dialogue (8 boundary patterns trimmed earlier + quote attribution);
-// remaining patterns + plain phrases; 2 MOVES to counting and 0 trap
-// entries for the integrator.
 /** @type {string[]} */
 export const QUIPS_PATTERNS = [
   String.raw`/\bmost\s+(?:people|men|women|guys|girls)\s+would\b[^.!?\n…\u0022”»]*/iu`,

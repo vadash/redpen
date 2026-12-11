@@ -1,11 +1,6 @@
 // @ts-strict
 
-// Legal pack: courtroom and statutory entries. Bare `conditions` stays
-// out because the lemma pass reached `medical condition`; the compound
-// `terms and conditions` stays.
-// Source: Slice A legal entries + adjudicated 02-legalese-courtroom LLM result
-// (wordlist-input/adjudicated/02-legal-part1.md, 02-legal-part2.md,
-// 02-legal-part3.md).
+// Legal pack: courtroom and statutory entries
 /** @type {string[]} */
 const LEGAL_PLAIN_WORDS = [
   'ruling',

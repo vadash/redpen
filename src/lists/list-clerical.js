@@ -1,6 +1,5 @@
 // @ts-strict
-// Clerical pack: ledger, filing and bookkeeping entries.
-// Source: existing Slice A clerical entries + adjudicated keeps from 01-clerical-ledger LLM result (user-merged lists, adjudicated 2026-12-11).
+// Clerical pack: ledger, filing and bookkeeping entries
 /** @type {string[]} */
 export const CLERICAL_PLAIN_WORDS = [
   'invoice',

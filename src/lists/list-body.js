@@ -1,11 +1,5 @@
 // @ts-strict
-// Body pack: breath, jaw and knuckle tics, expanded to the full anchored
-// body-part+verb set from wordlist-input/adjudicated/06-body.md. Every
-// pattern is anchored on a body part and a verb (possessives included in
-// the alternations); no bare body-part noun is listed. The 7 sequence
-// shapes (mouth/eyes/breath/shoulders/hands open-close arcs) are not
-// coded here — they need same-subject stage scans, see the adjudicated
-// STRUCTURAL-CANDIDATES section for the integrator.
+// Body pack: breath, jaw and knuckle tics
 /** @type {string[]} */
 export const BODY_PATTERNS = [
   String.raw`/\bbreath (?:hitches|hitched|hitching)\b/iu`,

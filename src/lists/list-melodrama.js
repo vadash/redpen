@@ -1,12 +1,5 @@
 // @ts-strict
 // Melodrama pack: triple-repeat exclamations and stock formulas.
-// Source: existing Slice A melodrama entries (src/lists/lists.js) + adjudicated
-// keeps from wordlist-input/adjudicated/05-melodrama-part1.md and
-// 05-melodrama-part2.md. Part 1 repeat words extend the two existing
-// repeat patterns; the part 1 em-dash triple and double-phrase repeats
-// stay verbatim. Part 2 generic word-repeat frames are subsumed by the
-// extended repeat patterns. Tight-contrast moves go to quips
-// (integrator). No fishing endings are carried over.
 /** @type {string[]} */
 export const MELODRAMA_PATTERNS = [
   String.raw`/\b(okay|wait|stop|no|please|fine|come on|hold on|yes|yeah|hey|look|listen|stay|go|run|move|back|down|help|sorry|god|damn|shit|fuck|easy|slow|careful|calm|breathe|hold|enough|never|always|maybe|really|seriously|right|well|now|what|why|who|how|where|shh|hush|quiet|done|over|dead|gone|mine|hurry|faster|deeper|harder|closer|more|again)(?:,\s+|\s+-\s+|\s+)\1(?:,\s+|\s+-\s+|\s+)\1\b[.!?]?/iu`,

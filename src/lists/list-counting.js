@@ -1,9 +1,5 @@
 // @ts-strict
 // Counting pack: scorekeeping frames from wordlist adjudication
-// (wordlist-input/adjudicated/03-counting.md), plus the existing entries
-// redistributed verbatim from src/lists/lists.js. Every pattern anchors on a
-// counting/complaint frame and consumes the rest of its clause; no bare
-// number-plus-unit pattern is emitted.
 /** @type {string[]} */
 export const COUNTING_PLAIN_WORDS = [
   'keeping score',

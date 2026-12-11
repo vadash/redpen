@@ -1,19 +1,5 @@
 // @ts-strict
-// Erotica pack: romance vocabulary.
-// Source: existing Slice A entries (verbatim, first) + adjudicated keeps
-// from wordlist-input/adjudicated/07-erotica-part1.md, 07-erotica-part2.md
-// and 07-erotica-part3.md (cut-only, always cut, metaphor dressing only).
-// Part 2 trap-candidates are kept below as exact plain forms; the
-// integrator adds their names to TRAP_ENTRIES in src/scorch/pos.js (see reply,
-// incl. `slick`, kept once here per slice instruction). Part 3 phrases
-// overlapping the body home (breath hitching, pupils blown wide, pulse,
-// knees, toes, flush) are kept here per the part 3 note and flagged
-// CROSS-HOME in the reply for the integrator's single-home call.
-// Part 3 slot patterns are converted with restricted erotic-register
-// lexicons (no bare slot nouns) in the existing String.raw style.
-// 2026-12 review: bare everyday words (velvet, furnace, ozone, snarl,
-// plunder, ravage, embers, lava) trimmed; erotic collocations stay as
-// phrases below and fire verbs stay anchored (see EROTICA_PATTERNS).
+// Erotica pack: romance vocabulary
 /** @type {string[]} */
 export const EROTICA_PLAIN_WORDS = [
   // Existing Slice A entries (verbatim).
