@@ -44,15 +44,20 @@ const modelRun = async (text, hot, settings, prob) =>
 const run = async (text, hot, settings = {}, prob) =>
   (await modelRun(text, hot, settings, prob)).text
 
-const scorch = (text, settings = {}) =>
-  redpen(text, scorer([]), {
-    ...DEFAULTS,
-    useDefaultWords: false,
-    customWords: [],
-    opaqueTags: [],
-    scorchFallback: 0.35,
-    ...settings,
-  })
+const scorch = (text, settings = {}, priors = []) =>
+  redpen(
+    text,
+    scorer([]),
+    {
+      ...DEFAULTS,
+      useDefaultWords: false,
+      customWords: [],
+      opaqueTags: [],
+      scorchFallback: 0.35,
+      ...settings,
+    },
+    priors,
+  )
 
 function assertSpanInvariant(original, cuts) {
   // biome-ignore lint/suspicious/noMisplacedAssertion: shared invariant, only called from test bodies

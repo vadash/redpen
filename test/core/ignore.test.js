@@ -103,9 +103,15 @@ test('hits carry their entry for word, lemma, regex, and structural sources', as
       useDefaultWords: true,
       customWords: '',
     },
+    ['His knuckles turned white around the cup.'],
   )
   assert.deepEqual(knuckles.cuts[0]?.why?.hits, [
-    { text: 'His knuckles turned white', source: 'structural', entry: 'trope:knuckles' },
+    {
+      text: 'His knuckles turned white',
+      source: 'structural',
+      entry: 'trope:knuckles',
+      repeatFrom: 0,
+    },
   ])
 })
 
@@ -117,7 +123,7 @@ test('structural hits carry their trope entry', async () => {
   ]
   for (const [sentence, entry] of cases) {
     const original = `He nods there. ${sentence} She sits down.`
-    const { text, cuts } = await scorch(original, defaults)
+    const { text, cuts } = await scorch(original, defaults, [sentence])
     assert.equal(text, 'He nods there. She sits down.')
     const structural = cuts
       .flatMap((cut) => cut.why?.hits ?? [])
@@ -207,11 +213,15 @@ test('ignoring a word key leaves other entries cutting', async () => {
 
 test('ignoring a trope key spares that structural sentence', async () => {
   const original = 'He nods there. His knuckles turned white around the cup. She sits down.'
-  const { text, cuts } = await scorch(original, {
-    useDefaultWords: true,
-    customWords: '',
-    ignoredKeys: ['trope:knuckles'],
-  })
+  const { text, cuts } = await scorch(
+    original,
+    {
+      useDefaultWords: true,
+      customWords: '',
+      ignoredKeys: ['trope:knuckles'],
+    },
+    ['His knuckles turned white around the cup.'],
+  )
   assert.equal(text, original)
   assert.deepEqual(cuts, [])
 })
