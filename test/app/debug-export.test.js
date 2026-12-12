@@ -334,6 +334,23 @@ test('remainder: a tail cut omits a head cut on the same sentence too', () => {
   assert.equal(remainderLine, '→ "Charlie delta"')
 })
 
+test('remainder: an empty model survivor names the cuts that took its kept half', () => {
+  const original = 'Alpha bravo, charlie delta.'
+  const doc = exportWith([
+    item(
+      0,
+      0,
+      record(original, [
+        { kind: 'head', score: 0.7, removed: 'Alpha bravo', span: [0, 11] },
+        { kind: 'tail', score: 0.7, removed: 'charlie delta.', span: [13, original.length] },
+      ]),
+    ),
+  ])
+  assert.ok(doc.includes('C1 model head 0.70\n→ "" (rest cut by C2)'), doc)
+  assert.ok(doc.includes('C2 model tail 0.70\n→ "" (rest cut by C1)'), doc)
+  assert.equal(doc.includes('→ ""\n'), false)
+})
+
 test('remainder: partial cut with empty survivor still emits the remainder line', () => {
   const original = 'The quick clause survived intact.'
   const doc = exportWith([

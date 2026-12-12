@@ -1232,6 +1232,19 @@ test('a cut quote capitalises its orphaned lowercase attribution', async () => {
   )
 })
 
+test('a cut quote leaves a lowercase chat handle uncapitalised', async () => {
+  const result = await scorch(
+    `He nods first. "That's illegal!" user98_ivan snapped at him loudly. She waits there.`,
+    { customWords: "that's illegal" },
+  )
+  assert.equal(result.text, 'He nods first. user98_ivan snapped at him loudly. She waits there.')
+  const emphasised = await scorch(
+    `He nods first. "That's illegal!" _she_ snapped at him loudly. She waits there.`,
+    { customWords: "that's illegal" },
+  )
+  assert.equal(emphasised.text, 'He nods first. _She_ snapped at him loudly. She waits there.')
+})
+
 test('a letter whose uppercase expands keeps its casing and offsets intact because splicing the expansion would shift later offsets', async () => {
   const original =
     'He nods first. "That\'s illegal!" ßela snapped at him loudly. She waits there today.'

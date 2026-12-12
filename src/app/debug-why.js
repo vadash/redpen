@@ -158,7 +158,41 @@ function modelLine(cut) {
 }
 
 /**
+ * Cuts that removed the half a model head or tail left in its sentence, so an empty survivor names them instead of reading as the model cut the whole sentence.
+ * @param {PreparedReply} reply
+ * @param {NumberedCut} cut
+ * @returns {number[]}
+ */
+function restCuttersOf(reply, cut) {
+  if (cut.kind !== 'tail' && cut.kind !== 'head') return []
+  const sentence = reply.found.find(
+    (candidate) => candidate.start < cut.span[1] && cut.span[0] < candidate.end,
+  )
+  if (!sentence) return []
+  const [keptStart, keptEnd] =
+    cut.kind === 'tail' ? [sentence.start, cut.span[0]] : [cut.span[1], sentence.end]
+  if (keptEnd <= keptStart) return []
+  return reply.numbered
+    .filter((other) => other !== cut && other.span[0] < keptEnd && keptStart < other.span[1])
+    .map((other) => other.num)
+}
+
+/**
+ * Remainder preview. A model head or tail whose kept half another cut removed names those cuts, so the empty survivor does not read as this cut's own work.
+ * @param {PreparedReply} reply
+ * @param {NumberedCut} cut
+ * @param {string} remainder
+ * @returns {string}
+ */
+function remainderLine(reply, cut, remainder) {
+  const rest = remainder === '' ? restCuttersOf(reply, cut) : []
+  if (rest.length === 0) return `→ "${remainder}"`
+  return `→ "" (rest cut by ${rest.map((num) => `C${num}`).join(', ')})`
+}
+
+/**
  * One why line per cut in C# order. A remainder line always follows a partial scorch or head, tail, or both model cut, even when empty.
+ * An empty model survivor names the cuts that took its kept half.
  * After a whole or sentence cut it follows only for a word bearing survivor. A lone quote kept for other sentences previews nothing.
  * @param {PreparedReply} reply
  * @param {ReadonlyMap<string, string>} dictionary
@@ -200,7 +234,7 @@ function whyLinesOf(reply, dictionary, fallback) {
     )
     if (remainder === null) continue
     if (!alwaysRemainder && !WORD_CHAR.test(remainder)) continue
-    lines.push(`→ "${remainder}"`)
+    lines.push(remainderLine(reply, cut, remainder))
   }
   return lines
 }

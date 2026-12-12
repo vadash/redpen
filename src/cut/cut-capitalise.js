@@ -84,8 +84,29 @@ function continuesClause(bare) {
 }
 
 const LABEL_TERMINATOR = /[.!?…]/u
-const WORD_LETTERS = /^\p{L}+/u
+const WORD_TOKEN = /^\p{L}[\p{L}\p{N}_-]*/u
+const IDENTIFIER = /\p{N}|_(?=[\p{L}\p{N}_])/u
 const LOWERCASE_LETTER = /\p{Ll}/u
+
+/**
+ * A chat handle or identifier keeps its casing, so a cut never turns `user98_ivan` into `User98_ivan`.
+ * @param {string} text
+ * @returns {string | null}
+ */
+function bareWordOf(text) {
+  const token = WORD_TOKEN.exec(text)?.[0] ?? ''
+  return IDENTIFIER.test(token) ? null : token.toLowerCase()
+}
+
+/**
+ * An identifier that a cut exposed keeps its casing.
+ * @param {string} text
+ * @param {number} letter
+ * @returns {number}
+ */
+function skipIdentifier(text, letter) {
+  return letter >= 0 && bareWordOf(text.slice(letter)) === null ? -1 : letter
+}
 
 /**
  * Start, terminator, or label colon past spaces, emphasis, opening quotes, and tags means the range opened a sentence or HUD label row. A mid-sentence quote reaches a comma, so its word continues the clause.
@@ -137,10 +158,10 @@ function capitaliseAttributions(text, ranges, removal) {
   return capitalise(ranges, removal, (start, end) => {
     const quote = trailingQuote(text, start, end)
     if (quote < 0 || !quoteOpensSentence(text, start)) return -1
-    const letter = lowercaseAfter(text, quote + 1, { spaced: true, ranges })
+    const letter = skipIdentifier(text, lowercaseAfter(text, quote + 1, { spaced: true, ranges }))
     if (letter < 0) return -1
-    const bare = (WORD_LETTERS.exec(text.slice(letter))?.[0] ?? '').toLowerCase()
-    return continuesClause(bare) ? -1 : letter
+    const bare = bareWordOf(text.slice(letter))
+    return bare && continuesClause(bare) ? -1 : letter
   })
 }
 
@@ -154,7 +175,9 @@ function capitaliseAttributions(text, ranges, removal) {
  */
 function capitaliseHeads(text, heads, ranges, removal) {
   return capitalise(heads, removal, (start, end) =>
-    isSentenceOpening(text, start) ? lowercaseAfter(text, end, { newline: true, ranges }) : -1,
+    isSentenceOpening(text, start)
+      ? skipIdentifier(text, lowercaseAfter(text, end, { newline: true, ranges }))
+      : -1,
   )
 }
 
@@ -228,12 +251,15 @@ function isSentenceOpening(text, start) {
 function capitaliseScorchHeads(text, ranges, removal) {
   return capitalise(ranges, removal, (start, end) =>
     isSentenceOpening(text, start)
-      ? lowercaseAfter(text, end, {
-          newline: true,
-          carriageReturn: true,
-          punctuation: true,
-          ranges,
-        })
+      ? skipIdentifier(
+          text,
+          lowercaseAfter(text, end, {
+            newline: true,
+            carriageReturn: true,
+            punctuation: true,
+            ranges,
+          }),
+        )
       : -1,
   )
 }
@@ -253,10 +279,8 @@ function capitaliseSliceOpening(text, { attribution = false } = {}) {
   }
   const char = text.at(at)
   if (char === undefined || !LOWERCASE_LETTER.test(char)) return text
-  if (attribution) {
-    const bare = (WORD_LETTERS.exec(text.slice(at))?.[0] ?? '').toLowerCase()
-    if (continuesClause(bare)) return text
-  }
+  const bare = bareWordOf(text.slice(at))
+  if (bare === null || (attribution && continuesClause(bare))) return text
   return uppercaseAt(text, at)
 }
 
