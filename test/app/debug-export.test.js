@@ -441,6 +441,221 @@ test('remainder: merged spans omission leaves no lone period at a model+scorch s
   assert.equal(doc.includes('→ "."'), false)
 })
 
+test('remainder: space before a closing straight quote follows clean', () => {
+  const original = '"Alpha bravo charlie" she said softly.'
+  const at = original.indexOf('charlie')
+  const doc = exportWith([
+    item(
+      0,
+      0,
+      record(original, [
+        {
+          kind: 'scorch',
+          removed: 'charlie',
+          span: [at, at + 'charlie'.length],
+          why: {
+            hits: [{ text: 'charlie', source: 'word', entry: 'word:charlie', pack: 'custom' }],
+            verdict: 'partial',
+            guards: [],
+          },
+        },
+      ]),
+    ),
+  ])
+  assert.ok(doc.includes('→ ""Alpha bravo" she said softly."'))
+})
+
+test('remainder: sentence cut previews the cleaned survivor fragment', () => {
+  const original = `"I'm fine," her breath hitched. She left the room.`
+  const doc = exportWith([
+    item(0, 0, {
+      original,
+      result: '',
+      spans: [[12, 32]],
+      cuts: [
+        {
+          kind: 'sentence',
+          score: 1,
+          removed: 'her breath hitched.',
+          span: [12, 31],
+        },
+      ],
+    }),
+  ])
+  assert.ok(doc.includes('→ ""I\'m fine""'))
+})
+
+test('remainder: lone orphaned emphasis closer previews nothing', () => {
+  const original = 'She nods slowly. She *let out a breath.* He turns and walks away slowly now.'
+  const doc = exportWith([
+    item(0, 0, {
+      original,
+      result: '',
+      spans: [[16, 39]],
+      cuts: [
+        {
+          kind: 'sentence',
+          score: 0.99,
+          removed: 'She *let out a breath.',
+          span: [17, 39],
+        },
+      ],
+    }),
+  ])
+  assert.equal(doc.includes('→ "*"'), false)
+  assert.equal(doc.includes('→'), false)
+})
+
+test('remainder: whole quote cut previews the capitalised attribution', () => {
+  const original = `He nods first. "That's illegal!" she snapped at him loudly. She waits there.`
+  const span = [15, 32]
+  const doc = exportWith([
+    item(0, 0, {
+      original,
+      result: '',
+      spans: [span],
+      cuts: [
+        {
+          kind: 'scorch',
+          removed: '"That\'s illegal!"',
+          span,
+          why: {
+            hits: [
+              {
+                text: "That's illegal",
+                source: 'word',
+                entry: "word:that's illegal",
+                pack: 'custom',
+              },
+            ],
+            verdict: 'whole',
+            guards: [],
+          },
+        },
+      ],
+    }),
+  ])
+  assert.ok(doc.includes('→ "She snapped at him loudly."'))
+})
+
+test('remainder: reply-edge punctuation follows clean', () => {
+  const original = 'Alpha bravo, charlie delta.'
+  const headDoc = exportWith([
+    item(
+      0,
+      0,
+      record(original, [{ kind: 'head', score: 0.7, removed: 'Alpha bravo', span: [0, 11] }]),
+    ),
+  ])
+  assert.ok(headDoc.includes('→ "Charlie delta."'))
+  const tailDoc = exportWith([
+    item(
+      0,
+      0,
+      record(original, [
+        { kind: 'tail', score: 0.7, removed: 'charlie delta.', span: [13, original.length] },
+      ]),
+    ),
+  ])
+  assert.ok(tailDoc.includes('→ "Alpha bravo"'))
+})
+
+test('stream: seam punctuation inside merged spans rides the preceding marker', () => {
+  const original = 'Alpha bravo charlie, delta echo fox.'
+  const doc = exportWith([
+    item(0, 0, {
+      original,
+      result: '',
+      spans: [[0, original.length]],
+      cuts: [
+        {
+          kind: 'scorch',
+          removed: 'Alpha bravo charlie',
+          span: [0, 19],
+          why: {
+            hits: [{ text: 'alpha', source: 'word', entry: 'word:alpha', pack: 'legal' }],
+            verdict: 'partial',
+            guards: [],
+          },
+        },
+        {
+          kind: 'tail',
+          score: 0.9,
+          removed: ', delta echo fox',
+          span: [19, original.length - 1],
+        },
+      ],
+    }),
+  ])
+  assert.ok(doc.includes('⟦C2⟧, delta echo fox.⟦/⟧'))
+})
+
+test('tags: opaque boundary stays labelled in the stream', () => {
+  const original = '<sola_hud>Hunger: alpha noted bravo</sola_hud> She leaves now.'
+  const at = original.indexOf('noted')
+  const doc = exportWith(
+    [
+      item(
+        0,
+        0,
+        record(original, [
+          {
+            kind: 'scorch',
+            removed: 'noted',
+            span: [at, at + 'noted'.length],
+            why: {
+              hits: [{ text: 'noted', source: 'word', entry: 'word:noted', pack: 'custom' }],
+              verdict: 'partial',
+              guards: ['hud-capped'],
+            },
+          },
+        ]),
+      ),
+    ],
+    1,
+    { ...SETTINGS, scorchOpaque: true, opaqueTags: 'sola_hud' },
+  )
+  assert.ok(doc.includes('‹/sola_hud›'))
+  assert.ok(doc.includes('guards: hud-capped(<sola_hud>)'))
+})
+
+test('why: repeat-gated hit excerpts its source prior', () => {
+  const prior = 'She filed the flagged word once before in a longer prior reply sentence today.'
+  const original = 'Alpha repeats the flagged word here. Beta follows on.'
+  const doc = exportWith(
+    [
+      item(10, 0, record(prior, [])),
+      item(
+        12,
+        0,
+        record(original, [
+          {
+            kind: 'scorch',
+            removed: 'Alpha repeats the flagged word here.',
+            span: sentenceSpan(original, 'Alpha repeats the flagged word here.'),
+            why: {
+              hits: [
+                {
+                  text: 'flag',
+                  source: 'word',
+                  entry: 'word:flag',
+                  pack: 'legal',
+                  repeatFrom: 0,
+                },
+              ],
+              verdict: 'whole',
+              guards: [],
+            },
+          },
+        ]),
+      ),
+    ],
+    2,
+  )
+  assert.ok(doc.includes('legal/repeat@msg10 word:flag ← "'))
+  assert.ok(doc.includes('flagged word'))
+})
+
 test('why: repeat-gated hit names the prior message from the priors window', () => {
   const original = 'Alpha repeats the flagged word here. Beta follows on.'
   const doc = exportWith(

@@ -30,6 +30,7 @@ import { BLOCK_TAGS, LANES, parseMarkup, scanMarkup } from '../core/markup.js'
 import { STRUCTURAL_DESCRIPTIONS } from '../scorch/pos.js'
 import { sentences } from '../core/text.js'
 import { DEFAULTS } from '../cut/cut.js'
+import { trailingQuote } from '../cut/cut-text.js'
 import { GUARD_ORDER } from '../cut/cut-scorch-strands.js'
 
 /** @typedef {import('../core/types.js').Range} Range */
@@ -68,6 +69,9 @@ import { GUARD_ORDER } from '../cut/cut-scorch-strands.js'
  * @property {number} start
  * @property {number} end
  * @property {'br' | 'block' | 'inline'} kind
+ * @property {string} name Lowercase tag name.
+ * @property {boolean} opaque Whether the tag is opaque (content lane-guarded).
+ * @property {boolean} close Whether this piece is the closing tag.
  * @typedef {Object} HudTag
  * @property {string} name
  * @property {number} start Content start (openEnd).
@@ -81,6 +85,7 @@ import { GUARD_ORDER } from '../cut/cut-scorch-strands.js'
  * @property {NumberedCut[]} numbered Cuts in span order with global numbers assigned.
  * @property {Range[]} spans Actual removed ranges; empty on legacy records without spans.
  * @property {number[]} priorMessages Message indexes of the five-prior window, oldest first.
+ * @property {Array<string | null>} priorOriginals Recorded originals of the priors window, parallel to priorMessages; null where the prior item carries no record.
  * @property {HudTag[]} hudTags Opaque tag content ranges by tag name.
  * @typedef {Object} Tally
  * @property {Map<string, string>} dictionary Patterns used at least twice, Pn in first-use order.
@@ -123,6 +128,15 @@ const PACK_SETTING_KEYS = [
 // only br newlines survive collapsing (original newlines do not).
 const BR_SENTINEL = '\u0001'
 const LOWERCASE_LETTER = /\p{Ll}/u
+const ANY_WHITESPACE = /\s/u
+const SPACE_OR_TAB = /[ \t]/u
+const WORD_CHAR = /[\p{L}\p{N}]/u
+const OPENING_RUN = /^[ \t*_"“«]*$/u
+const EMPHASIS_BOUNDARY_BEFORE = /[.!?…[,;:]/u
+const LEADING_EDGE_PUNCT = /^[,;:][ \t]*/u
+const QUOTED_COMMA_END = /[,;]+([”’»"])[ \t]*$/u
+const TRAILING_COMMAS = /[,;]+$/u
+const ENTRY_PREFIX = /^(?:word|lemma):/u
 
 /**
  * @param {unknown} value
@@ -185,9 +199,23 @@ function tagPiecesOf(text, opaqueTags) {
     let kind = 'inline'
     if (tag.name === 'br') kind = 'br'
     else if (BLOCK_TAGS.has(tag.name)) kind = 'block'
-    pieces.push({ start: tag.start, end: tag.openEnd, kind })
+    pieces.push({
+      start: tag.start,
+      end: tag.openEnd,
+      kind,
+      name: tag.name,
+      opaque: tag.opaque,
+      close: false,
+    })
     if (tag.closeEnd !== null) {
-      pieces.push({ start: tag.closeStart ?? tag.end, end: tag.closeEnd, kind })
+      pieces.push({
+        start: tag.closeStart ?? tag.end,
+        end: tag.closeEnd,
+        kind,
+        name: tag.name,
+        opaque: tag.opaque,
+        close: true,
+      })
     }
     if (tag.opaque) {
       hudTags.push({ name: tag.name, start: tag.openEnd, end: tag.closeStart ?? tag.end })
@@ -197,16 +225,19 @@ function tagPiecesOf(text, opaqueTags) {
 }
 
 /**
- * Replacement text for one tag piece. In remainder mode a block edge is a
+ * Replacement text for one tag piece. In the stream an opaque edge keeps
+ * its tag name (`‹div›`/`‹/div›`) so a HUD boundary is not mistaken for
+ * narration; inline tags vanish. In remainder mode a block edge is a
  * plain space (it collapses with surrounding whitespace) and a br is the
  * sentinel, so only br newlines survive the remainder collapse.
- * @param {TagPiece['kind']} kind
+ * @param {TagPiece} piece
  * @param {boolean} remainder
  * @returns {string}
  */
-function pieceText(kind, remainder) {
-  if (kind === 'br') return remainder ? BR_SENTINEL : '\n'
-  if (kind === 'block') return remainder ? ' ' : '\n\n'
+function pieceText(piece, remainder) {
+  if (piece.opaque && !remainder) return piece.close ? `‹/${piece.name}›` : `‹${piece.name}›`
+  if (piece.kind === 'br') return remainder ? BR_SENTINEL : '\n'
+  if (piece.kind === 'block') return remainder ? ' ' : '\n\n'
   return ''
 }
 
@@ -287,7 +318,7 @@ function sliceWalk(original, from, to, pieces, numbered, omit, remainder) {
     if (piece) {
       // A piece split by a cut boundary emits its replacement once, at its
       // first segment inside the range.
-      if (at === Math.max(piece.start, from)) out += pieceText(piece.kind, remainder)
+      if (at === Math.max(piece.start, from)) out += pieceText(piece, remainder)
     } else {
       out += original.slice(at, next)
     }
@@ -317,10 +348,41 @@ function overlapsSentence(sentence, span) {
 }
 
 /**
+ * Spaces before a straight closing quote, paired over the survivor
+ * quotes (`"Alpha "`), mirroring `closeQuoteSpaces` in src/cut/cut.js
+ * on the remainder text. An odd-positioned quote is an opener and
+ * keeps its separating space.
+ * @param {string} text
+ * @returns {string}
+ */
+function closeStraightQuoteSpaces(text) {
+  let inside = false
+  let out = ''
+  for (let at = 0; at < text.length; at++) {
+    const char = text[at]
+    if (char === '"') {
+      inside = !inside
+      out += char
+      continue
+    }
+    if ((char === ' ' || char === '\t') && inside) {
+      let next = at
+      while (next < text.length && (text[next] === ' ' || text[next] === '\t')) next++
+      if (text[next] === '"') {
+        at = next - 1
+        continue
+      }
+    }
+    out += char ?? ''
+  }
+  return out
+}
+
+/**
  * Seam spacing of `scrub` in src/cut/cut.js (`clean`), mirrored so the
  * remainder does not show spacing the live cleanup already removed
- * (`, ` after an opening quote, ` ,`, `, .`). The straight closing
- * quote rule needs quote pairing and is not mirrored.
+ * (`, ` after an opening quote, ` ,`, `, .`, space before a closing
+ * straight quote).
  * @param {string} text
  * @returns {string}
  */
@@ -331,7 +393,7 @@ function scrubRemainder(text) {
       .replace(/""/gu, '')
       .replace(/“[ \t]*”/gu, '')
       .replace(/«[ \t]*»/gu, '')
-  const quoted = stripEmptyQuotes(text)
+  const quoted = stripEmptyQuotes(closeStraightQuoteSpaces(text))
     .replace(/[ \t]+([”’»])/gu, '$1')
     .replace(/(^|\s)(["“«])\s*(?:[,;:]+|\.(?![\d.]))\s*/gu, '$1$2')
   return stripEmptyQuotes(quoted)
@@ -380,6 +442,44 @@ function isSentenceOpening(text, start) {
 }
 
 /**
+ * Drop emphasis runs at the remainder edges that have no partner inside
+ * the remainder, mirroring the boundary orphans `stripOrphanEmphasis`
+ * in src/cut/cut.js removes (`**Heart …**` head cuts, a lone closer a
+ * whole-sentence cut strands). A trailing run goes only at a clause or
+ * sentence boundary; paired runs stay.
+ * @param {string} text
+ * @returns {string}
+ */
+function stripUnpairedEmphasisEdges(text) {
+  let out = text
+  for (const marker of ['*', '_']) out = stripUnpairedMarker(out, marker)
+  return out
+}
+
+/**
+ * One marker's edge runs in `stripUnpairedEmphasisEdges`.
+ * @param {string} text
+ * @param {string} marker
+ * @returns {string}
+ */
+function stripUnpairedMarker(text, marker) {
+  if (!text.includes(marker)) return text
+  let out = text
+  let lead = 0
+  while (out[lead] === marker) lead++
+  if (lead > 0 && out.split(marker).length - 1 === lead) out = out.slice(lead).trimStart()
+  let trailing = 0
+  while (trailing < out.length && out[out.length - 1 - trailing] === marker) trailing++
+  if (trailing > 0) {
+    const rest = out.slice(0, out.length - trailing)
+    const before = rest.trimEnd().at(-1) ?? ''
+    if (!rest.includes(marker) && (before === '' || EMPHASIS_BOUNDARY_BEFORE.test(before)))
+      out = rest.trimEnd()
+  }
+  return out
+}
+
+/**
  * Capitalise the remainder's first letter when a removed range covered
  * the sentence opening, mirroring `capitaliseHeads`/`capitaliseScorchHeads`.
  * @param {string} original
@@ -389,7 +489,17 @@ function isSentenceOpening(text, start) {
  * @returns {string}
  */
 function capitaliseRemainder(original, text, sentenceStart, omit) {
-  const head = omit.find(([start, end]) => start <= sentenceStart && sentenceStart < end)
+  const head = omit.find(([start, end]) => {
+    if (start <= sentenceStart && sentenceStart < end) return true
+    // A cut starting inside the opening run (spaces, emphasis, opening
+    // quotes) still orphans the sentence opener, as in
+    // `capitaliseScorchHeads` (`"No no no," you` cut after the quote).
+    return (
+      start > sentenceStart &&
+      isSentenceOpening(original, start) &&
+      OPENING_RUN.test(original.slice(sentenceStart, start))
+    )
+  })
   if (!head || !isSentenceOpening(original, head[0])) return text
   let at = 0
   while (at < text.length) {
@@ -399,7 +509,95 @@ function capitaliseRemainder(original, text, sentenceStart, omit) {
   }
   const char = text.at(at)
   if (char === undefined || !LOWERCASE_LETTER.test(char)) return text
-  return text.slice(0, at) + char.toUpperCase() + text.slice(at + 1)
+  const upper = char.toUpperCase()
+  // A letter whose uppercase expands (ß -> SS) keeps its casing live
+  // (`uppercaseShifted` in src/cut/cut.js).
+  if (upper.length !== 1) return text
+  return text.slice(0, at) + upper + text.slice(at + 1)
+}
+
+/** Words that continue a kept clause after a removed quote, never open one. Mirrors `CONTINUATION_WORDS` in src/cut/cut.js; keep in sync. */
+const CONTINUATION_WORDS = new Set([
+  'and',
+  'but',
+  'or',
+  'nor',
+  'yet',
+  'so',
+  'then',
+  'while',
+  'when',
+  'as',
+  'after',
+  'before',
+  'until',
+  'because',
+])
+const LABEL_TERMINATOR = /[.!?…]/u
+const WORD_LETTERS = /^\p{L}+/u
+
+/**
+ * Whether the removed range at `at` opened a sentence (or a HUD label
+ * row), mirroring `quoteOpensSentence` in src/cut/cut.js; keep in sync.
+ * @param {string} text
+ * @param {number} at
+ * @returns {boolean}
+ */
+function quoteOpensSentence(text, at) {
+  let i = at - 1
+  while (i >= 0) {
+    const char = text[i]
+    if (
+      char === ' ' ||
+      char === '\t' ||
+      char === '*' ||
+      char === '_' ||
+      char === '"' ||
+      char === '“' ||
+      char === '«'
+    ) {
+      i--
+      continue
+    }
+    if (char === '>') {
+      const open = text.lastIndexOf('<', i)
+      if (open < 0) break
+      i = open - 1
+      continue
+    }
+    break
+  }
+  if (i < 0) return true
+  const char = text[i]
+  if (char === '\n' || char === '.' || char === '!' || char === '?' || char === '…') return true
+  if (char !== ':') return false
+  const lineStart = Math.max(text.lastIndexOf('\n', i - 1), text.lastIndexOf('>', i - 1)) + 1
+  const label = text.slice(lineStart, i).trim()
+  return label.length > 0 && label.length <= 40 && !LABEL_TERMINATOR.test(label)
+}
+
+/**
+ * Capitalise an orphaned attribution's first letter the way
+ * `capitaliseAttributions` in src/cut/cut.js does: continuation words
+ * and `-ly` adverbs stay lowercase, as does a letter whose uppercase
+ * expands.
+ * @param {string} text
+ * @returns {string}
+ */
+function capitaliseAttributionText(text) {
+  let at = 0
+  while (at < text.length) {
+    const char = text.at(at)
+    if (char === undefined || !' \t\n*_"“«'.includes(char)) break
+    at++
+  }
+  const char = text.at(at)
+  if (char === undefined || !LOWERCASE_LETTER.test(char)) return text
+  const bare = (WORD_LETTERS.exec(text.slice(at))?.[0] ?? '').toLowerCase()
+  if (CONTINUATION_WORDS.has(bare) || bare.endsWith('ly')) return text
+  const upper = char.toUpperCase()
+  if (upper.length !== 1) return text
+  return text.slice(0, at) + upper + text.slice(at + 1)
 }
 
 /**
@@ -412,30 +610,74 @@ function capitaliseRemainder(original, text, sentenceStart, omit) {
  * its punctuation-only piece from the report, so the report alone
  * leaves a lone `.` the live text does not have. The sentence end
  * extends over a trailing emphasis run (`.*`): the segmenter starts a
- * new sentence at `*`, splitting a closer from its sentence.
+ * new sentence at `*`, splitting a closer from its sentence. Reply-edge
+ * punctuation (`clean` leading/trailing rules) and a quoted comma
+ * orphaned by a seam after its quote are dropped the way live cleanup
+ * drops them.
  * @param {string} original
  * @param {Sentence[]} found
  * @param {TagPiece[]} pieces
  * @param {Range} span
  * @param {NumberedCut[]} numbered
  * @param {Range[]} spans
+ * @param {boolean} [attribution] Whether the previewed cut is scorch: only scorch removals orphan an attribution in the next sentence (`capitaliseAttributions` in src/cut/cut.js).
  * @returns {string | null} Null when no sentence overlaps; empty when nothing survives.
  */
-function remainderOf(original, found, pieces, span, numbered, spans) {
+function remainderOf(original, found, pieces, span, numbered, spans, attribution = false) {
   const sentence = found.find((candidate) => overlapsSentence(candidate, span))
   if (!sentence) return null
-  let { end } = sentence
+  const tagRanges = pieces.map((piece) => /** @type {Range} */ ([piece.start, piece.end]))
+  const first = sentenceSurvivor(original, sentence, pieces, tagRanges, numbered, spans)
+  const cleaned = capitaliseRemainder(original, first.text, sentence.start, first.omit)
+  if (cleaned.trim() !== '') return cleaned
+  // The segmenter can give a cut quote its own sentence, leaving the
+  // attribution in the next one: a scorch quote at a sentence opening
+  // capitalises it live, so preview that sentence instead of nothing.
+  if (!attribution) return cleaned
+  const next = found[found.indexOf(sentence) + 1]
+  if (!next) return cleaned
+  const quoteRange = first.omit.find(
+    ([start, end]) =>
+      trailingQuote(original, start, end) >= 0 && quoteOpensSentence(original, start),
+  )
+  if (!quoteRange) return cleaned
+  const [, quoteEnd] = quoteRange
+  if (quoteEnd > next.start) return cleaned
+  if (!SPACE_OR_TAB.test(original.slice(quoteEnd, next.start))) return cleaned
+  for (let at = quoteEnd; at < next.start; at++) {
+    const char = original[at] ?? ''
+    const inTag = tagRanges.some(([start, end]) => start <= at && at < end)
+    if (!inTag && !ANY_WHITESPACE.test(char) && char !== '*' && char !== '_') return cleaned
+  }
+  return capitaliseAttributionText(
+    sentenceSurvivor(original, next, pieces, tagRanges, numbered, spans).text,
+  )
+}
+
+/**
+ * Survivor of one sentence after every overlapping removal is dropped,
+ * with `clean` edge rules applied.
+ * @param {string} original
+ * @param {Sentence} cand
+ * @param {TagPiece[]} pieces
+ * @param {Range[]} tagRanges
+ * @param {NumberedCut[]} numbered
+ * @param {Range[]} spans
+ * @returns {{ text: string, omit: Range[] }}
+ */
+function sentenceSurvivor(original, cand, pieces, tagRanges, numbered, spans) {
+  let { end } = cand
   while (end < original.length && (original[end] === '*' || original[end] === '_')) end++
   /**
    * @param {Range} range
    * @returns {boolean}
    */
-  const overlaps = (range) => sentence.start < range[1] && range[0] < end
+  const overlaps = (range) => cand.start < range[1] && range[0] < end
   const omit =
     spans.length > 0
       ? spans.filter(overlaps)
       : numbered.filter((cut) => overlaps(cut.span)).map((cut) => cut.span)
-  const raw = sliceWalk(original, sentence.start, end, pieces, null, omit, true)
+  const raw = sliceWalk(original, cand.start, end, pieces, null, omit, true)
   let trimmed = raw.replace(/\s+/gu, ' ')
   while (trimmed.startsWith(BR_SENTINEL) || trimmed.startsWith(' ')) trimmed = trimmed.slice(1)
   while (trimmed.endsWith(BR_SENTINEL) || trimmed.endsWith(' ')) trimmed = trimmed.slice(0, -1)
@@ -444,7 +686,61 @@ function remainderOf(original, found, pieces, span, numbered, spans) {
     .split('\n')
     .map((line) => line.trim())
     .join('\n')
-  return capitaliseRemainder(original, scrubRemainder(joined), sentence.start, omit)
+  const cleaned = applyRemainderEdges(
+    stripUnpairedEmphasisEdges(scrubRemainder(joined)),
+    original,
+    cand.start,
+    end,
+    omit,
+    tagRanges,
+  )
+  return { text: cleaned, omit }
+}
+
+/**
+ * Reply-edge punctuation and a seam-orphaned quoted comma, dropped the
+ * way `clean` in src/cut/cut.js drops them. Normal dialogue with no
+ * seam after its quote keeps the comma.
+ * @param {string} cleaned
+ * @param {string} original
+ * @param {number} start Sentence start.
+ * @param {number} end Sentence end (emphasis-extended).
+ * @param {Range[]} omit
+ * @param {Range[]} tagRanges
+ * @returns {string}
+ */
+function applyRemainderEdges(cleaned, original, start, end, omit, tagRanges) {
+  let out = cleaned
+  if (start === 0 && omit.some(([rangeStart, rangeEnd]) => rangeStart <= 0 && 0 < rangeEnd))
+    out = out.replace(LEADING_EDGE_PUNCT, '')
+  /**
+   * @param {number} at
+   * @returns {boolean}
+   */
+  const hidden = (at) =>
+    omit.some(([rangeStart, rangeEnd]) => rangeStart <= at && at < rangeEnd) ||
+    tagRanges.some(([rangeStart, rangeEnd]) => rangeStart <= at && at < rangeEnd)
+  /**
+   * @param {number} from
+   * @returns {number}
+   */
+  const visibleBefore = (from) => {
+    let at = from
+    while (at >= start && (hidden(at) || ANY_WHITESPACE.test(original[at] ?? ''))) at--
+    return at
+  }
+  const lastVisible = visibleBefore(end - 1)
+  const lastChar = original[lastVisible] ?? ''
+  if (lastVisible >= start && '”’»"'.includes(lastChar)) {
+    const prevChar = original[visibleBefore(lastVisible - 1)] ?? ''
+    if (
+      (prevChar === ',' || prevChar === ';') &&
+      omit.some(([rangeStart]) => rangeStart > lastVisible)
+    )
+      out = out.replace(QUOTED_COMMA_END, '$1')
+  }
+  if (omit.length > 0 && original.slice(end).trim() === '') out = out.replace(TRAILING_COMMAS, '')
+  return out
 }
 
 /**
@@ -483,6 +779,105 @@ function emittedRuns(found, numbered) {
 }
 
 /**
+ * Whether `[from, to)` holds no word outside markup (`sliceWalk` strips
+ * tag bytes): a seam piece the report dropped, per `reportCuts` in
+ * src/cut/cut.js.
+ * @param {string} original
+ * @param {TagPiece[]} pieces
+ * @param {number} from
+ * @param {number} to
+ * @returns {boolean}
+ */
+function wordlessGap(original, pieces, from, to) {
+  if (from >= to) return false
+  return !WORD_CHAR.test(sliceWalk(original, from, to, pieces, null, [], false))
+}
+
+/**
+ * Extend the first cut in a merged span back over its wordless leading
+ * gap (leading blanks stay outside the marker).
+ * @param {string} original
+ * @param {TagPiece[]} pieces
+ * @param {NumberedCut} first
+ * @param {number} spanStart
+ * @returns {void}
+ */
+function joinLeadingGap(original, pieces, first, spanStart) {
+  if (first.span[0] <= spanStart || !wordlessGap(original, pieces, spanStart, first.span[0])) return
+  let at = spanStart
+  while (at < first.span[0] && ANY_WHITESPACE.test(original[at] ?? '')) at++
+  if (at < first.span[0]) first.span[0] = at
+}
+
+/**
+ * Extend each cut in a merged span over the wordless gap that follows
+ * it, up to the next cut.
+ * @param {string} original
+ * @param {TagPiece[]} pieces
+ * @param {NumberedCut[]} inside Span-ordered cuts inside one merged span.
+ * @returns {void}
+ */
+function joinInternalGaps(original, pieces, inside) {
+  for (let index = 0; index + 1 < inside.length; index++) {
+    const current = inside[index]
+    const next = inside[index + 1]
+    if (!current || !next) continue
+    if (
+      current.span[1] < next.span[0] &&
+      wordlessGap(original, pieces, current.span[1], next.span[0])
+    )
+      current.span[1] = next.span[0]
+  }
+}
+
+/**
+ * Extend the last cut in a merged span over its wordless trailing gap
+ * (trailing blanks stay outside the marker).
+ * @param {string} original
+ * @param {TagPiece[]} pieces
+ * @param {NumberedCut} last
+ * @param {number} spanEnd
+ * @returns {void}
+ */
+function joinTrailingGap(original, pieces, last, spanEnd) {
+  if (last.span[1] >= spanEnd || !wordlessGap(original, pieces, last.span[1], spanEnd)) return
+  let at = spanEnd
+  while (at > last.span[1] && ANY_WHITESPACE.test(original[at - 1] ?? '')) at--
+  if (at > last.span[1]) last.span[1] = at
+}
+
+/**
+ * Stream marker ranges: report spans extended over wordless gaps inside
+ * a merged actual-removal span (`record.spans`), so a seam piece the
+ * report dropped (punctuation or tag bytes at a model+scorch seam) does
+ * not read as kept text. A leading gap joins the first cut inside the
+ * span, other gaps the preceding cut. Wordful gaps keep their text
+ * unmarked rather than attributing it to the wrong cut.
+ * @param {PreparedReply} reply
+ * @returns {NumberedCut[]}
+ */
+function displayCutsOf(reply) {
+  const cuts = reply.numbered.map((cut) => ({
+    ...cut,
+    span: /** @type {Range} */ ([cut.span[0], cut.span[1]]),
+  }))
+  if (cuts.length === 0 || reply.spans.length === 0) return cuts
+  const { original, pieces } = reply
+  for (const [spanStart, spanEnd] of reply.spans) {
+    const inside = cuts
+      .filter((cut) => cut.span[0] < spanEnd && spanStart < cut.span[1])
+      .sort((a, b) => a.span[0] - b.span[0])
+    const [first] = inside
+    const last = inside.at(-1)
+    if (!first || !last) continue
+    joinLeadingGap(original, pieces, first, spanStart)
+    joinInternalGaps(original, pieces, inside)
+    joinTrailingGap(original, pieces, last, spanEnd)
+  }
+  return cuts
+}
+
+/**
  * The reply stream: sentences touched by any cut plus one neighbour on
  * each side, each sentence once, disjoint groups separated by a standalone
  * gap line. A cut overlapping no sentence stands alone on its own line.
@@ -494,13 +889,17 @@ function streamOf(reply) {
   const owned = numbered.filter((cut) =>
     found.some((sentence) => overlapsSentence(sentence, cut.span)),
   )
+  const ownedNums = new Set(owned.map((cut) => cut.num))
+  const displayOwned = displayCutsOf(reply).filter((cut) => ownedNums.has(cut.num))
   /** @type {Array<{ start: number, text: string }>} */
   const groups = []
   for (const [firstIndex, lastIndex] of emittedRuns(found, numbered)) {
     const first = found[firstIndex]
     const last = found[lastIndex]
     if (!first || !last) continue
-    const text = tidyStream(sliceWalk(original, first.start, last.end, pieces, owned, [], false))
+    const text = tidyStream(
+      sliceWalk(original, first.start, last.end, pieces, displayOwned, [], false),
+    )
     if (text) groups.push({ start: first.start, text })
   }
   for (const cut of numbered) {
@@ -513,12 +912,63 @@ function streamOf(reply) {
 }
 
 /**
+ * Short excerpt of a prior reply around the first occurrence of the hit
+ * (`hit.text`, then the bare word/lemma entry), tags stripped. Empty
+ * when no prior original is available or neither needle appears, so a
+ * repeat attribution can be checked against its source instead of
+ * naming a message the document may not contain.
+ * @param {string} prior
+ * @param {WhyHit} hit
+ * @returns {string}
+ */
+function priorSnippetOf(prior, hit) {
+  const plain = prior
+    .replace(/<[^>]*>/gu, ' ')
+    .replace(/\s+/gu, ' ')
+    .trim()
+  const needles = [hit.text, hit.entry?.replace(ENTRY_PREFIX, '')].filter(
+    (needle) => typeof needle === 'string' && needle.length > 0,
+  )
+  for (const needle of needles) {
+    if (typeof needle !== 'string') continue
+    const at = plain.toLowerCase().indexOf(needle.toLowerCase())
+    if (at < 0) continue
+    return snippetWindow(plain, at, needle.length)
+  }
+  return ''
+}
+
+/**
+ * Word-snapped excerpt of `plain` around `[at, at + length)`, about 24
+ * characters of context each side, ellipsised where truncated.
+ * @param {string} plain
+ * @param {number} at
+ * @param {number} length
+ * @returns {string}
+ */
+function snippetWindow(plain, at, length) {
+  let start = Math.max(0, at - 24)
+  if (start > 0) {
+    const space = plain.indexOf(' ', start)
+    if (space >= 0 && space < at) start = space + 1
+  }
+  let end = Math.min(plain.length, at + length + 24)
+  if (end < plain.length) {
+    const space = plain.lastIndexOf(' ', end)
+    if (space > at + length) end = space
+  }
+  const body = plain.slice(start, end).replaceAll('"', '“')
+  return `${start > 0 ? '…' : ''}${body}${end < plain.length ? '…' : ''}`
+}
+
+/**
  * @param {WhyHit} hit
  * @param {ReadonlyMap<string, string>} dictionary Pattern entry to its Pn label.
  * @param {ReadonlyArray<number>} [priorMessages] Message indexes of the priors window, oldest first; maps `repeatFrom` to a message.
+ * @param {ReadonlyArray<string | null>} [priorOriginals] Recorded originals parallel to `priorMessages`; a repeat hit appends the source excerpt found there.
  * @returns {string}
  */
-function hitText(hit, dictionary, priorMessages) {
+function hitText(hit, dictionary, priorMessages, priorOriginals) {
   /** @type {string} */
   let entry
   if (hit.entry?.startsWith('pattern:')) {
@@ -528,12 +978,18 @@ function hitText(hit, dictionary, priorMessages) {
     entry = hit.entry ?? hit.text
   }
   let head = ''
+  let source = ''
   if (hit.repeatFrom !== undefined) {
     const from = priorMessages?.[hit.repeatFrom]
     const suffix = from !== undefined ? `@msg${from}` : `(from=${hit.repeatFrom})`
     head = hit.pack ? `${hit.pack}/repeat${suffix}` : `/repeat${suffix}`
+    const prior = priorOriginals?.[hit.repeatFrom]
+    if (prior) {
+      const snippet = priorSnippetOf(prior, hit)
+      if (snippet) source = ` ← "${snippet}"`
+    }
   } else if (hit.pack) head = hit.pack
-  return head ? `${head} ${entry}` : entry
+  return `${head ? `${head} ${entry}` : entry}${source}`
 }
 
 /**
@@ -558,13 +1014,16 @@ function guardText(guard, why, fallback) {
  * @param {number} fallback Resolved scorch fallback for guard rendering.
  * @param {ReadonlyArray<number>} [priorMessages] Priors window message indexes for repeat rendering.
  * @param {HudTag[]} [hudTags] Opaque tag ranges for the hud-capped guard.
+ * @param {ReadonlyArray<string | null>} [priorOriginals] Priors window originals for repeat source excerpts.
  * @returns {string}
  */
-function scorchLine(cut, dictionary, fallback, priorMessages, hudTags) {
+function scorchLine(cut, dictionary, fallback, priorMessages, hudTags, priorOriginals) {
   /** @type {string[]} */
   const parts = [`C${cut.num}`, 'scorch']
   if (cut.why?.verdict) parts.push(cut.why.verdict)
-  const hits = cut.hits.map((hit) => hitText(hit, dictionary, priorMessages)).join(', ')
+  const hits = cut.hits
+    .map((hit) => hitText(hit, dictionary, priorMessages, priorOriginals))
+    .join(', ')
   if (hits) parts.push(hits)
   const guards = cut.why?.guards ?? []
   if (guards.length > 0) {
@@ -592,7 +1051,11 @@ function modelLine(cut) {
 
 /**
  * One why line per cut in C# order, with the remainder line directly after
- * a partial scorch or a head/tail/both model cut.
+ * a partial scorch or a head/tail/both model cut (always, even when the
+ * survivor is empty), and after a whole scorch or model sentence cut
+ * only when a non-empty survivor remains — a cleaned fragment the
+ * stream still shows in pre-cleanup form (orphaned quote comma, capitalised
+ * attribution).
  * @param {PreparedReply} reply
  * @param {ReadonlyMap<string, string>} dictionary
  * @param {number} fallback Resolved scorch fallback for guard rendering.
@@ -604,15 +1067,24 @@ function whyLinesOf(reply, dictionary, fallback) {
   for (const cut of reply.numbered) {
     lines.push(
       cut.kind === 'scorch'
-        ? scorchLine(cut, dictionary, fallback, reply.priorMessages, reply.hudTags)
+        ? scorchLine(
+            cut,
+            dictionary,
+            fallback,
+            reply.priorMessages,
+            reply.hudTags,
+            reply.priorOriginals,
+          )
         : modelLine(cut),
     )
-    const wantsRemainder =
+    const alwaysRemainder =
       (cut.kind === 'scorch' && cut.why?.verdict === 'partial') ||
       cut.kind === 'tail' ||
       cut.kind === 'head' ||
       cut.kind === 'both'
-    if (!wantsRemainder) continue
+    const wholeRemainder =
+      (cut.kind === 'scorch' && cut.why?.verdict === 'whole') || cut.kind === 'sentence'
+    if (!alwaysRemainder && !wholeRemainder) continue
     const remainder = remainderOf(
       reply.original,
       reply.found,
@@ -620,8 +1092,11 @@ function whyLinesOf(reply, dictionary, fallback) {
       cut.span,
       reply.numbered,
       reply.spans,
+      cut.kind === 'scorch',
     )
-    if (remainder !== null) lines.push(`→ "${remainder}"`)
+    if (remainder === null) continue
+    if (!alwaysRemainder && remainder.trim() === '') continue
+    lines.push(`→ "${remainder}"`)
   }
   return lines
 }
@@ -796,9 +1271,9 @@ export function buildDebugExport(input) {
     // The priors window is the five eligible replies before this one,
     // oldest first (`priorTexts` in src/app/history.js); items are that
     // eligible list, so `repeatFrom` indexes this slice.
-    const priorMessages = input.items
-      .slice(Math.max(0, position - 5), position)
-      .map((prior) => prior.messageIndex)
+    const priorItems = input.items.slice(Math.max(0, position - 5), position)
+    const priorMessages = priorItems.map((prior) => prior.messageIndex)
+    const priorOriginals = priorItems.map((prior) => prior.record?.original ?? null)
     const { masked } = parseMarkup(record.original, {
       opaqueTags,
       scorchOpaque: settings.scorchOpaque,
@@ -824,6 +1299,7 @@ export function buildDebugExport(input) {
       numbered,
       spans: /** @type {Range[]} */ ((record.spans ?? []).map(([start, end]) => [start, end])),
       priorMessages,
+      priorOriginals,
       hudTags,
     })
   }
