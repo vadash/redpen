@@ -1,9 +1,9 @@
 // @ts-strict
 // Message cutting pipeline: per-message hooks, popups, batch run, revert,
 // and debug export. Host access and shared state arrive through the deps
-// object index.js owns.
+// object the host entry owns.
 
-/** @typedef {import('../../index.js').RedpenDeps} RedpenDeps */
+/** @typedef {import('../core/types.js').RedpenDeps} RedpenDeps */
 
 import { buildDebugExport, exportableCutCounts } from './debug-export.js'
 import { builtinListSections } from '../lists/lists.js'

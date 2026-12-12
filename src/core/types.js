@@ -35,6 +35,7 @@
  * @property {number} lead
  * @property {number} trail
  * @typedef {Object} Settings
+ * @property {boolean} [enabled] Master toggle; absent counts as on for the direct API.
  * @property {number} threshold
  * @property {number} maxCutFraction
  * @property {boolean} cutSentences
@@ -43,6 +44,7 @@
  * @property {boolean} useDefaultWords
  * @property {string | string[]} customWords
  * @property {readonly string[]} [ignoredKeys] Effective ignore keys in the ignore-store key formats; unset counts as empty.
+ * @property {IgnoreMap} [ignoreMap] Global ignore replica; unset counts as empty.
  * @property {string | string[]} [opaqueTags] Explicit effective list (direct API); stored settings use the two fields below instead.
  * @property {boolean} [useDefaultOpaqueTags]
  * @property {string | string[]} [customOpaqueTags]
@@ -153,7 +155,37 @@
  * @property {number} [swipe_id]
  * @property {SwipeInfo[]} [swipe_info]
  * @property {Record<string, unknown>} [extra]
-
+ *
+ * Shared state owned by the host entry and passed to the extracted app
+ * modules, which read and write fields as `deps.x` and call host-facing
+ * helpers through the callback fields.
+ * @typedef {Object} RedpenDeps
+ * @property {HTMLButtonElement | null} processButton
+ * @property {HTMLButtonElement | null} restoreButton
+ * @property {HTMLButtonElement | null} exportButton
+ * @property {HTMLElement | null} statusEl
+ * @property {HTMLElement | null} ticsEl
+ * @property {HTMLElement | null} ignoreCountEl
+ * @property {HTMLElement | null} ignoreRowsEl
+ * @property {HTMLInputElement | null} ignoreInputEl
+ * @property {HTMLTextAreaElement | null} wordsEl
+ * @property {boolean} batchRunning
+ * @property {boolean} batchCancelled
+ * @property {boolean} revertRunning
+ * @property {boolean} chatChanged
+ * @property {number} chatEpoch
+ * @property {() => SillyTavernContext} context
+ * @property {() => Settings} settings
+ * @property {() => Promise<boolean>} trySave
+ * @property {(error: unknown, message: string, toastText?: string) => void} reportError
+ * @property {() => Promise<Score>} loadedScorer
+ * @property {(text: string) => void} setStatus
+ * @property {(text: string) => void} errorToast
+ * @property {(id: number, message: ChatMessage) => void} renderMessage
+ * @property {(key: string, gone: boolean, messageIndex?: number) => void} editIgnore
+ * @property {() => void} refreshCounts
+ * @property {() => IgnoreMap} syncIgnoreReplicas
+ *
  * @typedef {Object} Tag
  * @property {string} name
  * @property {string} rawName

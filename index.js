@@ -1,67 +1,29 @@
 // @ts-strict
 
 import { DEFAULTS } from './src/cut/cut.js'
-import { finalize, onMessage, openCuts, sweep } from './src/app/message-pipeline.js'
-import {
-  processMessage,
-  priorTexts,
-  recordOf,
-  recutTargets,
-  restorableCounts,
-  swipeIndex,
-  writeRecord,
-} from './src/app/history.js'
-import {
-  effectiveKeys,
-  ignoreKeysEquivalent,
-  mergeIgnore,
-  stampEntry,
-} from './src/core/ignore-store.js'
+import { onMessage, openCuts, sweep } from './src/app/message-pipeline.js'
+import { restorableCounts } from './src/app/history.js'
+import { ignoreKeysEquivalent } from './src/core/ignore-store.js'
 import { loadScorer } from './src/cut/model.js'
+import {
+  clearRecutQueue,
+  configureIgnoreLifecycle,
+  editIgnore,
+  pinnedMesid,
+  syncIgnoreReplicas,
+} from './src/app/ignore-lifecycle.js'
 import { mountSettings } from './src/app/settings-ui.js'
 import { clearTicCache } from './src/app/tic.js'
 import { refreshTics, renderIgnoreRows } from './src/app/tic-ui.js'
 import { applySettings } from './src/app/ui-helpers.js'
-/** @typedef {import('./src/core/types.js').ChatMessage} ChatMessage */
-/** @typedef {import('./src/core/types.js').IgnoreMap} IgnoreMap */
-/** @typedef {import('./src/app/history.js').HistoryRecord} HistoryRecord */
-/**
- * Shared state owned here and passed to the extracted modules, which read
- * and write fields as `deps.x` and call host-facing helpers through the
- * callback fields.
- * @typedef {Object} RedpenDeps
- * @property {HTMLButtonElement | null} processButton
- * @property {HTMLButtonElement | null} restoreButton
- * @property {HTMLButtonElement | null} exportButton
- * @property {HTMLElement | null} statusEl
- * @property {HTMLElement | null} ticsEl
- * @property {HTMLElement | null} ignoreCountEl
- * @property {HTMLElement | null} ignoreRowsEl
- * @property {HTMLInputElement | null} ignoreInputEl
- * @property {HTMLTextAreaElement | null} wordsEl
- * @property {boolean} batchRunning
- * @property {boolean} batchCancelled
- * @property {boolean} revertRunning
- * @property {boolean} chatChanged
- * @property {number} chatEpoch
- * @property {typeof context} context
- * @property {typeof settings} settings
- * @property {typeof trySave} trySave
- * @property {typeof reportError} reportError
- * @property {typeof loadedScorer} loadedScorer
- * @property {typeof setStatus} setStatus
- * @property {typeof errorToast} errorToast
- * @property {typeof renderMessage} renderMessage
- * @property {typeof editIgnore} editIgnore
- * @property {typeof refreshCounts} refreshCounts
- * @property {typeof syncIgnoreReplicas} syncIgnoreReplicas
- */
+/** @typedef {import('./src/core/types.js').RedpenDeps} RedpenDeps */
 
 const KEY = 'redpen'
 const TRANSFORMERS = './3rdparty/transformers-4.3.2/transformers.js'
 const INITIAL = Object.freeze({ enabled: true, ...DEFAULTS })
 const context = () => globalThis.SillyTavern.getContext()
 
+/** @returns {import('./src/core/types.js').Settings} */
 function settings() {
   const store = context().extensionSettings
   let current = store[KEY]
@@ -74,21 +36,10 @@ function settings() {
   // stored opt-out from the old toggles cannot strand the setting.
   merged.cutSentences = true
   merged.cutTails = true
-  return merged
+  return /** @type {import('./src/core/types.js').Settings} */ (merged)
 }
 
 let scorer
-let recutBusy = false
-/** @type {ReturnType<typeof setTimeout> | undefined} */
-let recutTimer
-/** @type {ReturnType<typeof setTimeout> | undefined} */
-let saveTimer
-/** @type {Set<string>} */
-const recutQueued = new Set()
-/** @type {Set<number>} */
-const recutPinned = new Set()
-/** Set when a queued edit removed an ignore entry: hits then cannot identify targets. */
-let recutRestored = false
 
 /** @type {RedpenDeps} */
 const deps = {
@@ -202,290 +153,8 @@ function refreshCounts() {
   deps.restoreButton.disabled = restorable === 0
 }
 
-/** Live global ignore map on extension settings, created when absent.
- * @returns {IgnoreMap}
- */
-function globalIgnoreMap() {
-  const options = settings()
-  const stored = options.ignoreMap
-  if (!stored || typeof stored !== 'object' || Array.isArray(stored)) options.ignoreMap = {}
-  return options.ignoreMap
-}
-
-/** Live chat ignore map on chat metadata, created when absent.
- * @returns {IgnoreMap}
- */
-function chatIgnoreMap() {
-  const host = context()
-  host.chatMetadata ??= {}
-  host.chatMetadata.redpen ??= {}
-  const stored = host.chatMetadata.redpen.ignore
-  if (!stored || typeof stored !== 'object' || Array.isArray(stored))
-    host.chatMetadata.redpen.ignore = {}
-  return host.chatMetadata.redpen.ignore
-}
-
-/** @param {IgnoreMap} merged */
-function writeIgnoreReplicas(merged) {
-  settings().ignoreMap = mergeIgnore(merged, null)
-  const host = context()
-  host.chatMetadata ??= {}
-  host.chatMetadata.redpen ??= {}
-  host.chatMetadata.redpen.ignore = mergeIgnore(merged, null)
-}
-
-/**
- * Structural equality of two ignore maps: same keys, same `gone`/`ts`
- * stamps, in any key order. Comparing `JSON.stringify` output would call
- * converged replicas unequal whenever their stored key order differs,
- * re-saving both stores on every chat switch for no change.
- * @param {IgnoreMap | null | undefined} a
- * @param {IgnoreMap | null | undefined} b
- * @returns {boolean}
- */
-function sameIgnoreMap(a, b) {
-  const left = a ?? {}
-  const right = b ?? {}
-  const keys = Object.keys(left)
-  if (keys.length !== Object.keys(right).length) return false
-  return keys.every((key) => {
-    const heldLeft = left[key]
-    const heldRight = right[key]
-    return (
-      heldLeft !== undefined &&
-      heldRight !== undefined &&
-      heldLeft.gone === heldRight.gone &&
-      heldLeft.ts === heldRight.ts
-    )
-  })
-}
-
-/**
- * Converge the global and chat ignore replicas: merge into one map, write it
- * back to both replicas only when one differs, then refresh the effective
- * keys the scorch lane reads from settings. Convergence writes in memory and
- * debounces the global settings only; the chat replica persists on the next
- * host save (an explicit `editIgnore` still saves the chat).
- * @returns {IgnoreMap}
- */
-function syncIgnoreReplicas() {
-  const merged = mergeIgnore(globalIgnoreMap(), chatIgnoreMap())
-  const options = settings()
-  if (!sameIgnoreMap(merged, options.ignoreMap) || !sameIgnoreMap(merged, chatIgnoreMap())) {
-    writeIgnoreReplicas(merged)
-    context().saveSettingsDebounced()
-  }
-  options.ignoredKeys = effectiveKeys(merged)
-  return merged
-}
-
-/**
- * Debounced chat save for ignore edits: rapid clicks on several ignore
- * rows coalesce into one `saveChat()` instead of one concurrent POST
- * per click.
- */
-function scheduleSave() {
-  clearTimeout(saveTimer)
-  saveTimer = setTimeout(() => {
-    saveTimer = undefined
-    void trySave()
-  }, 1000)
-}
-
-/**
- * Stamp one ignore entry into both replicas, refresh the effective keys,
- * persist both stores, and schedule a re-cut of recent messages that used
- * the entry.
- * @param {string} key
- * @param {boolean} gone
- * @param {number} [messageIndex] Cuts-popup message to re-cut even outside the recent window.
- */
-function editIgnore(key, gone, messageIndex) {
-  const merged = stampEntry(syncIgnoreReplicas(), key, gone)
-  writeIgnoreReplicas(merged)
-  settings().ignoredKeys = effectiveKeys(merged)
-  context().saveSettingsDebounced()
-  scheduleSave()
-  scheduleRecut([key], gone, messageIndex)
-}
-/**
- * Popup message index stamped on an Ignore button, or undefined when the
- * button carries none (or a malformed one).
- * @param {HTMLButtonElement} button
- * @returns {number | undefined}
- */
-function pinnedMesid(button) {
-  const pinned = Number(button.dataset.redpenIgnoreMesid)
-  return Number.isInteger(pinned) && pinned >= 0 ? pinned : undefined
-}
-
-/**
- * @param {Iterable<string>} changedKeys
- * @param {boolean} [restored] an entry was removed from the ignore list
- * @param {number} [messageIndex] cuts-popup message to pin for immediate re-cut
- */
-function scheduleRecut(changedKeys, restored = false, messageIndex = undefined) {
-  for (const key of changedKeys) recutQueued.add(key)
-  if (messageIndex !== undefined) recutPinned.add(messageIndex)
-  if (restored) recutRestored = true
-  clearTimeout(recutTimer)
-  recutTimer = setTimeout(() => {
-    recutTimer = undefined
-    void recutRecent()
-  }, 1000)
-}
-
-/**
- * Run `step` over `items` one at a time, in order, stopping when a step
- * returns `'abort'`.
- * @template T
- * @param {T[]} items
- * @param {(item: T) => Promise<'abort' | void>} step
- * @param {number} [at]
- * @returns {Promise<void>}
- */
-async function runSequentially(items, step, at = 0) {
-  if (at >= items.length) return
-  if ((await step(items[at])) === 'abort') return
-  return runSequentially(items, step, at + 1)
-}
-
-/**
- * Drain queued ignore edits into re-cuts. Keys queued while a pass runs are
- * picked up by the drain recursion, so no edit is lost to the busy guard. The
- * snapshot batch is dropped, never requeued, when it fails or the chat
- * changes under it: re-arming it would toast an error every second forever,
- * and its keys belong to the previous chat. A failed batch is reported once;
- * the next ignore edit schedules a fresh pass.
- */
-async function recutRecent() {
-  if (recutBusy) return
-  recutBusy = true
-  try {
-    await drainRecutQueue()
-  } finally {
-    recutBusy = false
-  }
-}
-
-async function drainRecutQueue() {
-  if (recutQueued.size === 0) return
-  const epoch = deps.chatEpoch
-  const keys = [...recutQueued]
-  const restored = recutRestored
-  const pinned = [...recutPinned]
-  recutQueued.clear()
-  recutPinned.clear()
-  recutRestored = false
-  try {
-    await recutKeys(keys, epoch, restored, pinned)
-  } catch (error) {
-    reportError(
-      error,
-      'Redpen could not re-cut recent messages:',
-      'Redpen could not re-cut recent messages.',
-    )
-  }
-  return drainRecutQueue()
-}
-
-/**
- * Re-run recent recorded messages that used a changed entry — or, with
- * `restored`, every unchanged recorded message in the window, since a message
- * spared while the entry was ignored has no hit for it — from each recorded
- * original, under current settings. Pinned messages (the cuts-popup message
- * whose Ignore button was clicked) re-cut even outside the window.
- * @param {string[]} changedKeys
- * @param {number} epoch
- * @param {boolean} [restored]
- * @param {number[]} [pinned]
- */
-async function recutKeys(changedKeys, epoch, restored = false, pinned = []) {
-  const options = settings()
-  // Automatic re-cuts honor the master toggle, like onMessage; the explicit
-  // Cut whole chat / Restore buttons do not — `enabled` gates automatic work.
-  if (!options.enabled) return
-  const targets = recutTargets(context().chat, changedKeys, restored, 10, pinned)
-  if (targets.length === 0) return
-  const score = await loadedScorer()
-  if (epoch !== deps.chatEpoch) return
-  /** @type {{ index: number, message: ChatMessage }[]} */
-  const changed = []
-  /** @type {unknown} */
-  let failure
-  let failed = false
-  await runSequentially(targets, async (target) => {
-    let outcome
-    try {
-      outcome = await recutOne(target, score, options, epoch)
-    } catch (error) {
-      if (!failed) {
-        failure = error
-        failed = true
-      }
-      return 'abort'
-    }
-    if (outcome === 'abort') {
-      return 'abort'
-    }
-    if (outcome !== 'changed') return
-    changed.push({ index: target.index, message: target.message })
-    await new Promise((wake) => setTimeout(wake, 0))
-  })
-  if (epoch !== deps.chatEpoch) return
-  if (changed.length > 0) {
-    await finalize(
-      {
-        render: () => {
-          for (const { index, message } of changed) renderMessage(index, message)
-        },
-      },
-      deps,
-    )
-  }
-  if (failed) throw failure
-}
-
-/**
- * Re-cut one target through a scratch message, so a scorer failure or a
- * mid-run edit or swipe discards the result instead of overwriting the live
- * message. The live message and its record are replaced only when the
- * re-cut text differs.
- * @param {{ index: number, message: ChatMessage, record: HistoryRecord }} target
- * @param {Awaited<ReturnType<typeof loadedScorer>>} score
- * @param {ReturnType<typeof settings>} options
- * @param {number} epoch
- * @returns {Promise<'changed' | 'skip' | 'abort'>}
- */
-async function recutOne({ index, message, record }, score, options, epoch) {
-  if (epoch !== deps.chatEpoch) return 'abort'
-  if (context().chat[index] !== message) return 'skip'
-  if (message.mes !== record.result) return 'skip'
-  const mesAtStart = message.mes
-  const swipeAtStart = swipeIndex(message)
-  const probe = { mes: record.original }
-  const status = await processMessage(
-    probe,
-    score,
-    options,
-    index,
-    undefined,
-    priorTexts(context().chat, index),
-  )
-  if (epoch !== deps.chatEpoch) return 'abort'
-  if (context().chat[index] !== message) return 'skip'
-  if (message.mes !== mesAtStart || swipeIndex(message) !== swipeAtStart) return 'skip'
-  if (status !== 'cut' && status !== 'clean') return 'skip'
-  if (probe.mes === mesAtStart) return 'skip'
-  const fresh = recordOf(probe)
-  if (!fresh) return 'skip'
-  message.mes = probe.mes
-  if (swipeAtStart >= 0 && message.swipes) message.swipes[swipeAtStart] = probe.mes
-  writeRecord(message, fresh)
-  return 'changed'
-}
-
 async function init() {
+  configureIgnoreLifecycle(deps)
   const { eventSource, eventTypes } = context()
   eventSource.on(eventTypes.MESSAGE_RECEIVED, (id, type) => onMessage(id, type, deps))
   for (const type of [eventTypes.CHARACTER_MESSAGE_RENDERED, eventTypes.USER_MESSAGE_RENDERED])
@@ -505,11 +174,7 @@ async function init() {
     deps.chatEpoch++
     // Queued ignore edits belong to the chat they were made in; a pass for
     // the previous chat must not run against this one's records.
-    recutQueued.clear()
-    recutPinned.clear()
-    recutRestored = false
-    clearTimeout(recutTimer)
-    recutTimer = undefined
+    clearRecutQueue()
     // A pending debounced save survives the switch: `syncIgnoreReplicas`
     // below writes the merged replicas into this chat, and its fire
     // persists them instead of saving the previous chat stale.

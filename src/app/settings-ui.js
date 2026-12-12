@@ -1,8 +1,9 @@
 // @ts-strict
 // Settings drawer: panel fetch, input bindings, and button wiring. Host
-// access and shared state arrive through the deps object index.js owns.
+// access and shared state arrive through the deps object the host entry
+// owns.
 
-/** @typedef {import('../../index.js').RedpenDeps} RedpenDeps */
+/** @typedef {import('../core/types.js').RedpenDeps} RedpenDeps */
 
 import { PACKS } from '../lists/lists.js'
 import { exportDebug, openBuiltinList, runBatch, runRevertAll } from './message-pipeline.js'

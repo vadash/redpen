@@ -56,7 +56,10 @@ function onMessageDeps(chat) {
     revertRunning: false,
     chatChanged: false,
     chatEpoch: 1,
-    context: () => ({ chat }),
+    context: () =>
+      /** @type {ReturnType<Parameters<typeof onMessage>[2]['context']>} */ (
+        /** @type {unknown} */ ({ chat })
+      ),
     settings: () => ({ ...settings, enabled: true }),
     loadedScorer: async () => scorer(['Her breath hitches', 'jaw tight'], 0.999),
     setStatus: () => undefined,
@@ -114,7 +117,10 @@ test('runBatch saves earlier cuts and reports the stop when a later message hits
     exportButton: null,
     restoreButton: null,
     ticsEl: null,
-    context: () => ({ chat }),
+    context: () =>
+      /** @type {ReturnType<Parameters<typeof onMessage>[2]['context']>} */ (
+        /** @type {unknown} */ ({ chat })
+      ),
     settings: () => settings,
     loadedScorer: async () => assetScorer('Boom'),
     setStatus: (/** @type {string} */ text) => statuses.push(text),
@@ -178,7 +184,10 @@ test('runBatch stopped toast says nothing was saved when the chat changed during
     exportButton: null,
     restoreButton: null,
     ticsEl: null,
-    context: () => ({ chat }),
+    context: () =>
+      /** @type {ReturnType<Parameters<typeof onMessage>[2]['context']>} */ (
+        /** @type {unknown} */ ({ chat })
+      ),
     settings: () => settings,
     loadedScorer: async () => score,
     setStatus: (/** @type {string} */ text) => statuses.push(text),

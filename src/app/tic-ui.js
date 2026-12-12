@@ -1,9 +1,9 @@
 // @ts-strict
 // Repeated-phrase (tic) list and ignore-list UI. Host access and shared
-// state arrive through the deps object index.js owns; the busy flag,
+// state arrive through the deps object the host entry owns; the busy flag,
 // refresh timer, and refresh sequence are private to this module.
 
-/** @typedef {import('../../index.js').RedpenDeps} RedpenDeps */
+/** @typedef {import('../core/types.js').RedpenDeps} RedpenDeps */
 
 import { patternKey, wordKey } from '../core/ignore-store.js'
 import { effectiveOpaqueTags, regexOf, splitList, tieredBuiltinWords } from '../lists/lists.js'
