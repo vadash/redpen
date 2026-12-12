@@ -18,11 +18,13 @@ import { fakeUdParse, scorer } from '../scorer.js'
 
 function trackingScorer(calls) {
   const base = scorer(['Her breath hitches', 'jaw tight'])
-  return (text) => {
+  const wrapped = (text) => {
     calls.push(text)
     if (text.includes('Boom')) throw new Error('model down')
     return base(text)
   }
+  wrapped.udParse = base.udParse
+  return wrapped
 }
 
 const PARSE_EXPLODED = /parse exploded/u
@@ -199,6 +201,7 @@ test('a clean record re-scans when the threshold lowers, but not under the same 
     calls.push(text)
     return score(text)
   }
+  counting.udParse = score.udParse
   assert.equal(await processMessage(message, counting, strict, 1), 'recorded')
   assert.deepEqual(calls, [])
   assert.equal(await processMessage(message, score, { ...settings, threshold: 0.9 }, 1), 'cut')
@@ -246,6 +249,7 @@ test('a swipe or edit during scoring discards the result', async () => {
     }
     return base(text)
   }
+  swapping.udParse = base.udParse
   assert.equal(await processMessage(swiped, swapping, settings, 1), 'recorded')
   assert.equal(swiped.mes, fresh)
   assert.deepEqual(swiped.swipes, [worked, fresh])
@@ -263,6 +267,7 @@ test('a swipe or edit during scoring discards the result', async () => {
     }
     return base(text)
   }
+  editing.udParse = base.udParse
   assert.equal(await processMessage(edited, editing, settings, 1), 'recorded')
   assert.equal(edited.mes, editedText)
   assert.equal(edited.swipes[0], editedText)
