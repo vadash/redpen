@@ -525,7 +525,18 @@ test('a remnant with one content word removes the whole sentence', async () => {
 test('a line-leading field label is never scorched', async () => {
   assert.equal(
     (await scorch('Evidence: legal claim stands.', { customWords: 'evidence|legal' })).text,
-    'Evidence: claim stands.',
+    'Evidence: legal claim stands.',
+  )
+})
+
+test('a field label cannot prop up a partial remnant', async () => {
+  assert.equal(
+    (
+      await scorch('He nods there.\nStatus: legal pending again.\nShe waits there.', {
+        customWords: 'legal',
+      })
+    ).text,
+    'He nods there.\nShe waits there.',
   )
 })
 

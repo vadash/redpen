@@ -186,6 +186,19 @@ function segmentsIn(context, start, end) {
 }
 
 /**
+ * A label outside an opaque block is removed with a whole cut, so it
+ * cannot count as kept text toward the floors. A label inside one is
+ * a HUD key and survives, so it keeps counting.
+ * @param {ScorchContext} context
+ * @param {number} start
+ * @param {number} end
+ * @returns {boolean}
+ */
+function nonOpaqueLabel(context, start, end) {
+  return insideRanges(context.labels, start, end) && !insideRanges(context.opaqueRanges, start, end)
+}
+
+/**
  * What cutting removed from range leaves, counted once for every
  * viability rule: kept pieces, kept content, removed share against
  * fallback. Density counts merged segments, not pieces, because
@@ -196,9 +209,13 @@ function segmentsIn(context, start, end) {
  * @returns {Remnant}
  */
 function remnant(range, context, removed) {
-  const inside = piecesIn(context, range.start, range.end)
+  const inside = piecesIn(context, range.start, range.end).filter(
+    (piece) => !nonOpaqueLabel(context, piece.start, piece.end),
+  )
   const removedPieces = inside.filter((piece) => removedBy(piece, removed)).length
-  const segments = segmentsIn(context, range.start, range.end)
+  const segments = segmentsIn(context, range.start, range.end).filter(
+    (segment) => !nonOpaqueLabel(context, segment.start, segment.end),
+  )
   const removedSet = new Set(segments.filter((segment) => removedBy(segment, removed)))
   const fraction = segments.length > 0 ? removedSet.size / segments.length : 0
   return {
@@ -252,7 +269,8 @@ function trimsCommaClause(sentence, context, inSentence) {
     if (!isCommaLed(context, match, inSentence) && !closingQuoteComma(sentence, context, match))
       continue
     const before = segmentsIn(context, sentence.start, match.start).filter(
-      (segment) => !removedBy(segment, inSentence),
+      (segment) =>
+        !removedBy(segment, inSentence) && !nonOpaqueLabel(context, segment.start, segment.end),
     )
     if (before.length < MIN_WORDS_KEPT) continue
     if (before.filter((segment) => !isStopWord(segment.text)).length < MIN_CONTENT_WORDS_KEPT)
