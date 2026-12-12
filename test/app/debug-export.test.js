@@ -612,6 +612,38 @@ test('remainder: whole quote cut previews the capitalised attribution', () => {
   assert.ok(doc.includes('→ "She snapped at him loudly."'))
 })
 
+test('remainder: whole quote cut does not preview the following sentence', () => {
+  const original = `He nods first. "That's illegal!" The fifties lie scattered on the floorboards.`
+  const span = [15, 32]
+  const doc = exportWith([
+    item(0, 0, {
+      original,
+      result: '',
+      spans: [span],
+      cuts: [
+        {
+          kind: 'scorch',
+          removed: '"That\'s illegal!"',
+          span,
+          why: {
+            hits: [
+              {
+                text: "That's illegal",
+                source: 'word',
+                entry: "word:that's illegal",
+                pack: 'custom',
+              },
+            ],
+            verdict: 'whole',
+            guards: [],
+          },
+        },
+      ],
+    }),
+  ])
+  assert.equal(doc.includes('→'), false)
+})
+
 test('remainder: reply-edge punctuation follows clean', () => {
   const original = 'Alpha bravo, charlie delta.'
   const headDoc = exportWith([

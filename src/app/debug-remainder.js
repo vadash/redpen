@@ -9,7 +9,7 @@ import {
   quoteOpensSentence,
 } from '../cut/cut-capitalise.js'
 import { parityClosingQuotes, scrubFragmentText } from '../cut/cut-cleanup.js'
-import { trailingQuote } from '../cut/cut-text.js'
+import { lowercaseAfter, trailingQuote } from '../cut/cut-text.js'
 import { ANY_WHITESPACE } from '../cut/cut-tidy.js'
 import { BR_SENTINEL, overlapsSentence, sliceWalk } from './debug-stream.js'
 
@@ -132,6 +132,7 @@ function remainderOf(original, found, pieces, span, numbered, spans, attribution
     const inTag = tagRanges.some(([start, end]) => start <= at && at < end)
     if (!inTag && !ANY_WHITESPACE.test(char) && char !== '*' && char !== '_') return cleaned
   }
+  if (lowercaseAfter(original, quoteEnd, { spaced: true }) < 0) return cleaned
   return capitaliseSliceOpening(
     sentenceSurvivor(original, next, pieces, tagRanges, numbered, spans).text,
     { attribution: true },
