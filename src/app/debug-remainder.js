@@ -28,6 +28,8 @@ const EMPHASIS_BOUNDARY_BEFORE = /[.!?…[,;:]/u
 const LEADING_EDGE_PUNCT = /^[,;:][ \t]*/u
 const QUOTED_COMMA_END = /[,;]+([”’»"])[ \t]*$/u
 const TRAILING_COMMAS = /[,;]+$/u
+const CLOSING_QUOTE_CHARS = new Set(['"', '”', '’', '»'])
+const SENTENCE_TERMINAL = /[.!?…—–]["”’»]?$/u
 
 /**
  * Live seam scrub on slice text. Straight quotes pair over the slice.
@@ -73,6 +75,34 @@ function stripUnpairedMarker(text, marker) {
       out = rest.trimEnd()
   }
   return out
+}
+
+/**
+ * Closing quote just past a cut that crosses this sentence's end.
+ * @param {string} original
+ * @param {number} end
+ * @param {ReadonlyArray<Range>} omit
+ * @returns {number}
+ */
+function crossedQuoteAt(original, end, omit) {
+  let at = -1
+  for (const [start, rangeEnd] of omit) {
+    if (start >= end || rangeEnd <= end) continue
+    at = Math.max(at, rangeEnd)
+  }
+  if (at < 0 || !CLOSING_QUOTE_CHARS.has(original[at] ?? '')) return -1
+  if (original[at] === '"' && !parityClosingQuotes(original).has(at)) return -1
+  return at
+}
+
+/**
+ * @param {string} text
+ * @param {string} quote
+ * @returns {string}
+ */
+function sealQuote(text, quote) {
+  const body = text.replace(TRAILING_COMMAS, '')
+  return `${SENTENCE_TERMINAL.test(body) ? body : `${body}.`}${quote}`
 }
 
 /**
@@ -177,7 +207,9 @@ function sentenceSurvivor(original, cand, pieces, tagRanges, numbered, spans) {
     omit,
     tagRanges,
   )
-  return { text: cleaned, omit }
+  const quoteAt = crossedQuoteAt(original, end, omit)
+  const text = cleaned === '' || quoteAt < 0 ? cleaned : sealQuote(cleaned, original[quoteAt])
+  return { text, omit }
 }
 
 /**
@@ -219,7 +251,10 @@ function applyRemainderEdges(cleaned, original, start, end, omit, tagRanges) {
         rangeStart > lastVisible || (rangeStart > commaAt && rangeEnd <= lastVisible),
     )
     if ((prevChar === ',' || prevChar === ';') && orphaned)
-      out = out.replace(QUOTED_COMMA_END, '$1')
+      out = out.replace(QUOTED_COMMA_END, (_whole, quote, offset) => {
+        const head = out.slice(0, offset).trimEnd()
+        return `${SENTENCE_TERMINAL.test(head) ? '' : '.'}${quote}`
+      })
   }
   if (
     (lastChar === ',' || lastChar === ';') &&

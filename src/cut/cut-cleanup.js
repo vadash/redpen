@@ -24,6 +24,10 @@ const TRAILING_QUOTED_COMMA = /[,;]+([”’»"])$/u
 const SPACE_OR_MARKER = /[\s*_]/u
 const SENTENCE_START = /[\p{Lu}\d“"«'‘’.\-—–[(…]/u
 const FRAGMENT_TRAILING_QUOTED_COMMA = /[,;]+[ \t]*([”’»"])([ \t\n]*)$/u
+const SEAM_LEADING_NEWLINE = /(\n+)[,;:][ \t]*/gu
+const SEAM_LEADING_TERMINAL = /([.!?…][”’»"]?)[,;:][ \t]*/gu
+const TERMINAL_END = /[.!?…—–]["”’»]?$/u
+const OUTSIDE_TERMINAL = /^\s*[.!?…]/u
 const OPEN_PREV = /[\s([{"'“«\-—–]/u
 const CLOSE_NEXT = /[\s.,;:!?…)}\]"”»]/u
 const CLAUSE_PUNCT = /[,.;:!?…]/u
@@ -101,6 +105,31 @@ function scrubFragmentText(
     .replace(/,([”’»"])\s*([.!?])/gu, '$1$2')
   if (collapseSpaces) out = out.replace(/[ \t]+\n/gu, '\n')
   return out
+}
+
+/**
+ * @param {string} before
+ * @param {string} quote
+ * @returns {string}
+ */
+function sealedQuote(before, quote, after = '') {
+  const punctuated = TERMINAL_END.test(before.trimEnd()) || OUTSIDE_TERMINAL.test(after)
+  return punctuated ? quote : `.${quote}`
+}
+
+/**
+ * @param {string} out
+ * @param {number} start
+ * @param {(from: number, to: number) => boolean} atCut
+ */
+function scrubSeamPunctuation(out, start, atCut) {
+  return out
+    .replace(SEAM_LEADING_NEWLINE, (whole, newlines, offset) =>
+      atCut(start + offset, start + offset + whole.length) ? newlines : whole,
+    )
+    .replace(SEAM_LEADING_TERMINAL, (whole, terminal, offset) =>
+      atCut(start + offset, start + offset + whole.length) ? `${terminal} ` : whole,
+    )
 }
 
 /**
@@ -212,18 +241,28 @@ function clean(text, opaqueTags = [], scorchOpaque = false, cutPoints = []) {
     let out = fragment.replace(
       /,[ \t]*([”’»"])(\s+)(?=[*_]*[\p{Lu}\d“"«'‘’.\-—–[(…])/gu,
       (whole, quote, spaces, offset) =>
-        atCut(start + offset, start + offset + whole.length) ? `${quote}${spaces}` : whole,
+        atCut(start + offset, start + offset + whole.length)
+          ? `${sealedQuote(fragment.slice(0, offset), quote, fragment.slice(offset + whole.length))}${spaces}`
+          : whole,
     )
     out = scrubFragmentText(out, closingStraight, start)
     if (start === 0) out = out.replace(LEADING_BLANK, '').replace(LEADING_PUNCTUATION, '')
+    out = scrubSeamPunctuation(out, start, atCut)
     if (end === text.length) {
       out = out.replace(TRAILING_BLANK, '')
-      if (orphanAtEnd) out = out.replace(TRAILING_QUOTED_COMMA, '$1')
+      if (orphanAtEnd)
+        out = out.replace(TRAILING_QUOTED_COMMA, (_whole, quote, offset) =>
+          sealedQuote(out.slice(0, offset), quote),
+        )
       out = out.replace(TRAILING_COMMA_SEMICOLON, '').replace(TRAILING_BLANK, '')
     }
     if (end < text.length && (orphanAtEnd || nothingAfter(end)) && nextIsSentence(end)) {
       const trailing = FRAGMENT_TRAILING_QUOTED_COMMA.exec(out)
-      if (trailing) out = out.slice(0, trailing.index) + trailing[1] + trailing[2]
+      if (trailing)
+        out =
+          out.slice(0, trailing.index) +
+          sealedQuote(out.slice(0, trailing.index), trailing[1]) +
+          trailing[2]
     }
     return out
   }
@@ -238,7 +277,11 @@ function clean(text, opaqueTags = [], scorchOpaque = false, cutPoints = []) {
     const last = list.at(-1)
     if (!last || last.to !== to) return list
     const trailing = FRAGMENT_TRAILING_QUOTED_COMMA.exec(last.out)
-    if (trailing) last.out = last.out.slice(0, trailing.index) + trailing[1] + trailing[2]
+    if (trailing)
+      last.out =
+        last.out.slice(0, trailing.index) +
+        sealedQuote(last.out.slice(0, trailing.index), trailing[1]) +
+        trailing[2]
     return list
   }
 

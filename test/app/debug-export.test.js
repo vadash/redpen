@@ -479,7 +479,7 @@ test('remainder: sentence cut previews the cleaned survivor fragment', () => {
       ],
     }),
   ])
-  assert.ok(doc.includes('→ ""I\'m fine""'))
+  assert.ok(doc.includes('→ ""I\'m fine.""'))
 })
 
 test('remainder: lone orphaned emphasis closer previews nothing', () => {
@@ -528,7 +528,7 @@ test('remainder: whole cut in a multi-sentence quote omits a lone surviving quot
   assert.equal(doc.includes('→'), false)
 })
 
-test('remainder: a cut sealing a quote previews no dangling quoted comma', () => {
+test('remainder: a cut sealing a quote previews the sealed quote', () => {
   const original = `"I'll talk, don't take the hand, okay. Okay okay." She waits there quietly.`
   const removed = 'okay. Okay okay.'
   const doc = exportWith([
@@ -550,7 +550,7 @@ test('remainder: a cut sealing a quote previews no dangling quoted comma', () =>
       ],
     }),
   ])
-  assert.ok(doc.includes('→ ""I\'ll talk, don\'t take the hand"\n'), doc)
+  assert.ok(doc.includes('→ ""I\'ll talk, don\'t take the hand.""\n'), doc)
   assert.equal(doc.includes('hand,"'), false)
 })
 

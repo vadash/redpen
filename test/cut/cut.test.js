@@ -24,35 +24,35 @@ test('settings fingerprint covers every default and normalizes list spellings', 
 test('cut trailing narration leaves no orphaned comma inside the closing quote', async () => {
   const text = `"I'm fine," her breath hitched in her chest.`
   const result = await modelRun(text, ['her breath hitched in her chest'])
-  assert.equal(result.text, `"I'm fine"`)
+  assert.equal(result.text, `"I'm fine."`)
 })
 
 test('orphaned comma before a kept capitalised sentence is dropped', async () => {
   const text = `"I'm fine," her breath hitched. She left the room.`
   const result = await modelRun(text, ['her breath hitched'])
-  assert.equal(result.text, `"I'm fine" She left the room.`)
+  assert.equal(result.text, `"I'm fine." She left the room.`)
 })
 
 test('orphaned comma before an emphasised, quoted, digit-led, or tagged sentence is dropped', async () => {
   const cases = [
-    [`"I'm fine," her breath hitched. *He left the room.*`, `"I'm fine" *He left the room.*`],
+    [`"I'm fine," her breath hitched. *He left the room.*`, `"I'm fine." *He left the room.*`],
     [
       `"I'm fine," her breath hitched. "Wait for me," she called out today.`,
-      `"I'm fine" "Wait for me," she called out today.`,
+      `"I'm fine." "Wait for me," she called out today.`,
     ],
     [
       `"I'm fine," her breath hitched.\n\n3 days passed quietly by.`,
-      `"I'm fine"\n\n3 days passed quietly by.`,
+      `"I'm fine."\n\n3 days passed quietly by.`,
     ],
     [
       `"I'm fine," her breath hitched. <i>He left the room.</i>`,
-      `"I'm fine" <i>He left the room.</i>`,
+      `"I'm fine." <i>He left the room.</i>`,
     ],
     [
       `"I'm fine," her breath hitched. 'Come on.' She waits there today.`,
-      `"I'm fine" 'Come on.' She waits there today.`,
+      `"I'm fine." 'Come on.' She waits there today.`,
     ],
-    [`"I'm fine," her breath hitched badly. [She turned away.]`, `"I'm fine" [She turned away.]`],
+    [`"I'm fine," her breath hitched badly. [She turned away.]`, `"I'm fine." [She turned away.]`],
   ]
   for (const [text, expected] of cases) {
     assert.equal((await modelRun(text, ['her breath hitched'])).text, expected, text)
@@ -69,12 +69,12 @@ test('a cut sealing a quote strips its seam-joined trailing comma mid-reply, an 
         opts,
       )
     ).text,
-    `"I'll talk, don't take the hand"\n\nShe waits there quietly today.`,
+    `"I'll talk, don't take the hand."\n\nShe waits there quietly today.`,
   )
   assert.equal(
     (await scorch(`"I'll talk, don't take the hand, ${cut}" She waits there quietly today.`, opts))
       .text,
-    `"I'll talk, don't take the hand" She waits there quietly today.`,
+    `"I'll talk, don't take the hand." She waits there quietly today.`,
   )
   assert.equal(
     (await scorch(`"I'll talk, don't take the hand, ${cut}" she whispered quietly today.`, opts))
@@ -83,7 +83,7 @@ test('a cut sealing a quote strips its seam-joined trailing comma mid-reply, an 
   )
   assert.equal(
     (await scorch(`"I'll talk, don't take the hand, ${cut}"`, opts)).text,
-    `"I'll talk, don't take the hand"`,
+    `"I'll talk, don't take the hand."`,
   )
 })
 
@@ -103,7 +103,7 @@ test('orphaned comma inside a closing tag at the reply end is dropped, a tagged 
   const lead = 'She filed the paper, heart hammering wildly in her chest. '
   assert.equal(
     (await modelRun(`${lead}<em>"I'm fine,"</em>`, hot)).text,
-    `She filed the paper. <em>"I'm fine"</em>`,
+    `She filed the paper. <em>"I'm fine."</em>`,
   )
   assert.equal(
     (await modelRun(`${lead}<em>"I'm fine,"</em> she whispered quietly.`, hot)).text,
@@ -121,6 +121,28 @@ test('a cut elsewhere keeps the comma in normal dialogue', async () => {
   assert.equal(
     (await scorch(yes, { customWords: 'illegal' })).text,
     '"Yes," I agreed with her today. The clause binds them today now.',
+  )
+})
+
+test('a cut removing a sentence-opening word leaves no orphaned leading comma', async () => {
+  const opts = { customWords: ['word'] }
+  assert.equal(
+    (
+      await scorch(
+        'She waits for him.\n\nWord, she arched her back, gasping softly into the dark.',
+        opts,
+      )
+    ).text,
+    'She waits for him.\n\nShe arched her back, gasping softly into the dark.',
+  )
+  assert.equal(
+    (
+      await scorch(
+        'She waits for him. Word, she arched her back, gasping softly into the dark today.',
+        opts,
+      )
+    ).text,
+    'She waits for him. She arched her back, gasping softly into the dark today.',
   )
 })
 
