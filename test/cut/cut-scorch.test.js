@@ -1483,6 +1483,18 @@ test('a post-comma coordinator tail trims instead of promoting', async () => {
   assert.equal(cuts[0]?.removed, ', and her fingers curl above knotted cords nearby')
 })
 
+test('a post-comma tail inside a quote stops at the quote punctuation, not its attribution', async () => {
+  const { text, cuts } = await scorch(
+    'He nods. "She works late, filed without looking up." he muttered.',
+    { customWords: 'filed' },
+  )
+  assert.equal(text, 'He nods. "She works late." he muttered.')
+  assert.deepEqual(
+    cuts.map((cut) => cut.removed),
+    [', filed without looking up'],
+  )
+})
+
 test('a comma-led breath clause trims instead of taking the main clause', async () => {
   const defaults = { useDefaultWords: true, customWords: '' }
   assert.equal(

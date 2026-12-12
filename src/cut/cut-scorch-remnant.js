@@ -27,6 +27,7 @@ import {
 import { arcRule } from '../scorch/ud-arcs.js'
 
 const SEGMENT_BOUNDARY = /[,;]/u
+const QUOTE_CLAUSE_BOUNDARY = /[,;.!?…]/u
 const QUOTE_END_PUNCTUATION = /[.!?,…]/u
 
 const ALL_BLANK = /^\s*$/u
@@ -74,6 +75,8 @@ function isCommaLed(context, match, inSentence = []) {
 
 /**
  * End of the comma clause at `match`: next `,`/`;`, else the last word.
+ * A match inside a quote stops at the quote's own sentence punctuation,
+ * so a fused attribution after the closing mark never joins the cut.
  * @param {ScorchContext} context
  * @param {Sentence} sentence
  * @param {Match} match
@@ -82,11 +85,17 @@ function isCommaLed(context, match, inSentence = []) {
 function trailingClauseEnd(context, sentence, match) {
   const { masked, found } = context
   const { end: matchEnd } = match
-  const boundary = masked.slice(matchEnd, sentence.end).search(SEGMENT_BOUNDARY)
+  const quote = context.quotes.find(
+    ([quoteStart, quoteEnd]) => quoteStart <= match.start && match.end <= quoteEnd,
+  )
+  const ceiling = quote ? quote[1] - 1 : sentence.end
+  const boundary = masked
+    .slice(matchEnd, ceiling)
+    .search(quote ? QUOTE_CLAUSE_BOUNDARY : SEGMENT_BOUNDARY)
   if (boundary >= 0) return matchEnd + boundary
   let end = matchEnd
   for (const piece of found) {
-    if (piece.start >= matchEnd && piece.end <= sentence.end) end = Math.max(end, piece.end)
+    if (piece.start >= matchEnd && piece.end <= ceiling) end = Math.max(end, piece.end)
   }
   return end
 }
