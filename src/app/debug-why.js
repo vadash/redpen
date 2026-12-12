@@ -1,0 +1,319 @@
+// @ts-strict
+
+// Why lines and the tally behind the export summary: one line per cut
+// in C# order, each with its remainder preview where one survives.
+
+import { regexOf } from '../lists/lists.js'
+import { WORD_CHAR } from './debug-stream.js'
+import { remainderOf } from './debug-remainder.js'
+
+/** @typedef {import('../core/types.js').WhyHit} WhyHit */
+/** @typedef {import('../core/types.js').ScorchWhy} ScorchWhy */
+/** @typedef {import('./debug-export-types.js').NumberedCut} NumberedCut */
+/** @typedef {import('./debug-export-types.js').HudTag} HudTag */
+/** @typedef {import('./debug-export-types.js').PreparedReply} PreparedReply */
+/** @typedef {import('./debug-export-types.js').Tally} Tally */
+
+const ENTRY_PREFIX = /^(?:word|lemma):/u
+
+/**
+ * Short excerpt of a prior reply around the first occurrence of the hit
+ * (`hit.text`, then the bare word/lemma entry; a `pattern:` entry falls
+ * back to its compiled regex, since the prior may word the same pattern
+ * differently), tags stripped. Empty
+ * when no prior original is available or neither needle appears, so a
+ * repeat attribution can be checked against its source instead of
+ * naming a message the document may not contain.
+ * @param {string} prior
+ * @param {WhyHit} hit
+ * @returns {string}
+ */
+function priorSnippetOf(prior, hit) {
+  const plain = prior
+    .replace(/<[^>]*>/gu, ' ')
+    .replace(/\s+/gu, ' ')
+    .trim()
+  const needles = [hit.text, hit.entry?.replace(ENTRY_PREFIX, '')].filter(
+    (needle) => typeof needle === 'string' && needle.length > 0,
+  )
+  for (const needle of needles) {
+    if (typeof needle !== 'string') continue
+    const at = plain.toLowerCase().indexOf(needle.toLowerCase())
+    if (at < 0) continue
+    return snippetWindow(plain, at, needle.length)
+  }
+  if (hit.entry?.startsWith('pattern:')) {
+    const pattern = regexOf(hit.entry.slice('pattern:'.length), false)
+    const match = pattern?.exec(plain)
+    if (match) return snippetWindow(plain, match.index, match[0].length)
+  }
+  return ''
+}
+
+/**
+ * Word-snapped excerpt of `plain` around `[at, at + length)`, about 24
+ * characters of context each side, ellipsised where truncated.
+ * @param {string} plain
+ * @param {number} at
+ * @param {number} length
+ * @returns {string}
+ */
+function snippetWindow(plain, at, length) {
+  let start = Math.max(0, at - 24)
+  if (start > 0) {
+    const space = plain.indexOf(' ', start)
+    if (space >= 0 && space < at) start = space + 1
+  }
+  let end = Math.min(plain.length, at + length + 24)
+  if (end < plain.length) {
+    const space = plain.lastIndexOf(' ', end)
+    if (space > at + length) end = space
+  }
+  const body = plain.slice(start, end).replaceAll('"', '“')
+  return `${start > 0 ? '…' : ''}${body}${end < plain.length ? '…' : ''}`
+}
+
+/**
+ * @param {WhyHit} hit
+ * @param {ReadonlyMap<string, string>} dictionary Pattern entry to its Pn label.
+ * @param {ReadonlyArray<number>} [priorMessages] Message indexes of the priors window, oldest first; maps `repeatFrom` to a message.
+ * @param {ReadonlyArray<string | null>} [priorOriginals] Recorded originals parallel to `priorMessages`; a repeat hit appends the source excerpt found there.
+ * @returns {string}
+ */
+function hitText(hit, dictionary, priorMessages, priorOriginals) {
+  /** @type {string} */
+  let entry
+  if (hit.entry?.startsWith('pattern:')) {
+    const label = dictionary.get(hit.entry)
+    entry = label ? `pattern:${label}` : hit.entry
+  } else {
+    entry = hit.entry ?? hit.text
+  }
+  let head = ''
+  let source = ''
+  if (hit.repeatFrom !== undefined) {
+    const from = priorMessages?.[hit.repeatFrom]
+    const suffix = from !== undefined ? `@msg${from}` : `(from=${hit.repeatFrom})`
+    head = hit.pack ? `${hit.pack}/repeat${suffix}` : `/repeat${suffix}`
+    const prior = priorOriginals?.[hit.repeatFrom]
+    if (prior) {
+      const snippet = priorSnippetOf(prior, hit)
+      if (snippet) source = ` ← "${snippet}"`
+    }
+  } else if (hit.pack) head = hit.pack
+  return `${head ? `${head} ${entry}` : entry}${source}`
+}
+
+/**
+ * @param {string} guard
+ * @param {ScorchWhy | undefined} why
+ * @param {number} fallback Resolved scorch fallback for the fraction comparison.
+ * @returns {string}
+ */
+function guardText(guard, why, fallback) {
+  if (guard === 'fraction' && why?.fraction !== undefined) {
+    return `fraction=${why.fraction.toFixed(2)}≥${fallback.toFixed(2)}`
+  }
+  if (guard === 'below' && why?.keptPieces !== undefined && why?.keptContent !== undefined) {
+    return `below(kept=${why.keptPieces},content=${why.keptContent})`
+  }
+  return guard
+}
+
+/**
+ * @param {NumberedCut} cut
+ * @param {ReadonlyMap<string, string>} dictionary
+ * @param {number} fallback Resolved scorch fallback for guard rendering.
+ * @param {ReadonlyArray<number>} [priorMessages] Priors window message indexes for repeat rendering.
+ * @param {HudTag[]} [hudTags] Opaque tag ranges for the hud-capped guard.
+ * @param {ReadonlyArray<string | null>} [priorOriginals] Priors window originals for repeat source excerpts.
+ * @returns {string}
+ */
+function scorchLine(cut, dictionary, fallback, priorMessages, hudTags, priorOriginals) {
+  /** @type {string[]} */
+  const parts = [`C${cut.num}`, 'scorch']
+  if (cut.why?.verdict) parts.push(cut.why.verdict)
+  const hits = cut.hits
+    .map((hit) => hitText(hit, dictionary, priorMessages, priorOriginals))
+    .join(', ')
+  if (hits) parts.push(hits)
+  const guards = cut.why?.guards ?? []
+  if (guards.length > 0) {
+    const hudTag = hudTags?.find((tag) => tag.start <= cut.span[0] && cut.span[1] <= tag.end)
+    const rendered = guards.map((guard) =>
+      guard === 'hud-capped' && hudTag
+        ? `hud-capped(<${hudTag.name}>)`
+        : guardText(guard, cut.why, fallback),
+    )
+    parts.push(`guards: ${rendered.join(', ')}`)
+  }
+  return parts.join(' ')
+}
+
+/**
+ * @param {NumberedCut} cut
+ * @returns {string}
+ */
+function modelLine(cut) {
+  /** @type {string[]} */
+  const parts = [`C${cut.num}`, 'model', cut.kind]
+  if (cut.score !== undefined) parts.push(cut.score.toFixed(2))
+  return parts.join(' ')
+}
+
+/**
+ * One why line per cut in C# order, with the remainder line directly after
+ * a partial scorch or a head/tail/both model cut (always, even when the
+ * survivor is empty), and after a whole scorch or model sentence cut
+ * only when a word-bearing survivor remains — a cleaned fragment the
+ * stream still shows in pre-cleanup form (orphaned quote comma, capitalised
+ * attribution). A lone quote a multi-sentence quote keeps for its
+ * surviving sentences is not prose and previews nothing.
+ * @param {PreparedReply} reply
+ * @param {ReadonlyMap<string, string>} dictionary
+ * @param {number} fallback Resolved scorch fallback for guard rendering.
+ * @returns {string[]}
+ */
+function whyLinesOf(reply, dictionary, fallback) {
+  /** @type {string[]} */
+  const lines = []
+  for (const cut of reply.numbered) {
+    lines.push(
+      cut.kind === 'scorch'
+        ? scorchLine(
+            cut,
+            dictionary,
+            fallback,
+            reply.priorMessages,
+            reply.hudTags,
+            reply.priorOriginals,
+          )
+        : modelLine(cut),
+    )
+    const alwaysRemainder =
+      (cut.kind === 'scorch' && cut.why?.verdict === 'partial') ||
+      cut.kind === 'tail' ||
+      cut.kind === 'head' ||
+      cut.kind === 'both'
+    const wholeRemainder =
+      (cut.kind === 'scorch' && cut.why?.verdict === 'whole') || cut.kind === 'sentence'
+    if (!alwaysRemainder && !wholeRemainder) continue
+    const remainder = remainderOf(
+      reply.original,
+      reply.found,
+      reply.pieces,
+      cut.span,
+      reply.numbered,
+      reply.spans,
+      cut.kind === 'scorch',
+    )
+    if (remainder === null) continue
+    // A whole/sentence survivor with no word is quote punctuation a
+    // multi-sentence quote keeps for its other sentences (`→ """`),
+    // not surviving prose.
+    if (!alwaysRemainder && !WORD_CHAR.test(remainder)) continue
+    lines.push(`→ "${remainder}"`)
+  }
+  return lines
+}
+
+/**
+ * Keys of a count map in `order` first, then any remaining keys sorted.
+ * @param {ReadonlyMap<string, number>} counts
+ * @param {string[]} order
+ * @returns {string[]}
+ */
+function orderedKeys(counts, order) {
+  const known = order.filter((key) => counts.has(key))
+  const rest = [...counts.keys()].filter((key) => !order.includes(key)).sort()
+  return [...known, ...rest]
+}
+
+/**
+ * Counts joined in descending count order, ties by `order` position then
+ * name. With `includeAll`, every name in `order` appears even at zero.
+ * @param {ReadonlyMap<string, number>} counts
+ * @param {ReadonlyArray<string>} order
+ * @returns {string}
+ */
+function rankedCounts(counts, order, includeAll) {
+  const names = includeAll
+    ? [...order, ...[...counts.keys()].filter((key) => !order.includes(key))]
+    : [...counts.keys()]
+  const rank = (/** @type {string} */ key) => {
+    const at = order.indexOf(key)
+    return at < 0 ? order.length : at
+  }
+  return names
+    .sort(
+      (a, b) =>
+        (counts.get(b) ?? 0) - (counts.get(a) ?? 0) || rank(a) - rank(b) || a.localeCompare(b),
+    )
+    .map((key) => `${key}=${counts.get(key) ?? 0}`)
+    .join(' ')
+}
+
+/**
+ * @param {ReadonlyMap<string, number>} counts
+ * @param {string[]} order
+ * @returns {string}
+ */
+function countText(counts, order) {
+  return orderedKeys(counts, order)
+    .map((key) => `${key}=${counts.get(key)}`)
+    .join(' ')
+}
+
+/**
+ * @param {Tally} tally
+ * @param {NumberedCut} cut
+ * @param {Map<string, number>} patternCounts
+ */
+function tallyCut(tally, cut, patternCounts) {
+  tally.byKind.set(cut.kind, (tally.byKind.get(cut.kind) ?? 0) + 1)
+  if (cut.why?.verdict === 'whole') tally.whole++
+  else if (cut.why?.verdict === 'partial') tally.partial++
+  for (const guard of cut.why?.guards ?? []) {
+    tally.guardCounts.set(guard, (tally.guardCounts.get(guard) ?? 0) + 1)
+  }
+  if (cut.hits.some((hit) => hit.repeatFrom !== undefined)) tally.repeatGated++
+  /** @type {Set<string>} */
+  const packs = new Set()
+  for (const hit of cut.hits) if (hit.pack) packs.add(hit.pack)
+  for (const pack of packs) tally.packCounts.set(pack, (tally.packCounts.get(pack) ?? 0) + 1)
+  for (const hit of cut.hits) {
+    if (hit.entry?.startsWith('pattern:')) {
+      patternCounts.set(hit.entry, (patternCounts.get(hit.entry) ?? 0) + 1)
+    }
+  }
+}
+
+/**
+ * Summary counts and the pattern dictionary over prepared replies, in
+ * global C# order so dictionary labels follow first use.
+ * @param {PreparedReply[]} replies
+ * @returns {Tally}
+ */
+function tallyOf(replies) {
+  /** @type {Tally} */
+  const tally = {
+    dictionary: new Map(),
+    byKind: new Map(),
+    guardCounts: new Map(),
+    packCounts: new Map(),
+    whole: 0,
+    partial: 0,
+    repeatGated: 0,
+  }
+  /** @type {Map<string, number>} */
+  const patternCounts = new Map()
+  for (const reply of replies) {
+    for (const cut of reply.numbered) tallyCut(tally, cut, patternCounts)
+  }
+  for (const [entry, count] of patternCounts) {
+    if (count >= 2) tally.dictionary.set(entry, `P${tally.dictionary.size + 1}`)
+  }
+  return tally
+}
+
+export { countText, rankedCounts, tallyOf, whyLinesOf }
