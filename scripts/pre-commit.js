@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
 const biomeBin = join(root, 'node_modules', '@biomejs', 'biome', 'bin', 'biome')
 const tscBin = join(root, 'node_modules', 'typescript', 'bin', 'tsc')
+const runnerBin = join(root, 'scripts', 'check.mjs')
 const EXTENSIONS = ['.js', '.mjs', '.ts', '.json', '.css']
 
 function git(args) {
@@ -56,17 +57,16 @@ if (partial.length > 0) {
   process.exit(1)
 }
 
-if (!(existsSync(biomeBin) && existsSync(tscBin))) {
+if (!(existsSync(biomeBin) && existsSync(tscBin) && existsSync(runnerBin))) {
   fail('redpen: node_modules binaries missing; run npm install')
 }
 
 const fixable = staged.filter(
   (file) =>
-    // `3rdparty/` and `biome-hard/` are ignored by the main Biome config
-    // (biome.json); passing only ignored paths makes `biome check` fail
-    // with "No files were processed". `biome-hard/` gets its own pass below.
+    // `3rdparty/` is ignored by the main Biome config (biome.json);
+    // passing only ignored paths makes `biome check` fail
+    // with "No files were processed".
     !file.startsWith('3rdparty/') &&
-    !file.startsWith('biome-hard/') &&
     file !== 'test/reference.json' &&
     EXTENSIONS.some((ext) => file.endsWith(ext)),
 )
@@ -81,21 +81,7 @@ if (fixable.length > 0) {
   }
 }
 
-if (runNode(biomeBin, ['ci', '.']) !== 0) {
-  process.exit(1)
-}
-if (
-  runNode(biomeBin, [
-    'ci',
-    '--config-path=biome-hard',
-    '--diagnostic-level=error',
-    'src',
-    'index.js',
-  ]) !== 0
-) {
-  process.exit(1)
-}
-if (runNode(tscBin, ['--noEmit']) !== 0) {
+if (runNode(runnerBin, []) !== 0) {
   process.exit(1)
 }
 

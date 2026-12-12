@@ -1,0 +1,177 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { checkText } from '../scripts/check-comments.mjs'
+
+const find = (text, path, kind) => checkText(text, path).find((v) => v.kind === kind)
+const has = (text, path, kind) => find(text, path, kind) !== undefined
+const body = (n) => Array.from({ length: n }, (_, i) => `f(${i})`).join('\n')
+const fnText = (n) => `function f() {\n${body(n)}\n}\n`
+const bigCode = (chars) => `const s='${'a'.repeat(chars - 9)}'\n`
+
+test('worked example: codeChars 7000 allowance 2250, counted 2300 fails', () => {
+  const v = find(`// ${'a'.repeat(2300)}\n${bigCode(7000)}`, 'src/x.js', 'total')
+  assert.equal(v?.measured, 2300)
+  assert.equal(v?.cap, 2250)
+})
+
+test('worked example: codeChars 3000 allowance 1650 passes at 1650, fails at 1651', () => {
+  assert.equal(find(`// ${'a'.repeat(1650)}\n${bigCode(3000)}`, 'src/x.js', 'total'), undefined)
+  const v = find(`// ${'a'.repeat(1651)}\n${bigCode(3000)}`, 'src/x.js', 'total')
+  assert.equal(v?.measured, 1651)
+  assert.equal(v?.cap, 1650)
+})
+
+test('prose inside a function body is a placement violation', () => {
+  const v = find('function f() {\n// inside the body\nreturn 1\n}\n', 'src/x.js', 'placement')
+  assert.equal(v?.line, 2)
+})
+
+test('prose immediately above a function declaration passes', () => {
+  const text = 'const x = 1\n// explains f\nfunction f() {\nreturn 1\n}\n'
+  assert.equal(has(text, 'src/x.js', 'placement'), false)
+})
+
+test('prose above a module const is a placement violation', () => {
+  assert.equal(has('const x = 1\n// a note\nconst y = 2\n', 'src/x.js', 'placement'), true)
+})
+
+test('trailing prose is a placement violation', () => {
+  assert.equal(has('const x = 1 // trailing note\n', 'src/x.js', 'placement'), true)
+})
+
+test('directive inside a function body passes placement', () => {
+  const text = 'function f() {\n// biome-ignore lint/x: reason\nreturn 1\n}\n'
+  assert.equal(has(text, 'src/x.js', 'placement'), false)
+})
+
+test('@ts-strict passes', () => {
+  assert.deepEqual(checkText('// @ts-strict\nconst x = 1\n', 'src/x.js'), [])
+})
+
+test('pure-type above a const passes placement', () => {
+  const text = 'const x = 1\n/** @type {number} */\nconst y = 2\n'
+  assert.deepEqual(checkText(text, 'src/x.js'), [])
+})
+
+test('pure-type chars count toward the file total', () => {
+  const text = `/** @type {${'a'.repeat(1300)}} */\nconst x = 1\n`
+  const v = find(text, 'src/x.js', 'total')
+  assert.equal(v?.measured, 1315)
+  assert.equal(has(text, 'src/x.js', 'placement'), false)
+})
+
+test('exempt paths skip the total ratio', () => {
+  const text = `/** @type {${'a'.repeat(1300)}} */\nconst x = 1\n`
+  assert.equal(find(text, 'src/core/types.js', 'total'), undefined)
+  assert.equal(find(text, 'src/app/debug-export-types.js', 'total'), undefined)
+})
+
+test('function header prose 300 passes, 301 fails', () => {
+  const at = (n) => `const x = 1\n// ${'a'.repeat(n)}\nfunction f() {\nreturn 1\n}\n`
+  assert.equal(find(at(300), 'src/x.js', 'function-header'), undefined)
+  const v = find(at(301), 'src/x.js', 'function-header')
+  assert.equal(v?.measured, 301)
+  assert.equal(v?.cap, 300)
+})
+
+test('file header prose 400 passes, 401 fails', () => {
+  const at = (n) => `// ${'a'.repeat(n)}\nconst x = 1\n`
+  assert.equal(find(at(400), 'src/x.js', 'file-header'), undefined)
+  const v = find(at(401), 'src/x.js', 'file-header')
+  assert.equal(v?.measured, 401)
+  assert.equal(v?.cap, 400)
+})
+
+test('@param description in mixed JSDoc counts as function header prose', () => {
+  const text = `const x = 1\n/**\n * @param {string} name ${'a'.repeat(301)}\n */\nfunction f() {\nreturn 1\n}\n`
+  const v = find(text, 'src/x.js', 'function-header')
+  assert.equal(v?.measured, 306)
+  assert.equal(v?.cap, 300)
+})
+
+test('function of 100 lines passes, 101 fails', () => {
+  assert.equal(find(fnText(100), 'src/x.js', 'lines-per-function'), undefined)
+  const v = find(fnText(101), 'src/x.js', 'lines-per-function')
+  assert.equal(v?.measured, 101)
+  assert.equal(v?.cap, 100)
+})
+
+test('method of 100 lines passes, 101 fails', () => {
+  const at = (n) => `class A {\nf() {\n${body(n)}\n}\n}\n`
+  assert.equal(find(at(100), 'src/x.js', 'lines-per-function'), undefined)
+  const v = find(at(101), 'src/x.js', 'lines-per-function')
+  assert.equal(v?.measured, 101)
+  assert.equal(v?.cap, 100)
+})
+
+test('arrow const of 100 lines passes, 101 fails', () => {
+  const at = (n) => `const f = () => {\n${body(n)}\n}\n`
+  assert.equal(find(at(100), 'src/x.js', 'lines-per-function'), undefined)
+  const v = find(at(101), 'src/x.js', 'lines-per-function')
+  assert.equal(v?.measured, 101)
+  assert.equal(v?.cap, 100)
+})
+
+test('getter of 140 lines is exempt from the line rule', () => {
+  const text = `const o = {\nget x() {\n${body(140)}\n},\n}\n`
+  assert.equal(find(text, 'src/x.js', 'lines-per-function'), undefined)
+})
+
+test('nested function lines count in the outer function', () => {
+  const text = `function outer() {\n${body(30)}\nfunction inner() {\n${Array.from({ length: 50 }, (_, i) => `g(${i})`).join('\n')}\n}\n${Array.from({ length: 30 }, (_, i) => `h(${i})`).join('\n')}\n}\n`
+  const v = find(text, 'src/x.js', 'lines-per-function')
+  assert.equal(v?.measured, 111)
+  assert.equal(v?.cap, 100)
+})
+
+test('blank and comment-only lines are free in a function body', () => {
+  const lines = [...body(90).split('\n'), '', ...Array(15).fill('// biome-ignore lint/x: y'), '']
+  const text = `function f() {\n${lines.join('\n')}\n}\n`
+  assert.equal(find(text, 'src/x.js', 'lines-per-function'), undefined)
+})
+
+test('a line with a trailing comment counts toward the function limit', () => {
+  const text = `function f() {\n${body(100)}\nf(100) // tail\n}\n`
+  const v = find(text, 'src/x.js', 'lines-per-function')
+  assert.equal(v?.measured, 101)
+})
+
+test('expression-bodied arrow counts span lines excluding the final line', () => {
+  const items = Array.from({ length: 100 }, (_, i) => `f(${i})`).join(',\n')
+  const text = `const f = () => [\n${items},\n]\n`
+  const v = find(text, 'src/x.js', 'lines-per-function')
+  assert.equal(v?.measured, 101)
+  assert.equal(v?.cap, 100)
+})
+
+test('naming directive above a function suppresses its line rule', () => {
+  const suppressed = `const x = 1\n// biome-ignore lint/complexity/noExcessiveLinesPerFunction: one scanner\nfunction f() {\n${body(101)}\n}\n`
+  assert.equal(find(suppressed, 'src/x.js', 'lines-per-function'), undefined)
+  const plain = `const x = 1\nfunction f() {\n${body(101)}\n}\n`
+  assert.equal(find(plain, 'src/x.js', 'lines-per-function')?.measured, 101)
+})
+
+test('biome-ignore-all above a function suppresses its line rule', () => {
+  const text = `const x = 1\n// biome-ignore-all lint/x: reason\nfunction f() {\n${body(101)}\n}\n`
+  assert.equal(find(text, 'src/x.js', 'lines-per-function'), undefined)
+})
+
+test('directive naming another rule does not suppress the line rule', () => {
+  const text = `const x = 1\n// biome-ignore lint/other/rule: reason\nfunction f() {\n${body(101)}\n}\n`
+  assert.equal(find(text, 'src/x.js', 'lines-per-function')?.measured, 101)
+})
+
+test('naming directive suppresses the file line rule', () => {
+  const big = `${Array.from({ length: 1501 }, (_, i) => `const a${i} = ${i}`).join('\n')}\n`
+  const head = '// biome-ignore-all noExcessiveLinesPerFile\n'
+  assert.equal(find(head + big, 'src/big.js', 'lines-per-file'), undefined)
+})
+
+test('lists files are exempt from the file line rule only', () => {
+  const big = `${Array.from({ length: 1501 }, (_, i) => `const a${i} = ${i}`).join('\n')}\n`
+  assert.equal(find(big, 'src/lists/big.js', 'lines-per-file'), undefined)
+  const v = find(big, 'src/big.js', 'lines-per-file')
+  assert.equal(v?.measured, 1501)
+  assert.equal(v?.cap, 1500)
+  assert.equal(find(fnText(101), 'src/lists/big.js', 'lines-per-function')?.measured, 101)
+})

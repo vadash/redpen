@@ -8,8 +8,7 @@
       "**/*.json",
       "**/*.css",
       "!test/reference.json",
-      "!3rdparty",
-      "!biome-hard"
+      "!3rdparty"
     ]
   },
   "formatter": {
