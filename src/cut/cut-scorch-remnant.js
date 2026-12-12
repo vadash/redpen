@@ -32,7 +32,7 @@ import {
   subtractRanges,
 } from '../core/text.js'
 import { QUOTE_END_PUNCTUATION } from './cut-scorch-match.js'
-import { arcRule } from '../scorch/ud-decode.js'
+import { arcRule } from '../scorch/ud-arcs.js'
 import {
   ALL_BLANK,
   GUARD_ORDER,

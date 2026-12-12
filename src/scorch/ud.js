@@ -184,21 +184,6 @@ function prepareChunks(tokenizer, cls, sep, words, cache) {
 }
 
 /**
- * The first chunk of `prepareChunks`: piece ids and per-word spans
- * fitting one encoder pass.
- * @param {{ encode: (text: string, options?: object) => number[] }} tokenizer
- * @param {number} cls
- * @param {number} sep
- * @param {Word[]} words
- * @param {Map<string, number[]>} cache word surface to piece ids
- * @returns {Prepared}
- */
-function prepareWords(tokenizer, cls, sep, words, cache) {
-  return (
-    prepareChunks(tokenizer, cls, sep, words, cache)[0] ?? { words: [], ids: [cls, sep], spans: [] }
-  )
-}
-/**
  * Load the UD encoder and heads, then return the parse function. Any load
  * or parse failure throws. There is no fallback parse.
  * @param {typeof import('@huggingface/transformers')} transformers
@@ -283,4 +268,4 @@ export async function loadUdParser(transformers) {
   }
   return udParse
 }
-export { prepareWords, splitWords }
+export { prepareChunks, splitWords }

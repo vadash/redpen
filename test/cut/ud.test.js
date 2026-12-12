@@ -3,8 +3,9 @@ import { test } from 'node:test'
 // biome-ignore lint/performance/noNamespaceImport: loadScorer takes the transformers namespace object
 import * as transformers from '@huggingface/transformers'
 import { loadScorer } from '../../src/cut/model.js'
-import { arcRule, decodeUD } from '../../src/scorch/ud-decode.js'
-import { prepareWords, splitWords } from '../../src/scorch/ud.js'
+import { arcRule } from '../../src/scorch/ud-arcs.js'
+import { decodeUD } from '../../src/scorch/ud-decode.js'
+import { prepareChunks, splitWords } from '../../src/scorch/ud.js'
 
 const score = await loadScorer(transformers)
 test('arcRule promotes a kept token whose head was deleted', () => {
@@ -151,13 +152,19 @@ test('splitWords keeps accented letters inside one token', () => {
   for (const word of words) assert.equal(text.slice(word.start, word.end), word.text)
 })
 
-test('prepareWords keeps spans aligned past a zero-piece word', () => {
+test('prepareChunks keeps spans aligned past a zero-piece word', () => {
   /** @type {Record<string, number[]>} */
   const idsOf = { She: [11], '❤': [12], '\uFE0F': [], waited: [13] }
   const tokenizer = { encode: (/** @type {string} */ text) => idsOf[text] ?? [99] }
   /** @type {Map<string, number[]>} */
   const cache = new Map()
-  const prepared = prepareWords(tokenizer, 101, 102, splitWords('She \u2764\uFE0F waited.'), cache)
+  const [prepared = { words: [], ids: [101, 102], spans: [] }] = prepareChunks(
+    tokenizer,
+    101,
+    102,
+    splitWords('She \u2764\uFE0F waited.'),
+    cache,
+  )
   assert.deepEqual(prepared.ids, [101, 11, 12, 13, 99, 102])
   assert.deepEqual(prepared.spans, [
     [1, 2],
@@ -296,7 +303,7 @@ test('udParse keeps accented words as single tokens', async () => {
 })
 
 test('real UD uses case/obl/compound:prt, not fake prep/pobj/prt', async () => {
-  // ud-decode branches on these labels (strandedParticleReason checks
+  // The arc rule branches on these labels (strandedParticleReason checks
   // obl + compound:prt). fakeUdTokens emits prep->verb / pobj->prep /
   // prt, which never exercises that branch.
   assert.ok(score.udParse)

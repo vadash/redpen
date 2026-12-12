@@ -22,7 +22,7 @@
 import { CLOSING_QUOTES, LANES, OPENING_QUOTES, parseMarkup } from '../core/markup.js'
 import { HAS_WORD, MIN_WORDS_KEPT, mergeRanges, sentences } from '../core/text.js'
 import { overlapsGuarded } from './cut-text.js'
-import { arcRule } from '../scorch/ud-decode.js'
+import { arcRule } from '../scorch/ud-arcs.js'
 
 /**
  * `span` rebased by `offset`: a body-relative span in the coordinates of
