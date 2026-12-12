@@ -327,9 +327,7 @@ test('udParse keeps accented words as single tokens', async () => {
   assert.equal(text.slice(cafe.start, cafe.end), 'café')
 })
 
-test('real UD emits case/obl/compound:prt', async () => {
-  // Guard the shipped Electra labels the arc rule branches on.
-  // fakeUdTokens mirrors this topology, but only the real model proves it.
+test('real UD emits case/obl/compound:prt, proving the shipped labels arcRule branches on', async () => {
   assert.ok(udParse)
   const [tokens] = await udParse(['She picked up the cup from the table.'])
   const byText = (/** @type {string} */ word) => tokens.find((token) => token.text === word)
@@ -364,7 +362,7 @@ test('real UD labels drive the stranding branches of arcRule', async () => {
   })
 })
 
-test('real UD cut of receipt promotes through the read xcomp', async () => {
+test('real UD cut of receipt promotes in reply context through the read xcomp controlling deployed', async () => {
   assert.ok(udParse)
   const isolated = 'mod_deedee: read receipt deployed.'
   const [alone] = await udParse([isolated])
@@ -374,9 +372,6 @@ test('real UD cut of receipt promotes through the read xcomp', async () => {
     promote: true,
     reason: 'deleted object of kept verb',
   })
-  // In reply context Electra reads `deployed` as a bare participial xcomp
-  // of `read`; the deleted object controls it, so the sentence promotes
-  // (the Kennedi C45 remnant is gone).
   const [inContext] = await udParse(["mod_deedee: read receipt deployed. she's lethal today."])
   const contextReceipt = inContext.findIndex((token) => token.text === 'receipt')
   assert.ok(contextReceipt >= 0)

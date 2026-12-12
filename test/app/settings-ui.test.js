@@ -5,8 +5,6 @@ import { bindSettingsTabs, thresholdHint } from '../../src/app/settings-ui.js'
 const BELOW_FLOOR = /Below 0\.92/u
 const DEFAULT_HINT = /Default 0\.95/u
 
-// Minimal fake elements covering only what bindSettingsTabs touches:
-// classList.toggle, dataset, attributes, captured listeners, focus.
 class FakeEl {
   constructor() {
     this.dataset = {}

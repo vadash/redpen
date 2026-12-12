@@ -300,9 +300,7 @@ test('listed logged, noted, and fined never lemma-match log, note, or fine', asy
   })
 })
 
-test('a trap form still deletes by exact match, and its base form lemmatizes the verb', async () => {
-  // Deleting just the verb would strand `I the ozone`; the verb guard
-  // takes the whole sentence instead.
+test('a trap form deletes by exact match and its base form lemmatizes the verb, so the whole sentence goes instead of stranding the subject', async () => {
   assert.equal(
     (await scorch('I logged the ozone today now. He sits there.', { customWords: 'logged' })).text,
     'He sits there.',
@@ -333,7 +331,7 @@ test('UD arcs promote a deleted verb whose kept object hangs from it', async () 
   assert.ok(cuts[0]?.why?.guards.includes('dangling'), JSON.stringify(cuts))
 })
 
-test('a deciding match with no udParse on the scorer throws instead of skipping arcs', async () => {
+test('a deciding match with no udParse on the scorer throws instead of skipping arcs, while a non-match keeps the parser optional', async () => {
   const bare = async () => []
   await assert.rejects(
     redpen('like a legal gray area today now', bare, {
@@ -343,7 +341,6 @@ test('a deciding match with no udParse on the scorer throws instead of skipping 
     }),
     (error) => error instanceof Error && error.message.includes('udParse'),
   )
-  // No match anywhere: the parser stays optional.
   assert.deepEqual(
     await redpen('like a gray area today now', bare, {
       ...DEFAULTS,
@@ -925,7 +922,7 @@ test('numeric fragments do not cross lines or steal from a kept neighbour', asyn
   )
 })
 
-test('a partial cut ending after a dangling function word takes the whole sentence', async () => {
+test('a partial cut after a dangling function word takes the whole sentence, even when a dying oblique strands its case preposition', async () => {
   const kept = 'He nods there. She sits down.'
   const cases = [
     ['He nods there. She quietly lost her balance. She sits down.', 'balance'],
@@ -938,8 +935,6 @@ test('a partial cut ending after a dangling function word takes the whole senten
   results.forEach((result) => {
     assert.equal(result.text, kept)
   })
-  // The oblique object dies, so its kept `case` preposition strands and
-  // the whole sentence falls (`relied on.` never survives).
   assert.equal(
     (
       await scorch('He nods there. She quietly relied on balance. She sits down.', {
@@ -950,7 +945,7 @@ test('a partial cut ending after a dangling function word takes the whole senten
   )
 })
 
-test('built-in patterns stop at newlines, ellipses and closing quotes', async () => {
+test('built-in patterns stop at newlines, ellipses and closing quotes, and the lone ellipsis survives unsplit', async () => {
   const defaults = { useDefaultWords: true, customWords: '' }
   assert.equal(
     (await scorch('"Strike one"\n\nHe stared at her. She waits there.', defaults)).text,
@@ -960,7 +955,6 @@ test('built-in patterns stop at newlines, ellipses and closing quotes', async ()
     (await scorch('He nods there. Exhibit A... She backed away slowly.', defaults)).text,
     'He nods there. She backed away slowly.',
   )
-  // Intl.Segmenter does not split at U+2026 even before a capital; outcome documented, no merge rule (R1).
   assert.equal(
     (await scorch('He nods there. Exhibit A… She backed away slowly.', defaults)).text,
     'He nods there.… She backed away slowly.',
@@ -1238,12 +1232,10 @@ test('a cut quote capitalises its orphaned lowercase attribution', async () => {
   )
 })
 
-test('a letter whose uppercase expands keeps its casing and offsets intact', async () => {
+test('a letter whose uppercase expands keeps its casing and offsets intact because splicing the expansion would shift later offsets', async () => {
   const original =
     'He nods first. "That\'s illegal!" ßela snapped at him loudly. She waits there today.'
   const result = await scorch(original, { customWords: "that's illegal" })
-  // ß uppercases to SS: splicing that in would shift later offsets, so the
-  // orphaned attribution keeps its lowercase letter instead.
   assert.equal(result.text, 'He nods first. ßela snapped at him loudly. She waits there today.')
   assertSpanInvariant(original, result.cuts)
 })
@@ -1272,12 +1264,8 @@ test('a scorch cut at a sentence opening capitalises the orphaned lowercase lett
   )
 })
 
-test('a fallen quote does not promote the outside remainder through its excluded tokens', async () => {
-  // Custom tree: the quote root `illegal` hangs parataxis from the outside
-  // reporting verb `noted`, which an outside match deletes. Kept outside
-  // tokens hang from `left`, so only the excluded quote tokens in a
-  // contiguous slice could promote the remainder to a whole sentence.
-  /** @type {Array<[number, string, string]>} [head token index or -1, deprel, upos] per piece */
+test('a fallen quote does not promote its outside remainder through excluded tokens when its root hangs from the deleted reporting verb', async () => {
+  /** @type {Array<[number, string, string]>} */
   const heads = [
     [1, 'nsubj', 'PRON'],
     [5, 'conj', 'VERB'],
@@ -1442,7 +1430,7 @@ test('a knuckles clause after a closing quote keeps the quote mark', async () =>
   )
 })
 
-test('pinned comma-led trims never promote through UD arcs', async () => {
+test('pinned comma-led trims never promote through UD arcs, with content words needed to pin the quoted trim above the floor', async () => {
   const defaults = { useDefaultWords: true, customWords: '' }
   const priors = [
     'His knuckles turned white around the cup.',
@@ -1453,9 +1441,6 @@ test('pinned comma-led trims never promote through UD arcs', async () => {
       .text,
     'She set the mug down.',
   )
-  // The bare `"Put that down," …` shape drops below the content floor
-  // (put/down are stopwords), so the quote needs content words to pin
-  // the closing-quote comma trim.
   assert.equal(
     (await scorchPriors('"Set that down right now," her knuckles turning white.', defaults, priors))
       .text,
@@ -1473,10 +1458,7 @@ test('pinned comma-led trims never promote through UD arcs', async () => {
   )
 })
 
-test('a comma-led lip clause trailing a with-phrase trims its clause instead of promoting', async () => {
-  // `with a practiced little giggle` hangs from the deleted `bites`; the
-  // clause has no comma of its own, so the cut runs to the sentence end
-  // and the main clause survives.
+test('a comma-led lip clause trailing a with-phrase that hangs from the deleted verb trims to the sentence end instead of promoting', async () => {
   assert.equal(
     (
       await scorchPriors(
@@ -1489,9 +1471,7 @@ test('a comma-led lip clause trailing a with-phrase trims its clause instead of 
   )
 })
 
-test('a comma-led lip clause trailing an adjective trims its clause instead of stranding it', async () => {
-  // Real-parse shape: `white` is an advmod of the deleted `bit`, trailing
-  // the match before the next comma segment (`offered titles instead`).
+test('a comma-led lip clause whose trailing adjective modifies the deleted verb trims its clause instead of stranding it', async () => {
   /** @type {Array<[string, number, string, string]>} */
   const spec = [
     ['She', 2, 'nsubj', 'PRON'],
@@ -1854,13 +1834,12 @@ test('a trailing fallen quote goes whole and leaves no stranded comma', async ()
   )
 })
 
-test('opaque tag values are scorched while the tags themselves survive', async () => {
+test('opaque tag values are scorched while the tags themselves survive, and a cut that would empty the element is skipped whole', async () => {
   const text = '<sola_hud>Legal status stands calm today.</sola_hud> He nods.'
   assert.equal(
     (await scorch(text, { customWords: 'legal', opaqueTags: 'sola_hud', scorchOpaque: true })).text,
     '<sola_hud> status stands calm today.</sola_hud> He nods.',
   )
-  // A cut that would empty the opaque element is skipped whole.
   assert.equal(
     (
       await scorch('<sola_hud>Legal.</sola_hud> He nods.', {
@@ -1983,9 +1962,6 @@ test('trailingQuote skips a tag whose quoted attribute holds a >', () => {
   assert.equal(trailingQuote(text, 0, text.length), 6)
 })
 
-// Frequency gate seam: priors are the previous replies' texts, already
-// source-selected and windowed by the caller. Absent priors never fire a
-// repeat-gated entry.
 const gateSettings = {
   ...DEFAULTS,
   useDefaultWords: true,
@@ -1999,6 +1975,7 @@ const gateSettings = {
   packBody: true,
   packErotica: false,
 }
+// Priors are previous replies selected and windowed by the caller, so absent priors never fire a repeat-gated entry.
 const gatedRun = (text, priors, settings = gateSettings) =>
   redpen(text, scorer([]), settings, priors)
 const metEyes = 'He nods there. She met his eyes across the room. She sits down.'
@@ -2131,11 +2108,7 @@ test('repeat gate counts lemma variants across singular and plural surfaces', as
   )
 })
 
-test('guard values prefer the promoting whole contributor over an earlier partial', () => {
-  // A pattern bridging two sentences merges their decisions into one cut:
-  // the unioned guard names come from the promoting sentence, so the
-  // stored fraction/kept counts must come from that same scope, not from
-  // whichever contributor is first.
+test('guard values prefer the promoting whole contributor over an earlier partial so counts match the guard scope', () => {
   const contributors = [
     {
       whole: false,
@@ -2170,11 +2143,7 @@ test('guard values prefer the promoting whole contributor over an earlier partia
   assert.deepEqual(guardValuesFrom(partials), { fraction: 0.33, keptPieces: 11, keptContent: 3 })
 })
 
-test('repeat gate boundary: noun ravishes produces no hit, so it cannot count as a prior', async () => {
-  // Entry lemmas are parsed from bare words, so the `ravished` entry carries
-  // only a V:ravish reading; sentential noun `ravishes` lemmatizes N:ravish
-  // and hits nothing in current detection either. Counting mirrors that
-  // exactly. (Slice 2 audit: replaces the deleted `lust` entry boundary.)
+test('repeat gate boundary: noun ravishes produces no hit, so it cannot count as a prior because its noun lemma misses the verb entry', async () => {
   const erotica = {
     ...gateSettings,
     packBody: false,

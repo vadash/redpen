@@ -359,3 +359,44 @@ test('lists files are exempt from the file line rule only', () => {
   assert.equal(v?.cap, 1500)
   assert.equal(find(fnText(101), 'src/lists/big.js', 'lines-per-function')?.measured, 101)
 })
+
+test('test file function header prose 150 passes, 151 fails', () => {
+  const at = (n) => `const x = 1\n// ${'a'.repeat(n)}\nfunction f() {\nreturn 1\n}\n`
+  assert.equal(find(at(150), 'test/x.test.js', 'function-header'), undefined)
+  const v = find(at(151), 'test/x.test.js', 'function-header')
+  assert.equal(v?.measured, 151)
+  assert.equal(v?.cap, 150)
+})
+
+test('test file header prose 400 passes, 401 fails', () => {
+  const at = (n) => `// ${'a'.repeat(n)}\nconst x = 1\n`
+  assert.equal(find(at(400), 'test/x.test.js', 'file-header'), undefined)
+  const v = find(at(401), 'test/x.test.js', 'file-header')
+  assert.equal(v?.cap, 400)
+})
+
+test('test file total cap is 400 plus 10 percent of code chars', () => {
+  const at = (n) => `// ${'a'.repeat(n)}\n${bigCode(3000)}`
+  assert.equal(find(at(700), 'test/x.test.js', 'total'), undefined)
+  const v = find(at(701), 'test/x.test.js', 'total')
+  assert.equal(v?.measured, 701)
+  assert.equal(v?.cap, 700)
+})
+
+test('test paths use the test function cap even under a lists prefix', () => {
+  const at = (n) => `const x = 1\n// ${'a'.repeat(n)}\nfunction f() {\nreturn 1\n}\n`
+  assert.equal(find(at(151), 'src/lists/x.js', 'function-header'), undefined)
+  assert.equal(find(at(151), 'test/lists/x.test.js', 'function-header')?.cap, 150)
+})
+
+test('test files are exempt from both line rules', () => {
+  assert.equal(find(fnText(101), 'test/x.test.js', 'lines-per-function'), undefined)
+  assert.equal(find(fnText(101), 'src/x.js', 'lines-per-function')?.measured, 101)
+  const big = `${Array.from({ length: 1501 }, (_, i) => `const a${i} = ${i}`).join('\n')}\n`
+  assert.equal(find(big, 'test/x.test.js', 'lines-per-file'), undefined)
+})
+
+test('prose inside a test body is a placement violation', () => {
+  const text = "test('x', () => {\n// why the case exists\n})\n"
+  assert.equal(has(text, 'test/x.test.js', 'placement'), true)
+})

@@ -1,26 +1,13 @@
+// Quips pack isolated with a cold scorer, so only a quips pattern can cut.
+// Cases sit between keeper sentences, because a lone falling sentence
+// would empty the reply and revert. Repeat-gated entries open when the
+// same text is its own prior.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { DEFAULTS, redpen } from '../../src/cut/cut.js'
 import { QUIPS_FIRST_PATTERNS, QUIPS_PATTERNS } from '../../src/lists/list-quips.js'
 import { scorer } from '../scorer.js'
 import { plainCases, readCaseRows, wrappedCases } from './harness.js'
-
-// Quips pack isolated: every other family pack off, stub scorer cold, so a
-// cut here can only come from a QUIPS_PATTERNS entry. One test per entry,
-// embedded between keeper sentences (a lone cut sentence would empty the
-// reply and revert). Examples are the adjudicated 04-quips.md shapes with
-// two replacements, both reported to Main:
-// - #4: adjudicated "Most doctors wouldn't even..." — `doctors` is outside
-//   the pattern's closed generic set (people|men|women|guys|girls|folks)
-//   per the adjudication concretization convention. Replaced with `people`.
-// - #42: adjudicated "He didn't look so much angry as disappointed." —
-//   lacks the pattern's `not so much` anchor. Replaced with the faithful
-//   "He was not so much angry as disappointed."
-// Five general-English false positives (comparative `more <word> than`,
-// `not one/a single`, bare `everyone else`, `nobody ever`, and the
-// `doesn't work like/that way` frame) were deleted in the frequency-gate
-// comparative in the Slice 2 audit. Count test pins patterns plus
-// first-hit exceptions (49 + 12 = 61).
 
 const settings = {
   ...DEFAULTS,
@@ -40,8 +27,6 @@ const settings = {
 const kept = 'He nods there. She sits down.'
 const run = async (sentence) => {
   const text = `He nods there. ${sentence} She sits down.`
-  // Quips entries are repeat-gated, so the same text as its own prior opens
-  // the gate; first-hit entries fire regardless.
   return (await redpen(text, scorer([]), settings, [text])).text
 }
 
@@ -54,8 +39,6 @@ test('one test case per quips pattern entry (both tiers)', () => {
 
 wrappedCases('quips', rows.patterns, async (sentence) => {
   const text = `He nods there. ${sentence} She sits down.`
-  // Quips entries are repeat-gated, so the same text as its own prior opens
-  // the gate; first-hit entries fire regardless.
   const actual = await redpen(text, scorer([]), settings, [text])
   return { actual, expected: kept }
 })

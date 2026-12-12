@@ -1,3 +1,4 @@
+// Neighbour sentences keep a promoted whole cut observable because a lone sentence would revert under the whole-reply guard.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { DEFAULTS, fingerprintOf } from '../../src/cut/cut.js'
@@ -89,7 +90,6 @@ test('hits carry their entry for word, lemma, and regex sources', async () => {
     { text: 'legal', source: 'word', entry: 'word:legal', pack: 'custom' },
   ])
 
-  // Neighbour sentence: a lone promoted sentence would be reverted by the whole-reply guard, leaving no cut to carry hits.
   const lemma = await scorch('He smelled of ozone today now. She waits there.', {
     customWords: 'smell',
   })
@@ -202,7 +202,6 @@ test('ignoring the pattern key drops only the pattern hit', async () => {
 })
 
 test('a bare word ignore also drops word-source hits on that surface', async () => {
-  // Neighbour sentence so the promoted whole cut is not reverted as the reply's only sentence.
   const original = 'She can smell the ozone in the room today now. She sits down.'
   const plain = await scorch(original, { customWords: 'smell' })
   assert.ok((plain.cuts[0]?.why?.hits ?? []).length > 0)
@@ -292,7 +291,6 @@ test('a word key on the surface stops a structural trope hit', async () => {
   assert.deepEqual(cuts, [])
 })
 test('ignoring a pattern leaves the lemma hit on the same span', async () => {
-  // Neighbour sentence: verb deletion promotes whole, and a lone sentence would revert with no hits.
   const original = 'He smelled of ozone today now. She waits there.'
   const settings = { customWords: ['smell', '/smelled/'] }
   const plain = await scorch(original, settings)
@@ -386,8 +384,6 @@ test('hitsIntersect matches entry and bare forms, never a bare kind', () => {
 })
 
 test('a lemma ignore spares a word hit and plural ignores spare the paired singular/plural word', async () => {
-  // Neighbour sentence appended to each original so a promoted whole cut
-  // stays observable instead of reverting as the reply's only sentence.
   const cases = [
     {
       original: 'like a asset gray area. She waits there.',

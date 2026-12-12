@@ -14,21 +14,13 @@ test('entry lemmas are typed, skip trap forms, and are cached by entry list', as
   assert.deepEqual([...(await entryLemmas(words))].sort(), ['N:clause', 'N:smell', 'V:smell'])
 })
 
-test('built-in gerund nouns do not lemmatize to ordinary verbs', async () => {
+test('built-in gerund nouns do not lemmatize to ordinary verbs, aggressive forms stay exact, legal nouns lemmatize, and witness does not', async () => {
   const lemmas = await entryLemmas(builtinWords({}).filter((word) => SINGLE_WORD.test(word)))
-  // `rule` itself is a listed word and lemmatizes on its own reading;
-  // the trapped `-ing` forms must not add hear/file from legal nouns.
   assert.equal(lemmas.has('V:hear'), false)
   assert.equal(lemmas.has('V:file'), false)
   assert.equal(lemmas.has('V:bind'), false)
-  // `banked` must not reach `bank` (aggressive-only) and `sustained` must
-  // not reach ordinary `sustain` prose; both keep exact matches only.
   assert.equal(lemmas.has('V:bank'), false)
   assert.equal(lemmas.has('V:sustain'), false)
-  // Dual-POS legal nouns now lemmatize (`she judged the contest`,
-  // `account for the delay`), matching the aggressive brief: only the
-  // kept trap forms above stay exact. No bare `witness` entry exists
-  // (`eyewitness` phrases only), so neither reading lemmatizes.
   assert.equal(lemmas.has('V:judge'), true)
   assert.equal(lemmas.has('V:appeal'), true)
   assert.equal(lemmas.has('V:account'), true)

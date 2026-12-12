@@ -1,3 +1,5 @@
+// Counting pack isolated with a cold scorer, so only a counting hit
+// through the scorch lane can cut, never the model lane.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { DEFAULTS, redpen } from '../../src/cut/cut.js'
@@ -5,8 +7,6 @@ import { COUNTING_PATTERNS } from '../../src/lists/list-counting.js'
 import { scorer } from '../scorer.js'
 import { readCaseRows, wrappedCases } from './harness.js'
 
-// Pack isolated: counting on, every other family off, cold scorer so only a
-// counting hit can cut (via scorch), never the model lane.
 const settings = {
   ...DEFAULTS,
   useDefaultWords: true,
@@ -26,10 +26,6 @@ const cold = scorer([])
 const kept = 'He nods there. She sits down.'
 const embed = (sentence) => `He nods there. ${sentence} She sits down.`
 
-// One adjudicated example per COUNTING_PATTERNS entry, in pattern order
-// (wordlist-input/adjudicated/03-counting.md; the redistributed entries at
-// numbers: "twelve glances" and "to eleven" now parse via the widened
-// eleven-to-twenty/dozen slots.
 const rows = readCaseRows('counting', { patterns: 1, extra: 1 })
 
 test('one adjudicated example per counting pattern', () => {
@@ -64,11 +60,6 @@ test('plural counting frames and full second clauses cut', async () => {
   }
 })
 
-// Bare ordinary counts are not scorekeeping: no cut. The first four are the
-// exact spared-guard sentences from the counting tests in cut-scorch.test.js
-// ('i counted only cuts...' and 'counted, rules variants...'), the next two
-// are its tally-fragment guards, then plain-count forms and the Slice 2
-// ordinary-prose counterexamples for narrowed/deleted patterns.
 const spared = [
   'I counted forty seconds before the door opened.',
   'I counted on him today now, she said slowly.',

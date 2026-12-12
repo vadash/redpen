@@ -15,7 +15,7 @@ import {
 } from './check-comments-text.mjs'
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
-const DEFAULT_DIRS = ['src']
+const DEFAULT_DIRS = ['src', 'test']
 const DEFAULT_FILES = ['index.js']
 const STYLE_RULES = [
   {
@@ -28,6 +28,56 @@ const STYLE_RULES = [
     describe: (match) => `file path "${match}" in comment; restate the rule instead`,
   },
 ]
+/**
+ * @typedef {{
+ *   fileHeader: number,
+ *   functionHeader: number,
+ *   total: { base: number, rate: number },
+ *   linesPerFunction: boolean,
+ *   linesPerFile: boolean,
+ * }} GroupCaps
+ */
+
+/** @type {GroupCaps} */
+const DEFAULT_GROUP = {
+  fileHeader: 400,
+  functionHeader: 300,
+  total: { base: 800, rate: 0.27 },
+  linesPerFunction: true,
+  linesPerFile: true,
+}
+
+/**
+ * Prefix rows override the default for their directory; test files carry less
+ * comment room per function because the test name states the contract.
+ * @type {Array<GroupCaps & { prefix: string }>}
+ */
+const GROUPS = [
+  {
+    prefix: 'test/',
+    fileHeader: 400,
+    functionHeader: 150,
+    total: { base: 400, rate: 0.1 },
+    linesPerFunction: false,
+    linesPerFile: false,
+  },
+  {
+    prefix: 'src/lists/',
+    fileHeader: 400,
+    functionHeader: 300,
+    total: { base: 800, rate: 0.27 },
+    linesPerFunction: true,
+    linesPerFile: false,
+  },
+]
+
+/**
+ * @param {string} normalized
+ * @returns {GroupCaps}
+ */
+function groupOf(normalized) {
+  return GROUPS.find((group) => normalized.startsWith(group.prefix)) ?? DEFAULT_GROUP
+}
 
 /**
  * @param {unknown} node
@@ -229,10 +279,11 @@ function addHeaderProse(next, prose, line) {
  * @param {number[]} starts
  * @param {Record<string, unknown>[]} targets
  * @param {string} text
+ * @param {GroupCaps} group
  * @param {Array<Record<string, unknown>>} violations
  * @returns {{ total: number, fileHeaderProse: number, fileHeaderLine: number, counted: boolean }}
  */
-function placeAll(classified, firstStart, starts, targets, text, violations) {
+function placeAll(classified, firstStart, starts, targets, text, group, violations) {
   let total = 0
   let fileHeaderProse = 0
   let fileHeaderLine = 1
@@ -249,13 +300,13 @@ function placeAll(classified, firstStart, starts, targets, text, violations) {
   }
   for (const t of targets) {
     const sum = /** @type {number} */ (t._header ?? 0)
-    if (sum > 300) {
+    if (sum > group.functionHeader) {
       violations.push({
         line: /** @type {number} */ (t._headerLine ?? 1),
         kind: 'function-header',
         measured: sum,
-        cap: 300,
-        message: `function header prose ${sum} chars exceeds 300; shorten or trim the description`,
+        cap: group.functionHeader,
+        message: `function header prose ${sum} chars exceeds ${group.functionHeader}; shorten or trim the description`,
         offset: /** @type {number} */ (t.start ?? 0),
       })
     }
@@ -315,11 +366,12 @@ function checkStyle(classified, text, starts, violations) {
 /**
  * @param {number} total
  * @param {number} codeChars
+ * @param {GroupCaps} group
  * @param {Array<Record<string, unknown>>} violations
  * @returns {void}
  */
-function checkTotal(total, codeChars, violations) {
-  const cap = Math.floor(800 + 0.27 * codeChars)
+function checkTotal(total, codeChars, group, violations) {
+  const cap = Math.floor(group.total.base + group.total.rate * codeChars)
   if (total > cap) {
     violations.push({
       line: 1,
@@ -380,30 +432,31 @@ function checkText(text, relPath) {
   const firstStart = typeof firstStatement.start === 'number' ? firstStatement.start : text.length
   const classified = comments.map((c) => ({ ...c, info: classify(c, text) }))
   const suppressFileLines = fileLinesSuppressed(classified, text)
+  const group = groupOf(normalized)
   /** @type {Array<Record<string, unknown>>} */
   const violations = []
   checkStyle(classified, text, starts, violations)
-  const placedAll = placeAll(classified, firstStart, starts, targets, text, violations)
+  const placedAll = placeAll(classified, firstStart, starts, targets, text, group, violations)
   const { total, fileHeaderProse, fileHeaderLine } = placedAll
-  if (fileHeaderProse > 400) {
+  if (fileHeaderProse > group.fileHeader) {
     violations.push({
       line: fileHeaderLine,
       kind: 'file-header',
       measured: fileHeaderProse,
-      cap: 400,
-      message: `file header prose ${fileHeaderProse} chars exceeds 400; shorten the header`,
+      cap: group.fileHeader,
+      message: `file header prose ${fileHeaderProse} chars exceeds ${group.fileHeader}; shorten the header`,
       offset: 0,
     })
   }
   const mask = commentMaskOf(text, comments)
-  checkTotal(total, codeCharCount(text, mask), violations)
+  checkTotal(total, codeCharCount(text, mask), group, violations)
   checkLineRules(
     ast,
     starts,
     text,
     mask,
     lines,
-    normalized,
+    group,
     suppressFileLines,
     violations,
     classified,

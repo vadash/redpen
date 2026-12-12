@@ -46,9 +46,7 @@ test('a flagged tail at a subordinator after a coordinator takes the coordinator
   )
 })
 
-test('a flagged tail behind a cold subordinator takes the coordinator before it', async () => {
-  // `when` scores cold, so the hot run opens at `it` and branch 3 of
-  // tailSpanAt walks back over `when`, `and`, and the comma before it.
+test('a flagged tail behind a cold subordinator takes the coordinator before it because the hot run opens at the pronoun', async () => {
   assert.equal(
     await run('The beer part takes a second longer to land, and when it does, her nose wrinkles.', [
       'it does, her nose wrinkles',
@@ -210,13 +208,11 @@ test('a whole-sentence cut spares multi-word, question, new-line, and quoted fra
   )
 })
 
-test('a fragment with its own planned cut is cut separately, not extended over', async () => {
+test('a fragment with its own planned cut is cut separately, not extended over, so nothing is charged or reported twice', async () => {
   const original = 'Vanilla. Her mouth opens. Closes. She waits there today.'
   const { text, cuts } = await modelRun(original, ['Her mouth opens.', 'Closes.'], {}, 0.9989)
   assert.equal(text, 'Vanilla. She waits there today.')
   assert.equal(cuts.length, 2)
-  // Neither cut may swallow the other: overlapping spans would charge the
-  // fragment characters twice against the budget and report them twice.
   assert.deepEqual(
     cuts.map((cut) => cut.removed),
     ['Her mouth opens.', 'Closes.'],
@@ -696,9 +692,7 @@ test('a tail at a bare with-opener is kept, after clause punctuation is cut', as
   )
 })
 
-test('a clause tail is rescued when an early hot word is context bleed', async () => {
-  // `grabs` reads hot only while the slop tail is in context; scored alone
-  // the action prefix is clean, so the tail (not the whole sentence) goes.
+test('a clause tail is rescued when an early hot word is context bleed because that word scores cold alone', async () => {
   const byContext = Object.assign(
     (value) => {
       const bleeding = value.includes('sentence dies')

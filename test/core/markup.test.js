@@ -32,7 +32,6 @@ test('parse masks preserve length and newlines', () => {
 
 test('parse guards raw contents and unclosed tails in both lanes and opaque contents only for the model', () => {
   const text = '<style>a{}</style><sola_hud>x</sola_hud> <b>y'
-  // (scorchOpaque on: opaque contents stay visible to the scorch lane)
   const parsed = parseMarkup(text, { opaqueTags: ['sola_hud'], scorchOpaque: true })
   assert.deepEqual(parsed.lane(LANES.model).guarded, [
     [7, 10],

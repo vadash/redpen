@@ -722,7 +722,7 @@ test('recutTargets intersects a lemma hit via its bare word form', () => {
   )
 })
 
-test('recutTargets with restored rechecks every unchanged recorded message in the window', () => {
+test('recutTargets with restored rechecks unchanged messages and counts diverged records toward the window', () => {
   const diverged = recordedMessage('diverged result', [fileHit])
   diverged.mes = 'hand edited after recording'
   const chat = [
@@ -737,7 +737,6 @@ test('recutTargets with restored rechecks every unchanged recorded message in th
     recutTargets(chat, ['lemma:V:file'], true).map((target) => target.index),
     [3, 2, 1],
   )
-  // The diverged record still counts toward the window, as in the limit test.
   assert.deepEqual(
     recutTargets(chat, ['lemma:V:file'], true, 2).map((target) => target.index),
     [3],

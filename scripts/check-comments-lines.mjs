@@ -157,7 +157,7 @@ function countFnLines(fn, starts, text, mask, lines, firstBraceOnly, lastBraceSt
  * @param {string} text
  * @param {Uint8Array} mask
  * @param {{ line: number, value: string }[]} lines
- * @param {string} normalized
+ * @param {{ linesPerFunction: boolean, linesPerFile: boolean }} group
  * @param {boolean} suppressFileLines
  * @param {Array<Record<string, unknown>>} violations
  * @param {Record<string, unknown>[]} classified
@@ -170,7 +170,7 @@ function checkLineRules(
   text,
   mask,
   lines,
-  normalized,
+  group,
   suppressFileLines,
   violations,
   classified,
@@ -195,7 +195,11 @@ function checkLineRules(
       templateCont,
     )
     if (!counted) continue
-    if (counted.count > 100 && !fnSuppressed(fn, classified, text, targets)) {
+    if (
+      group.linesPerFunction &&
+      counted.count > 100 &&
+      !fnSuppressed(fn, classified, text, targets)
+    ) {
       violations.push({
         line: counted.first,
         kind: 'lines-per-function',
@@ -206,7 +210,7 @@ function checkLineRules(
       })
     }
   }
-  if (normalized.startsWith('src/lists/')) return
+  if (!group.linesPerFile) return
   let count = 0
   for (const { line } of lines) {
     if (isFreeLine(line, lines, starts, text, mask, firstBraceOnly, lastBraceStart, templateCont))

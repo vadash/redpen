@@ -1,3 +1,4 @@
+// finalize/sweep look up message blocks in the chat DOM; an empty document keeps them inert.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { onMessage, openBuiltinList, runBatch, sweep } from '../../src/app/message-pipeline.js'
@@ -5,7 +6,6 @@ import { recordOf } from '../../src/app/history.js'
 import { DEFAULTS } from '../../src/cut/cut.js'
 import { fakeUdParse, scorer } from '../scorer.js'
 
-// finalize/sweep look up message blocks in the chat DOM; an empty document keeps them inert.
 globalThis.document = /** @type {Document} */ (
   /** @type {unknown} */ ({ querySelectorAll: () => [], querySelector: () => null })
 )

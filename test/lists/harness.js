@@ -1,34 +1,23 @@
+// Shared runner for list-pack case tables. One tab-separated case per
+// line, and the schema fixes the field count per section, so a malformed
+// line fails at load instead of silently dropping a case.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { assertSpanInvariant } from '../scorer.js'
-
-// Shared runner for the list-pack case tables in ./cases/*.txt.
-// One TAB-separated line per case; section headers are `## <name>` and
-// `#` lines are comments. The schema fixes the field count per section,
-// and a malformed line fails at load with file, line, and expected count
-// instead of silently dropping a case. Add a case by adding a line;
-// delete a case by deleting its line.
-//
-// Sections used by the packs:
-// - patterns: label, sentence, anchor (sentence-only for quips/counting)
-// - extra:    label, sentence, anchor (not counted against the pack)
-// - plain:    entry, sentence
-// - trap-exact: entry, sentence
-// - traps / negative: sentence
 
 /**
  * @typedef {Object} CaseResult
  * @property {string} text
  * @property {Array<{ why?: { hits?: Array<{ source: string, text: string }> } }>} cuts
  * @typedef {Object} CaseRun
- * @property {string} text Full input text the sentence was embedded in.
+ * @property {string} text Full embedded text.
  * @property {CaseResult} result
  * @typedef {(sentence: string) => Promise<CaseRun>} SentenceRun
  */
 
 /**
- * @param {string} name Case file base name, without extension.
+ * @param {string} name Case file base name.
  * @param {Record<string, number>} schema Section name to field count.
  * @returns {Record<string, string[][]>}
  */
@@ -61,11 +50,10 @@ export function readCaseRows(name, schema) {
 }
 
 /**
- * Pattern cases: the carrier sentence survives, the anchor span is gone,
- * and a regex hit carrying the anchor appears in a cut.
+ * Pattern cases: carrier survives, anchor gone, regex hit present.
  * @param {string} pack
  * @param {string} carrier
- * @param {string[][]} rows [label, sentence, anchor] triples.
+ * @param {string[][]} rows [label, sentence, anchor].
  * @param {SentenceRun} runSentence
  * @param {string} [title]
  */
@@ -94,8 +82,7 @@ export function patternCases(pack, carrier, rows, runSentence, title = 'pattern 
 }
 
 /**
- * Plain-entry cases: the entry leaves the result and an exact
- * word-sourced hit for the entry appears in a cut.
+ * Plain cases: entry gone with a word hit.
  * @param {string} pack
  * @param {string[][]} rows [entry, sentence] pairs.
  * @param {SentenceRun} runSentence
@@ -124,8 +111,7 @@ export function plainCases(pack, rows, runSentence, title = 'plain cuts') {
 }
 
 /**
- * Trap-exact cases: the exact listed form cuts (entry gone), with no
- * word-hit requirement.
+ * Trap-exact cases: exact form cuts with no word-hit check.
  * @param {string} pack
  * @param {string[][]} rows [entry, sentence] pairs.
  * @param {SentenceRun} runSentence
@@ -145,7 +131,7 @@ export function exactCases(pack, rows, runSentence) {
 }
 
 /**
- * Cases that must not cut at all: the result equals the untouched input.
+ * Unchanged cases: result equals untouched input.
  * @param {string} pack
  * @param {string[][]} rows [sentence] rows.
  * @param {SentenceRun} runSentence
@@ -161,9 +147,7 @@ export function unchangedCases(pack, rows, runSentence, title) {
 }
 
 /**
- * Wrapped packs (quips, counting): the sentence is embedded between
- * keeper sentences and the result must equal the keepers alone, with
- * at least one cut recorded.
+ * Wrapped cases: keepers alone remain, with a cut recorded.
  * @param {string} pack
  * @param {string[][]} rows [sentence] rows.
  * @param {(sentence: string) => Promise<{ actual: CaseResult, expected: string }>} runSentence

@@ -1,3 +1,4 @@
+// Fixtures keep their surrounding sentences because model verdicts are window-sensitive; isolated sentences score cold, so context is part of what these tests prove.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
@@ -38,14 +39,6 @@ test('the real model leaves a clean reply untouched', async () => {
   assert.equal((await redpen(reply, score, DEFAULTS)).text, reply)
 })
 
-// Debug-export settings (20261212-002149). Fixtures are sentence-aligned
-// slices of the full Kennedi messages in Kennedi SLOP.jsonl (chat index
-// 2 = C1, 30 = C20, 110 = C156). The fake substring scorer in
-// test/scorer.js cannot prove these: with `hot` spans it cuts C1/C20 by
-// construction, and isolated sentences score cold under the real model.
-// Model verdicts are window-sensitive, so context is part of the fixture.
-// At HEAD each cited sentence falls whole; no broken tail remnant
-// (`and .`, `quiet for .`, `palms with a practiced little giggle`) survives.
 const debugSettings = {
   ...DEFAULTS,
   threshold: 0.9,
@@ -87,9 +80,7 @@ test('real parse trims the in-context C156 bite-lip clause, no whole cut', async
   )
 })
 
-test('real parse trims the C275 bit-her-lip clause from the tracker line', async () => {
-  // Electra attaches lip[obj] of conj `bit` with white[advmod]; the whole
-  // comma clause through `white` dies, leaving the tracker line readable.
+test('real parse trims the C275 bit-her-lip clause through white from the tracker line because white attaches to the deleted verb', async () => {
   const text =
     'He nods slowly. - [T] She swallowed the word "please" visibly, bit her lip white, offered titles instead — begging bet unresolved, pressure maxed.'
   const { text: out } = await redpen(text, score, debugSettings, [text, text])
@@ -99,9 +90,7 @@ test('real parse trims the C275 bit-her-lip clause from the tracker line', async
   )
 })
 
-test('real parse trims a bite-lip clause past the UD piece cap, no remnant', async () => {
-  // The lip clause sits past 512 encoder pieces; the comma clause still
-  // trims to its boundary, so the long prefix survives without a remnant.
+test('real parse trims a bite-lip clause past the UD piece cap to its comma boundary, no remnant', async () => {
   const fillerRaw = Array(45)
     .fill('she walks to the market and buys warm bread near the river')
     .join(', ')

@@ -1,18 +1,10 @@
+// Deterministic offline fake UD trees for tests; attachment can differ from production so probe the real udParse for missing shapes.
 import assert from 'node:assert/strict'
 import { DEFAULTS, redpen } from '../src/cut/cut.js'
 import { pieces } from '../src/core/text.js'
 import { analyzeSentences } from '../src/scorch/pos.js'
 import { splitWords } from '../src/scorch/ud.js'
 import { isNegative, isNoun, uposOf } from '../src/scorch/pos-tags.js'
-
-// Deterministic offline fake UD trees for tests. One projective tree per
-// sentence: wink tags pick each clause head (copula predicate, else first
-// finite verb, else first verb), noun-phrase runs hang their modifiers off
-// the run head, and remaining words attach to the clause verb in order.
-// Contraction fragments (`'s`, `'ve`, `n't` pieces) read as cop/aux tokens.
-// Arc-label bases mirror Electra (`case` -> noun, `obl` -> verb,
-// `compound:prt`); attachment points can still differ.
-// Probe `loadScorer(...).udParse` for shapes this fake never emits.
 
 const SUBORDINATORS = new Set([
   'until',
@@ -114,6 +106,7 @@ function isInfinitive(wordPieces, at) {
 }
 
 /**
+ * Uses the production tokenizer so underscores and apostrophe fragments stay in one token.
  * @param {string} text
  * @returns {Promise<import('../src/core/types.js').UdToken[]>}
  */
@@ -127,8 +120,6 @@ async function fakeUdTokens(text) {
   /** @type {Array<{ at: number, text: string, start: number, end: number, word: boolean, upos: string, piece: (typeof tagged)[number], wordAt: number, frag: string }>} */
   const tokens = []
   let cursor = 0
-  // splitWords is the production tokenizer: keep underscores and apostrophe
-  // fragments in one token where Electra does.
   for (const word of splitWords(text)) {
     /** @type {number[]} */
     const members = []
@@ -163,7 +154,7 @@ async function fakeUdTokens(text) {
   let wordAt = -1
   for (const token of tokens) if (token.word) token.wordAt = wordAt++
   const words = tokens.filter((token) => token.word)
-  /** @type {Map<number, number>} token index -> head token index (1-based output later) */
+  /** @type {Map<number, number>} */
   const headOf = new Map()
   /** @type {Map<number, string>} */
   const relOf = new Map()
@@ -188,9 +179,7 @@ async function fakeUdTokens(text) {
     isVerbTok(token) && !isGerund(token.piece) && !isInfinitive(wordPieces, token.wordAt)
   const isNominal = (/** @type {(typeof tokens)[number]} */ token) => isNoun(token.piece)
   /**
-   * A verb-tagged token inside a noun phrase (`filed` in `a filed gray
-   * area`, `Read` in `Read receipt deployed`) reads as a modifier, not
-   * the clause verb: nominal before it, nominal or adjective after it.
+   * Verb inside a noun phrase (`filed` in `a filed gray area`) reads as modifier when nominal before and nominal or adjective after.
    * @param {typeof tokens} list
    * @param {number} pos
    * @returns {boolean}
@@ -213,8 +202,6 @@ async function fakeUdTokens(text) {
     return prevOk && nextOk
   }
 
-  // Clause segments over all tokens: clause punctuation, coordinators, and
-  // subordinators open a new segment.
   /** @type {Array<{ words: typeof tokens, kind: string, verbAt: number, headAt: number, copAt: number }>} */
   const segments = []
   {
@@ -299,9 +286,10 @@ async function fakeUdTokens(text) {
   }
   /**
    * Last nominal token of the noun-phrase run opening at `from` in `list`.
+   * Runs must hold a nominal; a lone adjective before a verb is not one.
    * @param {typeof tokens} list
-   * @param {number} from position in list
-   * @returns {number} position of the run head in list, or -1 when no run
+   * @param {number} from
+   * @returns {number}
    */
   const runHeadAt = (list, from) => {
     let head = -1
@@ -363,7 +351,6 @@ async function fakeUdTokens(text) {
           isNominal(token) ||
           npInternal(list, pos)) &&
         runHeadPos > pos - 1 &&
-        // a run must hold a nominal; a lone adjective before a verb is not one
         list.slice(pos, runHeadPos + 1).some((member) => isNominal(member))
       if (startsRun && !(token.upos === 'ADJ' && runHeadPos === pos && !isNominal(token))) {
         const headToken = list[runHeadPos]
@@ -379,7 +366,6 @@ async function fakeUdTokens(text) {
         if (headToken.at === segHead || headToken.at === rootAt) {
           for (const prep of pendingPreps) attach(prep.at, headToken.at, 'case')
           pendingPreps.length = 0
-          // clause or sentence head, already attached
         } else if (pendingPreps.length > 0) {
           attach(headToken.at, pendingPreps[0].head, 'obl')
           for (const prep of pendingPreps) attach(prep.at, headToken.at, 'case')

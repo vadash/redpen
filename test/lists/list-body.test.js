@@ -1,3 +1,7 @@
+// Body pack isolated with a cold scorer, so only the scorch lane can cut.
+// Each case rides behind a carrier sentence, because a lone falling
+// sentence would leave the reply untouched. Anchors must vanish with a
+// regex hit, which proves the pattern matched.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { DEFAULTS, redpen } from '../../src/cut/cut.js'
@@ -5,29 +9,6 @@ import { BODY_FIRST_PATTERNS, BODY_PATTERNS } from '../../src/lists/list-body.js
 import { assertSpanInvariant, scorer } from '../scorer.js'
 import { patternCases, readCaseRows } from './harness.js'
 
-// Q17 example tests for the body pack. The scorer is cold (every piece
-// scores 0.01), so the model lane cuts nothing and only the scorch lane —
-// driven by the word lists themselves — can remove text. A pattern case
-// therefore proves the pattern matched, not just that some sentence fell:
-// the anchor span must be gone from the result and a regex-sourced hit
-// carrying that span must appear in a cut's why payload. Each slop sentence
-// rides behind a clean carrier sentence, since a reply whose only sentence
-// falls is left untouched.
-//
-// One case per BODY_PATTERNS entry, in pack order: [label, adjudicated
-// example sentence, distinctive span]. Adjudicated examples come from the
-// KEEP-PATTERNS section of 06-body.md; the 12 patterns that predate
-// adjudication (breath hitches through spine straightens) and the 19
-// KEEP-PHRASES folds (catches her breath through sculpted body) carry
-// tongue (#17), pulse (#45), blew breath (#52), lungs (#55), shiver (#64),
-// wiped palms (#71) and heat neck (#85) adjudicated examples originally
-// missed their patterns; the patterns now admit those slots (to-wet
-// tongue, article/adverb pulse, 0-2 breath adjectives, bare lungs verb,
-// shiver adjectives, damp palms, back-of neck), so the original
-// examples run as `extra` cases below.
-// Merged entries keep one case: #4 covers the adjudicated muscle-in-jaw and
-// jaw-dropped examples, #10 the Adam's-apple bob, and #95 both the
-// cheeks-flushed-pink and ears-burned-red phrases.
 const CARRIER = 'He nods slowly.'
 
 const BODY_ONLY = {
@@ -145,4 +126,4 @@ test('breath hitches cuts on first hit without priors', async () => {
   assert.equal(gated.text.includes('breath hitches'), false)
 })
 
-patternCases('body', CARRIER, rows.extra, runSentence)
+patternCases('body', CARRIER, rows.extra, runSentence, 'extra cuts')
