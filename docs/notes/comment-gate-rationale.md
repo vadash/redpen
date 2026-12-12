@@ -259,3 +259,61 @@ Long rationale that did not fit the 300-char function-header or 400-char file-he
 
 - `PartialVerdict` `@property` descriptions — `counts`: kept pieces, kept content, and removed share; `commaTrim`: whether the cut trims a comma-led clause that stays partial; `below`: whether the remnant drops below the kept-word or content-word floors; `dangling`: whether UD arcs strand a kept token on a deleted head; `falls`: quote verdict — the removed fraction, floor, or arc check fails on the quote alone; `remainderFails`: remainder verdict — the sentence remnant after fallen quotes is no sentence at all; `whole`: sentence verdict — the removed share passes the fallback fraction (a comma-clause trim exempted), or the remnant fails a floor or the arc check.
 - `MarkerRun.before` — last non-whitespace char before the run, or `''`.
+
+## src/scorch/pos-tags.js
+
+- `isNoun()` — a noun wink tags `today` reads as a date only, and an ordinal noun reads as a value, so neither counts as a noun.
+- `isNegative()` — a bare `t` fragment (the `n't` in `didn't`, split at the apostrophe) is a negation particle: the apostrophe sits in the gap between pieces.
+- `uposOf()` — pieces carry the UPOS label only; context predicates take word pieces, not the full piece stream with spaces and punctuation.
+
+## src/scorch/pos.js
+
+- `annotationsOf()` — pieces at a different granularity (contraction fragments inside a term, or a segment-word span covering several terms) bind in `annotateInRange`.
+- `analyzeSlice()` `@param structural` — `false` caches a plain entry under a separate key, so a later structural caller still computes the spans.
+- `analyzeSentences()` — only the given ranges are parsed; `options.pieces` supplies caller-granularity pieces; pieces outside the parsed ranges keep empty tags and lemma.
+
+## src/scorch/pos-wink.js
+
+- `WINK_PATH` — variable specifier on purpose; a literal pulls the vendored build into tsc's program.
+- `nlpFactory()` catch — asset failures carry one marker so callers abort instead of failing open on a missing parse, matching the UD loader.
+- `typedLemmaOf()` — wink lemmas are already base forms (verbs) and singulars (nouns), so no transform pass runs; auxiliaries carry no lemma; null for unaligned terms and verbs that follow another verb in their phrase (complements, not heads).
+- `TRAP_ENTRIES` — entry forms whose base is a common word of another meaning, or whose inflections are ordinary verbs in another reading: lemmatizing them reaches the base in the other part of speech, so they keep exact match only; listing the base form lemmatizes the base itself.
+- `computeEntryLemmas()` — a bare zero-derived word (smell, claim) carries one reading alone, so the verb frame and noun frame together give both readings; an inflected form keeps the reading every frame agrees on (clauses stays a noun); the word list is settings, keyed on joined entries and cached so repeats are Map hits; a rejection stays cached; bounded like `sentenceCache`.
+
+## src/scorch/pos-tropes.js
+
+- `isVerbalForm()` — a bare adjective counts only predicatively (after a verb or the mouth term: fell open, mouth open, closed); a bare adjective elsewhere (a sound close to a sob) never counts.
+- `nextGoldfishStage()` — only a verb piece advances, so an adjective close (a sound close to a sob) never completes a span; stage 2 already completes a span and a further open extends it.
+- `startsNewSubject()` — except the relative `that` directly after the mouth term.
+- `ppAdvance()` — a preposition piece opens a three-term object window; object pieces (not verbs or conjunctions) count down; a verb or conjunction closes the window.
+- `goldfishRun()` — null when a new subject before stage 2 aborts: a subject pronoun, or a determiner/noun/pronoun phrase starting a new subject (the door closes after opens as); the relative `that` directly after the mouth term is exempt, as is a noun phrase governed by a preposition (opened in shock, closed); `as` reads as a conjunction, so `opens as the door closes` still aborts at `the`.
+- `goldfishRange()` — the sentence must go open then close in order after the mouth term; the completing verb must land within a few terms of the mouth, and a new subject pronoun in between aborts, so a mouth that opens and a distant drawer that opens do not join into one span.
+- `structuralInSentence()` — goldfish mouths by a mouth term with a following adverb/adjective/verb run, indictments by `you` with a following adverb/negative/verb run; spans index `text` directly.
+- File header — goldfish mouths (body) and the courtroom indictment (legal, sole owner since the `you did …` regex left lists.js); white knuckles is a body regex pack entry.
+
+## src/scorch/pos-tropes-locative.js
+
+- `isLocative()` — following term is not a discourse phrase (in fact, at least) and not indefinite or possessive-led (in my arms, on a dare).
+- `indictmentRange()` — adverbs and negations may sit between `you` and the verb phrase (You just stood there, ...); two locatives are ordinary 2nd-person placement (in my arms, before midnight) and never fire.
+- `commaJoin()` — a comma alone before the possessive (down, her mouth …), or a comma before a coordinating `and` there (furious, and her mouth …), joins the span; a comma inside a closing quote (now," her mouth …) stays behind.
+- `extendOverPossessive()` — without this the possessive is kept text heading a deleted phrase, which the dangling check promotes to a whole-sentence cut; a comma-led clause also takes a following prepositional phrase, kept it would strand on the preceding clause.
+
+## src/scorch/ud.js
+
+- `MODEL` — a single segment keeps transformers.js treating it as a model id resolved against `env.localModelPath`, set by the caller before load.
+- `HEADS_SPEC` — variable specifier on purpose; a literal would pull the 2.8 MB heads file into tsc's program.
+- `splitWords()` — contractions split so each part gets its own arcs, because a merged contraction breaks the parse.
+- `wordPieces()` — a word whose pieces encode to nothing (bare symbol, variation selector) gets an empty span at the current offset so later spans never shift.
+- `loadUdParser()` catch — asset and parse failures carry one marker so callers can abort instead of failing open on a missing parse.
+- Chunk heads are 1-based inside the chunk; rebase past 0.
+
+## src/scorch/ud-decode.js
+
+- `UdHeads` / `DecodedToken` @property descriptions — field names moved to `src/core/types.js`; head 0 is root, any other head is a 1-based token id.
+- File header — the contraction scheme follows the standard Chu-Liu/Edmonds formulation.
+
+## src/scorch/ud-arcs.js
+
+- `keptArcReason()` — a reattach-kind dependent with a surviving head never promotes unless a kept coordinator still points at it (the `cc` of a surviving conjunct strands when its first conjunct dies).
+- `deletedObjectReason()` — signed contracts minus contracts leaves signed stranded; kept ledgers and journals minus ledgers and reattaches journals.
+- `arcRule()` — a head outside the slice counts as root, so a quote fragment does not promote on a head the caller left out; `excluded` indices (fallen quotes) never judge as dependents and count as outside heads, while kept tokens either side of an excluded run still judge arcs between themselves.

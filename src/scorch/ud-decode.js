@@ -1,44 +1,10 @@
 // @ts-strict
 
 // Pure-JS UD decoder: biaffine heads over mean-pooled word embeddings
-// and Chu-Liu/Edmonds MST for arcs. The contraction scheme follows
-// the standard Chu-Liu/Edmonds formulation.
+// and Chu-Liu/Edmonds MST for arcs.
 
-/**
- * Trained head weights from the vendored heads file.
- * @typedef {Object} UdHeads
- * @property {string[]} labels
- * @property {string[]} upos_labels
- * @property {number[][]} arc_dep_weight
- * @property {number[]} arc_dep_bias
- * @property {number[][]} arc_head_weight
- * @property {number[]} arc_head_bias
- * @property {number[][]} arc_U
- * @property {number[]} arc_wdep
- * @property {number[]} arc_whead
- * @property {number} arc_b
- * @property {number[]} arc_root
- * @property {number[][]} rel_dep_weight
- * @property {number[]} rel_dep_bias
- * @property {number[][]} rel_head_weight
- * @property {number[]} rel_head_bias
- * @property {number[][][]} rel_U
- * @property {number[][]} rel_wdep
- * @property {number[][]} rel_whead
- * @property {number[]} rel_b
- * @property {number[]} rel_root
- * @property {number[][]} upos_weight
- * @property {number[]} upos_bias
- */
-
-/**
- * One decoded token without offsets. Head 0 is root. Any other head is a
- * 1-based token id.
- * @typedef {Object} DecodedToken
- * @property {number} head
- * @property {string} deprel
- * @property {string} [upos]
- */
+/** @typedef {import('../core/types.js').UdHeads} UdHeads */
+/** @typedef {import('../core/types.js').DecodedToken} DecodedToken */
 
 /**
  * @param {number} x
@@ -113,11 +79,10 @@ function findCycle(p) {
 }
 
 /**
- * Contract one cycle into a supernode. Outside-to-outside scores stay;
- * each outside node keeps its best arc into the cycle (`outgoing`) and
- * its best replacement arc from a cycle member (`incoming`), with the
- * replaced cycle-internal score removed so the contraction gains the
- * cycle total once.
+ * Contract one cycle into a supernode. Outside nodes keep their best
+ * arc into the cycle (`outgoing`) and best replacement arc from a
+ * cycle member (`incoming`), the replaced cycle-internal score removed
+ * so the contraction gains the cycle total once.
  * @param {number[][]} scores
  * @param {number[]} p
  * @param {number[]} cycle

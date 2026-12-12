@@ -12,20 +12,8 @@ import {
   isVerb,
 } from './pos-tags.js'
 
-/**
- * @typedef {Object} Term
- * @property {string} text
- * @property {number} start
- * @property {number} end
- * @property {boolean} word always true, so a Term satisfies AnnotatedPiece for the pos-tags predicates
- * @property {string[]} tags UPOS label only, when the span aligns with the source text
- * @property {string} lemma lowercased winkLemma
- * @property {string} pos wink Universal POS tag
- * @property {string} winkLemma
- * @property {boolean} aligned span slices back to the wink token value
- * @property {boolean} head verb-phrase head reading
- */
-/** @typedef {{ start: number, end: number, kind?: 'legal' | 'body', trope?: string }} MatchRange */
+/** @typedef {import('../core/types.js').Term} Term */
+/** @typedef {import('../core/types.js').MatchRange} MatchRange */
 
 const FIRST_LOCATIVE = new Set(['in', 'on', 'at'])
 const SECOND_LOCATIVE = new Set(['in', 'at', 'on', 'before', 'after'])
@@ -56,9 +44,8 @@ const NON_SPACE = /\S/u
 
 /**
  * Whether the term at `at` is a locative for the indictment: an allowed
- * preposition led by a comma, with a following term that is not a
- * discourse phrase (`in fact`, `at least`) and not an indefinite or
- * possessive-led phrase (`in my arms`, `on a dare`).
+ * preposition led by a comma, excluding discourse and indefinite-led
+ * phrases.
  * @param {string} text
  * @param {Term[]} terms
  * @param {number} at
@@ -82,8 +69,7 @@ function isLocative(text, terms, at, allowed) {
 
 /**
  * Indexes of the first three comma-led prepositional locatives after
- * `verbAt`, or fewer when the sentence does not carry all three.
- * Discourse phrases (`in fact`, `at least`) never count.
+ * `verbAt`.
  * @param {string} text
  * @param {Term[]} terms
  * @param {number} verbAt
@@ -118,13 +104,9 @@ function indictmentEndAt(text, terms, fromAt) {
 }
 
 /**
- * Courtroom-indictment span for one `you (#Adverb|#Negative|#Verb)+` match:
- * the `you` term must open the sentence, adverbs and negations may sit
- * between `you` and the verb phrase (`You just stood there, ...`), three
- * comma-led prepositional locatives must follow the verb phrase
- * (`You did X, in Y, on Z, at W`), and praise after `did` (`did well`)
- * spares the sentence. Two locatives are ordinary 2nd-person placement
- * (`in my arms, before midnight`) and never fire.
+ * Courtroom-indictment span for one `you` match: `you` opens the
+ * sentence, three comma-led locatives follow, and praise after `did`
+ * spares the sentence.
  * @param {string} text
  * @param {Term[]} terms
  * @param {Term[]} matched
@@ -191,11 +173,7 @@ function locativeEnd(text, terms, span) {
 }
 
 /**
- * Comma-joined start of a possessive-led trope span: a comma alone
- * before the possessive (`down, her mouth …`), or a comma before
- * a coordinating `and` there (`furious, and her mouth …`), joins
- * the span; a comma inside a closing quote (`now," her mouth …`)
- * stays behind. Otherwise the possessive start stands alone.
+ * Comma-joined start of a possessive-led trope span.
  * @param {string} text
  * @param {Term[]} terms
  * @param {number} at
@@ -237,14 +215,8 @@ function commaJoin(text, terms, at, possessive) {
 
 /**
  * Extend a goldfish span left over an immediately preceding
- * possessive (`his mouth`), including a comma before
- * the possessive when one is there (`down, her mouth …`), and a
- * comma-led `and` before that (`furious, and her mouth …`).
- * Without this the possessive is kept text heading a deleted phrase,
- * which the dangling check promotes to a whole-sentence cut. For a
- * comma-led clause the span also takes a directly following
- * prepositional phrase: kept, it
- * would strand on the preceding clause.
+ * possessive, including a comma before it when there. A comma-led
+ * clause also takes a following prepositional phrase.
  * @param {string} text
  * @param {Term[]} terms
  * @param {MatchRange} span

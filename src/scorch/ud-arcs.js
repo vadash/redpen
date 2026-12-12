@@ -34,10 +34,7 @@ function deprelBase(t) {
 
 /**
  * Reason to promote when a kept token hangs from a deleted head and
- * cannot reattach: a reattach-kind dependent with a surviving head
- * never promotes unless a kept coordinator still points at it (the
- * `cc` of a surviving conjunct strands when its first conjunct dies).
- * Null when no token in the slice promotes this way.
+ * cannot reattach. Null when no token in the slice promotes this way.
  * @param {Array<{head: number, text?: string, deprel: string, upos?: string}>} tokens
  * @param {ReadonlySet<number>} deleted
  * @param {number} lo
@@ -187,11 +184,8 @@ function hasKeptChildOf(tokens, deleted, lo, hi, excluded, headIdx, bases) {
 
 /**
  * Reason to promote when a deleted `obj` or `ccomp` leaves its kept
- * head with no surviving `obj`/`ccomp`/`xcomp` (`signed contracts`
- * minus `contracts` leaves `signed` stranded) and no surviving `conj`
- * child of the deleted object itself (`kept ledgers and journals`
- * minus `ledgers and` reattaches `journals`). Null when no such
- * dependent is deleted.
+ * head with no surviving complement and no surviving `conj` child of
+ * the deleted object. Null when no such dependent is deleted.
  * @param {Array<{head: number, deprel: string, upos?: string}>} tokens
  * @param {ReadonlySet<number>} deleted
  * @param {number} lo
@@ -217,16 +211,12 @@ function deletedObjectReason(tokens, deleted, lo, hi, excluded) {
 
 /**
  * Promote a cut when a surviving clause loses the token it hangs from.
- * Only tokens inside the slice count. A head outside the slice counts as
- * root, so a quote fragment does not promote on a head the caller left out.
- * `excluded` indices (fallen quotes inside the slice) never judge as
- * dependents and count as outside heads, while kept tokens either side
- * of an excluded run still judge arcs between themselves.
- * @param {Array<{head: number, deprel: string, upos?: string}>} tokens 0-based, head 0=root else 1-based
- * @param {ReadonlySet<number>} deleted 0-based token indices proposed for deletion
- * @param {number} [sliceStart] first token index of the slice
- * @param {number} [sliceEnd] slice end, exclusive
- * @param {ReadonlySet<number>} [excluded] token indices left out of the slice
+ * Only slice tokens count; a head outside the slice counts as root.
+ * @param {Array<{head: number, deprel: string, upos?: string}>} tokens
+ * @param {ReadonlySet<number>} deleted
+ * @param {number} [sliceStart]
+ * @param {number} [sliceEnd]
+ * @param {ReadonlySet<number>} [excluded]
  * @returns {{promote: boolean, reason: string}}
  */
 function arcRule(tokens, deleted, sliceStart = 0, sliceEnd = tokens.length, excluded = new Set()) {

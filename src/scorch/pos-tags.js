@@ -4,11 +4,6 @@
  * @typedef {import('../core/types.js').AnnotatedPiece} AnnotatedPiece
  */
 
-// Pieces carry the UPOS label only, so the predicates below are the sole
-// translators to the older consumer vocabulary. Each predicate derives
-// its reading from the UPOS label plus the surface form and lemma.
-// Context predicates take word pieces (the consumers' `found` lists),
-// not the full piece stream with spaces and punctuation.
 const UPOS_TAGS = new Set([
   'ADJ',
   'ADP',
@@ -52,6 +47,9 @@ const UNSPLIT_PRONOUN_CONTRACTION = /^(?:i|we|you|he|she|it|they)['’](?:m|ve|l
 
 /**
  * Universal POS label of a piece, or '' when the piece carries none.
+ * Pieces carry the UPOS label only, so these predicates are the sole
+ * translators to the older consumer vocabulary; context predicates take
+ * word pieces, not the full piece stream.
  * @param {AnnotatedPiece} piece
  * @returns {string}
  */
@@ -95,14 +93,14 @@ function isVerb(piece) {
 }
 
 /**
+ * A noun wink tags `today` reads as a date only, and an ordinal noun
+ * reads as a value, so neither counts as a noun.
  * @param {AnnotatedPiece} piece
  * @returns {boolean}
  */
 function isNoun(piece) {
   const pos = uposOf(piece)
   if (pos === 'PROPN' || pos === 'PRON') return true
-  // A noun wink tags `today` reads as a date only, and an ordinal noun
-  // reads as a value, so neither counts as a noun.
   if (pos !== 'NOUN') return false
   const word = wordOf(piece)
   return !DATE_ADVERBS.has(word) && !isOrdinalForm(piece)
@@ -165,14 +163,14 @@ function isProperNoun(pieces, at) {
 }
 
 /**
+ * A bare `t` fragment (the `n't` in `didn't`, split at the apostrophe)
+ * is a negation particle: the apostrophe sits in the gap between pieces.
  * @param {AnnotatedPiece} piece
  * @returns {boolean}
  */
 function isNegative(piece) {
   const pos = uposOf(piece)
   const word = wordOf(piece)
-  // A bare `t` fragment (the `n't` in `didn't`, split at the apostrophe)
-  // is a negation particle: the apostrophe sits in the gap between pieces.
   return (
     (pos === 'PART' && (NEGATION_PART.test(word) || word === 't')) ||
     (pos === 'ADV' && word === 'never')

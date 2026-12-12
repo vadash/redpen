@@ -19,26 +19,8 @@ import {
 } from './pos-tropes-locative.js'
 
 /** @typedef {import('../core/types.js').AnnotatedPiece} AnnotatedPiece */
-/**
- * @typedef {Object} Term
- * @property {string} text
- * @property {number} start
- * @property {number} end
- * @property {boolean} word always true, so a Term satisfies AnnotatedPiece for the pos-tags predicates
- * @property {string[]} tags UPOS label only, when the span aligns with the source text
- * @property {string} lemma lowercased winkLemma
- * @property {string} pos wink Universal POS tag
- * @property {string} winkLemma
- * @property {boolean} aligned span slices back to the wink token value
- * @property {boolean} head verb-phrase head reading
- */
-/** @typedef {{ start: number, end: number, kind?: 'legal' | 'body', trope?: string }} MatchRange */
-// Structural slop tropes over wink terms: goldfish mouths (body pack,
-// kind 'body') and the courtroom indictment (legal pack, kind 'legal',
-// sole owner since the `you did …` regex left lists.js). Token scans
-// locate candidates; term scans validate spans (goldfish open/close
-// stages abort at a new subject pronoun, indictment needs three
-// comma-led locatives). White knuckles is a body regex pack entry.
+/** @typedef {import('../core/types.js').Term} Term */
+/** @typedef {import('../core/types.js').MatchRange} MatchRange */
 
 const OPEN_FORM = /^(?:re)?open(?:s|ed|ing)?$/u
 const CLOSE_FORM = /^clos(?:e|es|ed|ing)$/u
@@ -48,15 +30,13 @@ const GOLDFISH_MAX_DISTANCE = 10
 const GOLDFISH_SUBJECTS = new Set(['he', 'she', 'they', 'i', 'we', 'you', 'it'])
 const MOUTH_WORDS = new Set(['mouth', 'lips', 'jaw'])
 
-// Per-trope prefilter before the structural scans: most sentences hold
-// none of the trope nouns, and in 2nd-person RP nearly every sentence holds
-// `you`, so the indictment gate also needs a sentence-leading `you` plus a
-// comma-led locative. `hasStructuralHint` decides whether the scans run
-// at all; `structuralInSentence` re-checks each gate per trope.
 const MOUTH_HINT = /\b(?:mouth|lips|jaw)\b/iu
 
 /**
- * Whether a sentence slice can hold any structural trope.
+ * Whether a sentence slice can hold any structural trope. Goldfish
+ * mouths (body) and the courtroom indictment (legal) validated on terms;
+ * most sentences hold no trope noun, and the indictment gate also needs
+ * a sentence-leading `you` plus a comma-led locative.
  * @param {string} slice
  * @returns {boolean}
  */
@@ -65,11 +45,8 @@ function hasStructuralHint(slice) {
 }
 
 /**
- * Whether a piece can advance a goldfish stage: a verb piece, or an
- * `-ed` participle adjective (`mouth slowly opened, closed`); a bare
- * adjective counts only predicatively (after a verb or the mouth term:
- * `fell open`, `mouth open, closed`); a bare adjective elsewhere
- * (`a sound close to a sob`) never counts.
+ * Whether a piece can advance a goldfish stage: a verb, an `-ed`
+ * participle adjective, or a predicative adjective.
  * @param {AnnotatedPiece} piece
  * @param {RegExp} form
  * @param {AnnotatedPiece | undefined} prev
@@ -87,11 +64,7 @@ function isVerbalForm(piece, form, prev) {
 }
 
 /**
- * Next goldfish open/close stage for one piece: only a verb piece
- * advances (open from 0 to 1 and from 2 to 3, close from 1 to 2), so an
- * adjective `close` (`a sound close to a sob`) never completes a span.
- * Stage 2 (open, close) already completes a span; a further open
- * advances to stage 3 and extends it.
+ * Next goldfish open/close stage for one piece.
  * @param {number} stage
  * @param {AnnotatedPiece} piece
  * @param {AnnotatedPiece | undefined} prev
@@ -104,11 +77,10 @@ function nextGoldfishStage(stage, piece, prev) {
 }
 
 /**
- * Whether a term starts a new subject phrase: a determiner, noun or
- * pronoun term, except the relative `that` directly after the mouth term.
+ * Whether a term starts a new subject phrase.
  * @param {AnnotatedPiece} piece
- * @param {string} word lowercased term text
- * @param {boolean} first whether the term directly follows the mouth term
+ * @param {string} word
+ * @param {boolean} first
  * @returns {boolean}
  */
 function startsNewSubject(piece, word, first) {
@@ -116,12 +88,10 @@ function startsNewSubject(piece, word, first) {
 }
 
 /**
- * Prepositional-object state for one goldfish-scan piece: a preposition
- * piece opens a three-term object window; object pieces (not verbs or
- * conjunctions) count down; a verb or conjunction closes the window.
+ * Prepositional-object state for one goldfish-scan piece.
  * @param {Term[]} terms
- * @param {number} at index in `terms`
- * @param {number} ppLeft terms left in the current window
+ * @param {number} at
+ * @param {number} ppLeft
  * @returns {{ object: boolean, left: number }}
  */
 function ppAdvance(terms, at, ppLeft) {
@@ -134,18 +104,10 @@ function ppAdvance(terms, at, ppLeft) {
 }
 
 /**
- * Stage scan after the mouth term: advances open/close stages within
- * `GOLDFISH_MAX_DISTANCE` terms. Null when a new subject before stage 2
- * aborts the run: a subject pronoun (`he`, `you`, `it`, ...), or a
- * determiner/noun/pronoun phrase starting a new subject (`the door
- * closes` after `opens as`). The relative `that` directly after the
- * mouth term is exempt, as is a noun phrase governed by a preposition
- * (`opened in shock, closed`): terms after a preposition term are
- * its object phrase until a verb or conjunction, so they never abort.
- * `as` reads as a conjunction, not a preposition, so `opens as the door
- * closes` still aborts at `the`.
+ * Stage scan after the mouth term within `GOLDFISH_MAX_DISTANCE` terms.
+ * Null when a new subject before stage 2 aborts the run.
  * @param {Term[]} terms
- * @param {number} at index of the mouth term
+ * @param {number} at
  * @returns {{ stage: number, lastAt: number, closeAt: number } | null}
  */
 function goldfishRun(terms, at) {
@@ -174,13 +136,8 @@ function goldfishRun(terms, at) {
 }
 
 /**
- * Goldfish-mouth span for one mouth-term candidate: the run is
- * validated on terms — the sentence must go open then close in order
- * after the mouth term, and a third open extends the span. A trailing
- * `again` goes with the span. The completing verb must land within a few
- * terms of the mouth, and a new subject pronoun in between aborts the
- * run, so a mouth that opens and a distant drawer that opens do not join
- * into one span.
+ * Goldfish-mouth span for one mouth-term candidate. A trailing
+ * `again` goes with the span.
  * @param {Term[]} terms
  * @param {Term[]} matched
  * @returns {MatchRange | null}
@@ -205,10 +162,8 @@ function goldfishRange(terms, matched) {
 }
 
 /**
- * Goldfish-mouth spans of one sentence slice: a mouth term with a
- * following that/adverb/adjective/verb run beyond the mouth term,
- * validated by `goldfishRange`. Each span extends over a preceding
- * possessive.
+ * Goldfish-mouth spans of one sentence slice, each extended over a
+ * preceding possessive.
  * @param {string} text
  * @param {Term[]} terms
  * @param {(at: number) => string} wordOf
@@ -235,11 +190,7 @@ function mouthSpans(text, terms, wordOf) {
 
 /**
  * Structural spans of one parsed Intl sentence slice, located by term
- * scans and validated on terms exactly as the old match views were:
- * goldfish mouths by a mouth term with a following
- * adverb/adjective/verb run, indictments by `you` with a following
- * adverb/negative/verb run. `text` is the slice and `terms` its
- * slice-relative terms, so every span indexes `text` directly.
+ * scans and validated on terms.
  * @param {string} text
  * @param {Term[]} terms
  * @returns {MatchRange[]}

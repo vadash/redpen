@@ -6,43 +6,19 @@ import { nlpFactory, termsOf, typedLemmaOf } from './pos-wink.js'
 
 /** @typedef {import('../core/types.js').Piece} Piece */
 /** @typedef {import('../core/types.js').AnnotatedPiece} AnnotatedPiece */
-/**
- * @typedef {Object} Term
- * @property {string} text
- * @property {number} start
- * @property {number} end
- * @property {boolean} word always true, so a Term satisfies AnnotatedPiece for the pos-tags predicates
- * @property {string[]} tags UPOS label only, when the span aligns with the source text
- * @property {string} lemma lowercased winkLemma
- * @property {string} pos wink Universal POS tag
- * @property {string} winkLemma
- * @property {boolean} aligned span slices back to the wink token value
- * @property {boolean} head verb-phrase head reading
- */
-/**
- * @typedef {Object} Annotation
- * @property {number} start
- * @property {number} end
- * @property {string[]} tags
- * @property {string} lemma
- */
-/** @typedef {{ start: number, end: number, kind?: 'legal' | 'body', trope?: string }} MatchRange */
+/** @typedef {import('../core/types.js').Term} Term */
+/** @typedef {import('../core/types.js').Annotation} Annotation */
+/** @typedef {import('../core/types.js').MatchRange} MatchRange */
+/** @typedef {import('../core/types.js').CachedSentence} CachedSentence */
 
 const SENTENCE_CACHE_LIMIT = 256
-/**
- * @typedef {Object} CachedSentence
- * @property {Annotation[]} annotations slice-relative annotations
- * @property {MatchRange[]} structural relative spans
- */
 /** @type {Map<string, CachedSentence>} */
 const sentenceCache = new Map()
 
 /**
- * Tag and lemma annotations of one parsed sentence slice, relative to the
- * slice, one entry per wink term at the term's exact span. Pieces at a
- * different granularity (contraction fragments inside a term, or a
- * segment-word span covering several terms) bind in `annotateInRange`.
- * @param {Term[]} terms slice-relative wink terms
+ * Tag and lemma annotations of one parsed sentence slice, one entry per
+ * wink term at the term's exact span.
+ * @param {Term[]} terms
  * @returns {Annotation[]}
  */
 function annotationsOf(terms) {
@@ -55,7 +31,6 @@ function annotationsOf(terms) {
 }
 
 /**
- * Cache hit for `key`, touched to most-recently-used, or undefined.
  * @param {string} key
  * @returns {CachedSentence | undefined}
  */
@@ -68,7 +43,6 @@ function cachedSlice(key) {
 }
 
 /**
- * Stores `found` under `key`, evicting the least-recently-used entry past the bound.
  * @param {string} key
  * @param {CachedSentence} found
  * @returns {void}
@@ -84,12 +58,10 @@ function storeSlice(key, found) {
 /**
  * One wink parse of a single sentence slice, fanned out to annotations
  * and structural spans. Results are keyed by the slice string in a
- * bounded LRU so repeated sentences across pieces, lanes, and replies
- * parse once. Relative spans keep the entry offset-independent; binding a
- * piece adds the sentence start back.
+ * bounded LRU so repeated sentences parse once.
  * @param {any} nlp
  * @param {string} slice
- * @param {boolean} [structural] Compute structural trope spans; false caches a plain entry under a separate key, so a later structural caller still computes them.
+ * @param {boolean} [structural]
  * @returns {CachedSentence}
  */
 function analyzeSlice(nlp, slice, structural = true) {
@@ -114,7 +86,6 @@ function analyzeSlice(nlp, slice, structural = true) {
 }
 
 /**
- * Append cached structural spans rebased by `offset`, filtered by pack.
  * @param {CachedSentence} cached
  * @param {MatchRange[]} structural
  * @param {{ legal?: boolean, body?: boolean }} packs
@@ -134,12 +105,9 @@ function pushStructural(cached, structural, packs, offset) {
 }
 
 /**
- * Annotates the pieces inside `range` from a cached slice entry, matching
- * on exact span rebased by the range start. A piece at another
- * granularity (a `textPieces` fragment inside a term, or a `segmentWords`
- * span covering several terms) takes the tags of its largest-overlap
- * entry and no lemma, so fragments claim no whole term's lemma while
- * contraction spans (`didn't`, `knight's`) still get a reading.
+ * Annotates pieces inside `range` from a cached slice entry. Exact-span
+ * matches take tags and lemma; other-granularity pieces take the largest
+ * overlap entry's tags and no lemma.
  * @param {AnnotatedPiece[]} annotated
  * @param {CachedSentence} cached
  * @param {{ start: number, end: number }} range
@@ -175,15 +143,10 @@ function annotateInRange(annotated, cached, range) {
 /**
  * Annotated pieces and structural spans for the given sentence ranges from
  * one wink parse per sentence. Defaults to every Intl sentence in the
- * text. Blank text (or no ranges) returns unannotated pieces without
- * loading wink. Only the given ranges are parsed, so callers pass just
- * the sentences holding a piece when they need only piece annotations.
- * `options.pieces` supplies the pieces to annotate at the caller's
- * granularity; it defaults to `pieces(text)`. Pieces outside the parsed
- * ranges keep empty tags and lemma.
+ * text. Blank text returns unannotated pieces without loading wink.
  * @param {string} text
  * @param {{ start: number, end: number }[]} [ranges]
- * @param {{ structural?: boolean, packs?: { legal?: boolean, body?: boolean }, pieces?: Piece[] }} [options] `structural: false` skips trope spans for callers that discard them; `packs` filters spans by kind.
+ * @param {{ structural?: boolean, packs?: { legal?: boolean, body?: boolean }, pieces?: Piece[] }} [options]
  * @returns {Promise<{ pieces: AnnotatedPiece[], structural: MatchRange[] }>}
  */
 async function analyzeSentences(text, ranges = sentences(text), options = {}) {

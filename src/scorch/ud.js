@@ -4,14 +4,12 @@ import { decodeUD, meanPool } from './ud-decode.js'
 
 /** @typedef {import('../core/types.js').UdToken} UdToken */
 /** @typedef {import('../core/types.js').UdParse} UdParse */
-/** @typedef {{ text: string, start: number, end: number }} Word */
-/** @typedef {{ words: Word[], ids: number[], spans: Array<[number, number]> }} Prepared */
+/** @typedef {import('../core/types.js').Word} Word */
+/** @typedef {import('../core/types.js').Prepared} Prepared */
+/** @typedef {import('../core/types.js').CodedError} CodedError */
 
-// A single segment keeps transformers.js treating it as a model id resolved
-// against `env.localModelPath`, set by the caller before load.
+/** @type {string} */
 const MODEL = 'redpen-ud-electra-small-q8'
-// Variable specifier on purpose: a literal would pull the 2.8 MB heads
-// file into the type checker's program.
 /** @type {string} */
 const HEADS_SPEC = new URL(
   '../../3rdparty/redpen-ud-electra-small-q8/ud-heads.json',
@@ -26,8 +24,6 @@ const BATCH_SIZE = 8
 
 /**
  * Split text into word and punctuation tokens with character offsets.
- * Contractions split so each part gets its own arcs, because a merged
- * contraction breaks the parse.
  * @param {string} text
  * @returns {Word[]}
  */
@@ -50,8 +46,7 @@ function splitWords(text) {
 
 /**
  * Load head weights cross-environment: `node:fs` for file URLs (Node
- * tests), fetch otherwise (browsers). No JSON import attributes, so
- * hosts without import-attribute support never see them.
+ * tests), fetch otherwise (browsers). No JSON import attributes.
  * @returns {Promise<any>}
  */
 async function loadHeads() {
@@ -82,14 +77,11 @@ function rememberIds(cache, word, pieceIds) {
 const CLAUSE_BREAK = new Set([',', ';', ':', '.', '!', '?', '—', '–', '…'])
 
 /**
- * Piece ids per word. Each word encodes alone (cached per surface): a
- * whole-text encode cannot align its pieces with `splitWords` on
- * contractions, and a word whose pieces encode to nothing (bare
- * symbol, variation selector) gets an empty span at the current offset
- * so later spans never shift.
+ * Piece ids per word, each word encoding alone (cached per surface) so
+ * pieces align with `splitWords` on contractions.
  * @param {{ encode: (text: string, options?: object) => number[] }} tokenizer
  * @param {Word[]} words
- * @param {Map<string, number[]>} cache word surface to piece ids
+ * @param {Map<string, number[]>} cache
  * @returns {number[][]}
  */
 function wordPieces(tokenizer, words, cache) {
@@ -115,7 +107,7 @@ function wordPieces(tokenizer, words, cache) {
  */
 function chunkEnd(words, pieces, start) {
   let end = start
-  let length = 2 // cls + sep
+  let length = 2
   while (end < words.length && length + (pieces[end]?.length ?? 0) <= MAX_PIECES) {
     length += pieces[end].length
     end++
@@ -205,7 +197,6 @@ export async function loadUdParser(transformers) {
     try {
       /** @type {UdToken[][]} */
       const results = texts.map(() => [])
-      /** @type {Array<Prepared & { at: number, offset: number }>} */
       const active = []
       texts.forEach((text, at) => {
         const words = splitWords(text)
@@ -247,7 +238,6 @@ export async function loadUdParser(transformers) {
               text: word.text,
               start: word.start,
               end: word.end,
-              // Chunk heads are 1-based inside the chunk; rebase past 0.
               head: token && token.head > 0 ? row.offset + token.head : 0,
               deprel: token?.deprel ?? '',
               upos: token?.upos ?? '',
@@ -257,10 +247,8 @@ export async function loadUdParser(transformers) {
       }
       return results
     } catch (error) {
-      // Asset and parse failures carry one marker so callers can abort
-      // instead of failing open on a missing parse.
       if (error !== null && typeof error === 'object') {
-        const marked = /** @type {{ code?: string }} */ (error)
+        const marked = /** @type {CodedError} */ (error)
         if (marked.code === undefined) marked.code = 'REDPEN_ASSET'
       }
       throw error

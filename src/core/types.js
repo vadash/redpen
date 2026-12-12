@@ -79,5 +79,41 @@
 /** @typedef {{ legal: boolean, body: boolean }} StructuralPacks */
 /** @typedef {{ entry: string, pack: string }} TieredEntry */
 /** @typedef {{ key: string, settingKey: string, title: string, first: string[], repeat: string[], structural: boolean, note?: string }} Pack */
+/**
+ * @typedef {{ text: string, start: number, end: number, word: boolean, tags: string[], lemma: string, pos: string, winkLemma: string, aligned: boolean, head: boolean }
+ * } Term
+ */
+/**
+ * @typedef {{ start: number, end: number, tags: string[], lemma: string }
+ * } Annotation
+ */
+/**
+ * @typedef {{ start: number, end: number, kind?: 'legal' | 'body', trope?: string }
+ * } MatchRange
+ */
+/**
+ * @typedef {{ annotations: Annotation[], structural: MatchRange[] }
+ * } CachedSentence
+ */
+/**
+ * @typedef {{ text: string, start: number, end: number, pos: string, winkLemma: string, aligned: boolean }
+ * } RawToken
+ */
+/**
+ * @typedef {{ text: string, start: number, end: number }
+ * } Word
+ */
+/**
+ * @typedef {{ words: Word[], ids: number[], spans: Array<[number, number]> }
+ * } Prepared
+ */
+/**
+ * @typedef {{ labels: string[], upos_labels: string[], arc_dep_weight: number[][], arc_dep_bias: number[], arc_head_weight: number[][], arc_head_bias: number[], arc_U: number[][], arc_wdep: number[], arc_whead: number[], arc_b: number, arc_root: number[], rel_dep_weight: number[][], rel_dep_bias: number[], rel_head_weight: number[][], rel_head_bias: number[], rel_U: number[][][], rel_wdep: number[][], rel_whead: number[][], rel_b: number[], rel_root: number[], upos_weight: number[][], upos_bias: number[] }
+ * } UdHeads
+ */
+/**
+ * @typedef {{ head: number, deprel: string, upos?: string }
+ * } DecodedToken
+ */
 
 export {}
