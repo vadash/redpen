@@ -34,6 +34,16 @@ function deprelBase(t) {
 }
 
 /**
+ * Whether `t` is punctuation or a placeholder that never counts as a
+ * word for arc judgement.
+ * @param {{deprel: string, text?: string, upos?: string}} t
+ * @returns {boolean}
+ */
+function isPunct(t) {
+  return t.deprel === 'punct' || t.upos === 'PUNCT' || t.text === '*' || t.text === '_'
+}
+
+/**
  * Reason to promote when a deleted head leaves a kept token hanging
  * and it cannot reattach. A reattach dependent (`conj`, `advcl`) with
  * a surviving head promotes only when a kept `cc` still points at it.
@@ -48,15 +58,7 @@ function deprelBase(t) {
 function keptArcReason(tokens, deleted, lo, hi, excluded) {
   for (let i = lo; i < hi; i++) {
     const t = tokens[i]
-    if (
-      deleted.has(i) ||
-      excluded.has(i) ||
-      t.deprel === 'punct' ||
-      t.upos === 'PUNCT' ||
-      t.text === '*' ||
-      t.text === '_'
-    )
-      continue
+    if (deleted.has(i) || excluded.has(i) || isPunct(t)) continue
     const headIdx = arcHeadAt(t, lo, hi, excluded)
     if (headIdx < 0 || !deleted.has(headIdx)) continue
     const headTok = tokens[headIdx]
@@ -272,6 +274,35 @@ function deletedObjectReason(tokens, deleted, lo, hi, excluded) {
 }
 
 /**
+ * Reason to promote when a deleted conjunct strands the coordinator of
+ * the conjunct after it (`, breathless and high` minus `breathless`
+ * leaves `, and high`). A kept word before it, with no punctuation
+ * between, gives the coordinator a conjunct to lean on, so that case
+ * stays.
+ * @param {Array<{head: number, text?: string, deprel: string, upos?: string}>} tokens
+ * @param {ReadonlySet<number>} deleted
+ * @param {number} lo
+ * @param {number} hi
+ * @param {ReadonlySet<number>} excluded
+ * @returns {string | null}
+ */
+function strandedCoordinatorReason(tokens, deleted, lo, hi, excluded) {
+  for (let i = lo; i < hi - 1; i++) {
+    if (!deleted.has(i) || excluded.has(i)) continue
+    const cc = tokens[i + 1]
+    if (deleted.has(i + 1) || excluded.has(i + 1) || deprelBase(cc) !== 'cc') continue
+    const headIdx = arcHeadAt(cc, lo, hi, excluded)
+    if (headIdx < 0 || deleted.has(headIdx)) continue
+    const keptBefore = tokens.some(
+      (t, k) => k >= lo && k < i && !deleted.has(k) && !excluded.has(k) && !isPunct(t),
+    )
+    if (keptBefore && !isPunct(tokens[i - 1])) continue
+    return 'stranded coordinator after deleted conjunct'
+  }
+  return null
+}
+
+/**
  * Promote a cut when a surviving clause loses the token it hangs from.
  * Only slice tokens count; a head outside the slice counts as root.
  * `excluded` tokens never judge as dependents and count as outside
@@ -294,7 +325,8 @@ function arcRule(tokens, deleted, sliceStart = 0, sliceEnd = tokens.length, excl
     deletedCopulaReason(tokens, deleted, lo, hi, excluded) ??
     deletedAuxMarkReason(tokens, deleted, lo, hi, excluded) ??
     strandedParticleReason(tokens, deleted, lo, hi, excluded) ??
-    deletedObjectReason(tokens, deleted, lo, hi, excluded)
+    deletedObjectReason(tokens, deleted, lo, hi, excluded) ??
+    strandedCoordinatorReason(tokens, deleted, lo, hi, excluded)
   return reason ? { promote: true, reason } : { promote: false, reason: '' }
 }
 
