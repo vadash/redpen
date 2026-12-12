@@ -4,7 +4,9 @@
 /** @typedef {import('../core/types.js').AnnotatedPiece} AnnotatedPiece */
 /**
  * @typedef {Object} TicOptions
- * @property {string | string[]} [opaqueTags]
+ * @property {string | string[]} [opaqueTags] Explicit effective list; wins verbatim when present (empty means none). Absent: `effectiveOpaqueTags(options)` (default HUD pack on unless `useDefaultOpaqueTags` is false, plus `customOpaqueTags`).
+ * @property {boolean} [useDefaultOpaqueTags]
+ * @property {string | string[]} [customOpaqueTags]
  * @property {Iterable<string>} [dismissed]
  * @property {Iterable<string>} [adopted]
  * @property {Iterable<string>} [listed]
@@ -44,7 +46,7 @@
  */
 
 import { eligible } from './history.js'
-import { escapeLiteral, regexOf, splitList } from '../lists/lists.js'
+import { effectiveOpaqueTags, escapeLiteral, regexOf } from '../lists/lists.js'
 import { LANES, parseMarkup } from '../core/markup.js'
 import { analyzeSentences } from '../scorch/pos.js'
 import { isProperNoun } from '../scorch/pos-tags.js'
@@ -545,7 +547,7 @@ function rowsFrom(candidates, options) {
  * @returns {Promise<TicRow[]>}
  */
 export async function findTics(messages, options = {}) {
-  const opaqueTags = splitList(options.opaqueTags)
+  const opaqueTags = effectiveOpaqueTags(options)
   /** @type {number[]} */
   const eligibleIndexes = []
   messages.forEach((message, at) => {

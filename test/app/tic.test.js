@@ -93,6 +93,37 @@ test('ignores repetition that appears only inside opaque tags', async () => {
   assert.deepEqual(await findTics(messages, { opaqueTags: 'hud' }), [])
 })
 
+test('ignores repetition inside default opaque HUD tags by default', async () => {
+  const messages = [
+    { mes: 'Hello.' },
+    { mes: '<sola_hud>her knuckles turned white</sola_hud> Alpha opens.' },
+    { mes: '<char_matrix>his knuckles turn white</char_matrix> Bravo closes.' },
+    { mes: '<details>knuckles turning white</details> Cinder falls.' },
+  ]
+  assert.deepEqual(await findTics(messages), [])
+  assert.deepEqual(await findTics(messages, {}), [])
+  const unprotected = await findTics(messages, { useDefaultOpaqueTags: false })
+  assert.ok(
+    unprotected.some((found) => found.key === KEY),
+    JSON.stringify(unprotected),
+  )
+})
+
+test('customOpaqueTags applies when opaqueTags is absent; explicit empty opaqueTags wins', async () => {
+  const messages = [
+    { mes: 'Hello.' },
+    { mes: '<hud>her knuckles turned white</hud> Alpha opens.' },
+    { mes: '<hud>his knuckles turn white</hud> Bravo closes.' },
+    { mes: '<hud>knuckles turning white</hud> Cinder falls.' },
+  ]
+  assert.deepEqual(await findTics(messages, { customOpaqueTags: 'hud' }), [])
+  const unprotected = await findTics(messages, { opaqueTags: '' })
+  assert.ok(
+    unprotected.some((found) => found.key === KEY),
+    JSON.stringify(unprotected),
+  )
+})
+
 test('fires for a whole two-token sentence repeated across three replies', async () => {
   const messages = [
     { mes: 'Hello.' },
