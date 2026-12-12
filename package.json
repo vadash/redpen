@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test \"test/**/*.test.js\"",
+    "test": "node --test \"test/**/*.test.js\" \"scripts/ts-slopcop/test/**/*.test.js\"",
     "lab": "node scripts/lab.js",
     "repomix": "repomix",
     "fix": "biome check --write .",
@@ -12,7 +12,11 @@
     "bump": "node scripts/bump.mjs",
     "prepare": "node scripts/setup-hooks.js"
   },
+  "engines": {
+    "node": ">=22.18.0"
+  },
   "devDependencies": {
+    "@babel/parser": "8.1.7",
     "@biomejs/biome": "2.6.10",
     "@huggingface/transformers": "4.3.2",
     "@types/node": "22.20.7",
@@ -20,6 +24,7 @@
     "esbuild": "0.25.12",
     "pluralize-esm": "9.0.5",
     "repomix": "1.19.0",
+    "tokenx": "2.3.0",
     "typescript": "7.0.2",
     "wink-eng-lite-web-model": "1.8.1",
     "wink-nlp": "2.4.0"
