@@ -31,8 +31,6 @@ import { LANES, parseMarkup } from '../core/markup.js'
 import { analyzeSentences, entryLemmas } from '../scorch/pos.js'
 import { pieces as textPieces, sentences } from '../core/text.js'
 
-const QUOTE_END_PUNCTUATION = /[.!?,…]/u
-
 // Scorch matching: listed-word, lemma, and structural matches assembled
 // into the per-reply context the guard verdicts decide on.
 const SINGLE_WORD = /^[\p{L}\p{N}]+$/u
@@ -830,4 +828,4 @@ async function scorchContext(text, settings, priors, udParse) {
   }
 }
 
-export { QUOTE_END_PUNCTUATION, scorchContext }
+export { scorchContext }

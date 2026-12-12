@@ -32,7 +32,7 @@ import { STRUCTURAL_DESCRIPTIONS } from '../scorch/pos.js'
 import { sentences } from '../core/text.js'
 import { DEFAULTS } from '../cut/cut.js'
 import { trailingQuote } from '../cut/cut-text.js'
-import { GUARD_ORDER } from '../cut/cut-scorch-strands.js'
+import { GUARD_ORDER } from '../cut/cut-scorch-remnant.js'
 
 /** @typedef {import('../core/types.js').Range} Range */
 /** @typedef {import('../core/types.js').WhyHit} WhyHit */

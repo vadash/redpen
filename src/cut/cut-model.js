@@ -300,6 +300,4 @@ async function modelCuts(text, score, settings) {
   }
   return accepted
 }
-// biome-ignore lint/performance/noBarrelFile: this module is the public seam importers use; span geometry lives in its own module so each export has one home
-export { core, coreSpan } from './cut-span.js'
 export { modelCuts }

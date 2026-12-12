@@ -14,15 +14,17 @@
 import { overlapsGuarded } from './cut-text.js'
 import { HAS_WORD, mergeRanges, subtractRanges } from '../core/text.js'
 import { scorchContext } from './cut-scorch-match.js'
-import { guardsOf, piecesIn, removedBy } from './cut-scorch-strands.js'
 import {
   emptiesOpaque,
   fallenQuoteDecision,
   guardNames,
   guardValues,
   guardValuesFrom,
+  guardsOf,
   hudCapped,
   partialVerdict,
+  piecesIn,
+  removedBy,
   wholeCutRanges,
   wholeSpan,
 } from './cut-scorch-remnant.js'

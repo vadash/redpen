@@ -5,6 +5,7 @@
 /** @typedef {import('../core/types.js').Sentence} Sentence */
 /** @typedef {import('../core/types.js').ScorchDecision} ScorchDecision */
 /** @typedef {import('../core/types.js').Match} Match */
+/** @typedef {import('../core/types.js').Piece} Piece */
 /** @typedef {import('../core/types.js').ScorchPiece} ScorchPiece */
 /** @typedef {import('../core/types.js').Remnant} Remnant */
 /**
@@ -20,32 +21,96 @@
 /** @typedef {import('../core/types.js').ScorchContext} ScorchContext */
 /** @typedef {import('../core/types.js').UdToken} UdToken */
 
-import { core, coreSpan } from './cut-model.js'
-import { lowercaseAfter, trailingQuote } from './cut-text.js'
+import { trailingQuote } from './cut-text.js'
 import {
   MIN_CONTENT_WORDS_KEPT,
   MIN_WORDS_KEPT,
   contains,
   isStopWord,
   mergeRanges,
-  sentences,
+  segmentWords,
   subtractRanges,
 } from '../core/text.js'
-import { QUOTE_END_PUNCTUATION } from './cut-scorch-match.js'
 import { arcRule } from '../scorch/ud-arcs.js'
-import {
-  ALL_BLANK,
-  GUARD_ORDER,
-  SMART_CLOSING_QUOTE_COMMA,
-  STRAIGHT_CLOSING_QUOTE_COMMA,
-  guardsOf,
-  isCommaLed,
-  piecesIn,
-  removedBy,
-  segmentsIn,
-} from './cut-scorch-strands.js'
 
 const SEGMENT_BOUNDARY = /[,;]/u
+const QUOTE_END_PUNCTUATION = /[.!?,…]/u
+
+// Partial-cut policy helpers shared by the remnant verdicts: guard-name
+// order and piece/segment lookups over a context. Kept-word floors live
+// in `src/core/text.js`, shared with the model lane.
+// Grammar viability (whether a cut strands a subject/head/copula) now
+// comes from UD arcs in the remnant module, not from tags here.
+const ALL_BLANK = /^\s*$/u
+const SMART_CLOSING_QUOTE_COMMA = /[,;:]\s*[”’»]\s*$/u
+const STRAIGHT_CLOSING_QUOTE_COMMA = /[,;:]\s*"\s*$/u
+// Guard names in why-report order; the one encoding every consumer filters.
+const GUARD_ORDER = Object.freeze(['fraction', 'below', 'dangling', 'hud-capped', 'comma-trim'])
+
+/**
+ * Guard names in `picked`, in why-report order.
+ * @param {ReadonlySet<string>} picked
+ * @returns {string[]}
+ */
+function guardsOf(picked) {
+  return GUARD_ORDER.filter((guard) => picked.has(guard))
+}
+/**
+ * @param {Piece} piece
+ * @param {Match[]} matches
+ * @returns {boolean}
+ */
+function removedBy(piece, matches) {
+  return matches.some((match) => piece.start >= match.start && piece.end <= match.end)
+}
+
+/**
+ * Whether a match opens with a comma, marking a comma-led clause trim.
+ * A match nested inside a comma-led match counts too: the outer span
+ * already exempts the whole clause, so its sub-matches must not
+ * re-trigger the dangling guard from inside deleted text.
+ * @param {ScorchContext} context
+ * @param {Match} match
+ * @param {Match[]} [inSentence]
+ * @returns {boolean}
+ */
+function isCommaLed(context, match, inSentence = []) {
+  if (context.masked[match.start] === ',') return true
+  return inSentence.some(
+    (other) =>
+      other !== match &&
+      context.masked[other.start] === ',' &&
+      match.start >= other.start &&
+      match.end <= other.end,
+  )
+}
+
+/**
+ * Word pieces of the context inside `[start, end]`.
+ * @param {ScorchContext} context
+ * @param {number} start
+ * @param {number} end
+ * @returns {ScorchPiece[]}
+ */
+function piecesIn(context, start, end) {
+  return context.found.filter((piece) => piece.start >= start && piece.end <= end)
+}
+
+/**
+ * Merged word segments of the masked text inside `[start, end]`, offsets
+ * rebased to the full text.
+ * @param {ScorchContext} context
+ * @param {number} start
+ * @param {number} end
+ * @returns {Piece[]}
+ */
+function segmentsIn(context, start, end) {
+  return segmentWords(context.masked.slice(start, end)).map((segment) => ({
+    ...segment,
+    start: segment.start + start,
+    end: segment.end + start,
+  }))
+}
 
 /**
  * What cutting `removed` from `range` leaves behind, counted once for
@@ -429,383 +494,22 @@ function quoteEndsPunctuation(text, start, end) {
     punctAt--
   return QUOTE_END_PUNCTUATION.test(text[punctAt] ?? '')
 }
-/**
- * Ranges `expandToQuote` gives a quote whose own matches make its partial verdict fall, or null when no match inside falls.
- * @param {ScorchContext} context
- * @param {number} quoteStart
- * @param {number} quoteEnd
- * @param {Match[]} matches
- * @returns {Range[] | null}
- */
-function fallenQuoteRange(context, quoteStart, quoteEnd, matches) {
-  const quoteMatches = matches.filter((match) => match.start >= quoteStart && match.end <= quoteEnd)
-  if (quoteMatches.length === 0) return null
-  if (!partialVerdict({ start: quoteStart, end: quoteEnd }, context, quoteMatches).falls)
-    return null
-  return expandToQuote(
-    context.masked,
-    { start: quoteStart, end: quoteEnd },
-    context.quotes,
-    [quoteStart, quoteEnd],
-    matches,
-    context.statuses,
-  )
-}
-
-/**
- * Quotes inside `sentence` that fall on their own words, and the matches
- * outside them. The segmenter does not split a period inside a quote
- * before a lowercase attribution (`"That is illegal." she said`), so the
- * mixed sentence would score the quote's matches against the
- * attribution's words and leave a partial quote behind. A falling quote
- * is removed whole; the attribution stays for capitalisation. A quote
- * covering the sentence keeps the sentence-wide decision. A second
- * quote (`"that's illegal."` after the attribution) or a trailing quote
- * is judged on its own words too; a word-final quote mid-sentence with
- * no fallen quote yet keeps the sentence-wide decision.
- * @param {Sentence} sentence
- * @param {ScorchContext} context
- * @param {Match[]} inSentence
- * @returns {{ fallen: Range[], outside: Match[] }}
- */
-function fallenQuotes(sentence, context, inSentence) {
-  /** @type {Range[]} */
-  const fallen = []
-  /** @type {Match[]} */
-  let outside = inSentence
-  for (const [quoteStart, quoteEnd] of context.quotes) {
-    if (quoteStart < sentence.start || quoteEnd > sentence.end) continue
-    if (fallen.some(([start, end]) => quoteStart >= start && quoteEnd <= end)) continue
-    const attribution = lowercaseAfter(context.masked, quoteEnd, { spaced: true })
-    const firstPass =
-      quoteEnd < sentence.end &&
-      quoteEndsPunctuation(context.masked, quoteStart, quoteEnd) &&
-      attribution >= 0 &&
-      attribution < sentence.end
-    if (!firstPass && fallen.length === 0 && quoteEnd < sentence.end) continue
-    const expanded = fallenQuoteRange(context, quoteStart, quoteEnd, outside)
-    if (!expanded) continue
-    fallen.push(...expanded)
-    outside = outside.filter((match) => !(match.start >= quoteStart && match.end <= quoteEnd))
-  }
-  return { fallen, outside }
-}
-
-/**
- * Guards that made one fallen quote fall: only the removed share,
- * floors, and the arc check apply to a quote on its own words. The
- * comma-trim check does not apply to this scope.
- * @param {ScorchContext} context
- * @param {Match[]} inSentence
- * @param {Range} range
- * @returns {{ guards: string[], counts: Remnant }}
- */
-function fallenQuoteGuards(context, inSentence, range) {
-  const [start, end] = range
-  const inside = inSentence.filter((match) => match.start >= start && match.end <= end)
-  const verdict = partialVerdict({ start, end }, context, inside)
-  /** @type {Set<string>} */
-  const picked = new Set()
-  if (verdict.counts.fractionHit) picked.add('fraction')
-  if (verdict.below) picked.add('below')
-  if (verdict.dangling) picked.add('dangling')
-  return { guards: guardsOf(picked), counts: verdict.counts }
-}
-
-/**
- * Decisions for a sentence whose quote falls on its own words: each
- * fallen quote goes whole under its own guards, matches outside it
- * stay one partial decision with no guards, and a label overlapped by
- * a quote goes with it. A quote covering the sentence end, or the
- * sentence's only fallen quote when it trails the sentence, is judged
- * on its own words too, and what remains must still pass the
- * kept-word, content-word, and dangling floors, or the whole sentence
- * goes instead of a fragment. Splitting keeps a quote's guards and
- * whole verdict off the surviving partial cuts.
- * @param {Sentence} sentence
- * @param {ScorchContext} context
- * @param {Match[]} inSentence
- * @returns {ScorchDecision[] | null}
- */
-function fallenQuoteDecision(sentence, context, inSentence) {
-  const { fallen, outside } = fallenQuotes(sentence, context, inSentence)
-  if (fallen.length === 0) return null
-  /** @type {Match[]} */
-  const removedMatches = [...fallen.map(([start, end]) => ({ start, end })), ...outside]
-  const remainder = partialVerdict(sentence, context, removedMatches, fallen)
-  // The remainder carries only its floors and outside-token arcs; see
-  // `fallenQuoteGuards` for the quote-scope checks. Stored guard values
-  // use the remainder counts because the whole-sentence cut spans that scope.
-  const quoteResults = fallen.map((range) => fallenQuoteGuards(context, inSentence, range))
-  const quoteGuards = quoteResults.map((result) => result.guards)
-  const matches = inSentence
-  const keptLabels = context.labels.filter(
-    ([labelStart, labelEnd]) =>
-      fallen.every(([start, end]) => labelEnd <= start || labelStart >= end) ||
-      insideRanges(context.opaqueRanges, labelStart, labelEnd),
-  )
-  const cutLabels = mergeRanges([...keptLabels, ...context.guarded, ...context.tokenRanges])
-  if (remainder.remainderFails) {
-    const wholeRanges = wholeSpan(sentence, context, true, inSentence)
-    const wholeStart = wholeRanges[0]?.[0] ?? sentence.start
-    const wholeEnd = wholeRanges.at(-1)?.[1] ?? sentence.end
-    // Mirror `scorchDecide`: a label inside an opaque block is a HUD field
-    // key, so the row and its other values survive instead of the whole
-    // fallback. The cut caps to the matched words: deleting the whole
-    // quote would empty the field value (`Mood: "That's arithmetic."`
-    // keeps `"That's ."`), and broken grammar inside a tracker is
-    // acceptable where balanced tags and surviving keys are not.
-    const cappedWhole = hudCapped(context, wholeStart, wholeEnd)
-    // A capped quote whose only words are matched still goes whole
-    // when words outside it survive on the row (`Note: "Illegal." she
-    // said.` keeps `Note: She said.`): no husk remains. With nothing
-    // outside but the label key, going whole would leave an empty
-    // field value (`Mood:`), so the cut caps to the matched words.
-    const quoteEmpties = fallen.some(([quoteStart, quoteEnd]) => {
-      const inside = piecesIn(context, quoteStart, quoteEnd)
-      return inside.length > 0 && inside.every((piece) => removedBy(piece, inSentence))
-    })
-    const remainderWords = context.found.filter(
-      (piece) =>
-        piece.start >= sentence.start &&
-        piece.end <= sentence.end &&
-        !removedBy(piece, inSentence) &&
-        !fallen.some(
-          ([quoteStart, quoteEnd]) => piece.start >= quoteStart && piece.end <= quoteEnd,
-        ) &&
-        !context.labels.some(
-          ([labelStart, labelEnd]) => piece.start >= labelStart && piece.end <= labelEnd,
-        ),
-    )
-    if (cappedWhole && (!quoteEmpties || remainderWords.length === 0)) {
-      const verdict = partialVerdict(sentence, context, inSentence)
-      return [
-        {
-          whole: false,
-          ranges: subtractRanges(
-            mergeRanges(inSentence.map((match) => /** @type {Range} */ ([match.start, match.end]))),
-            cutLabels,
-          ),
-          matches,
-          guards: guardNames(verdict, true),
-          ...guardValues(verdict.counts),
-        },
-      ]
-    }
-    if (!cappedWhole) {
-      /** @type {Set<string>} */
-      const picked = new Set(quoteGuards.flat())
-      if (remainder.below) picked.add('below')
-      if (remainder.dangling) picked.add('dangling')
-      const guards = guardsOf(picked)
-      const ranges = wholeCutRanges(context, wholeRanges, wholeStart, wholeEnd)
-      return [{ whole: true, ranges, matches, guards, ...guardValues(remainder.counts) }]
-    }
-  }
-  const decisions = fallen.map(([start, end], index) => ({
-    whole: true,
-    ranges: subtractRanges([/** @type {Range} */ ([start, end])], cutLabels),
-    matches: inSentence.filter((match) => match.start >= start && match.end <= end),
-    guards: /** @type {string[]} */ (quoteGuards[index]),
-    ...guardValues(/** @type {{ counts: Remnant }} */ (quoteResults[index]).counts),
-  }))
-  if (outside.length > 0) {
-    decisions.push({
-      whole: false,
-      ranges: subtractRanges(
-        mergeRanges(outside.map((match) => /** @type {Range} */ ([match.start, match.end]))),
-        cutLabels,
-      ),
-      matches: outside,
-      guards: [],
-      ...guardValues(partialVerdict(sentence, context, outside).counts),
-    })
-  }
-  return decisions
-}
-
-/**
- * @param {string} text
- * @param {number} from
- * @param {string} marker
- * @param {number} step
- * @returns {number}
- */
-function markerRun(text, from, marker, step) {
-  let run = 0
-  while (text[from + step * run] === marker) run++
-  return run
-}
-
-/**
- * Quote range widened over balanced emphasis hugging it (`*"..."*`), or
- * the kept text inherits a dangling star on each side.
- * @param {string} text
- * @param {number} start
- * @param {number} end
- * @returns {Range}
- */
-function emphasisedQuote(text, start, end) {
-  const marker = text[start - 1]
-  if (marker !== '*' && marker !== '_') return [start, end]
-  const openRun = markerRun(text, start - 1, marker, -1)
-  const closeRun = markerRun(text, end, marker, 1)
-  return openRun > 0 && openRun === closeRun ? [start - openRun, end + closeRun] : [start, end]
-}
-
-/**
- * Ranges for one sentence inside a multi-sentence quote: a sentence
- * stopping at a mark shifts inside it, and a sentence crossing a mark
- * out of the quote keeps that mark as a 1-char island between ranges.
- * @param {Range[]} ranges
- * @param {Sentence} sentence
- * @param {number} quoteStart
- * @param {number} quoteEnd
- * @param {string} text
- * @param {ReadonlyArray<ReadonlyRange>} [statuses]
- * @returns {Range[]}
- */
-function multiQuoteRanges(ranges, sentence, quoteStart, quoteEnd, text, statuses = []) {
-  let out = ranges
-  /**
-   * Split every range straddling `[markStart, markStart + 1)`.
-   * @param {number} markStart
-   */
-  const keepMark = (markStart) => {
-    out = out.flatMap(([rangeStart, rangeEnd]) =>
-      rangeStart < markStart && rangeEnd > markStart + 1
-        ? [
-            /** @type {Range} */ ([rangeStart, markStart]),
-            /** @type {Range} */ ([markStart + 1, rangeEnd]),
-          ]
-        : [/** @type {Range} */ ([rangeStart, rangeEnd])],
-    )
-  }
-  /**
-   * @param {string | undefined} char
-   * @returns {boolean}
-   */
-  const isSpace = (char) => char === ' ' || char === '\n' || char === '\t' || char === '\r'
-  /**
-   * Whether `at` lies in a masked status range: those bytes read as
-   * spaces, so the separator walk must stop at their edge.
-   * @param {number} at
-   * @returns {boolean}
-   */
-  const insideStatus = (at) => statuses.some(([from, to]) => at >= from && at < to)
-  if (sentence.start === quoteStart)
-    out = out.map(([rangeStart, rangeEnd]) => {
-      let end = rangeEnd
-      // A first-sentence cut also takes the separator after it (space,
-      // newline, indent), or the break stays stranded inside the quote.
-      while (isSpace(text[end]) && !insideStatus(end)) end++
-      return /** @type {Range} */ ([rangeStart <= quoteStart ? quoteStart + 1 : rangeStart, end])
-    })
-  if (sentence.end === quoteEnd)
-    out = out.map(([rangeStart, rangeEnd]) => {
-      let start = rangeStart
-      if (rangeEnd >= quoteEnd - 1)
-        while (start > quoteStart + 1 && isSpace(text[start - 1]) && !insideStatus(start - 1))
-          start--
-      return /** @type {Range} */ ([start, rangeEnd >= quoteEnd ? quoteEnd - 1 : rangeEnd])
-    })
-  if (sentence.start < quoteStart && sentence.end > quoteStart) keepMark(quoteStart)
-  if (sentence.start < quoteEnd && sentence.end > quoteEnd) keepMark(quoteEnd - 1)
-  return out
-}
-/**
- * `span` widened over its quotes, as the ranges a whole cut removes.
- * A multi-sentence quote keeps its marks for the surviving sentences:
- * a sentence stopping at a mark shifts inside it, and a sentence
- * crossing a mark out of the quote keeps that mark as a 1-char island
- * between two ranges instead of truncating the cut at the quote.
- * Expanding here would delete clean neighbouring dialogue over one
- * condemned sentence.
- * When the widening splits across a quote boundary, a sub-range holding
- * no match is clean neighbouring text the segmenter fused into this
- * sentence; only sub-ranges overlapping a match are removed.
- * @param {string} text
- * @param {Sentence} sentence
- * @param {ReadonlyArray<ReadonlyRange>} quotes
- * @param {Range} span
- * @param {Match[]} [matches]
- * @param {ReadonlyArray<ReadonlyRange>} [statuses]
- * @returns {Range[]}
- */
-function expandToQuote(text, sentence, quotes, span, matches, statuses = []) {
-  /** @type {Range[]} */
-  let ranges = [[span[0], span[1]]]
-  for (const [quoteStart, quoteEnd] of quotes) {
-    if (!(sentence.start < quoteEnd && quoteStart < sentence.end)) continue
-    const wholeQuote = sentence.start === quoteStart && sentence.end === quoteEnd
-    if (!wholeQuote && sentences(text.slice(quoteStart, quoteEnd)).length > 1) {
-      ranges = multiQuoteRanges(ranges, sentence, quoteStart, quoteEnd, text, statuses)
-      continue
-    }
-    const [start, end] = emphasisedQuote(text, quoteStart, quoteEnd)
-    const [first] = ranges
-    const last = ranges.at(-1)
-    if (first) first[0] = Math.min(first[0], start)
-    if (last) last[1] = Math.max(last[1], end)
-  }
-  const kept = ranges.filter(([start, end]) => start < end)
-  if (!matches || kept.length < 2) return kept
-  const overlapping = kept.filter(([start, end]) =>
-    matches.some((match) => match.start < end && start < match.end),
-  )
-  return overlapping.length > 0 ? overlapping : kept
-}
-
-/**
- * Ranges a fallback (`whole`) cut removes: the shared core range, then
- * the quote when the cut falls inside one (otherwise the kept
- * sentences of that quote inherit a dangling quote mark), then a
- * trailing newline when the cut starts a line.
- * @param {Sentence} sentence
- * @param {ScorchContext} context
- * @param {boolean} whole
- * @param {Match[]} [matches]
- * @returns {Range[]}
- */
-function wholeSpan(sentence, context, whole, matches) {
-  const inner = core(context.masked, sentence)
-  const { start: wholeStart, end: wholeEnd } = coreSpan(
-    context.masked,
-    sentence,
-    inner,
-    context.tokenRanges,
-  )
-  const ranges = whole
-    ? expandToQuote(
-        context.masked,
-        sentence,
-        context.quotes,
-        [wholeStart, wholeEnd],
-        matches,
-        context.statuses,
-      )
-    : [/** @type {Range} */ ([wholeStart, wholeEnd])]
-  const [first] = ranges
-  const last = ranges.at(-1)
-  if (
-    whole &&
-    first &&
-    last &&
-    (first[0] === 0 || context.masked[first[0] - 1] === '\n') &&
-    context.masked[last[1]] === '\n'
-  )
-    last[1]++
-  return ranges
-}
 
 export {
+  GUARD_ORDER,
   emptiesOpaque,
-  fallenQuoteDecision,
   guardNames,
   guardValues,
   guardValuesFrom,
+  guardsOf,
   hudCapped,
+  insideRanges,
   partialVerdict,
+  piecesIn,
+  quoteEndsPunctuation,
+  removedBy,
   wholeCutRanges,
-  wholeSpan,
 }
+// biome-ignore lint/performance/noBarrelFile: this module is the public seam importers use; fallen-quote and quote-expansion helpers live in their own modules so each export has one home
+export { fallenQuoteDecision } from './cut-scorch-fallen.js'
+export { wholeSpan } from './cut-scorch-quote.js'
