@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
 const biomeBin = join(root, 'node_modules', '@biomejs', 'biome', 'bin', 'biome')
 const tscBin = join(root, 'node_modules', 'typescript', 'bin', 'tsc')
-const checkerBin = join(root, 'scripts', 'check-comments.mjs')
+const checkerBin = join(root, 'scripts', 'ts-slopcop', 'cli.mjs')
 const args = process.argv.slice(2)
 
 /**

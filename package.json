@@ -20,7 +20,6 @@
     "@biomejs/biome": "2.6.10",
     "@huggingface/transformers": "4.3.2",
     "@types/node": "22.20.7",
-    "acorn": "8.19.2",
     "esbuild": "0.25.12",
     "pluralize-esm": "9.0.5",
     "repomix": "1.19.0",
