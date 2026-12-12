@@ -176,7 +176,10 @@ function capitaliseAttributions(text, ranges, removal) {
 function capitaliseHeads(text, heads, ranges, removal) {
   return capitalise(heads, removal, (start, end) =>
     isSentenceOpening(text, start)
-      ? skipIdentifier(text, lowercaseAfter(text, end, { newline: true, ranges }))
+      ? skipIdentifier(
+          text,
+          lowercaseAfter(text, end, { newline: true, punctuation: true, ranges }),
+        )
       : -1,
   )
 }

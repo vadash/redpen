@@ -309,6 +309,18 @@ function headOf(scored) {
 }
 
 /**
+ * End past the boundary word and any separator punctuation right after it, so no orphan comma or dash opens the kept remainder.
+ * @param {ScoredPiece[]} scored
+ * @param {Map<ScoredPiece, number>} atWord
+ * @param {ScoredPiece} next
+ * @returns {number}
+ */
+function boundarySeamEnd(scored, atWord, next) {
+  const afterNext = scored[/** @type {number} */ (atWord.get(next)) + 1]
+  return afterNext !== undefined && TAIL_PUNCTUATION.has(afterNext.text) ? afterNext.end : next.end
+}
+
+/**
  * End past a temporal subordinator when the following word opens the remainder; keeping it would leave a fragment. End past a clause coordinator and its punctuation when a clause follows, so the clean clause survives. -1 before a non-temporal subordinator, a coordinator with no clause, or when no boundary holds.
  * @param {ScoredPiece[]} scored
  * @param {Map<ScoredPiece, number>} atWord
@@ -326,13 +338,13 @@ function headBoundaryEnd(scored, atWord, words, last) {
     const following = words[last + 2]
     if (!following || !opensSentence(following)) return -1
     if (nextWord === 'as' && AS_CONTINUATIONS.has(following.text.toLowerCase())) return -1
-    return next.end
+    return boundarySeamEnd(scored, atWord, next)
   }
   if (COORDINATORS.has(nextWord) && nextWord !== 'with') {
     const following = words[last + 2]
     if (!punctuated || !following || !opensSentence(following)) return -1
     if (CLAUSE_OPENERS.has(following.text.toLowerCase())) return -1
-    return next.end
+    return boundarySeamEnd(scored, atWord, next)
   }
   if (!after || !punctuated || CLAUSE_OPENERS.has(nextWord) || !opensSentence(next)) return -1
   return after.end

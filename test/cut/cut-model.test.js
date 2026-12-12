@@ -191,6 +191,42 @@ test('a head cut before a coordinator leading into a subordinator is left alone'
   assert.equal(await run(text, ['Her chest heaves']), text)
 })
 
+test('a head cut before a comma after a subordinator or coordinator consumes the comma', async () => {
+  assert.equal(
+    await run('Her pulse spikes when, for a second, he stops.', ['Her pulse spikes']),
+    'For a second, he stops.',
+  )
+  assert.equal(
+    await run('Her chest heaves, and, for a beat, nobody moves.', ['Her chest heaves']),
+    'For a beat, nobody moves.',
+  )
+})
+
+test('a both cut whose tail strip leaves a verbless core is rejected', async () => {
+  const parse = stubUd({
+    her: ['nsubj', 'PRON', 'heaves'],
+    chest: ['obj', 'NOUN', 'heaves'],
+    heaves: ['root', 'VERB', null],
+    and: ['cc', 'CCONJ', 'beat'],
+    a: ['det', 'DET', 'beat'],
+    quiet: ['amod', 'ADJ', 'beat'],
+    beat: ['root', 'NOUN', null],
+    which: ['nsubj', 'PRON', 'felt'],
+    felt: ['root', 'VERB', null],
+    endless: ['xcomp', 'ADJ', 'felt'],
+  })
+  const text = 'Her chest heaves, and a quiet beat, which felt endless.'
+  const score = scorer(['Her chest heaves', 'which felt endless'], 0.999, parse)
+  const result = await redpen(text, score, {
+    ...DEFAULTS,
+    useDefaultWords: false,
+    customWords: '',
+    maxCutFraction: 1,
+  })
+  assert.equal(result.text, text)
+  assert.deepEqual(result.cuts, [])
+})
+
 test('a temporal head cut leaving fewer than three words falls whole instead', async () => {
   assert.equal(
     await run('Her jaw clenched as she walked. She waits there now.', ['Her jaw clenched']),

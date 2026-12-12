@@ -258,8 +258,9 @@ async function modelHead(body, head, score, keptCredit, top) {
   if (!cut) return null
   if (!score.udParse)
     throw new Error('redpen: score.udParse is required for a tail remainder check')
-  const tokens = (await score.udParse([remainder]))[0] ?? []
+  const [tokens = [], coreTokens = []] = await score.udParse([remainder, cut.coreText])
   if (arcRule(tokens, tokensInSpan(tokens, cut.inner)).promote) return null
+  if (!tokensHaveVerb(coreTokens)) return null
   if (!(await readsClean(cut.coreText, score))) return null
   return { kind: 'both', score: top, head, tail: cut.tail }
 }
