@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import { onMessage, openBuiltinList, runBatch, sweep } from '../../src/app/message-pipeline.js'
 import { recordOf } from '../../src/app/history.js'
 import { DEFAULTS } from '../../src/cut/cut.js'
-import { fakeUdParse, scorer } from '../scorer.js'
+import { scorer } from '../scorer.js'
 
 globalThis.document = /** @type {Document} */ (
   /** @type {unknown} */ ({ querySelectorAll: () => [], querySelector: () => null })
@@ -25,15 +25,17 @@ const msg = (text) => ({
 
 /** Scorer whose UD parse fails asset-coded on slices containing `marker`. @param {string} marker */
 function assetScorer(marker) {
-  const udParse = (/** @type {string[]} */ texts) => {
+  const score = scorer(['Her breath hitches', 'jaw tight'])
+  const real = score.udParse
+  score.udParse = (/** @type {string[]} */ texts) => {
     if (texts.some((text) => text.includes(marker))) {
       const error = /** @type {Error & { code?: string }} */ (new Error('model asset missing'))
       error.code = 'REDPEN_ASSET'
       throw error
     }
-    return fakeUdParse(texts)
+    return real(texts)
   }
-  return scorer(['Her breath hitches', 'jaw tight'], 0.999, udParse)
+  return score
 }
 
 /** @param {Array<ReturnType<typeof msg>>} chat */
@@ -164,16 +166,17 @@ test('runBatch stopped toast says nothing was saved when the chat changed during
   let saves = 0
   /** @type {{ chatChanged: boolean } | undefined} */
   let liveDeps
-  const udParse = (/** @type {string[]} */ texts) => {
+  const score = scorer(['Her breath hitches', 'jaw tight'])
+  const real = score.udParse
+  score.udParse = (/** @type {string[]} */ texts) => {
     if (texts.some((text) => text.includes('Boom'))) {
       if (liveDeps) liveDeps.chatChanged = true
       const error = /** @type {Error & { code?: string }} */ (new Error('model asset missing'))
       error.code = 'REDPEN_ASSET'
       throw error
     }
-    return fakeUdParse(texts)
+    return real(texts)
   }
-  const score = scorer(['Her breath hitches', 'jaw tight'], 0.999, udParse)
   const deps = {
     batchRunning: false,
     batchCancelled: false,

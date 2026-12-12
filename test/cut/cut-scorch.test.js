@@ -6,7 +6,7 @@ import { trailingQuote } from '../../src/cut/cut-text.js'
 import { guardValuesFrom } from '../../src/cut/cut-scorch-remnant.js'
 import { patternKey } from '../../src/core/ignore-store.js'
 import { BODY_FIRST_PATTERNS, BODY_PATTERNS } from '../../src/lists/list-body.js'
-import { assertSpanInvariant, run, scorer, scorch } from '../scorer.js'
+import { assertSpanInvariant, run, scorer, scorch, stubUd } from '../scorer.js'
 const scorchPriors = (text, settings, priors) =>
   redpen(
     text,
@@ -741,8 +741,25 @@ test('scorch inside opaque tags can be turned off, and bulleted labels are prote
 })
 
 test('a slop word before a prose colon is cut, a HUD label word is not', async () => {
+  const udParse = stubUd({
+    first: ['advmod', 'NOUN', 'waits'],
+    filed: ['amod', 'VERB', 'rule'],
+    rule: ['dep', 'NOUN', 'waits'],
+    he: ['nsubj', 'PRON', 'waits'],
+    waits: ['root', 'VERB', null],
+    there: ['obj', 'PRON', 'waits'],
+    now: ['advmod', 'ADV', 'waits'],
+    today: ['advmod', 'NOUN', 'waits'],
+  })
   assert.equal(
-    (await scorch('First filed rule: he waits there now today.', { customWords: 'filed' })).text,
+    (
+      await scorch(
+        'First filed rule: he waits there now today.',
+        { customWords: 'filed' },
+        [],
+        udParse,
+      )
+    ).text,
     'First rule: he waits there now today.',
   )
   assert.equal(
@@ -955,8 +972,16 @@ test('built-in patterns stop at newlines, ellipses and closing quotes, and the l
     (await scorch('He nods there. Exhibit A... She backed away slowly.', defaults)).text,
     'He nods there. She backed away slowly.',
   )
+  const udParse = stubUd({
+    exhibit: ['dep', 'PROPN', 'backed'],
+    a: ['advmod', 'DET', 'backed'],
+    she: ['nsubj', 'PRON', 'backed'],
+    backed: ['root', 'VERB', null],
+    away: ['advmod', 'ADV', 'backed'],
+    slowly: ['advmod', 'ADV', 'backed'],
+  })
   assert.equal(
-    (await scorch('He nods there. Exhibit A… She backed away slowly.', defaults)).text,
+    (await scorch('He nods there. Exhibit A… She backed away slowly.', defaults, [], udParse)).text,
     'He nods there.… She backed away slowly.',
   )
   assert.equal(
@@ -1704,9 +1729,24 @@ test('a deleted head in a verbless prepositional clause takes the whole sentence
 })
 
 test('a one-word verbless interior clause fragment takes the whole sentence', async () => {
+  const udParse = stubUd({
+    he: ['nsubj', 'PRON', 'came'],
+    came: ['root', 'VERB', null],
+    in: ['case', 'ADP', 'came'],
+    today: ['advmod', 'NOUN', 'came'],
+    drop: ['nsubj', 'NOUN', 'noted'],
+    noted: ['conj', 'VERB', 'came'],
+    and: ['cc', 'CCONJ', 'left'],
+    left: ['conj', 'VERB', 'came'],
+    the: ['det', 'DET', 'room'],
+    room: ['obj', 'NOUN', 'left'],
+    now: ['advmod', 'ADV', 'came'],
+  })
   const text = await scorch(
     'He nods there. He came in today, drop noted, and left the room now. She waits there.',
     { customWords: 'noted' },
+    [],
+    udParse,
   )
   assert.equal(text.text, 'He nods there. She waits there.')
 })
@@ -1823,8 +1863,15 @@ test('scorch deletes inside quotation marks', async () => {
 })
 
 test('an emptied quote pair and its spare spaces are cleaned away', async () => {
+  const udParse = stubUd({
+    he: ['nsubj', 'PRON', 'said'],
+    said: ['root', 'VERB', null],
+    legal: ['advmod', 'ADJ', 'said'],
+    loudly: ['advmod', 'ADV', 'said'],
+    today: ['advmod', 'NOUN', 'said'],
+  })
   assert.equal(
-    (await scorch('He said "legal" loudly today.', { customWords: 'legal' })).text,
+    (await scorch('He said "legal" loudly today.', { customWords: 'legal' }, [], udParse)).text,
     'He said loudly today.',
   )
 })

@@ -14,7 +14,7 @@ import {
   revertAll,
   writeRecord,
 } from '../../src/app/history.js'
-import { fakeUdParse, scorer } from '../scorer.js'
+import { scorer } from '../scorer.js'
 
 function trackingScorer(calls) {
   const base = scorer(['Her breath hitches', 'jaw tight'])
@@ -31,15 +31,17 @@ const PARSE_EXPLODED = /parse exploded/u
 
 /** @param {string} marker Slice text whose parse fails with an asset-coded error. */
 function assetScorer(marker) {
-  const udParse = (/** @type {string[]} */ texts) => {
+  const score = scorer(['Her breath hitches', 'jaw tight'])
+  const real = score.udParse
+  score.udParse = (/** @type {string[]} */ texts) => {
     if (texts.some((text) => text.includes(marker))) {
       const error = /** @type {Error & { code?: string }} */ (new Error('model asset missing'))
       error.code = 'REDPEN_ASSET'
       throw error
     }
-    return fakeUdParse(texts)
+    return real(texts)
   }
-  return scorer(['Her breath hitches', 'jaw tight'], 0.999, udParse)
+  return score
 }
 
 const settings = { ...DEFAULTS, useDefaultWords: false, customWords: '', maxCutFraction: 1 }

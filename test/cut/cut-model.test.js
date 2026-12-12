@@ -5,10 +5,11 @@ import { pieces } from '../../src/core/text.js'
 import {
   assertSpanInvariant,
   batchedScorer,
-  fakeUdParse,
   modelRun,
   run,
   scorer,
+  stubUd,
+  udParse as realUdParse,
 } from '../scorer.js'
 
 const bothText =
@@ -288,10 +289,20 @@ test('dialogue is never cut by the model lane', async () => {
 })
 
 test('a narration tail after a quote is cut while the quote stays intact', async () => {
-  assert.equal(
-    await run('"I know the way," he says to you, jaw tight.', ['jaw tight']),
-    '"I know the way," he says to you.',
+  const udParse = stubUd({
+    he: ['nsubj', 'PRON', 'says'],
+    says: ['root', 'VERB', null],
+    to: ['case', 'ADP', 'you'],
+    you: ['obl', 'PRON', 'says'],
+    jaw: ['dep', 'NOUN', 'says'],
+    tight: ['amod', 'ADJ', 'says'],
+  })
+  const result = await redpen(
+    '"I know the way," he says to you, jaw tight.',
+    scorer(['jaw tight'], 0.999, udParse),
+    { ...DEFAULTS, useDefaultWords: false, customWords: '', maxCutFraction: 1 },
   )
+  assert.equal(result.text, '"I know the way," he says to you.')
 })
 
 test('a narration tail after a dialogue tag is cut', async () => {
@@ -651,7 +662,7 @@ test('head remainder UD checks batch into one parse call', async () => {
   const calls = []
   const counting = (/** @type {string[]} */ texts) => {
     calls.push([...texts])
-    return fakeUdParse(texts)
+    return realUdParse(texts)
   }
   const score = scorer(['Her breath hitches, she drops badly'], 0.999, counting)
   const result = await redpen(
@@ -674,10 +685,22 @@ test('a tail at a bare with-opener is kept, after clause punctuation is cut', as
     on: 0.4,
     with: 0.4,
   }
+  const udParse = stubUd({
+    he: ['nsubj', 'PRON', 'stood'],
+    stood: ['root', 'VERB', null],
+    there: ['obj', 'PRON', 'stood'],
+    with: ['case', 'ADP', 'that'],
+    knuckles: ['compound', 'NOUN', 'that'],
+    that: ['obl', 'PRON', 'turn'],
+    turn: ['conj', 'VERB', 'stood'],
+    white: ['advmod', 'ADJ', 'turn'],
+    on: ['case', 'ADP', 'demand'],
+    demand: ['obl', 'NOUN', 'turn'],
+  })
   const byWord = Object.assign(
     (value) =>
       pieces(value).map((piece) => ({ ...piece, prob: probs[piece.text.toLowerCase()] ?? 0.01 })),
-    { udParse: fakeUdParse },
+    { udParse },
   )
   const settings = { ...DEFAULTS, useDefaultWords: false, customWords: '', threshold: 0.9 }
   assert.equal(
@@ -706,7 +729,7 @@ test('a clause tail is rescued when an early hot word is context bleed because t
         prob: hotWords.has(piece.text.toLowerCase()) ? 0.99 : 0.01,
       }))
     },
-    { udParse: fakeUdParse },
+    { udParse: realUdParse },
   )
   const settings = { ...DEFAULTS, useDefaultWords: false, customWords: '', threshold: 0.9 }
   const { text } = await redpen(
