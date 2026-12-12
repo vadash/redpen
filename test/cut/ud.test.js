@@ -317,3 +317,19 @@ test('udParse round-trips offsets past an emoji variation selector', async () =>
   for (const token of tokens) assert.equal(text.slice(token.start, token.end), token.text)
   assert.ok(tokens.some((token) => token.text === 'there'))
 })
+
+test('udParse returns tokens past the 512-piece encoder limit', async () => {
+  assert.ok(score.udParse)
+  const text = `${Array(60).fill('she walks to the market and buys warm bread near the river').join(', ')} today.`
+  const [tokens] = await score.udParse([text])
+  assert.equal(tokens.length, splitWords(text).length)
+  for (const token of tokens) {
+    assert.equal(text.slice(token.start, token.end), token.text)
+    assert.ok(
+      token.head >= 0 && token.head <= tokens.length,
+      `head ${token.head} for ${token.text}`,
+    )
+    assert.ok(token.deprel, `deprel for ${token.text}`)
+  }
+  assert.equal(tokens.at(-1)?.text, '.')
+})

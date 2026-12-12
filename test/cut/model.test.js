@@ -94,6 +94,25 @@ test('real parse leaves the C275 bit-her-lip tracker line intact', async () => {
   assert.equal(out, text)
 })
 
+test('real parse promotes a bite-lip clause past the UD piece cap, no remnant', async () => {
+  // The lip clause sits past 512 encoder pieces: without chunked UD
+  // parsing its trailing `with a practiced little giggle` keeps no arc
+  // to the deleted `bites` and survives as a remnant.
+  const fillerRaw = Array(45)
+    .fill('she walks to the market and buys warm bread near the river')
+    .join(', ')
+  const filler = fillerRaw[0].toUpperCase() + fillerRaw.slice(1)
+  const text = `He nods there. ${filler}, and she bites her lip with a practiced little giggle. She waits there today.`
+  const { text: out } = await redpen(text, score, {
+    ...DEFAULTS,
+    useDefaultWords: true,
+    customWords: '',
+    scorchFallback: 0.35,
+    threshold: 0.99,
+  })
+  assert.equal(out, 'He nods there.')
+})
+
 test('a run-on sentence past the token limit still scores its tail', async () => {
   const lead = Array(28).fill('she walks to the market and buys warm bread,').join(' ')
   const text = `${lead} her breath hitches badly in her chest.`

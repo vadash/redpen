@@ -79,12 +79,113 @@ function rememberIds(cache, word, pieceIds) {
     cache.delete(oldest)
   }
 }
+const CLAUSE_BREAK = new Set([',', ';', ':', '.', '!', '?', '—', '–', '…'])
+
 /**
- * Piece ids and per-word spans for one text. Each word encodes alone
- * (cached per surface): a whole-sentence encode cannot align its
- * pieces with `splitWords` on contractions, and a word whose pieces
- * encode to nothing (bare symbol, variation selector) gets an empty
- * span at the current offset so later spans never shift.
+ * Piece ids per word. Each word encodes alone (cached per surface): a
+ * whole-text encode cannot align its pieces with `splitWords` on
+ * contractions, and a word whose pieces encode to nothing (bare
+ * symbol, variation selector) gets an empty span at the current offset
+ * so later spans never shift.
+ * @param {{ encode: (text: string, options?: object) => number[] }} tokenizer
+ * @param {Word[]} words
+ * @param {Map<string, number[]>} cache word surface to piece ids
+ * @returns {number[][]}
+ */
+function wordPieces(tokenizer, words, cache) {
+  return words.map((word) => {
+    let pieceIds = cache.get(word.text)
+    if (!pieceIds) {
+      pieceIds = tokenizer.encode(word.text, { add_special_tokens: false })
+      rememberIds(cache, word.text, pieceIds)
+    }
+    return pieceIds
+  })
+}
+
+/**
+ * End (exclusive) of the chunk starting at `start`: greedy fit within
+ * `MAX_PIECES`, backed off to just after clause punctuation when that
+ * break keeps at least half the chunk, so the next chunk parses as its
+ * own clause. A single word longer than a chunk fills it alone.
+ * @param {Word[]} words
+ * @param {number[][]} pieces
+ * @param {number} start
+ * @returns {number}
+ */
+function chunkEnd(words, pieces, start) {
+  let end = start
+  let length = 2 // cls + sep
+  while (end < words.length && length + (pieces[end]?.length ?? 0) <= MAX_PIECES) {
+    length += pieces[end].length
+    end++
+  }
+  if (end === start) return start + 1
+  if (end >= words.length) return end
+  let at = end - 1
+  while (at > start && !CLAUSE_BREAK.has(words[at]?.text ?? '')) at--
+  return CLAUSE_BREAK.has(words[at]?.text ?? '') && (at + 1 - start) * 2 >= end - start
+    ? at + 1
+    : end
+}
+
+/**
+ * One encoder pass over `words[start..end)`: piece ids wrapped in
+ * cls/sep with per-word spans. A word longer than the remaining room
+ * keeps only the pieces that fit.
+ * @param {number} cls
+ * @param {number} sep
+ * @param {Word[]} words
+ * @param {number[][]} pieces
+ * @param {number} start
+ * @param {number} end
+ * @returns {Prepared}
+ */
+function buildChunk(cls, sep, words, pieces, start, end) {
+  const ids = [cls]
+  /** @type {Array<[number, number]>} */
+  const spans = []
+  /** @type {Word[]} */
+  const chunkWords = []
+  for (let i = start; i < end; i++) {
+    let pieceIds = pieces[i] ?? []
+    const room = MAX_PIECES - 2 - (ids.length - 1)
+    if (pieceIds.length > room) pieceIds = pieceIds.slice(0, Math.max(0, room))
+    spans.push([ids.length, ids.length + pieceIds.length])
+    ids.push(...pieceIds)
+    chunkWords.push(words[i])
+  }
+  ids.push(sep)
+  return { words: chunkWords, ids, spans }
+}
+
+/**
+ * Piece-id chunks for one text, each within `MAX_PIECES` (the model's
+ * position limit): a text longer than that parses as several chunks
+ * instead of losing its tail.
+ * @param {{ encode: (text: string, options?: object) => number[] }} tokenizer
+ * @param {number} cls
+ * @param {number} sep
+ * @param {Word[]} words
+ * @param {Map<string, number[]>} cache word surface to piece ids
+ * @returns {Prepared[]}
+ */
+function prepareChunks(tokenizer, cls, sep, words, cache) {
+  const pieces = wordPieces(tokenizer, words, cache)
+  /** @type {Prepared[]} */
+  const chunks = []
+  let start = 0
+  while (start < words.length) {
+    const end = chunkEnd(words, pieces, start)
+    chunks.push(buildChunk(cls, sep, words, pieces, start, end))
+    start = end
+  }
+  return chunks
+}
+
+/**
+ * The first chunk of `prepareChunks`: piece ids and per-word spans
+ * fitting one encoder pass.
  * @param {{ encode: (text: string, options?: object) => number[] }} tokenizer
  * @param {number} cls
  * @param {number} sep
@@ -93,37 +194,9 @@ function rememberIds(cache, word, pieceIds) {
  * @returns {Prepared}
  */
 function prepareWords(tokenizer, cls, sep, words, cache) {
-  const ids = [cls]
-  /** @type {Array<[number, number]>} */
-  const spans = []
-  for (const word of words) {
-    let pieceIds = cache.get(word.text)
-    if (!pieceIds) {
-      pieceIds = tokenizer.encode(word.text, { add_special_tokens: false })
-      rememberIds(cache, word.text, pieceIds)
-    }
-    spans.push([ids.length, ids.length + pieceIds.length])
-    ids.push(...pieceIds)
-  }
-  ids.push(sep)
-  let kept = words
-  if (ids.length > MAX_PIECES) {
-    ids.length = MAX_PIECES
-    ids[MAX_PIECES - 1] = sep
-    const limit = MAX_PIECES - 1
-    /** @type {Array<[number, number]>} */
-    const keptSpans = []
-    kept = []
-    spans.forEach((span, i) => {
-      if (span[0] >= limit) return
-      span[1] = Math.min(span[1], limit)
-      keptSpans.push(span)
-      kept.push(words[i])
-    })
-    spans.length = 0
-    spans.push(...keptSpans)
-  }
-  return { words: kept, ids, spans }
+  return (
+    prepareChunks(tokenizer, cls, sep, words, cache)[0] ?? { words: [], ids: [cls, sep], spans: [] }
+  )
 }
 /**
  * Load the UD encoder and heads, then return the parse function. Any load
@@ -147,12 +220,16 @@ export async function loadUdParser(transformers) {
     try {
       /** @type {UdToken[][]} */
       const results = texts.map(() => [])
-      /** @type {Array<Prepared & { at: number }>} */
+      /** @type {Array<Prepared & { at: number, offset: number }>} */
       const active = []
       texts.forEach((text, at) => {
         const words = splitWords(text)
         if (words.length === 0) return
-        active.push({ ...prepareWords(tokenizer, cls, sep, words, wordCache), at })
+        let offset = 0
+        for (const chunk of prepareChunks(tokenizer, cls, sep, words, wordCache)) {
+          active.push({ ...chunk, at, offset })
+          offset += chunk.words.length
+        }
       })
       const byLength = [...active].sort((a, b) => b.ids.length - a.ids.length)
       for (let start = 0; start < byLength.length; start += BATCH_SIZE) {
@@ -177,14 +254,20 @@ export async function loadUdParser(transformers) {
         chunk.forEach((row, at) => {
           const hidden = last_hidden_state.data.subarray(at * maxLen * 256, (at + 1) * maxLen * 256)
           const decoded = decodeUD(meanPool(hidden, row.spans), heads)
-          results[row.at] = row.words.map((word, i) => ({
-            text: word.text,
-            start: word.start,
-            end: word.end,
-            head: decoded[i].head,
-            deprel: decoded[i].deprel,
-            upos: decoded[i].upos ?? '',
-          }))
+          const out = results[row.at] ?? []
+          results[row.at] = out
+          row.words.forEach((word, i) => {
+            const token = decoded[i]
+            out[row.offset + i] = {
+              text: word.text,
+              start: word.start,
+              end: word.end,
+              // Chunk heads are 1-based inside the chunk; rebase past 0.
+              head: token && token.head > 0 ? row.offset + token.head : 0,
+              deprel: token?.deprel ?? '',
+              upos: token?.upos ?? '',
+            }
+          })
         })
       }
       return results
