@@ -317,7 +317,7 @@ function arcPromotes(range, context, removed, sliceExcludes = []) {
 }
 
 /**
- * Second arc pass over a removed clause's own segment: comma tokens count deleted here, so a kept trailing token cannot hide behind the comma exemption in `arcPromotes`.
+ * Second arc pass over a removed clause's own segment: the clause's tokens count deleted here, so a kept trailing token cannot hide behind the comma exemption in `arcPromotes`.
  * @param {ScorchContext} context
  * @param {Sentence} range
  * @param {Sentence} sentence
@@ -363,12 +363,12 @@ function trailingArcPromotes(
 }
 
 /**
- * Counted once for sentence, quote, and remainder verdicts; every
- * check reads this instead of rescoring. Scopes UD tokens to their
- * span: quotes judge quote tokens, the remainder skips
- * sliceExcludes tokens, the sentence judges every token. Derived
- * verdicts: `falls` quote only, `remainderFails` after fallen quotes,
- * `whole` sentence share plus floors.
+ * One count serves sentence, quote, and remainder verdicts, so nothing
+ * rescores. Scopes UD tokens to their span: quotes judge quote
+ * tokens, the remainder skips sliceExcludes tokens, the sentence judges
+ * all tokens. Derived verdicts: `falls` judges a quote,
+ * `remainderFails` the remainder after fallen quotes, `whole` the
+ * sentence share and floors.
  */
 function partialVerdict(range, context, removed, sliceExcludes = []) {
   const counts = remnant(range, context, removed)
