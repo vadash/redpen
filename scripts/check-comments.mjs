@@ -18,11 +18,14 @@ const ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
 const DEFAULT_DIRS = ['src']
 const DEFAULT_FILES = ['index.js']
 const STYLE_RULES = [
-  { re: /\u2014/u, message: 'em-dash in comment; use a connective' },
-  { re: /\bTODO\b/u, message: 'TODO in comment; fix it or delete the note' },
+  {
+    re: /\u2014/u,
+    describe: () => 'em-dash in comment; use a connective (because, so, which)',
+  },
+  { re: /\bTODO\b/u, describe: () => 'TODO in comment; fix it or delete the note' },
   {
     re: /(?<![\w./-])(?:\.{1,2}\/|(?:[\w.-]+\/)+[\w.-]+\.(?:js|mjs|ts|md|json|css|html))/u,
-    message: 'file path in comment; restate the rule instead',
+    describe: (match) => `file path "${match}" in comment; restate the rule instead`,
   },
 ]
 
@@ -302,7 +305,7 @@ function checkStyle(classified, text, starts, violations) {
         kind: 'style',
         measured: match[0].length,
         cap: 0,
-        message: rule.message,
+        message: rule.describe(match[0]),
         offset,
       })
     }
@@ -347,9 +350,18 @@ function checkText(text, relPath) {
       ranges: true,
       onComment: rawComments,
     })
-  } catch {
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err)
+    const { loc } = /** @type {{ loc?: { line?: number } }} */ (err)
     return [
-      { line: 1, kind: 'placement', measured: 0, cap: 0, message: 'unparseable file', offset: 0 },
+      {
+        line: loc?.line ?? 1,
+        kind: 'parse',
+        measured: 0,
+        cap: 0,
+        message: `unparseable file: ${message}`,
+        offset: 0,
+      },
     ]
   }
   const comments = /** @type {Record<string, unknown>[]} */ (/** @type {unknown} */ (rawComments))

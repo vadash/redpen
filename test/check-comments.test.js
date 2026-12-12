@@ -72,7 +72,14 @@ test('TODO in a comment is a style violation', () => {
 
 test('file path in a comment is a style violation', () => {
   const text = 'const x = 1\n// see src/core/text.js for the rule\nfunction f() {\nreturn 1\n}\n'
-  assert.equal(String(find(text, 'src/x.js', 'style')?.message).includes('file path'), true)
+  const message = String(find(text, 'src/x.js', 'style')?.message)
+  assert.equal(message.includes('file path'), true)
+  assert.equal(message.includes('src/core/text.js'), true)
+})
+
+test('unparseable file reports the parser error', () => {
+  const v = find('export function (\n', 'src/x.js', 'parse')
+  assert.equal(String(v?.message).startsWith('unparseable file:'), true)
 })
 
 test('library name and type import are not file paths', () => {
