@@ -23,6 +23,8 @@ import {
 } from './cut-scorch-matchers.js'
 
 /**
+ * Tier info for a lemma hit: custom lemmas win, then first-hit pack,
+ * then repeat-gated pack.
  * @param {Match} match
  * @param {TierLookup} lookup
  * @returns {TierInfo | undefined}
@@ -48,6 +50,10 @@ function bareLemmaOf(typed) {
 const NO_GATE = new Map()
 
 /**
+ * Resolves tier, pack, and identity in place from the key the match
+ * carries: exact regex, normalized surface, bare lemma, or trope
+ * name. Word and lemma hits share identity on one single-word
+ * entry. Unclassified keeps first-hit, not swallowed by the gate.
  * @param {Match} match
  * @param {string} surface
  * @param {TierLookup} lookup
@@ -79,6 +85,10 @@ function annotateTier(match, surface, lookup, gate) {
 }
 
 /**
+ * Records the first priors index for a repeat-gated identity. Lemma
+ * hits also register surface form, so a prior inflection opens the
+ * gate for a current word hit (reverse via caller alias set). When
+ * needed is given, record only identities the reply actually hit.
  * @param {Map<string, number>} gate
  * @param {Match} match
  * @param {number} at
@@ -95,6 +105,11 @@ function noteGateKey(gate, match, at, surface, needed) {
 }
 
 /**
+ * Gate identities from one prior at index at, restricted to needed.
+ * Detection mirrors current matching minus ignore list and structural
+ * spans: every trope is first-hit, so a structural hit cannot open
+ * the gate. Regex matchers outside needed and lemma parses with no
+ * needed lemma never run.
  * @param {string} priorText
  * @param {Settings} settings
  * @param {Matcher[]} repeatMatchers
@@ -160,6 +175,9 @@ async function gateKeysOfPrior(priorText, settings, repeatMatchers, lookup, at, 
 }
 
 /**
+ * Entry lemmas by tier: one cached parse per entry subset, unioned
+ * for the current reply lemma candidates. Skipped only when the
+ * reply holds no word pieces.
  * @param {string[]} custom
  * @param {ReturnType<typeof tieredBuiltinWords>} tiers
  * @param {boolean} wantLemmas
@@ -176,6 +194,8 @@ async function tierLemmaSets(custom, tiers, wantLemmas) {
   }
   const customLemmas = await lemmaSetOf(custom)
   /**
+   * Lemma to owning pack for one tier. Pack order decides identity
+   * winners, so per-pack results apply in pack order.
    * @param {ReturnType<typeof tieredBuiltinWords>['first']} tiered
    * @returns {Promise<Map<string, string>>}
    */
@@ -203,6 +223,12 @@ async function tierLemmaSets(custom, tiers, wantLemmas) {
   return { customLemmas, firstLemmaPack, repeatLemmaPack, unionLemmas }
 }
 
+/**
+ * Word and regex matches before lemma/structural join. Register
+ * custom, first, repeat so higher tier wins shared span/entry.
+ * Ignored drop here so they cannot swallow unignored lemma. Repeat
+ * matches stay unfiltered until current identities are known.
+ */
 function initialMatches(
   masked,
   labels,
@@ -239,6 +265,11 @@ function initialMatches(
   return matches
 }
 /**
+ * Repeat identities in priors restricted to needed, mapped to first
+ * priors index. Detection mirrors word, regex, and lemma hits minus
+ * ignore list, so an ignored entry still counts textually in priors.
+ * Priors parse concurrently; merge in priors order so each key keeps
+ * its first index.
  * @param {string[]} priors
  * @param {Settings} settings
  * @param {Matcher[]} repeatMatchers

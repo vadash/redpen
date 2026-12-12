@@ -1,5 +1,7 @@
 // @ts-strict
 
+// Scorch matching: listed-word, lemma, and structural matches assembled
+// into the per-reply context the guard verdicts decide on.
 /** @typedef {import('../core/types.js').Sentence} Sentence */
 /** @typedef {import('../core/types.js').Settings} Settings */
 /** @typedef {import('../core/types.js').Match} Match */
@@ -34,6 +36,9 @@ import {
 /** @typedef {import('../core/types.js').TierLookup} TierLookup */
 
 /**
+ * Parse only sentences that can decide: wordless sentences carry no
+ * tags, lemmas, or structural spans, and with no lemma or structural
+ * matches in play only sentences holding a regex match decide.
  * @param {Sentence[]} allSentences
  * @param {Piece[]} found
  * @param {ReadonlySet<string>} unionLemmas
@@ -89,6 +94,10 @@ function addCandidateMatches(
 }
 
 /**
+ * One batched UD parse for deciding sentences holding a kept match.
+ * Sentences without a match never parse, and with no match anywhere
+ * the parser stays optional. A match in a deciding sentence with no
+ * parser is fatal: skipping the arc guard would leave broken remnants.
  * @param {Sentence[]} allSentences
  * @param {Sentence[]} ranges
  * @param {Match[]} kept
@@ -123,6 +132,13 @@ async function udForSentences(allSentences, ranges, kept, masked, udParse) {
   return ud
 }
 
+/**
+ * Repeat-gate resolution once current hits are known: appended
+ * candidates annotate and take the ignore check (initial hits already
+ * did), needed gate identities collect from this reply (word hits
+ * also alias their tagged lemma), priors scan only for those, and
+ * repeatFrom lands on survivors.
+ */
 async function resolveGate(
   matches,
   candidatesAt,
@@ -173,10 +189,12 @@ async function resolveGate(
 }
 
 /**
+ * Structural patterns follow structural pack settings; piece tags
+ * guard every partial cut below.
  * @param {string} text
  * @param {Settings} settings
- * @param {string[]} [priors]
- * @param {UdParse} [udParse]
+ * @param {string[]} [priors] Windowed by caller; absent means repeat entries never fire.
+ * @param {UdParse} [udParse] Required when a deciding sentence holds a match.
  * @returns {Promise<ScorchContext | null>}
  */
 async function scorchContext(text, settings, priors, udParse) {

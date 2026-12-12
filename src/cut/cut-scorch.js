@@ -53,6 +53,10 @@ function clauseVerdict(sentence, context, matches) {
 }
 
 /**
+ * A falling quote goes whole before mixed-sentence checks. Overlapped
+ * label goes with fallback or an empty header survives, except a HUD key
+ * in an opaque block caps the cut to matched words. Subtract token
+ * ranges so spans never record kept tag bytes.
  * @param {Sentence} sentence
  * @param {ScorchContext} context
  * @returns {ScorchDecision | ScorchDecision[] | null}
@@ -108,11 +112,14 @@ function coversAll(ranges, pieces) {
 }
 
 /**
+ * Why payload for one merged range: overlapping matches dedupe by span
+ * and entry (first registration wins), read in span order, guards union
+ * in report order.
  * @param {ScorchDecision[]} planned
  * @param {string} text
  * @param {number} start
  * @param {number} end
- * @param {((start: number, end: number) => string)} [surface]
+ * @param {((start: number, end: number) => string)} [surface] Slicer in original coordinates; casing can differ after head cut.
  * @returns {ScorchWhy}
  */
 function whyFor(planned, text, start, end, surface = (from, to) => text.slice(from, to)) {
@@ -150,6 +157,8 @@ function whyFor(planned, text, start, end, surface = (from, to) => text.slice(fr
 }
 
 /**
+ * Scorch decisions in sentence order, minus empty and guarded-crossing
+ * entries.
  * @param {ScorchContext} context
  * @returns {ScorchDecision[]}
  */
@@ -233,6 +242,10 @@ function quoteAt(context, position) {
   return context.quotes.findIndex(([start, end]) => start <= position && position < end)
 }
 /**
+ * Ranges quote-completion merges per quote: its marks (which sit
+ * inside first/last sentence spans and are trimmed by multi-sentence
+ * rule) and gaps between sentences, or null when a guarded or token
+ * range overlaps them.
  * @param {ScorchContext} context
  * @param {number} quoteStart
  * @param {number} quoteEnd
@@ -272,6 +285,10 @@ function wholeCovers(context, planned, sentence) {
 }
 
 /**
+ * Backward extension steals a fragment trailing the prior sentence
+ * only when that sentence is whole-cut, never from a kept neighbour.
+ * Measure the gap between sentences, not decision ranges, which may
+ * have eaten the trailing newline and hide a paragraph break.
  * @param {ScorchContext} context
  * @param {ScorchDecision[]} planned
  * @returns {boolean}
@@ -335,6 +352,11 @@ function extendOverNumericFragments(context, planned) {
 }
 
 /**
+ * Once a numeric fragment extends a whole cut to the last quote
+ * sentence, merge marks and gaps only, never the whole span: sentences
+ * with own decisions stay removable and no dangling marks survive.
+ * Runs after the whole-reply guard, so a spared sentence blocks
+ * completion and both marks survive.
  * @param {ScorchContext} context
  * @param {ScorchDecision[]} planned
  * @returns {void}
@@ -364,10 +386,14 @@ function completeQuotes(context, planned) {
 }
 
 /**
+ * Never revert the whole reply: loop clearing the last decision until
+ * a word survives, per sentence and per opaque element. One clear may
+ * not uncover a word when quote-completion ranges span the cleared
+ * sentence too.
  * @param {string} text
  * @param {Settings} settings
  * @param {((start: number, end: number) => string)} [surface]
- * @param {string[]} [priors]
+ * @param {string[]} [priors] Windowed by caller; absent means repeat entries never fire.
  * @param {import('../core/types.js').UdParse} [udParse]
  * @returns {Promise<{ ranges: Range[], whys: ScorchWhy[] }>}
  */

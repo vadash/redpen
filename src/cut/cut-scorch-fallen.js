@@ -28,6 +28,8 @@ import { lowercaseAfter } from './cut-text.js'
 import { mergeRanges, subtractRanges } from '../core/text.js'
 
 /**
+ * Ranges expandToQuote gives a quote whose own matches make its
+ * partial verdict fall, or null when no match inside falls.
  * @param {ScorchContext} context
  * @param {number} quoteStart
  * @param {number} quoteEnd
@@ -50,6 +52,11 @@ function fallenQuoteRange(context, quoteStart, quoteEnd, matches) {
 }
 
 /**
+ * Quotes inside sentence that fall on their own words, and matches
+ * outside them. Segmenter does not split a period inside a quote
+ * before a lowercase attribution, so mixed sentence would score quote
+ * matches against attribution and leave a partial quote behind.
+ * Falling quote goes whole; attribution stays.
  * @param {Sentence} sentence
  * @param {ScorchContext} context
  * @param {Match[]} inSentence
@@ -79,6 +86,9 @@ function fallenQuotes(sentence, context, inSentence) {
 }
 
 /**
+ * Guards that made one fallen quote fall: only removed share,
+ * floors, and arc check apply on quote own words. Comma-trim check
+ * does not apply to this scope.
  * @param {ScorchContext} context
  * @param {Match[]} inSentence
  * @param {Range} range
@@ -97,6 +107,10 @@ function fallenQuoteGuards(context, inSentence, range) {
 }
 
 /**
+ * Each fallen quote goes whole under own guards; outside matches stay
+ * one partial decision with no guards. In opaque block a label is a
+ * HUD key: cap to matched words, because whole quote empties field
+ * value unless row words outside survive, which leaves no husk.
  * @param {Sentence} sentence
  * @param {ScorchContext} context
  * @param {Match[]} inSentence

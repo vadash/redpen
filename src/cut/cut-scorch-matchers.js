@@ -22,6 +22,8 @@ import { escapeLiteral, regexOf } from '../lists/lists.js'
 const SINGLE_WORD = /^[\p{L}\p{N}]+$/u
 const TYPED_LEMMA_PREFIX = /^[NV]:/iu
 /**
+ * End must stay before label end, so a match reaching the colon is
+ * not excluded.
  * @param {ReadonlyArray<ReadonlyRange>} labels
  * @param {number} start
  * @param {number} end
@@ -34,6 +36,10 @@ function insideLabel(labels, start, end) {
   )
 }
 /**
+ * Regex entries keep own pattern first; plain entries share one
+ * combined pattern last, so registration order decides span winner.
+ * Use Unicode lookarounds, not \b: lists use straight apostrophes,
+ * output uses typographic ones, punctuation-edged entries must match.
  * @param {string[]} words
  * @returns {Matcher[]}
  */
@@ -62,6 +68,9 @@ const MATCHER_CACHE_LIMIT = 64
 /** @type {Map<string, Matcher[]>} */
 const matcherCache = new Map()
 /**
+ * Matchers repeat verbatim across replies under one settings shape,
+ * so compiled lists are memoized by joined entries and bounded.
+ * Prior-reply detection reuses the same compiled lists.
  * @param {string[]} words
  * @returns {Matcher[]}
  */
@@ -81,6 +90,7 @@ function matchersFor(words) {
 /** @type {Map<string, boolean>} */
 const entryRegexCache = new Map()
 /**
+ * Memoized because tier lookup classifies every entry on every reply.
  * @param {string} entry
  * @returns {boolean}
  */
@@ -100,6 +110,8 @@ const TROPE_TIERS = {
 }
 
 /**
+ * Only plain single-word entries normalize by lemma; phrases and
+ * regex entries keep their exact match.
  * @param {string[]} entries
  * @returns {string[]}
  */
@@ -108,6 +120,11 @@ function singleWordEntries(entries) {
 }
 
 /**
+ * Tier lookup by authored entry, registered custom first, then
+ * first-hit, then repeat-gated, so a duplicated entry resolves to
+ * the higher tier and pack identity follows that winner. Regex
+ * entries key by exact authored string; plain entries by normalized
+ * text.
  * @param {string[]} custom
  * @param {PackEntry[]} first
  * @param {PackEntry[]} repeat
@@ -139,6 +156,13 @@ function tierMaps(custom, first, repeat) {
   for (const { entry, pack } of repeat) register('repeat', pack, entry)
   return { regexByEntry, plainByNormalized, authoredPatterns }
 }
+/**
+ * Add candidates in place, skipping spans inside a label. Lemma
+ * candidates keep span precedence, because a lemma is one list entry
+ * reached by inflection and a surface hit on the same span already
+ * carries that entry. Other sources dedupe by span and entry, so
+ * distinct entries on one span both survive.
+ */
 function addMatches(labels, matches, candidates, source) {
   const seenSpans = new Set(matches.map((match) => `${match.start}:${match.end}`))
   const seenEntries = new Set(
@@ -167,6 +191,9 @@ function addMatches(labels, matches, candidates, source) {
 }
 
 /**
+ * One word or regex hit: regex entries keep their authored pattern
+ * key, plain hits key by surface. Shared by current matching and
+ * prior gate detection so the two cannot drift.
  * @param {number} start
  * @param {number} end
  * @param {MatchSource} source
@@ -193,6 +220,10 @@ function structuralEntry(span, surface) {
 }
 
 /**
+ * Drop before decisions/guards when ignored holds a candidate key
+ * from hitCandidateKeys (same set recut uses), so a typed word or
+ * phrase stops any source. Pattern/trope key stops every hit of
+ * that entry. Authored patterns stay entry-scoped.
  * @param {Match} match
  * @param {string} surface
  * @param {ReadonlySet<string>} ignored

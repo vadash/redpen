@@ -39,6 +39,11 @@ function emphasisedQuote(text, start, end) {
 }
 
 /**
+ * Ranges for one sentence inside a multi-sentence quote: a sentence
+ * stopping at a mark shifts inside it, and a sentence crossing a mark
+ * out of the quote keeps that mark as a 1-char island between ranges.
+ * A first-sentence cut also takes the separator after it, or the break
+ * stays stranded inside the quote.
  * @param {Range[]} ranges
  * @param {Sentence} sentence
  * @param {number} quoteStart
@@ -94,6 +99,10 @@ function multiQuoteRanges(ranges, sentence, quoteStart, quoteEnd, text, statuses
   return out
 }
 /**
+ * Span widened over its quotes. Multi-sentence quote keeps marks
+ * for survivors: stopping sentence shifts inside, crossing sentence
+ * keeps a 1-char island mark. Split at a boundary removes only
+ * match-overlapping sub-ranges; rest is clean fused neighbour text.
  * @param {string} text
  * @param {Sentence} sentence
  * @param {ReadonlyArray<ReadonlyRange>} quotes
@@ -127,6 +136,10 @@ function expandToQuote(text, sentence, quotes, span, matches, statuses = []) {
 }
 
 /**
+ * Ranges a fallback whole cut removes: the shared core range, then
+ * the quote when the cut falls inside one (otherwise kept sentences
+ * of that quote inherit a dangling quote mark), then a trailing
+ * newline when the cut starts a line.
  * @param {Sentence} sentence
  * @param {ScorchContext} context
  * @param {boolean} whole

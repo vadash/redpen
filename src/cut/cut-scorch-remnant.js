@@ -1,5 +1,7 @@
 // @ts-strict
 
+// Partial-cut helpers for the remnant verdicts. Kept-word floors
+// shared with the model lane.
 /** @typedef {import('../core/types.js').Range} Range */
 /** @typedef {import('../core/types.js').ReadonlyRange} ReadonlyRange */
 /** @typedef {import('../core/types.js').Sentence} Sentence */
@@ -33,6 +35,8 @@ const STRAIGHT_CLOSING_QUOTE_COMMA = /[,;:]\s*"\s*$/u
 const GUARD_ORDER = Object.freeze(['fraction', 'below', 'dangling', 'hud-capped', 'comma-trim'])
 
 /**
+ * Guard names in why-report order; this ordering is the encoding
+ * every consumer filters.
  * @param {ReadonlySet<string>} picked
  * @returns {string[]}
  */
@@ -49,6 +53,9 @@ function removedBy(piece, matches) {
 }
 
 /**
+ * A match nested inside a comma-led match counts too: the outer span
+ * already exempts the whole clause, so sub-matches must not
+ * re-trigger the dangling guard from inside deleted text.
  * @param {ScorchContext} context
  * @param {Match} match
  * @param {Match[]} [inSentence]
@@ -179,6 +186,10 @@ function segmentsIn(context, start, end) {
 }
 
 /**
+ * What cutting removed from range leaves, counted once for every
+ * viability rule: kept pieces, kept content, removed share against
+ * fallback. Density counts merged segments, not pieces, because
+ * contractions are one word.
  * @param {Sentence} range
  * @param {ScorchContext} context
  * @param {Match[]} removed
@@ -208,6 +219,10 @@ function belowFloors(counts) {
   return counts.keptPieces < MIN_WORDS_KEPT || counts.keptContent < MIN_CONTENT_WORDS_KEPT
 }
 /**
+ * Text before match ends in a comma plus a closing quote. Smart
+ * closing quote qualifies outright; a straight quote only when a
+ * known quote ends there with blanks only between, never opening
+ * dialogue after a comma.
  * @param {Sentence} sentence
  * @param {ScorchContext} context
  * @param {Match} match
@@ -225,6 +240,13 @@ function closingQuoteComma(sentence, context, match) {
   )
 }
 
+/**
+ * Whether a match trims a comma-led clause (starts at the comma or
+ * after a closing quote following a comma) with surviving words
+ * before the comma viable on their own. A first clause gutted by
+ * earlier cuts is not viable. Trim stays partial despite share;
+ * floors and dangling still apply.
+ */
 function trimsCommaClause(sentence, context, inSentence) {
   for (const match of inSentence) {
     if (!isCommaLed(context, match, inSentence) && !closingQuoteComma(sentence, context, match))
@@ -240,6 +262,13 @@ function trimsCommaClause(sentence, context, inSentence) {
   return false
 }
 
+/**
+ * UD arcs promote when a kept token hangs on a deleted token.
+ * Comma-led tokens never count deleted in the main pass, so a comma
+ * trim cannot promote from inside the clause it removes. A trailing
+ * token in its own segment is judged separately, comma tokens
+ * deleted; a token past the next comma may reattach.
+ */
 function arcPromotes(range, context, removed, sliceExcludes = []) {
   const at = context.sentences.findIndex(
     (candidate) => range.start >= candidate.start && range.end <= candidate.end,
@@ -320,6 +349,12 @@ function trailingArcPromotes(
   return false
 }
 
+/**
+ * Counted once for sentence, quote, and remainder verdicts; every
+ * check reads this instead of rescoring. Scopes UD tokens to their
+ * own span: quotes judge quote tokens, the remainder skips
+ * sliceExcludes tokens, the sentence judges every token.
+ */
 function partialVerdict(range, context, removed, sliceExcludes = []) {
   const counts = remnant(range, context, removed)
   const commaTrim = trimsCommaClause(range, context, removed)
@@ -337,8 +372,10 @@ function partialVerdict(range, context, removed, sliceExcludes = []) {
 }
 
 /**
+ * Guard names raised, in why-report order. Derived verdicts falls,
+ * remainderFails, and whole are not guards.
  * @param {PartialVerdict} verdict
- * @param {boolean} [capped]
+ * @param {boolean} [capped] HUD-capped: promotion guards replaced by hud-capped.
  * @returns {string[]}
  */
 function guardNames(verdict, capped = false) {
@@ -364,6 +401,12 @@ function guardValues(counts) {
   }
 }
 
+/**
+ * Promoting whole contributor counts win, else the first with
+ * counts. The triple stays in one verdict scope instead of mixing
+ * scopes that cannot combine; unioned guard names read against the
+ * counts that promoted.
+ */
 function guardValuesFrom(contributors) {
   const counted =
     contributors.find((entry) => entry.whole && entry.fraction !== undefined) ??
@@ -387,6 +430,9 @@ function insideRanges(ranges, start, end) {
 }
 
 /**
+ * Whole cut hits a HUD row in an opaque block: an overlapped field
+ * label, or a pipe/list-marked line (a board row has no colon label).
+ * HUD rows keep their other values, so the cut caps to matched words.
  * @param {ScorchContext} context
  * @param {number} start
  * @param {number} end
@@ -397,6 +443,10 @@ function hudCapped(context, start, end) {
 }
 
 /**
+ * Ranges would remove every word in an opaque element (an emptied
+ * SMS bubble, a gutted tracker). Skip whole: deleting the last words
+ * leaves a husk, and a styled bubble may be intentional. Plan
+ * guards again across sentences.
  * @param {ScorchContext} context
  * @param {ReadonlyArray<ReadonlyRange>} ranges
  * @returns {boolean}
@@ -413,6 +463,11 @@ function emptiesOpaque(context, ranges) {
   })
 }
 
+/**
+ * Whole ranges minus overlapped labels and guarded ranges. A label
+ * in an opaque block is a HUD key, protected even when overlapped so
+ * its row and other values survive.
+ */
 function wholeCutRanges(context, wholeRanges, wholeStart, wholeEnd) {
   const keptLabels = context.labels.filter(
     ([labelStart, labelEnd]) =>
@@ -423,6 +478,9 @@ function wholeCutRanges(context, wholeRanges, wholeStart, wholeEnd) {
   return subtractRanges(wholeRanges, mergeRanges([...keptLabels, ...context.guarded]))
 }
 /**
+ * Quote ends in punctuation before its closing mark, skipping
+ * spaces and emphasis. Only such a quote fused with lowercase text
+ * after it; a word-final quote is mid-sentence dialogue.
  * @param {string} text
  * @param {number} start
  * @param {number} end
