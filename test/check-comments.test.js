@@ -58,6 +58,38 @@ test('pure-type above a const passes placement', () => {
   assert.deepEqual(checkText(text, 'src/x.js'), [])
 })
 
+test('em-dash in a comment is a style violation', () => {
+  const text = 'const x = 1\n// one \u2014 two\nfunction f() {\nreturn 1\n}\n'
+  const v = find(text, 'src/x.js', 'style')
+  assert.equal(v?.line, 2)
+  assert.equal(String(v?.message).includes('em-dash'), true)
+})
+
+test('TODO in a comment is a style violation', () => {
+  const text = 'const x = 1\n// TODO trim this\nfunction f() {\nreturn 1\n}\n'
+  assert.equal(String(find(text, 'src/x.js', 'style')?.message).includes('TODO'), true)
+})
+
+test('file path in a comment is a style violation', () => {
+  const text = 'const x = 1\n// see src/core/text.js for the rule\nfunction f() {\nreturn 1\n}\n'
+  assert.equal(String(find(text, 'src/x.js', 'style')?.message).includes('file path'), true)
+})
+
+test('library name and type import are not file paths', () => {
+  const lib =
+    'const x = 1\n// transformers.js resolves the local model path\nfunction f() {\nreturn 1\n}\n'
+  assert.equal(has(lib, 'src/x.js', 'style'), false)
+  const typed =
+    'const x = 1\n/** @param {import("./x.js").Foo} [foo] */\nfunction f(foo) {\nreturn foo\n}\n'
+  assert.equal(has(typed, 'src/x.js', 'style'), false)
+})
+
+test('regex literal notation is not a file path', () => {
+  const text =
+    'const x = 1\n// an entry wrapped in `/.../flags` is a regex\nfunction f() {\nreturn 1\n}\n'
+  assert.equal(has(text, 'src/x.js', 'style'), false)
+})
+
 test('pure-type comment bills nothing toward the file total', () => {
   const text = `/** @type {${'a'.repeat(1300)}} */\nconst x = 1\n`
   assert.deepEqual(checkText(text, 'src/x.js'), [])
