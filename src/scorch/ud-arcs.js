@@ -154,7 +154,7 @@ function strandedParticleReason(tokens, deleted, lo, hi, excluded) {
         !excluded.has(k) &&
         !deleted.has(k) &&
         arcHeadAt(child, lo, hi, excluded) === headIdx &&
-        (child.deprel === 'compound:prt' || child.deprel === 'prt'),
+        child.deprel === 'compound:prt',
     )
     if (stranded) return 'particle stranded by deleted object'
   }
