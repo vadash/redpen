@@ -81,7 +81,7 @@ test('worked example: prompt, summary, settings line, marked stream and why line
 
   assert.ok(
     doc.startsWith(
-      `${PROMPT}\n\nredpen v11.0.0 · messages=7 cutMessages=1 cuts=1 · scorch=1 · whole=1 partial=0\n`,
+      `${PROMPT}\n\nredpen v12.0.0 · messages=7 cutMessages=1 cuts=1 · scorch=1 · whole=1 partial=0\n`,
     ),
   )
   assert.ok(
@@ -1201,7 +1201,7 @@ test('summary: whole/partial, repeat-gated, guards and distinct-pack counts', ()
 
   assert.ok(
     doc.includes(
-      'redpen v11.0.0 · messages=3 cutMessages=1 cuts=2 · scorch=2 · whole=1 partial=1 · repeat-gated=1\nguards: dangling=2 fraction=1 below=1 · packs: legal=2 clerical=1 counting=0 quips=0 melodrama=0 body=0 erotica=0 custom=0',
+      'redpen v12.0.0 · messages=3 cutMessages=1 cuts=2 · scorch=2 · whole=1 partial=1 · repeat-gated=1\nguards: dangling=2 fraction=1 below=1 · packs: legal=2 clerical=1 counting=0 quips=0 melodrama=0 body=0 erotica=0 custom=0',
     ),
   )
 })
@@ -1258,7 +1258,7 @@ test('eligibility: null and cut-free records yield no replies; counts helper agr
   const doc = exportWith(items, 5)
 
   assert.ok(doc.startsWith(PROMPT))
-  assert.ok(doc.includes('redpen v11.0.0 · messages=5 cutMessages=0 cuts=0'))
+  assert.ok(doc.includes('redpen v12.0.0 · messages=5 cutMessages=0 cuts=0'))
   assert.equal(doc.includes('## msg'), false)
   assert.deepEqual(exportableCutCounts(items), { cuts: 0, cutMessages: 0 })
 })
