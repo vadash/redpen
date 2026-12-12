@@ -18,6 +18,7 @@
  * @property {boolean} whole Sentence verdict: the removed share passes the fallback fraction (a comma-clause trim exempted), or the remnant fails a floor or the arc check.
  */
 /** @typedef {import('../core/types.js').ScorchContext} ScorchContext */
+/** @typedef {import('../core/types.js').UdToken} UdToken */
 
 import { core, coreSpan } from './cut-model.js'
 import { lowercaseAfter, trailingQuote } from './cut-text.js'
@@ -37,6 +38,8 @@ import {
   removedBy,
   segmentsIn,
 } from './cut-scorch-strands.js'
+
+const SEGMENT_BOUNDARY = /[,;]/u
 
 /**
  * What cutting `removed` from `range` leaves behind, counted once for
@@ -127,8 +130,13 @@ function trimsCommaClause(sentence, context, inSentence) {
  * Whether UD arcs promote this cut: a kept token in the slice hangs from
  * a deleted token, a deleted subject leaves its head, or a deleted copula
  * leaves its predicate subject. Tokens of comma-led matches never count
- * as deleted, so a comma-clause trim cannot promote from inside the
- * clause it removes, even beside a non-comma match. `sliceExcludes`
+ * as deleted in the main pass, so a comma-clause trim cannot promote from
+ * inside the clause it removes, even beside a non-comma match. A kept
+ * token trailing the match inside its own comma segment is judged
+ * separately with the comma tokens counted deleted: such a token belongs
+ * to the removed clause (`bites her lip with a giggle`, `bit her lip
+ * white`), while a token past the next comma opens a new segment that
+ * may reattach to the kept clause. `sliceExcludes`
  * drops token ranges from the slice (fallen quotes leave the outside
  * remainder judged on outside tokens only): excluded indices go to
  * `arcRule` directly, so an excluded quote token can never promote the
@@ -173,7 +181,68 @@ function arcPromotes(range, context, removed, sliceExcludes = []) {
   if (slice.length === 0) return false
   const from = slice[0] ?? 0
   const to = (slice.at(-1) ?? 0) + 1
-  return arcRule(tokens, deleted, from, to, excluded).promote
+  if (arcRule(tokens, deleted, from, to, excluded).promote) return true
+  return trailingArcPromotes(
+    context,
+    range,
+    sentence,
+    removed,
+    tokens,
+    slice,
+    deleted,
+    excluded,
+    to,
+  )
+}
+
+/**
+ * Whether a kept token trailing a comma-led match inside the match's own
+ * comma segment hangs from a token removed by any match in `removed`.
+ * The slice starts at the match: kept tokens before it are the main
+ * clause the trim exists to preserve, and kept tokens past the next
+ * comma or semicolon open a new segment that may reattach to it.
+ * @param {ScorchContext} context
+ * @param {Sentence} range
+ * @param {Sentence} sentence
+ * @param {Match[]} removed
+ * @param {UdToken[]} tokens
+ * @param {number[]} slice
+ * @param {ReadonlySet<number>} deleted
+ * @param {ReadonlySet<number>} excluded
+ * @param {number} to
+ * @returns {boolean}
+ */
+function trailingArcPromotes(
+  context,
+  range,
+  sentence,
+  removed,
+  tokens,
+  slice,
+  deleted,
+  excluded,
+  to,
+) {
+  const sliceSet = new Set(slice)
+  for (const match of removed) {
+    if (!isCommaLed(context, match, removed) && !closingQuoteComma(sentence, context, match))
+      continue
+    const boundary = context.masked.slice(match.end, range.end).search(SEGMENT_BOUNDARY)
+    const boundaryAt = boundary < 0 ? range.end : match.end + boundary
+    const hi =
+      slice.find((idx) => (tokens[idx]?.start ?? Number.POSITIVE_INFINITY) >= boundaryAt) ?? to
+    const lo = slice.find((idx) => (tokens[idx]?.end ?? 0) > match.start) ?? to
+    if (hi <= lo) continue
+    const withComma = new Set(deleted)
+    tokens.forEach((token, idx) => {
+      const hit =
+        sliceSet.has(idx) &&
+        removed.some((other) => token.start < other.end && other.start < token.end)
+      if (hit) withComma.add(idx)
+    })
+    if (arcRule(tokens, withComma, lo, hi, excluded).promote) return true
+  }
+  return false
 }
 
 /**

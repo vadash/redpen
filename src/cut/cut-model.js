@@ -23,6 +23,7 @@ import { CLOSING_QUOTES, LANES, OPENING_QUOTES, parseMarkup } from '../core/mark
 import { HAS_WORD, mergeRanges, sentences } from '../core/text.js'
 import { overlapsGuarded } from './cut-text.js'
 import { MIN_WORDS_KEPT } from './cut-scorch-strands.js'
+import { arcRule } from '../scorch/ud-decode.js'
 
 /**
  * `span` rebased by `offset`: a body-relative span in the coordinates of
@@ -425,7 +426,8 @@ function tailSpanAt(scored, words, w) {
     const beforeOpener = scored[scored.indexOf(opener) - 1]
     if (beforeOpener && TAIL_PUNCTUATION.has(beforeOpener.text))
       return { start: beforeOpener.start, end }
-    if (!COORDINATORS.has(openerWord)) return { start: opener.start, end }
+    if (!COORDINATORS.has(openerWord))
+      return { start: openerTailStart(scored, words, w - 1, opener), end }
   }
   return null
 }
@@ -690,6 +692,18 @@ function tokensHaveVerb(tokens) {
 }
 
 /**
+ * Indices of tokens overlapped by `span`.
+ * @param {UdToken[]} tokens
+ * @param {Span} span
+ * @returns {Set<number>}
+ */
+function tokensInSpan(tokens, span) {
+  return new Set(
+    tokens.flatMap((token, at) => (token.start < span.end && span.start < token.end ? [at] : [])),
+  )
+}
+
+/**
  * Whether scored pieces read clean: no word piece reaches the slop floor.
  * A cached score answers without another scorer call.
  * @param {ScoredPiece[]} scored
@@ -714,7 +728,7 @@ async function readsClean(text, score) {
  * @param {{ start: number, end: number }} head
  * @param {ScoredPiece[]} rescored
  * @param {number} keptCredit
- * @returns {{ coreText: string, tail: Span } | null}
+ * @returns {{ coreText: string, tail: Span, inner: Span } | null}
  */
 function headCore(body, head, rescored, keptCredit) {
   const remainder = body.slice(0, head.start) + body.slice(head.end)
@@ -723,7 +737,7 @@ function headCore(body, head, rescored, keptCredit) {
   const coreText = remainder.slice(0, tailAfterHead.start) + remainder.slice(tailAfterHead.end)
   const tail = restoreSpan(tailAfterHead, head.start, head.end)
   if (!tail) return null
-  return { coreText, tail }
+  return { coreText, tail, inner: tailAfterHead }
 }
 
 /**
@@ -743,6 +757,10 @@ async function modelHead(body, head, score, keptCredit, top) {
   if (isClean(rescored)) return { kind: 'head', score: top, ...head }
   const cut = headCore(body, head, rescored, keptCredit)
   if (!cut) return null
+  if (!score.udParse)
+    throw new Error('redpen: score.udParse is required for a tail remainder check')
+  const tokens = (await score.udParse([remainder]))[0] ?? []
+  if (arcRule(tokens, tokensInSpan(tokens, cut.inner)).promote) return null
   if (!(await readsClean(cut.coreText, score))) return null
   return { kind: 'both', score: top, head, tail: cut.tail }
 }
@@ -755,7 +773,8 @@ async function modelHead(body, head, score, keptCredit, top) {
  * @param {ScoredPiece[]} scored
  * @param {Settings} settings
  * @param {number} keptCredit
- * @param {UdParse} [udParse] UD parser for head-remainder root checks.
+ * @param {UdParse} [udParse] UD parser for head-remainder root checks (required
+ * there) and tail-strand checks (applied when present).
  * @returns {Promise<{ top: number, wordCount: number, hotCount: number, tails: Span[], heads: Span[] }>}
  */
 async function partialCuts(body, scored, settings, keptCredit, udParse) {
@@ -777,18 +796,25 @@ async function partialCuts(body, scored, settings, keptCredit, udParse) {
   /** @type {Map<number, UdToken[]>} */
   const parses = new Map()
   const live = texts.flatMap((text, at) => (text === null ? [] : [{ text, at }]))
+  if (tails.length > 0 && udParse) live.push({ text: body, at: -1 })
+  /** @type {UdToken[]} */
+  let bodyTokens = []
   if (live.length > 0) {
     if (!udParse) throw new Error('redpen: score.udParse is required for a head remainder check')
     const parsed = await udParse(live.map((entry) => entry.text))
     live.forEach((entry, at) => {
-      parses.set(entry.at, parsed[at] ?? [])
+      if (entry.at < 0) bodyTokens = parsed[at] ?? []
+      else parses.set(entry.at, parsed[at] ?? [])
     })
   }
   const heads = headSpans.filter((_, at) => {
     const tokens = parses.get(at)
     return tokens ? tokensHaveVerb(tokens) : false
   })
-  return { top, wordCount: words.length, hotCount: hotWords.length, tails, heads }
+  const strandFreeTails = tails.filter(
+    (span) => !arcRule(bodyTokens, tokensInSpan(bodyTokens, span)).promote,
+  )
+  return { top, wordCount: words.length, hotCount: hotWords.length, tails: strandFreeTails, heads }
 }
 
 /**

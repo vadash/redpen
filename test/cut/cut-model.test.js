@@ -46,6 +46,51 @@ test('a flagged tail at a subordinator after a coordinator takes the coordinator
   )
 })
 
+test('a flagged tail behind a cold subordinator takes the coordinator before it', async () => {
+  // `when` scores cold, so the hot run opens at `it` and branch 3 of
+  // tailSpanAt walks back over `when`, `and`, and the comma before it.
+  assert.equal(
+    await run('The beer part takes a second longer to land, and when it does, her nose wrinkles.', [
+      'it does, her nose wrinkles',
+    ]),
+    'The beer part takes a second longer to land.',
+  )
+})
+
+test('a model tail stranding a kept case token falls to the next clause split', async () => {
+  // Real-parse shape for `for once`: `for` is the case dependent of the
+  // deleted `once`, so the once-led tail promotes and the comma split wins.
+  const udParse = async (/** @type {string[]} */ texts) =>
+    texts.map((text) => {
+      const list = pieces(text)
+      const onceAt = list.findIndex((piece) => piece.text.toLowerCase() === 'once')
+      if (onceAt < 0) return []
+      return list.map((piece, at) => {
+        let deprel = 'dep'
+        if (piece.text.toLowerCase() === 'for') deprel = 'case'
+        else if (at === onceAt) deprel = 'root'
+        return {
+          text: piece.text,
+          start: piece.start,
+          end: piece.end,
+          head: at === onceAt ? 0 : onceAt + 1,
+          deprel,
+          upos: piece.word ? 'ADV' : 'PUNCT',
+        }
+      })
+    })
+  const score = scorer(['once, one little sound escaping on every third breath'], 0.999, udParse)
+  const result = await redpen(
+    'The kiss takes her mid-sentence and she lets it, melting down into the cushions with him, beer-tipsy and quiet for once, one little sound escaping on every third breath.',
+    score,
+    { ...DEFAULTS, useDefaultWords: false, customWords: '', maxCutFraction: 1 },
+  )
+  assert.equal(
+    result.text,
+    'The kiss takes her mid-sentence and she lets it, melting down into the cushions with him, beer-tipsy and quiet for once.',
+  )
+})
+
 test('a bare coordinator tail over a noun phrase is left alone', async () => {
   const text = 'He leans in, pressing over his mouth and nose until she stops breathing today.'
   assert.equal(await run(text, ['and nose until she stops breathing']), text)
@@ -609,8 +654,11 @@ test('a tail at a bare with-opener is kept, after clause punctuation is cut', as
     on: 0.4,
     with: 0.4,
   }
-  const byWord = (value) =>
-    pieces(value).map((piece) => ({ ...piece, prob: probs[piece.text.toLowerCase()] ?? 0.01 }))
+  const byWord = Object.assign(
+    (value) =>
+      pieces(value).map((piece) => ({ ...piece, prob: probs[piece.text.toLowerCase()] ?? 0.01 })),
+    { udParse: fakeUdParse },
+  )
   const settings = { ...DEFAULTS, useDefaultWords: false, customWords: '', threshold: 0.9 }
   assert.equal(
     (await redpen('He stood there with knuckles that turn white on demand.', byWord, settings))
@@ -627,18 +675,21 @@ test('a tail at a bare with-opener is kept, after clause punctuation is cut', as
 test('a clause tail is rescued when an early hot word is context bleed', async () => {
   // `grabs` reads hot only while the slop tail is in context; scored alone
   // the action prefix is clean, so the tail (not the whole sentence) goes.
-  const byContext = (value) => {
-    const bleeding = value.includes('sentence dies')
-    const hotWords = new Set(
-      bleeding
-        ? ['grabs', 'the', 'sentence', 'dies', 'in', 'middle']
-        : ['the', 'sentence', 'dies', 'in', 'middle'],
-    )
-    return pieces(value).map((piece) => ({
-      ...piece,
-      prob: hotWords.has(piece.text.toLowerCase()) ? 0.99 : 0.01,
-    }))
-  }
+  const byContext = Object.assign(
+    (value) => {
+      const bleeding = value.includes('sentence dies')
+      const hotWords = new Set(
+        bleeding
+          ? ['grabs', 'the', 'sentence', 'dies', 'in', 'middle']
+          : ['the', 'sentence', 'dies', 'in', 'middle'],
+      )
+      return pieces(value).map((piece) => ({
+        ...piece,
+        prob: hotWords.has(piece.text.toLowerCase()) ? 0.99 : 0.01,
+      }))
+    },
+    { udParse: fakeUdParse },
+  )
   const settings = { ...DEFAULTS, useDefaultWords: false, customWords: '', threshold: 0.9 }
   const { text } = await redpen(
     'She grabs his sleeve firmly, and the sentence dies in the middle.',

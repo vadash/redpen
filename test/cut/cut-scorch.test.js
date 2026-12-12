@@ -1475,6 +1475,69 @@ test('pinned comma-led trims never promote through UD arcs', async () => {
   )
 })
 
+test('a comma-led lip clause trailing a with-phrase promotes instead of reattaching it', async () => {
+  // `with a practiced little giggle` hangs from the deleted `bites`; the
+  // trailing segment has no comma of its own, so the remnant promotes.
+  assert.equal(
+    (
+      await scorchPriors(
+        'He nods there. Her back arches deeper, tits pressing into your squeezing palms, and she bites her lip with a practiced little giggle. She waits there today.',
+        { useDefaultWords: true, customWords: '' },
+        [],
+      )
+    ).text,
+    'He nods there. She waits there today.',
+  )
+})
+
+test('a comma-led lip clause trailing an adjective promotes instead of stranding it', async () => {
+  // Real-parse shape: `white` is an advmod of the deleted `bit`, trailing
+  // the match before the next comma segment (`offered titles instead`).
+  /** @type {Array<[string, number, string, string]>} */
+  const spec = [
+    ['She', 2, 'nsubj', 'PRON'],
+    ['swallowed', 0, 'root', 'VERB'],
+    ['the', 4, 'det', 'DET'],
+    ['word', 2, 'obj', 'NOUN'],
+    ['"', 6, 'punct', 'PUNCT'],
+    ['please', 4, 'appos', 'INTJ'],
+    ['"', 6, 'punct', 'PUNCT'],
+    ['visibly', 10, 'advmod', 'ADV'],
+    [',', 10, 'punct', 'PUNCT'],
+    ['bit', 2, 'conj', 'VERB'],
+    ['her', 12, 'nmod:poss', 'PRON'],
+    ['lip', 10, 'obj', 'NOUN'],
+    ['white', 10, 'advmod', 'ADJ'],
+    [',', 15, 'punct', 'PUNCT'],
+    ['offered', 2, 'conj', 'VERB'],
+    ['titles', 15, 'obj', 'NOUN'],
+    ['instead', 15, 'advmod', 'ADV'],
+    ['.', 2, 'punct', 'PUNCT'],
+  ]
+  const udParse = async (/** @type {string[]} */ texts) =>
+    texts.map((text) => {
+      if (!text.includes('bit her lip white')) return []
+      let at = 0
+      return spec.map(([word, head, deprel, upos]) => {
+        const start = text.indexOf(word, at)
+        at = start + word.length
+        return { text: word, start, end: at, head, deprel, upos }
+      })
+    })
+  const result = await redpen(
+    'He nods there. She swallowed the word "please" visibly, bit her lip white, offered titles instead. She waits there today.',
+    scorer([], 0.999, udParse),
+    {
+      ...DEFAULTS,
+      useDefaultWords: true,
+      customWords: '',
+      opaqueTags: [],
+      scorchFallback: 0.35,
+    },
+  )
+  assert.equal(result.text, 'He nods there. She waits there today.')
+})
+
 test('a determiner before an ambiguous plural noun leaves no fragment', async () => {
   assert.equal(
     (
