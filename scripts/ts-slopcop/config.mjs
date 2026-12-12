@@ -282,9 +282,9 @@ function applyOverride(resolved, override) {
   }
 }
 
-/** Thrown for every config problem: unreadable file, bad JSON, failed validation. */
 export class ConfigError extends Error {
   /**
+   * Thrown for every config problem: unreadable file, bad JSON, failed validation.
    * @param {string} message
    */
   constructor(message) {
