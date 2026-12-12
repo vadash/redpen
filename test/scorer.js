@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { DEFAULTS, redpen } from '../src/cut/cut.js'
 import { pieces } from '../src/core/text.js'
 import { analyzeSentences } from '../src/scorch/pos.js'
+import { splitWords } from '../src/scorch/ud.js'
 import { isNegative, isNoun, uposOf } from '../src/scorch/pos-tags.js'
 
 // Deterministic offline fake UD trees for tests. One projective tree per
@@ -123,30 +124,42 @@ async function fakeUdTokens(text) {
   const { pieces: tagged } = await analyzeSentences(text, [{ start: 0, end: text.length }], {
     structural: false,
   })
-  const wordPieces = tagged.filter((piece) => piece.word)
   /** @type {Array<{ at: number, text: string, start: number, end: number, word: boolean, upos: string, piece: (typeof tagged)[number], wordAt: number, frag: string }>} */
-  const tokens = all.map((piece, at) => {
-    const tagPiece = tagged[at] ?? piece
-    const lower = piece.text.toLowerCase()
-    const before = at > 0 ? all[at - 1] : undefined
-    const joined =
-      !!before && (before.text === "'" || before.text === '’') && piece.start === before.end
+  const tokens = []
+  let cursor = 0
+  // splitWords is the production tokenizer: keep underscores and apostrophe
+  // fragments in one token where Electra does.
+  for (const word of splitWords(text)) {
+    /** @type {number[]} */
+    const members = []
+    while (cursor < all.length && all[cursor].start < word.end) {
+      if (all[cursor].end > word.start) members.push(cursor)
+      cursor++
+    }
+    const pieceAt = members.find((index) => all[index].word) ?? members[0] ?? 0
+    const tagPiece = tagged[pieceAt] ?? all[pieceAt]
+    const lower = word.text.toLowerCase()
     let frag = ''
-    if (joined && COP_FRAGMENTS.has(lower)) frag = 'cop'
-    else if (joined && AUX_FRAGMENTS.has(lower)) frag = 'aux'
-    const fromTags = uposOf(/** @type {any} */ (tagPiece))
-    return {
-      at,
-      text: piece.text,
-      start: piece.start,
-      end: piece.end,
-      word: piece.word,
-      upos: frag ? 'AUX' : fromTags,
+    if (word.text.startsWith("'") || word.text.startsWith('’')) {
+      const suffix = lower.slice(1)
+      if (COP_FRAGMENTS.has(suffix)) frag = 'cop'
+      else if (AUX_FRAGMENTS.has(suffix)) frag = 'aux'
+    }
+    tokens.push({
+      at: tokens.length,
+      text: word.text,
+      start: word.start,
+      end: word.end,
+      word: members.some((index) => all[index].word),
+      upos: frag ? 'AUX' : uposOf(/** @type {any} */ (tagPiece)),
       piece: /** @type {any} */ (tagPiece),
       wordAt: -1,
       frag,
-    }
-  })
+    })
+  }
+  const wordPieces = tokens
+    .filter((token) => token.word)
+    .map((token) => ({ ...token.piece, text: token.text, start: token.start, end: token.end }))
   let wordAt = -1
   for (const token of tokens) if (token.word) token.wordAt = wordAt++
   const words = tokens.filter((token) => token.word)
