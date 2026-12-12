@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
 import {
   buildDebugExport,
+  builtinListSections,
   builtinListText,
   exportableCutCounts,
 } from '../../src/app/debug-export.js'
@@ -1087,6 +1088,28 @@ test('builtinListText contains plain entries, patterns, structural lines and the
   assert.ok(text.includes('=== Legal pack ==='))
   assert.ok(text.includes('=== Body pack ==='))
   assert.ok(text.includes('=== Structural tropes ==='))
+})
+
+test('builtinListSections groups the same lines builtinListText joins flat', () => {
+  const sections = builtinListSections()
+  assert.deepEqual(
+    sections.map(({ title }) => title),
+    [
+      'Clerical pack',
+      'Legal pack',
+      'Counting pack',
+      'Quips pack',
+      'Melodrama pack',
+      'Body pack',
+      'Erotica pack',
+      'Structural tropes',
+    ],
+  )
+  const joined = [
+    'Built-in words and patterns (read-only):',
+    ...sections.flatMap(({ title, lines }) => [`=== ${title} ===`, ...lines]),
+  ].join('\n')
+  assert.equal(builtinListText(), joined)
 })
 
 test('builtinListText separates first-hit and repeat-gated melodrama entries', () => {

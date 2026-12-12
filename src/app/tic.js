@@ -553,7 +553,11 @@ export async function findTics(messages, options = {}) {
   messages.forEach((message, at) => {
     if (eligible(message, at)) eligibleIndexes.push(at)
   })
-  const found = await collectOccurrences(messages, eligibleIndexes.slice(-WINDOW), opaqueTags)
+  const windowed = eligibleIndexes.slice(-WINDOW)
+  // No gram can reach MIN_REPLIES distinct replies below the floor, so
+  // skip the analysis entirely (and the wink load it triggers).
+  if (windowed.length < MIN_REPLIES) return []
+  const found = await collectOccurrences(messages, windowed, opaqueTags)
   const candidates = [...found.values()].filter((occurrence) => {
     let minimum = MIN_REPLIES
     if (occurrence.length === 1) minimum = MIN_UNIGRAM_REPLIES

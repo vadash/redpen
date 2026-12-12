@@ -38,6 +38,15 @@ test('fires once for the same phrase across three replies with different verb fo
   assert.deepEqual(rows, [row({})])
 })
 
+test('does not fire below the three-reply floor', async () => {
+  const messages = [
+    { mes: 'Hello.' },
+    { mes: 'Her knuckles turned white today.' },
+    { mes: 'His knuckles turn white.' },
+  ]
+  assert.deepEqual(await findTics(messages), [])
+})
+
 test('fires for a single word repeated across six or more replies', async () => {
   const verbs = ['hangs', 'lingers', 'clings', 'hovers', 'drifts', 'settles', 'sits']
   const nouns = ['harbor', 'market', 'garden', 'station', 'rooftop', 'alley', 'field']

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { onMessage, runBatch } from '../../src/app/message-pipeline.js'
+import { onMessage, openBuiltinList, runBatch, sweep } from '../../src/app/message-pipeline.js'
 import { recordOf } from '../../src/app/history.js'
 import { DEFAULTS } from '../../src/cut/cut.js'
 import { fakeUdParse, scorer } from '../scorer.js'
@@ -208,4 +208,92 @@ test('runBatch stopped toast says nothing was saved when the chat changed during
     errors[0][2],
     'Redpen stopped. Nothing was saved (chat changed); remaining replies were left unchanged.',
   )
+})
+
+test('sweep creates the cuts control as a native button', () => {
+  const inert = globalThis.document
+  class FakeEl {
+    /** @param {string} [tag] */
+    constructor(tag = 'div') {
+      this.tagName = tag.toUpperCase()
+      /** @type {Record<string, string>} */
+      this.attributes = {}
+      this.className = ''
+      this.title = ''
+      this.type = ''
+      /** @type {(selector: string) => FakeEl | null} */
+      this.querySelector = () => null
+      /** @type {(el: FakeEl) => void} */
+      this.append = () => undefined
+    }
+
+    /**
+     * @param {string} name
+     * @param {string} value
+     */
+    setAttribute(name, value) {
+      this.attributes[name] = value
+    }
+  }
+  /** @type {FakeEl[]} */
+  const appended = []
+  const hostEl = new FakeEl()
+  hostEl.querySelector = () => null
+  hostEl.append = (el) => appended.push(el)
+  const block = new FakeEl()
+  block.querySelector = (selector) => (selector === '.extraMesButtons' ? hostEl : null)
+  globalThis.document = /** @type {Document} */ (
+    /** @type {unknown} */ ({
+      querySelector: (/** @type {string} */ selector) =>
+        selector.includes('mesid="0"') ? block : null,
+      querySelectorAll: () => [],
+      createElement: (/** @type {string} */ tag) => new FakeEl(tag),
+    })
+  )
+  try {
+    const message = {
+      mes: 'x',
+      swipes: ['x'],
+      swipe_id: 0,
+      extra: { redpen: { original: 'y', result: 'x', cuts: [{}] } },
+      swipe_info: [{ extra: {} }],
+    }
+    sweep(
+      0,
+      /** @type {Parameters<typeof sweep>[1]} */ (
+        /** @type {unknown} */ ({ context: () => ({ chat: [message] }) })
+      ),
+    )
+    assert.equal(appended.length, 1)
+    const [item] = appended
+    assert.equal(item?.tagName, 'BUTTON')
+    assert.equal(item?.type, 'button')
+    assert.equal(item?.title, 'Redpen cuts (1)')
+    assert.equal(item?.attributes['aria-label'], 'Redpen cuts (1)')
+    assert.ok(item?.className.includes('redpen_cuts'))
+  } finally {
+    globalThis.document = inert
+  }
+})
+
+test('openBuiltinList renders one headed section per pack', async () => {
+  /** @type {string} */
+  let html = ''
+  const deps = /** @type {Parameters<typeof openBuiltinList>[0]} */ (
+    /** @type {unknown} */ ({
+      context: () => ({
+        POPUP_TYPE: { TEXT: 'text' },
+        callGenericPopup: (/** @type {string} */ markup) => {
+          html = markup
+          return Promise.resolve('closed')
+        },
+      }),
+    })
+  )
+  await openBuiltinList(deps)
+  assert.equal(html.split('<section').length - 1, 8)
+  assert.ok(html.includes('<h4 class="redpen-cuts-heading">Clerical pack</h4>'))
+  assert.ok(html.includes('<h4 class="redpen-cuts-heading">Structural tropes</h4>'))
+  assert.ok(html.includes('ledger'))
+  assert.equal(html.includes('=== Clerical pack ==='), false)
 })

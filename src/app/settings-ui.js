@@ -144,20 +144,56 @@ function bindSettingsButtons(panel, deps) {
  * @param {RedpenDeps} deps
  */
 function bindSettingsTabs(panel, deps) {
-  const tabButtons = /** @type {NodeListOf<HTMLButtonElement>} */ (
-    panel.querySelectorAll('[data-rp-tab]')
-  )
-  for (const tabButton of tabButtons) {
-    tabButton.addEventListener('click', () => {
-      for (const other of tabButtons) {
-        const active = other === tabButton
-        other.classList.toggle('active', active)
-        other.setAttribute('aria-selected', String(active))
-        const target = other.dataset.rpTab
-        if (target) panel.querySelector(`#${target}`)?.classList.toggle('active', active)
+  const tabButtons = [
+    .../** @type {NodeListOf<HTMLButtonElement>} */ (panel.querySelectorAll('[data-rp-tab]')),
+  ]
+  /**
+   * Activate one tab: `.active`/`aria-selected` on the buttons and panels,
+   * plus roving tabindex (active `0`, the rest `-1`) per the ARIA tabs
+   * pattern. The markup ships the same initial roving values.
+   * @param {HTMLButtonElement} tabButton
+   */
+  const activate = (tabButton) => {
+    for (const other of tabButtons) {
+      const active = other === tabButton
+      other.classList.toggle('active', active)
+      other.setAttribute('aria-selected', String(active))
+      other.setAttribute('tabindex', active ? '0' : '-1')
+      const target = other.dataset.rpTab
+      if (target) panel.querySelector(`#${target}`)?.classList.toggle('active', active)
+    }
+  }
+  for (const [at, tabButton] of tabButtons.entries()) {
+    tabButton.addEventListener('click', () => activate(tabButton))
+    tabButton.addEventListener('keydown', (event) => {
+      let nextAt
+      switch (event.key) {
+        case 'ArrowRight':
+          nextAt = (at + 1) % tabButtons.length
+          break
+        case 'ArrowLeft':
+          nextAt = (at - 1 + tabButtons.length) % tabButtons.length
+          break
+        case 'Home':
+          nextAt = 0
+          break
+        case 'End':
+          nextAt = tabButtons.length - 1
+          break
+        default:
+          return
       }
+      event.preventDefault()
+      const next = tabButtons[nextAt]
+      if (!next) return
+      activate(next)
+      next.focus()
     })
   }
+  const initiallyActive =
+    tabButtons.find((tabButton) => tabButton.getAttribute('aria-selected') === 'true') ??
+    tabButtons[0]
+  if (initiallyActive) activate(initiallyActive)
   const drawerToggle = panel.querySelector('.inline-drawer-toggle')
   drawerToggle?.addEventListener('click', () => void refreshTics(deps))
 }
@@ -178,9 +214,13 @@ async function mountSettings(deps) {
   bindSettingsButtons(panel, deps)
   bindSettingsTabs(panel, deps)
   deps.refreshCounts()
-  void refreshTics(deps)
+  // No eager refreshTics here: the tic list renders only inside the
+  // drawer, and bindSettingsTabs already refreshes it on drawer-toggle
+  // (open). Loading wink at mount paid a 3.5MB parse before any chat was
+  // cut or the drawer opened; settings/chat-change/finalize paths still
+  // refresh while the drawer is in use.
   deps.syncIgnoreReplicas()
   renderIgnoreRows(deps)
 }
 
-export { mountSettings }
+export { bindSettingsTabs, mountSettings }

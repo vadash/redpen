@@ -5,7 +5,7 @@
 
 /** @typedef {import('../../index.js').RedpenDeps} RedpenDeps */
 
-import { buildDebugExport, builtinListText, exportableCutCounts } from './debug-export.js'
+import { buildDebugExport, builtinListSections, exportableCutCounts } from './debug-export.js'
 import {
   processAll,
   processMessage,
@@ -39,11 +39,17 @@ function sweepOne(mesid, deps) {
   const title = `Redpen cuts (${count})`
   if (existing) {
     existing.setAttribute('title', title)
+    existing.setAttribute('aria-label', title)
     return
   }
-  const item = document.createElement('div')
+  // A native button, not a div: keyboard focus plus Enter/Space come free
+  // and fire the same delegated click in index.js. Reset/focus styles for
+  // the button form live with `.redpen_cuts` in style.css.
+  const item = document.createElement('button')
+  item.type = 'button'
   item.className = 'mes_button fa-solid fa-pen-nib redpen_cuts'
   item.title = title
+  item.setAttribute('aria-label', title)
   host.append(item)
 }
 
@@ -198,7 +204,17 @@ async function openCuts(id, deps) {
 /** @param {RedpenDeps} deps */
 async function openBuiltinList(deps) {
   const { callGenericPopup, POPUP_TYPE } = deps.context()
-  const html = `<div class="redpen-cuts-text">${escapeHtml(builtinListText())}</div>`
+  // One section per pack (the cuts-popup section classes): headings make
+  // the ~1,950-line list scannable, and find-in-page still searches the
+  // body text. No filter input: the generic popup offers no lifecycle
+  // hook to wire one reliably.
+  const html = builtinListSections()
+    .map(
+      ({ title, lines }) =>
+        `<section class="redpen-cuts-section"><h4 class="redpen-cuts-heading">${escapeHtml(title)}</h4>` +
+        `<div class="redpen-cuts-text">${escapeHtml(lines.join('\n'))}</div></section>`,
+    )
+    .join('')
   await callGenericPopup(html, POPUP_TYPE.TEXT, '', {
     wide: true,
     large: true,

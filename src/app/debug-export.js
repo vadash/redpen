@@ -1344,51 +1344,77 @@ export function buildDebugExport(input) {
 }
 
 /**
+ * Built-in words and patterns grouped by pack, for the list inspector.
+ * `builtinListText` is this joined flat, so the two views cannot drift.
+ * @returns {{ title: string, lines: string[] }[]}
+ */
+export function builtinListSections() {
+  return [
+    {
+      title: 'Clerical pack',
+      lines: [
+        ...CLERICAL_PLAIN_WORDS,
+        ...CLERICAL_PATTERNS,
+        'Note: single plain words match by lemma, except trap forms which match exactly. Field labels are ignored.',
+      ],
+    },
+    { title: 'Legal pack', lines: [...LEGAL_PLAIN_WORDS, ...LEGAL_PATTERNS] },
+    { title: 'Counting pack', lines: [...COUNTING_PLAIN_WORDS, ...COUNTING_PATTERNS] },
+    {
+      title: 'Quips pack',
+      lines: [
+        'first-hit:',
+        ...QUIPS_FIRST_PLAIN_WORDS,
+        ...QUIPS_FIRST_PATTERNS,
+        'repeat-gated:',
+        ...QUIPS_PLAIN_WORDS,
+        ...QUIPS_PATTERNS,
+      ],
+    },
+    {
+      title: 'Melodrama pack',
+      lines: [
+        'first-hit:',
+        ...MELODRAMA_FIRST_PLAIN_WORDS,
+        ...MELODRAMA_FIRST_PATTERNS,
+        'repeat-gated:',
+        ...MELODRAMA_PLAIN_WORDS,
+        ...MELODRAMA_PATTERNS,
+      ],
+    },
+    {
+      title: 'Body pack',
+      lines: [
+        'first-hit:',
+        ...BODY_FIRST_PLAIN_WORDS,
+        ...BODY_FIRST_PATTERNS,
+        'repeat-gated:',
+        ...BODY_PLAIN_WORDS,
+        ...BODY_PATTERNS,
+      ],
+    },
+    {
+      title: 'Erotica pack',
+      lines: [
+        'first-hit:',
+        ...EROTICA_FIRST_PLAIN_WORDS,
+        ...EROTICA_FIRST_PATTERNS,
+        'repeat-gated:',
+        ...EROTICA_PLAIN_WORDS,
+        ...EROTICA_PATTERNS,
+      ],
+    },
+    { title: 'Structural tropes', lines: [...STRUCTURAL_DESCRIPTIONS] },
+  ]
+}
+
+/**
  * Built-in word list as one read-only string for the list inspector.
  * @returns {string}
  */
 export function builtinListText() {
   return [
     'Built-in words and patterns (read-only):',
-    '=== Clerical pack ===',
-    ...CLERICAL_PLAIN_WORDS,
-    ...CLERICAL_PATTERNS,
-    'Note: single plain words match by lemma, except trap forms which match exactly. Field labels are ignored.',
-    '=== Legal pack ===',
-    ...LEGAL_PLAIN_WORDS,
-    ...LEGAL_PATTERNS,
-    '=== Counting pack ===',
-    ...COUNTING_PLAIN_WORDS,
-    ...COUNTING_PATTERNS,
-    '=== Quips pack ===',
-    'first-hit:',
-    ...QUIPS_FIRST_PLAIN_WORDS,
-    ...QUIPS_FIRST_PATTERNS,
-    'repeat-gated:',
-    ...QUIPS_PLAIN_WORDS,
-    ...QUIPS_PATTERNS,
-    '=== Melodrama pack ===',
-    'first-hit:',
-    ...MELODRAMA_FIRST_PLAIN_WORDS,
-    ...MELODRAMA_FIRST_PATTERNS,
-    'repeat-gated:',
-    ...MELODRAMA_PLAIN_WORDS,
-    ...MELODRAMA_PATTERNS,
-    '=== Body pack ===',
-    'first-hit:',
-    ...BODY_FIRST_PLAIN_WORDS,
-    ...BODY_FIRST_PATTERNS,
-    'repeat-gated:',
-    ...BODY_PLAIN_WORDS,
-    ...BODY_PATTERNS,
-    '=== Erotica pack ===',
-    'first-hit:',
-    ...EROTICA_FIRST_PLAIN_WORDS,
-    ...EROTICA_FIRST_PATTERNS,
-    'repeat-gated:',
-    ...EROTICA_PLAIN_WORDS,
-    ...EROTICA_PATTERNS,
-    '=== Structural tropes ===',
-    ...STRUCTURAL_DESCRIPTIONS,
+    ...builtinListSections().flatMap(({ title, lines }) => [`=== ${title} ===`, ...lines]),
   ].join('\n')
 }
