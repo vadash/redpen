@@ -7,19 +7,25 @@
 // src/cut/cut-cleanup.js.
 
 import {
+  INLINE_FORMATTING_TAGS,
   capitaliseSliceOpening,
   isSentenceOpening,
   quoteOpensSentence,
 } from '../cut/cut-capitalise.js'
 import { parityClosingQuotes, scrubFragmentText } from '../cut/cut-cleanup.js'
 import { trailingQuote } from '../cut/cut-text.js'
-import { ANY_WHITESPACE, BR_SENTINEL, overlapsSentence, sliceWalk } from './debug-stream.js'
+import { ANY_WHITESPACE } from '../cut/cut-tidy.js'
+import { BR_SENTINEL, overlapsSentence, sliceWalk } from './debug-stream.js'
 
 /** @typedef {import('../core/types.js').Range} Range */
 /** @typedef {import('../core/types.js').Sentence} Sentence */
 /** @typedef {import('./debug-export-types.js').TagPiece} TagPiece */
 /** @typedef {import('./debug-export-types.js').NumberedCut} NumberedCut */
 
+const INLINE_TAG_STRIP = new RegExp(
+  `<\\/?(?:${[...INLINE_FORMATTING_TAGS].join('|')})(?:\\s[^>]*)?>`,
+  'giu',
+)
 const SPACE_OR_TAB = /[ \t]/u
 const OPENING_RUN = /^[ \t*_"“«]*$/u
 const EMPHASIS_BOUNDARY_BEFORE = /[.!?…[,;:]/u
@@ -100,11 +106,7 @@ function capitaliseRemainder(original, text, sentenceStart, omit) {
     return (
       start > sentenceStart &&
       isSentenceOpening(original, start) &&
-      OPENING_RUN.test(
-        original
-          .slice(sentenceStart, start)
-          .replace(/<\/?(?:a|b|em|i|mark|s|small|strong|sub|sup|u)(?:\s[^>]*)?>/giu, ''),
-      )
+      OPENING_RUN.test(original.slice(sentenceStart, start).replace(INLINE_TAG_STRIP, ''))
     )
   })
   if (!head || !isSentenceOpening(original, head[0])) return text

@@ -4,6 +4,7 @@
 // marked stream and the remainder survivor, and merged-span display.
 
 import { BLOCK_TAGS, scanMarkup } from '../core/markup.js'
+import { ANY_WHITESPACE } from '../cut/cut-tidy.js'
 
 /** @typedef {import('../core/types.js').Range} Range */
 /** @typedef {import('../core/types.js').Sentence} Sentence */
@@ -15,7 +16,6 @@ import { BLOCK_TAGS, scanMarkup } from '../core/markup.js'
 // Stands in for a `<br>` newline while remainder whitespace collapses, so
 // only br newlines survive collapsing (original newlines do not).
 const BR_SENTINEL = '\u0001'
-const ANY_WHITESPACE = /\s/u
 const WORD_CHAR = /[\p{L}\p{N}]/u
 
 /**
@@ -350,12 +350,4 @@ function streamOf(reply) {
   return groups.map((group) => group.text).join('\n…\n')
 }
 
-export {
-  ANY_WHITESPACE,
-  BR_SENTINEL,
-  WORD_CHAR,
-  overlapsSentence,
-  sliceWalk,
-  streamOf,
-  tagPiecesOf,
-}
+export { BR_SENTINEL, WORD_CHAR, overlapsSentence, sliceWalk, streamOf, tagPiecesOf }

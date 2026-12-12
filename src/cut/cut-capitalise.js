@@ -293,6 +293,7 @@ function capitaliseSliceOpening(text, { attribution = false } = {}) {
 }
 
 export {
+  INLINE_FORMATTING_TAGS,
   capitaliseAttributions,
   capitaliseHeads,
   capitaliseScorchHeads,
