@@ -27,6 +27,7 @@ import {
   QUIPS_PATTERNS,
   QUIPS_PLAIN_WORDS,
 } from './list-quips.js'
+import { STRUCTURAL_DESCRIPTIONS } from '../scorch/pos-tropes-locative.js'
 
 const FLAG_CHAR = /[a-z]/iu
 
@@ -145,7 +146,77 @@ function escapeLiteral(text) {
 
 /**
  * @typedef {{ entry: string, pack: string }} TieredEntry
+ * @typedef {Object} Pack
+ * @property {string} key Pack name used in tiered entries and export counts.
+ * @property {string} settingKey Settings toggle that gates the pack.
+ * @property {string} title Section heading in the built-in list.
+ * @property {string[]} first First-hit entries, plain words then patterns.
+ * @property {string[]} repeat Repeat-gated entries; empty for first-only packs.
+ * @property {boolean} structural Whether the same-key structural trope follows the master and pack gates.
+ * @property {string} [note] Extra trailing line in the built-in list.
  */
+
+/** Every built-in pack in listing order; the one registry the tier split, structural gates, settings toggles, and export counts derive from. */
+/** @type {Pack[]} */
+const PACKS = [
+  {
+    key: 'clerical',
+    settingKey: 'packClerical',
+    title: 'Clerical pack',
+    first: [...CLERICAL_PLAIN_WORDS, ...CLERICAL_PATTERNS],
+    repeat: [],
+    structural: false,
+    note: 'Note: single plain words match by lemma, except trap forms which match exactly. Field labels are ignored.',
+  },
+  {
+    key: 'legal',
+    settingKey: 'packLegal',
+    title: 'Legal pack',
+    first: [...LEGAL_PLAIN_WORDS, ...LEGAL_PATTERNS],
+    repeat: [],
+    structural: true,
+  },
+  {
+    key: 'counting',
+    settingKey: 'packCounting',
+    title: 'Counting pack',
+    first: [...COUNTING_PLAIN_WORDS, ...COUNTING_PATTERNS],
+    repeat: [],
+    structural: false,
+  },
+  {
+    key: 'quips',
+    settingKey: 'packQuips',
+    title: 'Quips pack',
+    first: [...QUIPS_FIRST_PLAIN_WORDS, ...QUIPS_FIRST_PATTERNS],
+    repeat: [...QUIPS_PLAIN_WORDS, ...QUIPS_PATTERNS],
+    structural: false,
+  },
+  {
+    key: 'melodrama',
+    settingKey: 'packMelodrama',
+    title: 'Melodrama pack',
+    first: [...MELODRAMA_FIRST_PLAIN_WORDS, ...MELODRAMA_FIRST_PATTERNS],
+    repeat: [...MELODRAMA_PLAIN_WORDS, ...MELODRAMA_PATTERNS],
+    structural: false,
+  },
+  {
+    key: 'body',
+    settingKey: 'packBody',
+    title: 'Body pack',
+    first: [...BODY_FIRST_PLAIN_WORDS, ...BODY_FIRST_PATTERNS],
+    repeat: [...BODY_PLAIN_WORDS, ...BODY_PATTERNS],
+    structural: true,
+  },
+  {
+    key: 'erotica',
+    settingKey: 'packErotica',
+    title: 'Erotica pack',
+    first: [...EROTICA_FIRST_PLAIN_WORDS, ...EROTICA_FIRST_PATTERNS],
+    repeat: [...EROTICA_PLAIN_WORDS, ...EROTICA_PATTERNS],
+    structural: false,
+  },
+]
 
 /**
  * Built-in entries split by tier, each tagged with its pack. Clerical,
@@ -160,6 +231,7 @@ function escapeLiteral(text) {
  */
 function tieredBuiltinWords(settings = {}) {
   if (settings.useDefaultWords === false) return { first: [], repeat: [] }
+  const gate = /** @type {Record<string, boolean | undefined>} */ (settings)
   /**
    * @param {string} pack
    * @param {string[]} entries
@@ -167,43 +239,12 @@ function tieredBuiltinWords(settings = {}) {
    */
   const tagged = (pack, entries) => entries.map((entry) => ({ entry, pack }))
   return {
-    first: [
-      ...(settings.packClerical === false
-        ? []
-        : tagged('clerical', [...CLERICAL_PLAIN_WORDS, ...CLERICAL_PATTERNS])),
-      ...(settings.packLegal === false
-        ? []
-        : tagged('legal', [...LEGAL_PLAIN_WORDS, ...LEGAL_PATTERNS])),
-      ...(settings.packCounting === false
-        ? []
-        : tagged('counting', [...COUNTING_PLAIN_WORDS, ...COUNTING_PATTERNS])),
-      ...(settings.packQuips === false
-        ? []
-        : tagged('quips', [...QUIPS_FIRST_PLAIN_WORDS, ...QUIPS_FIRST_PATTERNS])),
-      ...(settings.packMelodrama === false
-        ? []
-        : tagged('melodrama', [...MELODRAMA_FIRST_PLAIN_WORDS, ...MELODRAMA_FIRST_PATTERNS])),
-      ...(settings.packBody === false
-        ? []
-        : tagged('body', [...BODY_FIRST_PLAIN_WORDS, ...BODY_FIRST_PATTERNS])),
-      ...(settings.packErotica === false
-        ? []
-        : tagged('erotica', [...EROTICA_FIRST_PLAIN_WORDS, ...EROTICA_FIRST_PATTERNS])),
-    ],
-    repeat: [
-      ...(settings.packQuips === false
-        ? []
-        : tagged('quips', [...QUIPS_PLAIN_WORDS, ...QUIPS_PATTERNS])),
-      ...(settings.packMelodrama === false
-        ? []
-        : tagged('melodrama', [...MELODRAMA_PLAIN_WORDS, ...MELODRAMA_PATTERNS])),
-      ...(settings.packBody === false
-        ? []
-        : tagged('body', [...BODY_PLAIN_WORDS, ...BODY_PATTERNS])),
-      ...(settings.packErotica === false
-        ? []
-        : tagged('erotica', [...EROTICA_PLAIN_WORDS, ...EROTICA_PATTERNS])),
-    ],
+    first: PACKS.flatMap((pack) =>
+      gate[pack.settingKey] === false ? [] : tagged(pack.key, pack.first),
+    ),
+    repeat: PACKS.flatMap((pack) =>
+      gate[pack.settingKey] === false ? [] : tagged(pack.key, pack.repeat),
+    ),
   }
 }
 
@@ -229,10 +270,44 @@ function builtinWords(settings = {}) {
  */
 function structuralPacks(settings = {}) {
   const master = settings.useDefaultWords !== false
-  return {
-    legal: master && settings.packLegal !== false,
-    body: master && settings.packBody !== false,
+  const gate = /** @type {Record<string, boolean | undefined>} */ (settings)
+  /** @type {Record<string, boolean>} */
+  const packs = {}
+  for (const pack of PACKS) {
+    if (pack.structural) packs[pack.key] = master && gate[pack.settingKey] !== false
   }
+  return /** @type {{ legal: boolean, body: boolean }} */ (packs)
+}
+
+/**
+ * Built-in words and patterns grouped by pack, for the list inspector.
+ * `builtinListText` is this joined flat, so the two views cannot drift.
+ * @returns {{ title: string, lines: string[] }[]}
+ */
+function builtinListSections() {
+  return [
+    ...PACKS.map((pack) => ({
+      title: pack.title,
+      lines: [
+        ...(pack.repeat.length > 0
+          ? ['first-hit:', ...pack.first, 'repeat-gated:', ...pack.repeat]
+          : [...pack.first]),
+        ...(pack.note ? [pack.note] : []),
+      ],
+    })),
+    { title: 'Structural tropes', lines: [...STRUCTURAL_DESCRIPTIONS] },
+  ]
+}
+
+/**
+ * Built-in word list as one read-only string for the list inspector.
+ * @returns {string}
+ */
+function builtinListText() {
+  return [
+    'Built-in words and patterns (read-only):',
+    ...builtinListSections().flatMap(({ title, lines }) => [`=== ${title} ===`, ...lines]),
+  ].join('\n')
 }
 
 /**
@@ -281,6 +356,9 @@ export {
 } from './list-quips.js'
 export {
   DEFAULT_OPAQUE,
+  PACKS,
+  builtinListSections,
+  builtinListText,
   builtinWords,
   escapeLiteral,
   effectiveOpaqueTags,

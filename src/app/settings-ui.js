@@ -4,18 +4,11 @@
 
 /** @typedef {import('../../index.js').RedpenDeps} RedpenDeps */
 
+import { PACKS } from '../lists/lists.js'
 import { exportDebug, openBuiltinList, runBatch, runRevertAll } from './message-pipeline.js'
 import { addIgnoreFromInput, refreshTics, renderIgnoreRows, scheduleTicRefresh } from './tic-ui.js'
 
-const PACK_KEYS = [
-  'packClerical',
-  'packLegal',
-  'packCounting',
-  'packQuips',
-  'packMelodrama',
-  'packBody',
-  'packErotica',
-]
+const PACK_KEYS = PACKS.map((pack) => pack.settingKey)
 
 /**
  * @param {HTMLInputElement} input

@@ -1,34 +1,7 @@
 // @ts-strict
 
-import {
-  BODY_FIRST_PATTERNS,
-  BODY_FIRST_PLAIN_WORDS,
-  BODY_PATTERNS,
-  BODY_PLAIN_WORDS,
-  CLERICAL_PATTERNS,
-  CLERICAL_PLAIN_WORDS,
-  COUNTING_PATTERNS,
-  COUNTING_PLAIN_WORDS,
-  EROTICA_FIRST_PATTERNS,
-  EROTICA_FIRST_PLAIN_WORDS,
-  EROTICA_PATTERNS,
-  EROTICA_PLAIN_WORDS,
-  LEGAL_PATTERNS,
-  LEGAL_PLAIN_WORDS,
-  MELODRAMA_FIRST_PATTERNS,
-  MELODRAMA_FIRST_PLAIN_WORDS,
-  MELODRAMA_PATTERNS,
-  MELODRAMA_PLAIN_WORDS,
-  QUIPS_FIRST_PATTERNS,
-  QUIPS_FIRST_PLAIN_WORDS,
-  QUIPS_PLAIN_WORDS,
-  QUIPS_PATTERNS,
-  effectiveOpaqueTags,
-  regexOf,
-  splitList,
-} from '../lists/lists.js'
+import { PACKS, effectiveOpaqueTags, regexOf, splitList } from '../lists/lists.js'
 import { BLOCK_TAGS, LANES, parseMarkup, scanMarkup } from '../core/markup.js'
-import { STRUCTURAL_DESCRIPTIONS } from '../scorch/pos.js'
 import { sentences } from '../core/text.js'
 import { DEFAULTS } from '../cut/cut.js'
 import { trailingQuote } from '../cut/cut-text.js'
@@ -105,26 +78,10 @@ const PROMPT = [
   'Reply ONLY with the WRONG list first — `C#: <one-line reason>` — then `ok: <count>`. Cite C# exactly; invent no cuts.',
 ]
 const KIND_ORDER = ['sentence', 'tail', 'head', 'both', 'scorch']
-const PACK_ORDER = [
-  'clerical',
-  'legal',
-  'counting',
-  'quips',
-  'melodrama',
-  'body',
-  'erotica',
-  'custom',
-]
-/** @type {ReadonlyArray<readonly [keyof ExportSettings, string]>} */
-const PACK_SETTING_KEYS = [
-  ['packClerical', 'clerical'],
-  ['packLegal', 'legal'],
-  ['packCounting', 'counting'],
-  ['packQuips', 'quips'],
-  ['packMelodrama', 'melodrama'],
-  ['packBody', 'body'],
-  ['packErotica', 'erotica'],
-]
+const PACK_ORDER = [...PACKS.map((pack) => pack.key), 'custom']
+const PACK_SETTING_KEYS = PACKS.map(
+  (pack) => /** @type {readonly [keyof ExportSettings, string]} */ ([pack.settingKey, pack.key]),
+)
 // Stands in for a `<br>` newline while remainder whitespace collapses, so
 // only br newlines survive collapsing (original newlines do not).
 const BR_SENTINEL = '\u0001'
@@ -1392,80 +1349,4 @@ export function buildDebugExport(input) {
     lines.push('', stream ? `${header}\n${stream}\n\n${why}` : `${header}\n\n${why}`)
   }
   return `${lines.join('\n')}\n`
-}
-
-/**
- * Built-in words and patterns grouped by pack, for the list inspector.
- * `builtinListText` is this joined flat, so the two views cannot drift.
- * @returns {{ title: string, lines: string[] }[]}
- */
-export function builtinListSections() {
-  return [
-    {
-      title: 'Clerical pack',
-      lines: [
-        ...CLERICAL_PLAIN_WORDS,
-        ...CLERICAL_PATTERNS,
-        'Note: single plain words match by lemma, except trap forms which match exactly. Field labels are ignored.',
-      ],
-    },
-    { title: 'Legal pack', lines: [...LEGAL_PLAIN_WORDS, ...LEGAL_PATTERNS] },
-    { title: 'Counting pack', lines: [...COUNTING_PLAIN_WORDS, ...COUNTING_PATTERNS] },
-    {
-      title: 'Quips pack',
-      lines: [
-        'first-hit:',
-        ...QUIPS_FIRST_PLAIN_WORDS,
-        ...QUIPS_FIRST_PATTERNS,
-        'repeat-gated:',
-        ...QUIPS_PLAIN_WORDS,
-        ...QUIPS_PATTERNS,
-      ],
-    },
-    {
-      title: 'Melodrama pack',
-      lines: [
-        'first-hit:',
-        ...MELODRAMA_FIRST_PLAIN_WORDS,
-        ...MELODRAMA_FIRST_PATTERNS,
-        'repeat-gated:',
-        ...MELODRAMA_PLAIN_WORDS,
-        ...MELODRAMA_PATTERNS,
-      ],
-    },
-    {
-      title: 'Body pack',
-      lines: [
-        'first-hit:',
-        ...BODY_FIRST_PLAIN_WORDS,
-        ...BODY_FIRST_PATTERNS,
-        'repeat-gated:',
-        ...BODY_PLAIN_WORDS,
-        ...BODY_PATTERNS,
-      ],
-    },
-    {
-      title: 'Erotica pack',
-      lines: [
-        'first-hit:',
-        ...EROTICA_FIRST_PLAIN_WORDS,
-        ...EROTICA_FIRST_PATTERNS,
-        'repeat-gated:',
-        ...EROTICA_PLAIN_WORDS,
-        ...EROTICA_PATTERNS,
-      ],
-    },
-    { title: 'Structural tropes', lines: [...STRUCTURAL_DESCRIPTIONS] },
-  ]
-}
-
-/**
- * Built-in word list as one read-only string for the list inspector.
- * @returns {string}
- */
-export function builtinListText() {
-  return [
-    'Built-in words and patterns (read-only):',
-    ...builtinListSections().flatMap(({ title, lines }) => [`=== ${title} ===`, ...lines]),
-  ].join('\n')
 }

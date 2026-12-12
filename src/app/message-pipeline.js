@@ -5,7 +5,8 @@
 
 /** @typedef {import('../../index.js').RedpenDeps} RedpenDeps */
 
-import { buildDebugExport, builtinListSections, exportableCutCounts } from './debug-export.js'
+import { buildDebugExport, exportableCutCounts } from './debug-export.js'
+import { builtinListSections } from '../lists/lists.js'
 import {
   processAll,
   processMessage,

@@ -1,12 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
-import {
-  buildDebugExport,
-  builtinListSections,
-  builtinListText,
-  exportableCutCounts,
-} from '../../src/app/debug-export.js'
+import { buildDebugExport, exportableCutCounts } from '../../src/app/debug-export.js'
+import { builtinListSections, builtinListText } from '../../src/lists/lists.js'
 import { MELODRAMA_FIRST_PATTERNS, MELODRAMA_PATTERNS } from '../../src/lists/list-melodrama.js'
 
 const SETTINGS = {
