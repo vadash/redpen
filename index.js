@@ -26,6 +26,7 @@ const context = () => globalThis.SillyTavern.getContext()
 
 /**
  * Settings with sentence and tail trimming forced on.
+ * A stored opt-out from the old toggles must not strand trimming off, and no drawer control can restore it, so both stay forced on.
  * @returns {Settings}
  */
 function settings() {
@@ -71,6 +72,10 @@ const deps = {
   refreshCounts,
   syncIgnoreReplicas,
 }
+/**
+ * Load the scorer once. A rejected load stays cached, so a broken model fails once and stays failed.
+ * Callers toast the failure, so the loading text must not outlive it.
+ */
 function loadedScorer() {
   scorer ??= (async () => {
     try {
@@ -153,6 +158,10 @@ function refreshCounts() {
   deps.restoreButton.disabled = restorable === 0
 }
 
+/**
+ * Wire host events into the app modules. Queued ignore edits belong to the chat they were made in, so a pass for the previous chat must not run against this chat records.
+ * A debounced save pending at the switch still fires into this chat, where syncIgnoreReplicas merges replicas before it persists.
+ */
 async function init() {
   configureIgnoreLifecycle(deps)
   const { eventSource, eventTypes } = context()

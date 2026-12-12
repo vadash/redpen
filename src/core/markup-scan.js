@@ -1,4 +1,6 @@
 // @ts-strict
+// Unknown tags are trusted only when a matching close exists; an unpaired unknown tag self-closes only before whitespace, sentence punctuation, or end of text, so a content-hugging unclosed custom tag stays opaque.
+// A styled div is a layout or HUD mock while an unstyled div is a prose container.
 
 /** @typedef {import('./types.js').Range} Range */
 /** @typedef {import('./types.js').ReadonlyRange} ReadonlyRange */
@@ -134,6 +136,7 @@ function tagNames(value) {
 
 /**
  * Whether the text between a tag name and `>` reads as attributes.
+ * Prose angle brackets (comparisons and arrows whose `>` sits sentences later) would otherwise open an unclosed tag that guards the rest of the reply from every cut.
  * @param {string} inner
  * @returns {boolean}
  */
@@ -245,6 +248,7 @@ function innermostTagIndex(stack, name) {
 
 /**
  * Scan markup tags and ranges.
+ * Inline code spans guard their contents like fences, so a markup example inside one never opens a tag over the rest of the reply. An ancestor close implicitly closes descendants here, not at EOF. A tag without its close stays opaque, so no lane cuts or prunes it.
  * @param {string} text
  * @param {MarkupOptions} [options]
  * @returns {ScanResult}

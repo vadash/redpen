@@ -1,4 +1,5 @@
 // @ts-strict
+// Kept-word floors for partial cuts: a remainder below MIN_WORDS_KEPT or MIN_CONTENT_WORDS_KEPT is a fragment. The model head and tail spans and the scorch remnant verdicts share these floors, so both lanes apply the same floor.
 
 /** @typedef {import('./types.js').Range} Range */
 /** @typedef {import('./types.js').ReadonlyRange} ReadonlyRange */
@@ -86,6 +87,7 @@ const BLANK_LINE = /(?:\r?\n)[ \t]*(?:\r?\n)/gu
 
 /**
  * Inline code span opening at the backtick run at `tick`.
+ * The closer is the next run of the same length within the same paragraph: a blank line ends the search, so two stray backticks paragraphs apart cannot guard everything between them. An unpaired run guards nothing and ends past the run.
  * @param {string} text
  * @param {number} tick
  * @returns {{ end: number, markup: Range[], raw: Range[] }}
@@ -120,6 +122,7 @@ const FENCE_LINE = /^```[^\n]*$/gmu
 
 /**
  * Fence lines at line starts, unpaired.
+ * Pairing happens in the markup scan when it reaches a fence outside a comment or raw block, so a fence inside a comment, style, or pre block cannot shift every later pairing. Single-line inline code is not a block fence opener.
  * @param {string} text
  * @returns {FenceLine[]}
  */
@@ -198,6 +201,7 @@ const STOPWORDS = new Set(winkStopwords)
 
 /**
  * Whether a word segment is a function word.
+ * Content density counts only non-stopwords, so a remnant of pure function words is not a sentence. Match via the contraction base, and count irregular negatives (`won't`, `can't`, `shan't`, `ain't`) whose stripped stems are not words.
  * @param {string} word
  * @returns {boolean}
  */

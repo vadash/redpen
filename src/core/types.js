@@ -10,12 +10,12 @@
 /** @typedef {{ start: number, end: number }} Sentence */
 /** @typedef {{ start: number, end: number }} Span */
 /** @typedef {{ start: number, end: number, lead: number, trail: number }} Core */
-/** @typedef {{ enabled?: boolean, threshold: number, maxCutFraction: number, cutSentences: boolean, cutTails: boolean, scorchFallback: number, useDefaultWords: boolean, customWords: string | string[], ignoredKeys?: readonly string[], ignoreMap?: IgnoreMap, opaqueTags?: string | string[], useDefaultOpaqueTags?: boolean, customOpaqueTags?: string | string[], scorchOpaque?: boolean, packClerical?: boolean, packLegal?: boolean, packCounting?: boolean, packQuips?: boolean, packMelodrama?: boolean, packBody?: boolean, packErotica?: boolean }} Settings */
+/** @typedef {{ enabled?: boolean, threshold: number, maxCutFraction: number, cutSentences: boolean, cutTails: boolean, scorchFallback: number, useDefaultWords: boolean, customWords: string | string[], ignoredKeys?: readonly string[], ignoreMap?: IgnoreMap, opaqueTags?: string | string[], useDefaultOpaqueTags?: boolean, customOpaqueTags?: string | string[], scorchOpaque?: boolean, packClerical?: boolean, packLegal?: boolean, packCounting?: boolean, packQuips?: boolean, packMelodrama?: boolean, packBody?: boolean, packErotica?: boolean }} Settings enabled absent counts as on; ignoredKeys and ignoreMap unset count as empty. */
 /** @typedef {{ kind: 'sentence' | 'tail' | 'head' | 'both', score: number, ranges: Range[] }} ModelDecision */
 /** @typedef {'word' | 'lemma' | 'regex' | 'structural'} MatchSource */
 /** @typedef {{ gone: boolean, ts: number }} IgnoreEntry */
 /** @typedef {Record<string, IgnoreEntry>} IgnoreMap */
-/** @typedef {{ start: number, end: number, source?: MatchSource, entry?: string, lemma?: string, tier?: 'custom' | 'first' | 'repeat', pack?: string, gateKey?: string, repeatFrom?: number }} Match */
+/** @typedef {{ start: number, end: number, source?: MatchSource, entry?: string, lemma?: string, tier?: 'custom' | 'first' | 'repeat', pack?: string, gateKey?: string, repeatFrom?: number }} Match source and tier stay unset on range-only stand-ins inside verdicts. */
 /** @typedef {{ whole: boolean, ranges: Range[], matches: Match[], guards: string[], fraction?: number, keptPieces?: number, keptContent?: number }} ScorchDecision */
 /** @typedef {{ removedPieces: number, keptPieces: number, keptContent: number, fraction: number, fractionHit: boolean }} Remnant */
 /** @typedef {{ pattern: RegExp, entry?: string, source: MatchSource }} Matcher */
@@ -24,7 +24,7 @@
 /** @typedef {{ kind: string, score?: number, removed: string, span: Range, why?: ScorchWhy }} Cut */
 /** @typedef {{ masked: string, sentences: Sentence[], statuses: ReadonlyArray<readonly [number, number]>, quotes: ReadonlyArray<readonly [number, number]>, narration: string, guarded: ReadonlyArray<readonly [number, number]>, tokenRanges: ReadonlyArray<readonly [number, number]> }} ModelContext */
 /** @typedef {{ masked: string, sentences: Sentence[], labels: ReadonlyArray<readonly [number, number]>, opaqueRanges: ReadonlyArray<readonly [number, number]>, cappedRanges: ReadonlyArray<readonly [number, number]>, quotes: ReadonlyArray<readonly [number, number]>, statuses: ReadonlyArray<readonly [number, number]>, matches: Match[], found: ScorchPiece[], fallback: number, guarded: ReadonlyArray<readonly [number, number]>, tokenRanges: ReadonlyArray<readonly [number, number]>, ud: UdToken[][] }} ScorchContext */
-/** @typedef {{ text: string, start: number, end: number, head: number, deprel: string, upos: string }} UdToken */
+/** @typedef {{ text: string, start: number, end: number, head: number, deprel: string, upos: string }} UdToken head 0 is the root; any other value is a 1-based token id. */
 /** @typedef {(texts: string[]) => Promise<UdToken[][]>} UdParse */
 /** @typedef {((text: string) => Promise<ScoredPiece[]> | ScoredPiece[]) & { batch?: (texts: string[]) => Promise<ScoredPiece[][]>, prefetch?: (texts: string[]) => Promise<void>, udParse?: UdParse }} Score */
 /** @typedef {{ extra?: Record<string, unknown> }} SwipeInfo */
@@ -32,7 +32,7 @@
 /** @typedef {{ processButton: HTMLButtonElement | null, restoreButton: HTMLButtonElement | null, exportButton: HTMLButtonElement | null, statusEl: HTMLElement | null, ticsEl: HTMLElement | null, ignoreCountEl: HTMLElement | null, ignoreRowsEl: HTMLElement | null, ignoreInputEl: HTMLInputElement | null, wordsEl: HTMLTextAreaElement | null, batchRunning: boolean, batchCancelled: boolean, revertRunning: boolean, chatChanged: boolean, chatEpoch: number, context: () => SillyTavernContext, settings: () => Settings, trySave: () => Promise<boolean>, reportError: (error: unknown, message: string, toastText?: string) => void, loadedScorer: () => Promise<Score>, setStatus: (text: string) => void, errorToast: (text: string) => void, renderMessage: (id: number, message: ChatMessage) => void, editIgnore: (key: string, gone: boolean, messageIndex?: number) => void, refreshCounts: () => void, syncIgnoreReplicas: () => IgnoreMap }} RedpenDeps */
 /** @typedef {{ name: string, rawName: string, start: number, openEnd: number, closeStart: number | null, closeEnd: number | null, end: number, selfClosing: boolean, unclosed: boolean, opaque: boolean, raw: boolean }} Tag */
 /** @typedef {{ tags: Tag[], textRanges: Range[], markupRanges: Range[], opaqueRanges: Range[], rawRanges: Range[], strayCloses: number }} ScanResult */
-/** @typedef {{ base: 'model' | 'scorch', blankStatuses: boolean, adjacentQuoteBreaks: boolean, guardQuotes: boolean, guardStatuses: boolean, labels: boolean, narration: boolean }} LanePolicy */
+/** @typedef {{ base: 'model' | 'scorch', blankStatuses: boolean, adjacentQuoteBreaks: boolean, guardQuotes: boolean, guardStatuses: boolean, labels: boolean, narration: boolean }} LanePolicy base: model blanks opaque contents; scorch blanks them only when scorchOpaque is false. */
 /** @typedef {{ masked: string, narration: string, statuses: ReadonlyArray<readonly [number, number]>, quotes: ReadonlyArray<readonly [number, number]>, labels: ReadonlyArray<readonly [number, number]>, cappedRanges: ReadonlyArray<readonly [number, number]>, guarded: ReadonlyArray<readonly [number, number]>, tokenRanges: ReadonlyArray<readonly [number, number]>, opaqueRanges: ReadonlyArray<readonly [number, number]>, skipRanges: ReadonlyArray<readonly [number, number]> }} Lane */
 /** @typedef {{ text: string, dropped: Range[] }} Removal */
 /**
@@ -73,7 +73,7 @@
  * } CodedError
  */
 /** @typedef {{ lane: (policy: LanePolicy) => Lane }} ParsedMarkup */
-/** @typedef {{ opaqueTags?: string | string[], scorchOpaque?: boolean, cuts?: number[] }} MarkupOptions */
+/** @typedef {{ opaqueTags?: string | string[], scorchOpaque?: boolean, cuts?: number[] }} MarkupOptions scorchOpaque false keeps trackers untouched unless opted in. */
 /** @typedef {{ model: LanePolicy, scorch: LanePolicy, tic: LanePolicy }} Lanes */
 /** @typedef {{ start: number, lineEnd: number }} FenceLine */
 /** @typedef {{ legal: boolean, body: boolean }} StructuralPacks */

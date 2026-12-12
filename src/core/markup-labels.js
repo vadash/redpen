@@ -30,6 +30,7 @@ const SMALL_LABEL_WORDS = new Set(['of', 'the', 'and', 'for', 'at', 'in', 'on', 
 
 /**
  * Whether a `FIELD_LABEL` match is a field label, not prose with a colon.
+ * Inside opaque blocks any colon shape is a HUD key. Outside one only structural or HUD-shaped names count. A sentence-case opener is narration, so slop words before its colon stay scorchable.
  * @param {string} raw
  * @param {number} start
  * @param {number} end
@@ -56,6 +57,8 @@ function isFieldLabel(raw, start, end, opaqueRanges) {
 }
 
 /**
+ * Field labels in `text`.
+ * The label starts at its first non-blank byte: leading blanks may be a blanked block tag, and a range starting there would fall outside the opaque range the HUD row belongs to.
  * @param {string} text
  * @param {ReadonlyArray<ReadonlyRange>} [opaqueRanges]
  * @returns {Range[]}
@@ -78,7 +81,8 @@ function labelRanges(text, opaqueRanges = []) {
 }
 
 /**
- * HUD rows inside opaque ranges.
+ * HUD rows inside opaque ranges: labels there, plus lines that start with `- `, a bullet, or `|`, or contain `|` (a board row has no colon label).
+ * A whole cut overlapping one caps to the matched words instead.
  * @param {string} text
  * @param {ReadonlyArray<ReadonlyRange>} opaqueRanges
  * @param {ReadonlyArray<ReadonlyRange>} labels
@@ -140,6 +144,7 @@ function quoteReopens(text, at) {
 
 /**
  * Whether a digit-followed quote is a bare inch mark.
+ * It counts only when the next quote in the same paragraph attaches to the preceding word or punctuation (a real close such as `pipe!"`). A whitespace-preceded next quote opens later dialogue, so this quote closes.
  * @param {string} text
  * @param {number} at
  * @returns {boolean}
@@ -154,6 +159,8 @@ function bareInch(text, at) {
 }
 
 /**
+ * Advance the quote scan by one character.
+ * A digit quote is skipped as an inch mark only while no quote is open, so a closing quote after a digit inside dialogue still closes. A feet-and-inches measure (`5'10"`) is skipped even while a quote is open.
  * @param {string} text
  * @param {number} at
  * @param {number} open
@@ -233,6 +240,7 @@ function paragraphCarriesQuote(text, at) {
 
 /**
  * Quote ranges over the whole text.
+ * Dialogue spans paragraphs, so the scan stays whole-text. A quote left open at EOF names no range, so a stray mark cannot turn the narration tail into dialogue.
  * @param {string} text
  * @param {ReadonlyArray<ReadonlyRange>} [statuses] A blanked status line reads as a space-filled blank line, but a quote spanning it stays open.
  * @returns {Range[]}

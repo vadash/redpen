@@ -52,6 +52,7 @@ const LANES = Object.freeze({
 })
 /**
  * Parse markup into lane views.
+ * Block and opaque tags end sentences in both masked views, break at the first byte so a trailing Scorch pattern cannot consume blanked tag bytes to the far edge. Raw blocks also end sentences. Technical tags stay out of the scorch lane always.
  * @param {string} text
  * @param {MarkupOptions} [options]
  * @returns {ParsedMarkup}
@@ -147,6 +148,7 @@ function parseMarkup(text, { opaqueTags = [], scorchOpaque = false } = {}) {
 
 /**
  * Text with `ranges` removed.
+ * Markup bytes inside a range stay, so the dropped set is the ranges minus the markup ranges. Coordinate remaps downstream shift by this set alone.
  * @param {string} text
  * @param {ReadonlyArray<ReadonlyRange>} ranges
  * @returns {Removal}
@@ -246,6 +248,7 @@ function tagEmptied(current, tag, tags, markupRanges) {
 
 /**
  * Prune emptied content tags.
+ * A tag inside an ancestor opaque tag never prunes: an empty HUD part (a progress-fill div, an icon) is layout, not a cut remnant. Returned collapse points remap into the pruned text for the next pass.
  * @param {string} text
  * @param {MarkupOptions} [options]
  * @returns {{ text: string, cuts: number[] | undefined }}
