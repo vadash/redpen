@@ -5,11 +5,14 @@ import { countTokens } from './tokens.mjs'
 
 const GAP_COMMENT_RE = /\/\*[\s\S]*?\*\//gu
 const GAP_LINE_RE = /\/\/[^\n]*/gu
+const LEADING_WS_RE = /^\s*/u
+const SPACE_RE = /\s/u
 
 /**
  * @typedef {{ file: string, line: number, column: number, level: string, id: string, message: string, offset: number }} Violation
- * @typedef {{ start: number, end: number, headerTokens: number, headerOffset: number }} Target
- * @typedef {{ start: number, end: number, info: { kind: string, proseTokens: number } }} Classified
+ * @typedef {{ tag: string, line: number, offset: number, proseTokens: number }} TagInfo
+ * @typedef {{ start: number, end: number, headerTokens: number, headerOffset: number, headerLines: number, headerLineOffset: number }} Target
+ * @typedef {{ start: number, end: number, info: { kind: string, proseTokens: number, tags: TagInfo[] } }} Classified
  * @typedef {{ rules: Record<string, unknown>, patterns: Record<string, unknown>, limits: Record<string, unknown>, classify: Record<string, unknown> }} ResolvedConfig
  * @typedef {{ file: string, starts: number[], resolved: ResolvedConfig, text: string, classified: Classified[], targets: Target[], comments: Array<{ start: number, end: number }>, firstStart: number, violations: Violation[] }} EngineContext
  */
@@ -65,6 +68,9 @@ function resolveConfig(config) {
       fileHeaderTokens: limitsIn.fileHeaderTokens ?? defaults.fileHeaderTokens,
       functionHeaderTokens: limitsIn.functionHeaderTokens ?? defaults.functionHeaderTokens,
       tagProseMinTokens: limitsIn.tagProseMinTokens ?? defaults.tagProseMinTokens,
+      headerLines: limitsIn.headerLines ?? defaults.headerLines,
+      commentRunLines: limitsIn.commentRunLines ?? defaults.commentRunLines,
+      commentWidth: limitsIn.commentWidth ?? defaults.commentWidth,
       commentBudget: {
         base: budgetIn.base ?? defaultBudget.base,
         ratio: budgetIn.ratio ?? defaultBudget.ratio,
@@ -137,7 +143,14 @@ function nodeType(node) {
 
 /** @param {Target[]} targets @param {number} start @param {number} end @returns {void} */
 function pushTarget(targets, start, end) {
-  targets.push({ start, end, headerTokens: 0, headerOffset: -1 })
+  targets.push({
+    start,
+    end,
+    headerTokens: 0,
+    headerOffset: -1,
+    headerLines: 0,
+    headerLineOffset: -1,
+  })
 }
 
 /** @param {unknown} fnNode @param {Target[]} targets @returns {void} */
@@ -489,6 +502,165 @@ function checkBudget(ctx, total) {
   })
 }
 
+/** @param {string} line @returns {string} */
+function blockContent(line) {
+  const noLead = line.replace(LEADING_WS_RE, '')
+  if (!noLead.startsWith('*')) return noLead
+  const afterStar = noLead.slice(1)
+  return afterStar.startsWith(' ') ? afterStar.slice(1) : afterStar
+}
+
+/**
+ * @param {string} text
+ * @param {{ start: number, end: number }} c
+ * @returns {Array<{ content: string, offset: number }>}
+ */
+function contentLines(text, c) {
+  const raw = text.slice(c.start, c.end)
+  if (raw.startsWith('//')) return [{ content: raw.slice(2), offset: c.start }]
+  const bodyStart = c.start + 2
+  const body = text.slice(bodyStart, raw.endsWith('*/') ? c.end - 2 : c.end)
+  /** @type {Array<{ content: string, offset: number }>} */
+  const lines = []
+  let offset = bodyStart
+  const parts = body.split('\n')
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i] ?? ''
+    lines.push({ content: blockContent(part), offset: i === 0 ? c.start : offset })
+    offset += part.length + 1
+  }
+  return lines
+}
+
+/** @param {string} text @param {{ start: number, end: number }} c @returns {number} */
+function countedLines(text, c) {
+  return contentLines(text, c).filter((line) => line.content.trim() !== '').length
+}
+
+/** @param {EngineContext} ctx @param {string} level @param {string} id @param {number} measured @param {number} cap @param {number} offset @param {string} message @returns {void} */
+function emitOverCap(ctx, level, id, measured, cap, offset, message) {
+  if (measured <= cap) return
+  ctx.violations.push(violationAt(ctx.file, ctx.starts, offset, level, id, message))
+}
+/** @param {EngineContext} ctx @returns {void} */
+function checkHeaderLines(ctx) {
+  const level = levelOf(ctx.resolved.rules['header-lines'], 'off')
+  if (level === 'off') return
+  const cap = /** @type {number} */ (ctx.resolved.limits.headerLines)
+  let fileLines = 0
+  let fileOffset = -1
+  for (const c of ctx.classified) {
+    if (c.info.kind !== 'prose') continue
+    const lines = countedLines(ctx.text, c)
+    if (lines === 0) continue
+    if (c.start < ctx.firstStart) {
+      if (fileOffset < 0) fileOffset = c.start
+      fileLines += lines
+      continue
+    }
+    const target = ctx.targets.find((t) => t.start > c.end && isAttached(ctx.text, c, t))
+    if (!target) continue
+    if (target.headerLineOffset < 0) target.headerLineOffset = c.start
+    target.headerLines += lines
+  }
+  const fileMessage = `header lines ${fileLines} exceeds cap ${cap}; shorten the header`
+  emitOverCap(ctx, level, 'header-lines', fileLines, cap, Math.max(fileOffset, 0), fileMessage)
+  for (const t of ctx.targets) {
+    const offset = t.headerLineOffset >= 0 ? t.headerLineOffset : t.start
+    const message = `header lines ${t.headerLines} exceeds cap ${cap}; shorten the header`
+    emitOverCap(ctx, level, 'header-lines', t.headerLines, cap, offset, message)
+  }
+}
+
+/**
+ * @param {EngineContext} ctx
+ * @param {number} lineStart
+ * @param {number} lineEnd
+ * @param {{ index: number }} state
+ * @returns {{ hasComment: boolean, firstOffset: number }}
+ */
+function commentOnlyLine(ctx, lineStart, lineEnd, state) {
+  let hasComment = false
+  let firstOffset = lineStart
+  for (let p = lineStart; p < lineEnd; p++) {
+    const ch = ctx.text[p] ?? ''
+    if (SPACE_RE.test(ch)) continue
+    while (state.index < ctx.comments.length && (ctx.comments[state.index]?.end ?? 0) <= p)
+      state.index++
+    const comment = ctx.comments[state.index]
+    if (!comment || comment.start > p) return { hasComment: false, firstOffset }
+    if (!hasComment) {
+      hasComment = true
+      firstOffset = p
+    }
+  }
+  return { hasComment, firstOffset }
+}
+
+/** @param {EngineContext} ctx @returns {void} */
+function checkCommentRun(ctx) {
+  const level = levelOf(ctx.resolved.rules['comment-run'], 'off')
+  if (level === 'off') return
+  const cap = /** @type {number} */ (ctx.resolved.limits.commentRunLines)
+  let runLines = 0
+  let runOffset = 0
+  const state = { index: 0 }
+  const flush = () => {
+    const message = `comment run lines ${runLines} exceeds cap ${cap}; break up the run`
+    emitOverCap(ctx, level, 'comment-run', runLines, cap, runOffset, message)
+  }
+  for (let li = 0; li < ctx.starts.length; li++) {
+    const lineStart = ctx.starts[li] ?? 0
+    const nextStart = ctx.starts[li + 1]
+    const lineEnd = nextStart === undefined ? ctx.text.length : Math.max(lineStart, nextStart - 1)
+    const line = commentOnlyLine(ctx, lineStart, lineEnd, state)
+    if (!line.hasComment) {
+      flush()
+      runLines = 0
+      continue
+    }
+    if (runLines === 0) runOffset = line.firstOffset
+    runLines++
+  }
+  flush()
+}
+
+/** @param {EngineContext} ctx @returns {void} */
+function checkEmptyJsdocTags(ctx) {
+  const level = levelOf(ctx.resolved.rules['empty-jsdoc-tags'], 'off')
+  if (level === 'off') return
+  for (const c of ctx.classified) {
+    if (!ctx.text.startsWith('/*', c.start)) continue
+    for (const tag of c.info.tags) {
+      if (tag.proseTokens !== 0) continue
+      ctx.violations.push(
+        violationAt(
+          ctx.file,
+          ctx.starts,
+          tag.offset,
+          level,
+          'empty-jsdoc-tags',
+          `empty JSDoc tag @${tag.tag}; add a description`,
+        ),
+      )
+    }
+  }
+}
+
+/** @param {EngineContext} ctx @returns {void} */
+function checkCommentWidth(ctx) {
+  const level = levelOf(ctx.resolved.rules['comment-width'], 'off')
+  if (level === 'off') return
+  const cap = /** @type {number} */ (ctx.resolved.limits.commentWidth)
+  for (const c of ctx.classified) {
+    for (const line of contentLines(ctx.text, c)) {
+      if (line.content.trim() === '') continue
+      const measured = line.content.length
+      const message = `comment width ${measured} exceeds cap ${cap}; shorten the line`
+      emitOverCap(ctx, level, 'comment-width', measured, cap, line.offset, message)
+    }
+  }
+}
 /**
  * @param {string} text
  * @param {string} relPath
@@ -536,6 +708,10 @@ export function checkText(text, relPath, config) {
   checkFileHeader(ctx, placed.fileHeaderTokens, placed.fileHeaderOffset)
   checkFunctionHeaders(ctx)
   checkBudget(ctx, placed.total)
+  checkHeaderLines(ctx)
+  checkCommentRun(ctx)
+  checkEmptyJsdocTags(ctx)
+  checkCommentWidth(ctx)
   ctx.violations.sort(
     (a, b) =>
       a.offset - b.offset || a.line - b.line || a.column - b.column || (a.id < b.id ? -1 : 1),

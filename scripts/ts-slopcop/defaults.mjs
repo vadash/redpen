@@ -1,7 +1,7 @@
 /**
  * @typedef {{ includes: string[], excludes: string[] }} SlopcopFiles
  * @typedef {{ base: number, ratio: number }} SlopcopBudget
- * @typedef {{ fileHeaderTokens: number, functionHeaderTokens: number, commentBudget: SlopcopBudget, tagProseMinTokens: number }} SlopcopLimits
+ * @typedef {{ fileHeaderTokens: number, functionHeaderTokens: number, commentBudget: SlopcopBudget, tagProseMinTokens: number, headerLines: number, commentRunLines: number, commentWidth: number }} SlopcopLimits
  * @typedef {{ directives: string[], namedTags: string[] }} SlopcopClassify
  * @typedef {{ pattern: string, flags?: string, level: string, message: string }} SlopcopPatternEntry
  * @typedef {{ files: SlopcopFiles, rules: Record<string, string>, limits: SlopcopLimits, classify: SlopcopClassify, patterns: Record<string, SlopcopPatternEntry>, overrides: unknown[] }} SlopcopConfig
@@ -15,12 +15,19 @@ export const DEFAULT_CONFIG = {
     'file-header': 'error',
     'function-header': 'error',
     budget: 'error',
+    'header-lines': 'off',
+    'comment-run': 'off',
+    'empty-jsdoc-tags': 'off',
+    'comment-width': 'off',
   },
   limits: {
     fileHeaderTokens: 100,
     functionHeaderTokens: 75,
     commentBudget: { base: 200, ratio: 0.27 },
     tagProseMinTokens: 8,
+    headerLines: 20,
+    commentRunLines: 10,
+    commentWidth: 80,
   },
   classify: {
     directives: ['^[\\s*]*(?:@ts-[a-z-]+|biome-ignore(?:-all)?)\\b'],

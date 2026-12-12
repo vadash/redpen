@@ -27,6 +27,10 @@ test('defaults carry only the four core rules on', () => {
     'file-header': 'error',
     'function-header': 'error',
     budget: 'error',
+    'header-lines': 'off',
+    'comment-run': 'off',
+    'empty-jsdoc-tags': 'off',
+    'comment-width': 'off',
   })
   assert.equal(DEFAULT_CONFIG.patterns['em-dash'].level, 'error')
   assert.equal(DEFAULT_CONFIG.patterns['em-dash'].pattern, '\\u2014')
