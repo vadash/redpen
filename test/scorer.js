@@ -9,8 +9,8 @@ import { isNegative, isNoun, uposOf } from '../src/scorch/pos-tags.js'
 // finite verb, else first verb), noun-phrase runs hang their modifiers off
 // the run head, and remaining words attach to the clause verb in order.
 // Contraction fragments (`'s`, `'ve`, `n't` pieces) read as cop/aux tokens.
-// Labels mirror Electra's UD v2 topology (`case` -> noun, `obl` -> verb,
-// `compound:prt`), so mocked arcRule branches match the shipped parser.
+// Arc-label bases mirror Electra (`case` -> noun, `obl` -> verb,
+// `compound:prt`); attachment points can still differ.
 // Probe `loadScorer(...).udParse` for shapes this fake never emits.
 
 const SUBORDINATORS = new Set([
