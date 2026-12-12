@@ -1,0 +1,17 @@
+{
+  "$schema": "https://repomix.com/schemas/latest/schema.json",
+  "output": {
+    "filePath": "repomix/repomix-output-tests.md",
+    "style": "markdown",
+    "compress": false,
+    "patterns": [{ "pattern": "scripts/ts-slopcop/**/*.mjs", "compress": true }],
+    "tokenBudget": 98000,
+    "headerText": "Redpen tests + dev tooling pack: full test bodies for the engine and extension, test/scorer.js, test/reference.json (expected scorer output), and the ts-slopcop linter sources compressed to API shape. Tests are raw on purpose: compressed tests keep only arrow declarations and lose every assertion. test/lists/** is not duplicated here; it ships with its data in repomix/repomix-output-lists.md. Companion: repomix/repomix-output.md (runtime and docs). Run with: node --test \"test/**/*.test.js\" \"scripts/ts-slopcop/test/**/*.test.js\". Generated with npm run repomix."
+  },
+  "include": ["test/**/*.js", "test/reference.json", "scripts/ts-slopcop/**/*.mjs"],
+  "ignore": {
+    "useGitignore": true,
+    "useDefaultPatterns": true,
+    "customPatterns": ["test/lists/**", "repomix/repomix-output*.md"]
+  }
+}
