@@ -72,7 +72,7 @@ test('real model cuts the in-context C20 kiss sentence whole, no remnant', async
   assert.equal(text, prefix.trimEnd())
 })
 
-test('real parse cuts the in-context C156 bite-lip sentence whole, no remnant', async () => {
+test('real parse trims the in-context C156 bite-lip clause, no whole cut', async () => {
   const before =
     '<pink>"Mmm... hiii, chat. Kennedi\'s being sooo bad tonight. A big strong man has me on the floor and he won\'t let me finish until I ask nice."</pink>'
   const target =
@@ -81,23 +81,27 @@ test('real parse cuts the in-context C156 bite-lip sentence whole, no remnant', 
   const { text } = await redpen(`${before} ${target} ${after}`, score, debugSettings, [
     'She bites her lip.',
   ])
-  assert.equal(text, `${before} ${after}`)
+  assert.equal(
+    text,
+    `${before} Her back arches deeper, tits pressing into your squeezing palms. ${after}`,
+  )
 })
 
-test('real parse leaves the C275 bit-her-lip tracker line intact', async () => {
-  // fakeUdTokens attaches `lip` as amod of the root, so the P11 partial
-  // cut survives as `visibly white`; Electra attaches lip[obj] of conj
-  // `bit` with white[advmod], and arcRule promotion refuses the partial.
+test('real parse trims the C275 bit-her-lip clause from the tracker line', async () => {
+  // Electra attaches lip[obj] of conj `bit` with white[advmod]; the whole
+  // comma clause through `white` dies, leaving the tracker line readable.
   const text =
     'He nods slowly. - [T] She swallowed the word "please" visibly, bit her lip white, offered titles instead — begging bet unresolved, pressure maxed.'
   const { text: out } = await redpen(text, score, debugSettings, [text, text])
-  assert.equal(out, text)
+  assert.equal(
+    out,
+    'He nods slowly. - [T] She swallowed the word "please" visibly, offered titles instead — begging bet unresolved, pressure maxed.',
+  )
 })
 
-test('real parse promotes a bite-lip clause past the UD piece cap, no remnant', async () => {
-  // The lip clause sits past 512 encoder pieces: without chunked UD
-  // parsing its trailing `with a practiced little giggle` keeps no arc
-  // to the deleted `bites` and survives as a remnant.
+test('real parse trims a bite-lip clause past the UD piece cap, no remnant', async () => {
+  // The lip clause sits past 512 encoder pieces; the comma clause still
+  // trims to its boundary, so the long prefix survives without a remnant.
   const fillerRaw = Array(45)
     .fill('she walks to the market and buys warm bread near the river')
     .join(', ')
@@ -110,7 +114,7 @@ test('real parse promotes a bite-lip clause past the UD piece cap, no remnant', 
     scorchFallback: 0.35,
     threshold: 0.99,
   })
-  assert.equal(out, 'He nods there.')
+  assert.equal(out, `He nods there. ${filler}.`)
 })
 
 test('a run-on sentence past the token limit still scores its tail', async () => {

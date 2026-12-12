@@ -75,11 +75,14 @@ test('body plain word cuts: nail-biting', async () => {
   assertSpanInvariant(text, result.cuts)
 })
 
-test('body plain word cuts: sternum', async () => {
+test('bare sternum does not cut', async () => {
   const text = `${CARRIER} A dull ache pressed right behind his sternum.`
-  const result = await runBody(text)
-  assert.notEqual(result.text, text)
-  assert.ok(!result.text.toLowerCase().includes('sternum'), result.text)
+  assert.deepEqual(await runBody(text), { text, cuts: [], spans: [], failed: false })
+})
+
+test('body finger tics need a slop target', async () => {
+  const text = `${CARRIER} Your fingers curl up inside her and find the swollen spot through the wall.`
+  assert.deepEqual(await runBody(text), { text, cuts: [], spans: [], failed: false })
 })
 
 test('knuckles turned dead white cuts', async () => {
@@ -110,6 +113,16 @@ test('packBody off spares a body sentence', async () => {
   const text = `${CARRIER} Her eyes went wide as the glass shattered.`
   const result = await redpen(text, scorer([]), { ...BODY_ONLY, packBody: false })
   assert.equal(result.text, text)
+})
+
+test('a trailing lip-bite clause cuts only its comma clause', async () => {
+  const text = `${CARRIER} Her back arches deeper, tits pressing into your squeezing palms, and she bites her lip with a practiced little giggle.`
+  const result = await runBody(text)
+  assert.equal(
+    result.text,
+    `${CARRIER} Her back arches deeper, tits pressing into your squeezing palms.`,
+  )
+  assertSpanInvariant(text, result.cuts)
 })
 
 test('first-person bite-lip tell cuts on first hit without priors', async () => {

@@ -1473,9 +1473,10 @@ test('pinned comma-led trims never promote through UD arcs', async () => {
   )
 })
 
-test('a comma-led lip clause trailing a with-phrase promotes instead of reattaching it', async () => {
+test('a comma-led lip clause trailing a with-phrase trims its clause instead of promoting', async () => {
   // `with a practiced little giggle` hangs from the deleted `bites`; the
-  // trailing segment has no comma of its own, so the remnant promotes.
+  // clause has no comma of its own, so the cut runs to the sentence end
+  // and the main clause survives.
   assert.equal(
     (
       await scorchPriors(
@@ -1484,11 +1485,11 @@ test('a comma-led lip clause trailing a with-phrase promotes instead of reattach
         [],
       )
     ).text,
-    'He nods there. She waits there today.',
+    'He nods there. Her back arches deeper, tits pressing into your squeezing palms. She waits there today.',
   )
 })
 
-test('a comma-led lip clause trailing an adjective promotes instead of stranding it', async () => {
+test('a comma-led lip clause trailing an adjective trims its clause instead of stranding it', async () => {
   // Real-parse shape: `white` is an advmod of the deleted `bit`, trailing
   // the match before the next comma segment (`offered titles instead`).
   /** @type {Array<[string, number, string, string]>} */
@@ -1533,7 +1534,10 @@ test('a comma-led lip clause trailing an adjective promotes instead of stranding
       scorchFallback: 0.35,
     },
   )
-  assert.equal(result.text, 'He nods there. She waits there today.')
+  assert.equal(
+    result.text,
+    'He nods there. She swallowed the word "please" visibly, offered titles instead. She waits there today.',
+  )
 })
 
 test('a determiner before an ambiguous plural noun leaves no fragment', async () => {

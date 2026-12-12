@@ -59,7 +59,7 @@ export const BODY_PATTERNS = [
   String.raw`/\b(?:(?:he|she|they|i|you) )?(?:square|squares|squared|squaring|hunch|hunches|hunched|drop|drops|dropped|shrug|shrugs|shrugged|roll|rolls|rolled)\s+(?:his|her|their|my|your) shoulders\b/iu`,
   String.raw`/\b(?:(?:(?:a|an)\s+(?:(?:cold|warm|sharp|sudden|electric|violent|faint|involuntary)\s+)?)?(?:shiver|chill|tingle|jolt|spark|wave|tremor|shudder)\s+(?:run|runs|ran|shoot|shoots|shot|race|races|raced|crawl|crawls|crawled|creep|creeps|crept|travel|travels|traveled|ripple|ripples|rippled|skitter|skitters|skittered|cascade|cascades|cascaded)\s+(?:down|up)|(?:shivers|chills|tingles|jolts|sparks|waves|tremors|shudders)\s+(?:down|up))\s+(?:his|her|their|my|your) spine\b/iu`,
   String.raw`/\b(?:his|her|their|my|your) (?:spine|back|posture)\s+(?:go|goes|went|snap|snaps|snapped|pull|pulls|pulled|lock|locks|locked|turn|turns|turned|brace|braces|braced|arch|arches|arched)\s+(?:ramrod\s+)?(?:straight|rigid|stiff|taut)\b/iu`,
-  String.raw`/\b(?:his|her|their|my|your) (?:hands|fingers|fists)\s+(?:ball|balls|balled|balling|curl|curls|curled|curling|clench|clenches|clenched|clenching|tighten|tightens|tightened|flex|flexes|flexed|twitch|twitches|twitched|tremble|trembles|trembled|shake|shakes|shook|hover|hovers|hovered)\b/iu`,
+  String.raw`/\b(?:his|her|their|my|your)\s+(?:fists\s+(?:ball|balls|balled|balling|curl|curls|curled|curling|clench|clenches|clenched|clenching|tighten|tightens|tightened|flex|flexes|flexed|twitch|twitches|twitched|tremble|trembles|trembled|shake|shakes|shook|hover|hovers|hovered)|(?:hands|fingers)\s+(?:ball|balls|balled|balling|curl|curls|curled|curling|clench|clenches|clenched|clenching|tighten|tightens|tightened|flex|flexes|flexed|twitch|twitches|twitched|tremble|trembles|trembled|shake|shakes|shook|hover|hovers|hovered)\s+(?:into\s+(?:a\s+)?(?:(?:tight|loose|white)\s+)?fists?|at\s+(?:his|her|their|my|your)\s+sides|in\s+(?:the|his|her|their|my|your)\s+sheets?|tight(?=\s*(?:[,;.!?…]|$|["”»]))))\b/iu`,
   String.raw`/\b(?:(?:he|she|they|i|you) )?(?:ball|balls|balled|balling|curl|curls|curled|clench|clenches|clenched)\s+(?:his|her|their|my|your) hands into\s+(?:tight\s+)?fists\b/iu`,
   String.raw`/\b(?:(?:he|she|they|i|you) )?(?:dig|digs|dug|digging|press|presses|pressed|bury|buries|buried|sink|sinks|sank)\s+(?:his|her|their|my|your)\s+(?:nails|fingernails) into (?:his|her|their|my|your)\s+(?:palms|skin|flesh|arm)\b/iu`,
   String.raw`/\b(?:his|her|their|my|your) knuckles\s+(?:creak|creaks|creaked|pop|pops|popped|crack|cracks|cracked|ache|aches|ached|strain|strains|strained|pale|pales|paled|blanch|blanches|blanched|burn|burns|burned)\b/iu`,
@@ -106,7 +106,7 @@ export const BODY_PATTERNS = [
   String.raw`/\bghost of a\s+(?:smile|smirk)\b/iu`,
 ]
 /** @type {string[]} */
-export const BODY_PLAIN_WORDS = ['nail-biting', 'sternum']
+export const BODY_PLAIN_WORDS = ['nail-biting']
 
 /** @type {string[]} */
 export const BODY_FIRST_PATTERNS = [

@@ -10,12 +10,14 @@
 /** @typedef {import('../core/types.js').ScorchWhy} ScorchWhy */
 /** @typedef {import('../core/types.js').Match} Match */
 /** @typedef {import('../core/types.js').ScorchContext} ScorchContext */
+/** @typedef {import('../core/types.js').PartialVerdict} PartialVerdict */
 
 import { overlapsGuarded } from './cut-text.js'
 import { HAS_WORD, mergeRanges, subtractRanges } from '../core/text.js'
 import { scorchContext } from './cut-scorch-match.js'
 import {
   emptiesOpaque,
+  extendCommaClauses,
   fallenQuoteDecision,
   guardNames,
   guardValues,
@@ -28,6 +30,25 @@ import {
   wholeCutRanges,
   wholeSpan,
 } from './cut-scorch-remnant.js'
+
+/**
+ * Verdict for a sentence, retried with comma-led matches widened to their
+ * clause end when a trailing dependent would otherwise force a whole cut.
+ * @param {Sentence} sentence
+ * @param {ScorchContext} context
+ * @param {Match[]} matches
+ * @returns {{ removed: Match[], verdict: PartialVerdict }}
+ */
+function clauseVerdict(sentence, context, matches) {
+  const verdict = partialVerdict(sentence, context, matches)
+  if (!verdict.whole || !verdict.dangling || !verdict.commaTrim)
+    return { removed: matches, verdict }
+  const extended = extendCommaClauses(matches, sentence, context)
+  if (!extended.some((match, at) => match.end !== matches[at]?.end))
+    return { removed: matches, verdict }
+  const retried = partialVerdict(sentence, context, extended)
+  return retried.whole ? { removed: matches, verdict } : { removed: extended, verdict: retried }
+}
 
 /**
  * @param {Sentence} sentence
@@ -50,9 +71,9 @@ function scorchDecide(sentence, context) {
     const ranges = decisions.flatMap((decision) => decision.ranges)
     return emptiesOpaque(context, ranges) ? null : fallenDecision
   }
-  const verdict = partialVerdict(sentence, context, inSentence)
+  const { removed: removedMatches, verdict } = clauseVerdict(sentence, context, inSentence)
   const { whole } = verdict
-  const wholeRanges = whole ? wholeSpan(sentence, context, true, inSentence) : []
+  const wholeRanges = whole ? wholeSpan(sentence, context, true, removedMatches) : []
   const wholeStart = wholeRanges[0]?.[0] ?? sentence.start
   const wholeEnd = wholeRanges.at(-1)?.[1] ?? sentence.end
   const cappedWhole = whole && hudCapped(context, wholeStart, wholeEnd)
@@ -60,7 +81,7 @@ function scorchDecide(sentence, context) {
   const ranges = effectiveWhole
     ? wholeCutRanges(context, wholeRanges, wholeStart, wholeEnd)
     : subtractRanges(
-        mergeRanges(inSentence.map((match) => /** @type {Range} */ ([match.start, match.end]))),
+        mergeRanges(removedMatches.map((match) => /** @type {Range} */ ([match.start, match.end]))),
         context.tokenRanges,
       )
   if (emptiesOpaque(context, ranges)) return null

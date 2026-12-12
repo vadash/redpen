@@ -66,6 +66,41 @@ function isCommaLed(context, match, inSentence = []) {
 }
 
 /**
+ * End of the comma clause at `match`: next `,`/`;`, else the last word.
+ * @param {ScorchContext} context
+ * @param {Sentence} sentence
+ * @param {Match} match
+ * @returns {number}
+ */
+function trailingClauseEnd(context, sentence, match) {
+  const { masked, found } = context
+  const { end: matchEnd } = match
+  const boundary = masked.slice(matchEnd, sentence.end).search(SEGMENT_BOUNDARY)
+  if (boundary >= 0) return matchEnd + boundary
+  let end = matchEnd
+  for (const piece of found) {
+    if (piece.start >= matchEnd && piece.end <= sentence.end) end = Math.max(end, piece.end)
+  }
+  return end
+}
+
+/**
+ * Widen a comma-led match to its clause end so trailing modifiers die
+ * with the deleted head instead of forcing a whole cut.
+ * @param {Match[]} matches
+ * @param {Sentence} sentence
+ * @param {ScorchContext} context
+ * @returns {Match[]}
+ */
+function extendCommaClauses(matches, sentence, context) {
+  return matches.map((match) =>
+    context.masked[match.start] === ','
+      ? { ...match, end: Math.max(match.end, trailingClauseEnd(context, sentence, match)) }
+      : match,
+  )
+}
+
+/**
  * @param {ScorchContext} context
  * @param {number} start
  * @param {number} end
@@ -361,6 +396,7 @@ export {
   guardsOf,
   hudCapped,
   insideRanges,
+  extendCommaClauses,
   partialVerdict,
   piecesIn,
   quoteEndsPunctuation,
