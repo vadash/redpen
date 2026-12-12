@@ -18,6 +18,15 @@ test('seam punctuation outside the cut window stays', () => {
   assert.equal(cleanup('A B.\n, C', [], false, [1]), 'A B.\n, C')
 })
 
+test('a cut point inside a newline run keeps the next paragraph dash', () => {
+  assert.equal(cleanup("A.\n\n—Wait, don't go.", [], false, [3]), "A.\n\n—Wait, don't go.")
+  assert.equal(cleanup("A.\n\n\n—Wait, don't go.", [], false, [4]), "A.\n\n—Wait, don't go.")
+})
+
+test('a dash at the cut point is still a seam separator', () => {
+  assert.equal(cleanup('A.\n—Wait', [], false, [3]), 'A.\nWait')
+})
+
 test('a seam cut before a quoted-comma cut keeps both offsets aligned', () => {
   assert.equal(cleanup('A.\n, B.," Next', [], false, [5, 10]), 'A.\nB." Next')
 })

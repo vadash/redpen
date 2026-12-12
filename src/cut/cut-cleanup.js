@@ -25,7 +25,8 @@ const SPACE_OR_MARKER = /[\s*_]/u
 const SENTENCE_START = /[\p{Lu}\d“"«'‘’.\-—–[(…]/u
 const FRAGMENT_TRAILING_QUOTED_COMMA = /[,;]+[ \t]*([”’»"])([ \t\n]*)$/u
 const SEAM_LEADING =
-  /(\n+)(?:[ \t]*(?:[,;:]+|[—–]+))+[ \t]*|([.!?…][”’»"]?)(?:[ \t]*(?:[,;:]+|[—–]+))+[ \t]*/gu
+  /(\n+)((?:[ \t]*(?:[,;:]+|[—–]+))+[ \t]*)|([.!?…][”’»"]?)(?:[ \t]*(?:[,;:]+|[—–]+))+[ \t]*/gu
+const LINE_START_DASH = /^[ \t]*[—–]/u
 const TERMINAL_END = /[.!?…—–]["”’»]?$/u
 const OUTSIDE_TERMINAL = /^\s*[.!?…]/u
 const OPEN_PREV = /[\s([{"'“«\-—–]/u
@@ -164,14 +165,20 @@ function sourcePosition(dropped, at, inclusive) {
 }
 
 /**
+ * A cut point inside a newline run ends the removed line there, so a dash after the run starts the next paragraph and stays. A dash the cut point reaches is seam debris.
  * @param {string} out
  * @param {number} start
- * @param {(from: number, to: number) => boolean} atCut
+ * @param {(from: number, to: number, atOrAfter?: boolean) => boolean} atCut
  */
 function scrubSeamPunctuation(out, start, atCut) {
-  return out.replace(SEAM_LEADING, (whole, newlines, terminal, offset) =>
-    atCut(start + offset, start + offset + whole.length) ? (newlines ?? `${terminal} `) : whole,
-  )
+  return out.replace(SEAM_LEADING, (whole, newlines, punctuation, terminal, offset) => {
+    const from = start + offset
+    const to = from + whole.length
+    if (!atCut(from, to)) return whole
+    if (newlines === undefined) return `${terminal} `
+    if (!LINE_START_DASH.test(punctuation)) return newlines
+    return atCut(from + newlines.length, to, true) ? newlines : whole
+  })
 }
 
 /**
@@ -282,16 +289,22 @@ function clean(text, opaqueTags = [], scorchOpaque = false, cutPoints = []) {
   const nothingAfter = (from) => pastSkip(text, skip, from) >= text.length
   /** @type {(fragment: string, start: number, end: number) => string} */
   const scrub = (fragment, start, end) => {
-    /** @type {(from: number, to: number) => boolean} */
-    const atCut = (from, to) => cutPoints.some((point) => point > from && point <= to)
+    /** @type {(from: number, to: number, atOrAfter?: boolean) => boolean} */
+    const atCut = (from, to, atOrAfter = false) =>
+      cutPoints.some((point) => (atOrAfter ? point >= from : point > from) && point <= to)
     const rawTrailing = FRAGMENT_TRAILING_QUOTED_COMMA.exec(fragment)
     const orphanAtEnd = rawTrailing !== null && atCut(start + rawTrailing.index, end)
     const sealed = sealQuotedCommas(fragment, start, atCut)
-    let out = scrubSeamPunctuation(sealed.text, start, (from, to) =>
-      atCut(
-        start + sourcePosition(sealed.dropped, from - start, true),
-        start + sourcePosition(sealed.dropped, to - start, false),
-      ),
+    /**
+     * Map a sealed fragment position back to the source fragment.
+     * @param {number} position
+     * @param {boolean} inclusive
+     * @returns {number}
+     */
+    const sealedAt = (position, inclusive) =>
+      start + sourcePosition(sealed.dropped, position - start, inclusive)
+    let out = scrubSeamPunctuation(sealed.text, start, (from, to, atOrAfter) =>
+      atCut(sealedAt(from, true), sealedAt(to, false), atOrAfter),
     )
     out = scrubFragmentText(out, closingStraight, start)
     if (start === 0) out = out.replace(LEADING_BLANK, '').replace(LEADING_PUNCTUATION, '')
