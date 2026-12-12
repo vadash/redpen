@@ -22,7 +22,6 @@
 import { eligible } from './history.js'
 import { effectiveOpaqueTags, escapeLiteral, regexOf } from '../lists/lists.js'
 import { pieces } from '../core/text.js'
-// biome-ignore lint/style/noExportedImports: `clearTicCache` stays importable from this module per the public seam; `export … from` would trip the barrel rule instead
 import { clearTicCache, collectOccurrences } from './tic-skeleton.js'
 
 const WINDOW = 10

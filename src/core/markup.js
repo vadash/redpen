@@ -10,14 +10,12 @@
 /** @typedef {import('./types.js').Removal} Removal */
 
 import { blankRanges, mergeRanges, statusRanges, subtractRanges } from './text.js'
-// biome-ignore lint/style/noExportedImports: public seam for existing importers; BLOCK_TAGS and scanMarkup also build lanes here
 import { BLOCK_TAGS, HAS_CONTENT, TECHNICAL_TAGS, dropRanges, scanMarkup } from './markup-scan.js'
 import {
   adjacentQuoteBreaks,
   cappedRangesFor,
   frozenRanges,
   labelRanges,
-  // biome-ignore lint/style/noExportedImports: public seam for existing importers; quoteRanges also builds lanes here
   quoteRanges,
 } from './markup-labels.js'
 
