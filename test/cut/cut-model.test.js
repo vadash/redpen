@@ -440,7 +440,7 @@ test('the result reports tail, head, and both-ends cuts', async () => {
     ],
   )
 })
-test('the batch pre-score serves sentence bodies from its cache', async () => {
+test('the batch pre-score serves bodies and candidate remainders from its cache', async () => {
   const score = batchedScorer(bothHot)
   const result = await redpen(bothText, score, {
     ...DEFAULTS,
@@ -449,8 +449,12 @@ test('the batch pre-score serves sentence bodies from its cache', async () => {
     maxCutFraction: 1,
   })
   assert.equal(result.text, 'She locked the door.')
-  assert.equal(score.calls.batch.length, 1)
-  assert.ok(score.calls.batch[0].every((body) => bothText.includes(body)))
+  assert.equal(score.calls.batch.length, 2)
+  const [bodies, remainders] = score.calls.batch
+  assert.ok(bodies.every((body) => bothText.includes(body)))
+  assert.ok(remainders.some((text) => text.includes('Heart hammering against her ribs')))
+  assert.ok(remainders.some((text) => text.includes('letting out a breath')))
+  for (const text of remainders) assert.equal(score.calls.lone.includes(text), false)
 })
 
 test('batch decisions equal lone decisions on the same inputs', async () => {

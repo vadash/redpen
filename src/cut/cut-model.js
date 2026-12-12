@@ -33,10 +33,12 @@ async function modelSentence(body, score, settings, keptCredit = 0) {
     settings.cutSentences ? { kind: 'sentence', score: partial.top } : null
   )
   if (partial.hotCount === partial.wordCount) return whole
-  for (const tail of partial.tails) {
-    const tailText = body.slice(0, tail.start) + body.slice(tail.end)
+  const tailTexts = partial.tails.map((tail) => body.slice(0, tail.start) + body.slice(tail.end))
+  const headTexts = partial.heads.map((head) => body.slice(0, head.start) + body.slice(head.end))
+  await score.prefetch?.([...tailTexts, ...headTexts])
+  for (const [at, tail] of partial.tails.entries()) {
     // biome-ignore lint/performance/noAwaitInLoops: candidates validate in order; first clean prefix wins
-    if (await readsClean(tailText, score)) return { kind: 'tail', score: partial.top, ...tail }
+    if (await readsClean(tailTexts[at], score)) return { kind: 'tail', score: partial.top, ...tail }
   }
   for (const head of partial.heads) {
     // biome-ignore lint/performance/noAwaitInLoops: candidates validate in order; first clean remainder wins
@@ -175,13 +177,15 @@ async function batchedScore(text, score, settings, context) {
   const bodies = modelBodies(context ?? modelContext(text, settings))
   /** @type {Map<string, ScoredPiece[]>} */
   const cache = new Map()
-  const fresh = [...new Set(bodies.map(({ body }) => body))]
-  if (fresh.length > 0) {
+  const fill = async (texts) => {
+    const fresh = [...new Set(texts.filter((candidate) => !cache.has(candidate)))]
+    if (fresh.length === 0) return
     const out = await batch(fresh)
-    fresh.forEach((body, at) => {
-      cache.set(body, out[at])
+    fresh.forEach((candidate, at) => {
+      cache.set(candidate, out[at])
     })
   }
+  await fill(bodies.map(({ body }) => body))
   const wrapped = /** @type {Score} */ (
     async (candidate) => {
       const hit = cache.get(candidate)
@@ -191,6 +195,7 @@ async function batchedScore(text, score, settings, context) {
       return out
     }
   )
+  wrapped.prefetch = fill
   wrapped.udParse = score.udParse
   return wrapped
 }
