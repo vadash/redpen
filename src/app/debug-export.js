@@ -45,8 +45,9 @@ import { GUARD_ORDER } from '../cut/cut-scorch-strands.js'
  * @property {ScorchWhy} [why]
  * @typedef {Object} ExportSourceRecord
  * @property {string} original
- * @property {string} [result] Post-cut text of the recorded swipe; never exported.
+ * @property {string} [result] Post-cut text of the recorded swipe; never exported verbatim.
  * @property {ExportSourceCut[]} cuts
+ * @property {Range[]} [spans] Actual removed ranges (merged model+scorch spans); preferred remainder omission when present, since report cuts can miss seam punctuation.
  * @typedef {Object} ExportItem
  * @property {number} messageIndex
  * @property {number} swipeIndex
@@ -67,6 +68,10 @@ import { GUARD_ORDER } from '../cut/cut-scorch-strands.js'
  * @property {number} start
  * @property {number} end
  * @property {'br' | 'block' | 'inline'} kind
+ * @typedef {Object} HudTag
+ * @property {string} name
+ * @property {number} start Content start (openEnd).
+ * @property {number} end Content end (closeStart, or tag end when unclosed).
  * @typedef {Object} PreparedReply
  * @property {number} messageIndex
  * @property {number} swipeIndex
@@ -74,6 +79,9 @@ import { GUARD_ORDER } from '../cut/cut-scorch-strands.js'
  * @property {Sentence[]} found Sentences of the scorch masked view; offsets are original coordinates.
  * @property {TagPiece[]} pieces Tag byte ranges of the original, in offset order.
  * @property {NumberedCut[]} numbered Cuts in span order with global numbers assigned.
+ * @property {Range[]} spans Actual removed ranges; empty on legacy records without spans.
+ * @property {number[]} priorMessages Message indexes of the five-prior window, oldest first.
+ * @property {HudTag[]} hudTags Opaque tag content ranges by tag name.
  * @typedef {Object} Tally
  * @property {Map<string, string>} dictionary Patterns used at least twice, Pn in first-use order.
  * @property {Map<string, number>} byKind
@@ -114,6 +122,7 @@ const PACK_SETTING_KEYS = [
 // Stands in for a `<br>` newline while remainder whitespace collapses, so
 // only br newlines survive collapsing (original newlines do not).
 const BR_SENTINEL = '\u0001'
+const LOWERCASE_LETTER = /\p{Ll}/u
 
 /**
  * @param {unknown} value
@@ -163,12 +172,14 @@ function dedupHits(hits) {
 /**
  * @param {string} text
  * @param {string[]} opaqueTags
- * @returns {TagPiece[]}
+ * @returns {{ pieces: TagPiece[], hudTags: HudTag[] }}
  */
 function tagPiecesOf(text, opaqueTags) {
   const { tags } = scanMarkup(text, { opaqueTags })
   /** @type {TagPiece[]} */
   const pieces = []
+  /** @type {HudTag[]} */
+  const hudTags = []
   for (const tag of tags) {
     /** @type {TagPiece['kind']} */
     let kind = 'inline'
@@ -178,8 +189,11 @@ function tagPiecesOf(text, opaqueTags) {
     if (tag.closeEnd !== null) {
       pieces.push({ start: tag.closeStart ?? tag.end, end: tag.closeEnd, kind })
     }
+    if (tag.opaque) {
+      hudTags.push({ name: tag.name, start: tag.openEnd, end: tag.closeStart ?? tag.end })
+    }
   }
-  return pieces.sort((a, b) => a.start - b.start)
+  return { pieces: pieces.sort((a, b) => a.start - b.start), hudTags }
 }
 
 /**
@@ -303,30 +317,134 @@ function overlapsSentence(sentence, span) {
 }
 
 /**
- * What survives of the first overlapping sentence after every cut
- * overlapping it is removed: tags stripped, whitespace collapsed, br
- * newlines kept. Omitting only the one cut would show the text another
- * cut on the same sentence removed as if it survived.
+ * Seam spacing of `scrub` in src/cut/cut.js (`clean`), mirrored so the
+ * remainder does not show spacing the live cleanup already removed
+ * (`, ` after an opening quote, ` ,`, `, .`). The straight closing
+ * quote rule needs quote pairing and is not mirrored.
+ * @param {string} text
+ * @returns {string}
+ */
+function scrubRemainder(text) {
+  /** @type {(value: string) => string} */
+  const stripEmptyQuotes = (value) =>
+    value
+      .replace(/""/gu, '')
+      .replace(/“[ \t]*”/gu, '')
+      .replace(/«[ \t]*»/gu, '')
+  const quoted = stripEmptyQuotes(text)
+    .replace(/[ \t]+([”’»])/gu, '$1')
+    .replace(/(^|\s)(["“«])\s*(?:[,;:]+|\.(?![\d.]))\s*/gu, '$1$2')
+  return stripEmptyQuotes(quoted)
+    .replace(/,(\s*,)+/gu, ',')
+    .replace(/[ \t]+([,.;:!?…])/gu, '$1')
+    .replace(/([,;:])\s*([.!?])/gu, '$2')
+    .replace(/,([”’»"])\s*([.!?])/gu, '$1$2')
+}
+
+/**
+ * Mirrors `isSentenceOpening` in src/cut/cut.js; keep in sync.
+ * @param {string} text
+ * @param {number} start
+ * @returns {boolean}
+ */
+function isSentenceOpening(text, start) {
+  let i = start - 1
+  while (i >= 0) {
+    const char = text.at(i) ?? ''
+    if (
+      char === ' ' ||
+      char === '\t' ||
+      char === '*' ||
+      char === '_' ||
+      char === '"' ||
+      char === '“' ||
+      char === '«'
+    ) {
+      i--
+      continue
+    }
+    break
+  }
+  if (i < 0) return true
+  const char = text.at(i) ?? ''
+  return (
+    char === '\n' ||
+    char === '.' ||
+    char === '!' ||
+    char === '?' ||
+    char === '…' ||
+    char === '”' ||
+    char === '’' ||
+    char === '»'
+  )
+}
+
+/**
+ * Capitalise the remainder's first letter when a removed range covered
+ * the sentence opening, mirroring `capitaliseHeads`/`capitaliseScorchHeads`.
+ * @param {string} original
+ * @param {string} text
+ * @param {number} sentenceStart
+ * @param {Range[]} omit
+ * @returns {string}
+ */
+function capitaliseRemainder(original, text, sentenceStart, omit) {
+  const head = omit.find(([start, end]) => start <= sentenceStart && sentenceStart < end)
+  if (!head || !isSentenceOpening(original, head[0])) return text
+  let at = 0
+  while (at < text.length) {
+    const char = text.at(at)
+    if (char === undefined || !' \t\n*_"“«'.includes(char)) break
+    at++
+  }
+  const char = text.at(at)
+  if (char === undefined || !LOWERCASE_LETTER.test(char)) return text
+  return text.slice(0, at) + char.toUpperCase() + text.slice(at + 1)
+}
+
+/**
+ * What survives of the first overlapping sentence after every removal
+ * overlapping it is dropped: tags stripped, whitespace collapsed, br
+ * newlines kept, seam spacing scrubbed, opening capitalised. Omitting
+ * only the one cut would show the text another cut on the same sentence
+ * removed as if it survived. `spans` (actual merged removals) win over
+ * report cuts when present: a scorch span split at a model seam drops
+ * its punctuation-only piece from the report, so the report alone
+ * leaves a lone `.` the live text does not have. The sentence end
+ * extends over a trailing emphasis run (`.*`): the segmenter starts a
+ * new sentence at `*`, splitting a closer from its sentence.
  * @param {string} original
  * @param {Sentence[]} found
  * @param {TagPiece[]} pieces
  * @param {Range} span
  * @param {NumberedCut[]} numbered
+ * @param {Range[]} spans
  * @returns {string | null} Null when no sentence overlaps; empty when nothing survives.
  */
-function remainderOf(original, found, pieces, span, numbered) {
+function remainderOf(original, found, pieces, span, numbered, spans) {
   const sentence = found.find((candidate) => overlapsSentence(candidate, span))
   if (!sentence) return null
-  const omit = numbered.filter((cut) => overlapsSentence(sentence, cut.span)).map((cut) => cut.span)
-  const raw = sliceWalk(original, sentence.start, sentence.end, pieces, null, omit, true)
+  let { end } = sentence
+  while (end < original.length && (original[end] === '*' || original[end] === '_')) end++
+  /**
+   * @param {Range} range
+   * @returns {boolean}
+   */
+  const overlaps = (range) => sentence.start < range[1] && range[0] < end
+  const omit =
+    spans.length > 0
+      ? spans.filter(overlaps)
+      : numbered.filter((cut) => overlaps(cut.span)).map((cut) => cut.span)
+  const raw = sliceWalk(original, sentence.start, end, pieces, null, omit, true)
   let trimmed = raw.replace(/\s+/gu, ' ')
   while (trimmed.startsWith(BR_SENTINEL) || trimmed.startsWith(' ')) trimmed = trimmed.slice(1)
   while (trimmed.endsWith(BR_SENTINEL) || trimmed.endsWith(' ')) trimmed = trimmed.slice(0, -1)
-  return trimmed
+  const joined = trimmed
     .replaceAll(BR_SENTINEL, '\n')
     .split('\n')
     .map((line) => line.trim())
     .join('\n')
+  return capitaliseRemainder(original, scrubRemainder(joined), sentence.start, omit)
 }
 
 /**
@@ -397,9 +515,10 @@ function streamOf(reply) {
 /**
  * @param {WhyHit} hit
  * @param {ReadonlyMap<string, string>} dictionary Pattern entry to its Pn label.
+ * @param {ReadonlyArray<number>} [priorMessages] Message indexes of the priors window, oldest first; maps `repeatFrom` to a message.
  * @returns {string}
  */
-function hitText(hit, dictionary) {
+function hitText(hit, dictionary, priorMessages) {
   /** @type {string} */
   let entry
   if (hit.entry?.startsWith('pattern:')) {
@@ -409,8 +528,11 @@ function hitText(hit, dictionary) {
     entry = hit.entry ?? hit.text
   }
   let head = ''
-  if (hit.pack) head = hit.repeatFrom !== undefined ? `${hit.pack}/repeat` : hit.pack
-  else if (hit.repeatFrom !== undefined) head = '/repeat'
+  if (hit.repeatFrom !== undefined) {
+    const from = priorMessages?.[hit.repeatFrom]
+    const suffix = from !== undefined ? `@msg${from}` : `(from=${hit.repeatFrom})`
+    head = hit.pack ? `${hit.pack}/repeat${suffix}` : `/repeat${suffix}`
+  } else if (hit.pack) head = hit.pack
   return head ? `${head} ${entry}` : entry
 }
 
@@ -434,17 +556,25 @@ function guardText(guard, why, fallback) {
  * @param {NumberedCut} cut
  * @param {ReadonlyMap<string, string>} dictionary
  * @param {number} fallback Resolved scorch fallback for guard rendering.
+ * @param {ReadonlyArray<number>} [priorMessages] Priors window message indexes for repeat rendering.
+ * @param {HudTag[]} [hudTags] Opaque tag ranges for the hud-capped guard.
  * @returns {string}
  */
-function scorchLine(cut, dictionary, fallback) {
+function scorchLine(cut, dictionary, fallback, priorMessages, hudTags) {
   /** @type {string[]} */
   const parts = [`C${cut.num}`, 'scorch']
   if (cut.why?.verdict) parts.push(cut.why.verdict)
-  const hits = cut.hits.map((hit) => hitText(hit, dictionary)).join(', ')
+  const hits = cut.hits.map((hit) => hitText(hit, dictionary, priorMessages)).join(', ')
   if (hits) parts.push(hits)
   const guards = cut.why?.guards ?? []
   if (guards.length > 0) {
-    parts.push(`guards: ${guards.map((guard) => guardText(guard, cut.why, fallback)).join(', ')}`)
+    const hudTag = hudTags?.find((tag) => tag.start <= cut.span[0] && cut.span[1] <= tag.end)
+    const rendered = guards.map((guard) =>
+      guard === 'hud-capped' && hudTag
+        ? `hud-capped(<${hudTag.name}>)`
+        : guardText(guard, cut.why, fallback),
+    )
+    parts.push(`guards: ${rendered.join(', ')}`)
   }
   return parts.join(' ')
 }
@@ -462,7 +592,7 @@ function modelLine(cut) {
 
 /**
  * One why line per cut in C# order, with the remainder line directly after
- * a partial scorch or tail model cut.
+ * a partial scorch or a head/tail/both model cut.
  * @param {PreparedReply} reply
  * @param {ReadonlyMap<string, string>} dictionary
  * @param {number} fallback Resolved scorch fallback for guard rendering.
@@ -472,9 +602,16 @@ function whyLinesOf(reply, dictionary, fallback) {
   /** @type {string[]} */
   const lines = []
   for (const cut of reply.numbered) {
-    lines.push(cut.kind === 'scorch' ? scorchLine(cut, dictionary, fallback) : modelLine(cut))
+    lines.push(
+      cut.kind === 'scorch'
+        ? scorchLine(cut, dictionary, fallback, reply.priorMessages, reply.hudTags)
+        : modelLine(cut),
+    )
     const wantsRemainder =
-      (cut.kind === 'scorch' && cut.why?.verdict === 'partial') || cut.kind === 'tail'
+      (cut.kind === 'scorch' && cut.why?.verdict === 'partial') ||
+      cut.kind === 'tail' ||
+      cut.kind === 'head' ||
+      cut.kind === 'both'
     if (!wantsRemainder) continue
     const remainder = remainderOf(
       reply.original,
@@ -482,6 +619,7 @@ function whyLinesOf(reply, dictionary, fallback) {
       reply.pieces,
       cut.span,
       reply.numbered,
+      reply.spans,
     )
     if (remainder !== null) lines.push(`→ "${remainder}"`)
   }
@@ -652,9 +790,15 @@ export function buildDebugExport(input) {
   /** @type {PreparedReply[]} */
   const replies = []
   let nextNum = 1
-  for (const item of input.items) {
+  for (const [position, item] of input.items.entries()) {
     const { record } = item
     if (!record || record.cuts.length === 0) continue
+    // The priors window is the five eligible replies before this one,
+    // oldest first (`priorTexts` in src/app/history.js); items are that
+    // eligible list, so `repeatFrom` indexes this slice.
+    const priorMessages = input.items
+      .slice(Math.max(0, position - 5), position)
+      .map((prior) => prior.messageIndex)
     const { masked } = parseMarkup(record.original, {
       opaqueTags,
       scorchOpaque: settings.scorchOpaque,
@@ -670,13 +814,17 @@ export function buildDebugExport(input) {
       hits: dedupHits(cut.why?.hits ?? []),
     }))
     nextNum += sorted.length
+    const { pieces, hudTags } = tagPiecesOf(record.original, opaqueTags)
     replies.push({
       messageIndex: item.messageIndex,
       swipeIndex: item.swipeIndex,
       original: record.original,
       found: sentences(masked),
-      pieces: tagPiecesOf(record.original, opaqueTags),
+      pieces,
       numbered,
+      spans: /** @type {Range[]} */ ((record.spans ?? []).map(([start, end]) => [start, end])),
+      priorMessages,
+      hudTags,
     })
   }
 

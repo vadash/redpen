@@ -283,7 +283,7 @@ test('size: full original and post-cut result are absent; remainder only for par
   assert.ok(doc.includes('→ "The quick clause survived intact."'))
 })
 
-test('remainder: tail model cut shows the surviving head; head and whole cuts omit it', () => {
+test('remainder: tail and head model cuts show survivors; whole cuts omit it', () => {
   const original = 'The quick clause survived intact today.'
   const span = sentenceSpan(original, 'intact today.')
   span[0] = original.indexOf('intact')
@@ -302,7 +302,7 @@ test('remainder: tail model cut shows the surviving head; head and whole cuts om
       ]),
     ),
   ])
-  assert.equal(headDoc.includes('→'), false)
+  assert.ok(headDoc.includes('→ "Clause survived intact today."'))
 
   const wholeDoc = exportWith([
     item(
@@ -334,7 +334,7 @@ test('remainder: a tail cut omits a head cut on the same sentence too', () => {
     ),
   ])
   const remainderLine = doc.split('\n').find((line) => line.startsWith('→'))
-  assert.equal(remainderLine, '→ "charlie delta"')
+  assert.equal(remainderLine, '→ "Charlie delta"')
 })
 
 test('remainder: partial cut with empty survivor still emits the remainder line', () => {
@@ -358,6 +358,147 @@ test('remainder: partial cut with empty survivor still emits the remainder line'
     ),
   ])
   assert.ok(doc.includes('C1 scorch partial body word:quick\n→ ""'))
+})
+
+test('remainder: seam spacing follows clean (space before punct, empty quotes)', () => {
+  const original = '"Drop noted, whatever now." She leaves.'
+  const at = original.indexOf('noted')
+  const doc = exportWith([
+    item(
+      0,
+      0,
+      record(original, [
+        {
+          kind: 'scorch',
+          removed: 'noted',
+          span: [at, at + 'noted'.length],
+          why: {
+            hits: [{ text: 'noted', source: 'word', entry: 'word:noted', pack: 'clerical' }],
+            verdict: 'partial',
+            guards: [],
+          },
+        },
+      ]),
+    ),
+  ])
+  assert.ok(doc.includes('→ ""Drop, whatever now.""'))
+})
+
+test('remainder: trailing emphasis closer split by the segmenter stays', () => {
+  const original = 'She types *bit, infringement.* Deletes it.'
+  const at = original.indexOf('infringement')
+  const doc = exportWith([
+    item(
+      0,
+      0,
+      record(original, [
+        {
+          kind: 'scorch',
+          removed: 'infringement',
+          span: [at, at + 'infringement'.length],
+          why: {
+            hits: [
+              { text: 'infringement', source: 'word', entry: 'word:infringement', pack: 'legal' },
+            ],
+            verdict: 'partial',
+            guards: [],
+          },
+        },
+      ]),
+    ),
+  ])
+  assert.ok(doc.includes('→ "She types *bit.*"'))
+})
+
+test('remainder: merged spans omission leaves no lone period at a model+scorch seam', () => {
+  const original = 'Alpha bravo charlie, delta echo fox.'
+  const doc = exportWith([
+    item(0, 0, {
+      original,
+      result: '',
+      spans: [[0, original.length]],
+      cuts: [
+        {
+          kind: 'scorch',
+          removed: 'Alpha bravo charlie',
+          span: [0, 19],
+          why: {
+            hits: [{ text: 'alpha', source: 'word', entry: 'word:alpha', pack: 'legal' }],
+            verdict: 'partial',
+            guards: [],
+          },
+        },
+        {
+          kind: 'tail',
+          score: 0.9,
+          removed: ', delta echo fox',
+          span: [19, original.length - 1],
+        },
+      ],
+    }),
+  ])
+  assert.ok(doc.includes('→ ""'))
+  assert.equal(doc.includes('→ "."'), false)
+})
+
+test('why: repeat-gated hit names the prior message from the priors window', () => {
+  const original = 'Alpha repeats the flagged word here. Beta follows on.'
+  const doc = exportWith(
+    [
+      item(10, 0, null),
+      item(11, 0, null),
+      item(
+        12,
+        0,
+        record(original, [
+          {
+            kind: 'scorch',
+            removed: 'Alpha repeats the flagged word here.',
+            span: sentenceSpan(original, 'Alpha repeats the flagged word here.'),
+            why: {
+              hits: [
+                {
+                  text: 'flag',
+                  source: 'word',
+                  entry: 'word:flag',
+                  pack: 'legal',
+                  repeatFrom: 1,
+                },
+              ],
+              verdict: 'whole',
+              guards: [],
+            },
+          },
+        ]),
+      ),
+    ],
+    3,
+  )
+  assert.ok(doc.includes('C1 scorch whole legal/repeat@msg11 word:flag'))
+})
+
+test('why: hud-capped guard names the enclosing opaque tag', () => {
+  const original = '<div style="color:red">Traits: invoiced rewards hold.</div> She leaves now.'
+  const at = original.indexOf('invoiced')
+  const doc = exportWith([
+    item(
+      0,
+      0,
+      record(original, [
+        {
+          kind: 'scorch',
+          removed: 'invoiced',
+          span: [at, at + 'invoiced'.length],
+          why: {
+            hits: [{ text: 'invoiced', source: 'word', entry: 'word:invoiced', pack: 'clerical' }],
+            verdict: 'partial',
+            guards: ['hud-capped'],
+          },
+        },
+      ]),
+    ),
+  ])
+  assert.ok(doc.includes('guards: hud-capped(<div>)'))
 })
 
 test('tags: inline stripped, br becomes newline, block tags become blank line', () => {
@@ -544,7 +685,7 @@ test('why: legacy hits without pack or stored guard values render bare', () => {
   ])
 
   assert.ok(doc.includes('C1 scorch whole ledger guards: fraction, below, dangling'))
-  assert.ok(doc.includes('C2 scorch whole /repeat again'))
+  assert.ok(doc.includes('C2 scorch whole /repeat(from=3) again'))
 })
 
 test('why: stored guard values render with 2dp fraction and kept counts', () => {
