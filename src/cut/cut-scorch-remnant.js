@@ -22,14 +22,20 @@
 
 import { core, coreSpan } from './cut-model.js'
 import { lowercaseAfter, trailingQuote } from './cut-text.js'
-import { contains, isStopWord, mergeRanges, sentences, subtractRanges } from '../core/text.js'
+import {
+  MIN_CONTENT_WORDS_KEPT,
+  MIN_WORDS_KEPT,
+  contains,
+  isStopWord,
+  mergeRanges,
+  sentences,
+  subtractRanges,
+} from '../core/text.js'
 import { QUOTE_END_PUNCTUATION } from './cut-scorch-match.js'
 import { arcRule } from '../scorch/ud-decode.js'
 import {
   ALL_BLANK,
   GUARD_ORDER,
-  MIN_CONTENT_WORDS_KEPT,
-  MIN_WORDS_KEPT,
   SMART_CLOSING_QUOTE_COMMA,
   STRAIGHT_CLOSING_QUOTE_COMMA,
   guardsOf,

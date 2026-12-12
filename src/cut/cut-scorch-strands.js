@@ -7,12 +7,11 @@
 
 import { segmentWords } from '../core/text.js'
 
-// Partial-cut policy helpers shared by the remnant verdicts: kept-word
-// floors, guard-name order, and piece/segment lookups over a context.
+// Partial-cut policy helpers shared by the remnant verdicts: guard-name
+// order and piece/segment lookups over a context. Kept-word floors live
+// in `src/core/text.js`, shared with the model lane.
 // Grammar viability (whether a cut strands a subject/head/copula) now
 // comes from UD arcs in the remnant module, not from tags here.
-const MIN_WORDS_KEPT = 3
-const MIN_CONTENT_WORDS_KEPT = 2
 const ALL_BLANK = /^\s*$/u
 const SMART_CLOSING_QUOTE_COMMA = /[,;:]\s*[”’»]\s*$/u
 const STRAIGHT_CLOSING_QUOTE_COMMA = /[,;:]\s*"\s*$/u
@@ -87,8 +86,6 @@ function segmentsIn(context, start, end) {
 export {
   ALL_BLANK,
   GUARD_ORDER,
-  MIN_CONTENT_WORDS_KEPT,
-  MIN_WORDS_KEPT,
   SMART_CLOSING_QUOTE_COMMA,
   STRAIGHT_CLOSING_QUOTE_COMMA,
   guardsOf,

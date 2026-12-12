@@ -252,6 +252,11 @@ function segmentWords(text) {
 }
 
 const HAS_WORD = /[\p{L}\p{N}]/u
+// Kept-word floors for partial cuts: a remainder below these is a
+// fragment, shared by the model head/tail spans and the scorch remnant
+// verdicts so both lanes apply the same floor.
+const MIN_WORDS_KEPT = 3
+const MIN_CONTENT_WORDS_KEPT = 2
 
 /**
  * Whether half-open ranges `[aStart, aEnd)` and `[bStart, bEnd)` overlap.
@@ -279,6 +284,8 @@ function contains(start, end, outerStart, outerEnd) {
 
 export {
   HAS_WORD,
+  MIN_CONTENT_WORDS_KEPT,
+  MIN_WORDS_KEPT,
   blankRanges,
   fenceLines,
   eachLine,

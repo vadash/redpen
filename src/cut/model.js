@@ -1,3 +1,5 @@
+// @ts-strict
+
 import { pieces } from '../core/text.js'
 import { loadUdParser } from '../scorch/ud.js'
 

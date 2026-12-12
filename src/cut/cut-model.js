@@ -20,9 +20,8 @@
 /** @typedef {import('../core/types.js').UdToken} UdToken */
 
 import { CLOSING_QUOTES, LANES, OPENING_QUOTES, parseMarkup } from '../core/markup.js'
-import { HAS_WORD, mergeRanges, sentences } from '../core/text.js'
+import { HAS_WORD, MIN_WORDS_KEPT, mergeRanges, sentences } from '../core/text.js'
 import { overlapsGuarded } from './cut-text.js'
-import { MIN_WORDS_KEPT } from './cut-scorch-strands.js'
 import { arcRule } from '../scorch/ud-decode.js'
 
 /**

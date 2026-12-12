@@ -1,3 +1,5 @@
+// @ts-strict
+
 import { DEFAULTS } from './src/cut/cut.js'
 import { finalize, onMessage, openCuts, sweep } from './src/app/message-pipeline.js'
 import {
