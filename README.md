@@ -22,13 +22,13 @@ Neither half covers a whole reply on its own. The model spots generic purple nar
 
 ### Pass 1: model, narration only
 
-The model scores prose outside quotes. It skips bracketed status lines such as `[Morning]` and opaque tags such as `<sola_hud>`, `<details>`, and `<bond>`. By default it may remove at most 30% of the narration in a reply, with a small floor so a short reply can still lose one bad sentence. It removes whole slop sentences, or a slop clause at the start or end of a good sentence. "She crosses the room, chest heaving." becomes "She crosses the room."
+The model scores prose outside quotes. It skips bracketed status lines such as `[Morning]` and opaque tags such as `<sola_hud>`, `<details>`, and `<bond>`. By default it may remove at most 25% of the narration in a reply, with a small floor so a short reply can still lose one bad sentence. It removes whole slop sentences, or a slop clause at the start or end of a good sentence. "She crosses the room, chest heaving." becomes "She crosses the room."
 
 ### Pass 2: Scorch
 
 Scorch runs after the model, on narration and dialogue. It matches the built-in word packs, your custom words and regexes, and uses `wink-nlp` grammar rules plus the bundled UD parser (`redpen-ud-electra-small-q8`). Opaque tags stay untouched unless you turn on **Scorch inside opaque tags** under Advanced. That setting is off by default
 
-Deleting one matched word in prose or dialogue can leave junk behind, such as "It's ." or "that's a  I just invented". When that happens, or when matched words pass 35% of the sentence (the Scorch fallback setting), Scorch cuts the whole sentence or quote instead
+Deleting one matched word in prose or dialogue can leave junk behind, such as "It's ." or "that's a  I just invented". When that happens, or when matched words pass 25% of the sentence (the Scorch fallback setting), Scorch cuts the whole sentence or quote instead
 
 HUD rows work differently, and only with Scorch inside opaque tags on. A field, list item, or pipe-delimited row keeps everything except the matched words, even if the leftover text looks rough. Keys and rows survive; the wording inside them may not read well
 
@@ -45,7 +45,7 @@ The model was trained on English fiction and roleplay prose. Sentence splitting,
 ## Features and settings
 
 - The confidence slider defaults to 0.95, and 0.94 to 0.97 is the sane range. Higher cuts less. At 0.95, 92% of what the model flags is slop; at 0.99, 97% is. Below 0.92 it starts eating real action and sensory detail, so if you want more cuts, turn on a Scorch pack or adopt a repeated phrase instead of dropping the confidence
-- The model may remove at most 30% of the narration in a reply by default, with a small floor so short replies can still lose one sentence. Two toggles sit under it: remove a sentence when most of it is slop, and trim a slop tail that starts a new clause. Turn off the sentence toggle and the model stops removing whole sentences, but it can still trim a slop head or tail from a partly good sentence. Turn off the tail toggle and only whole sentences go. Turn both off and the model cuts nothing, leaving Scorch to do the work
+- The model may remove at most 25% of the narration in a reply by default, with a small floor so short replies can still lose one sentence. Sentence removal and tail trimming are always on; there are no toggles for them
 - All seven built-in packs are on by default: Clerical, Legal, Counting, Quips, Melodrama, Body tics, and Erotica. Clerical covers ledger and filing talk, Legal covers courtroom language, Counting covers "strike one" and "point one", Quips covers formulas like "most people would", Body tics covers "breath hitches" and "white knuckles", Erotica covers phrases like "velvet-wrapped steel" and "furnace of his chest", and Melodrama covers triple repeats like "wait, wait, wait". Use **View list** to read the actual words before you blame a pack. Turn off the master **Built-in word packs** switch and every pack goes with it
 - Custom words go one per line or separated by `|`. Matching is case-insensitive and whole-word, and a word also matches by lemma, so "ledgers" still hits a "ledger" entry. Wrap an entry in `/.../flags` to match it as a regex instead, such as `/strike one/iu`
 - The ignore list is your escape hatch. Add a word or phrase there and Redpen never cuts it, in this chat or any other. If it keeps deleting a word your character actually uses, put the word here rather than disabling a pack

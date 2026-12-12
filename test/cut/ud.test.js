@@ -295,6 +295,21 @@ test('udParse keeps accented words as single tokens', async () => {
   assert.equal(text.slice(cafe.start, cafe.end), 'café')
 })
 
+test('real UD uses case/obl/compound:prt, not fake prep/pobj/prt', async () => {
+  // ud-decode branches on these labels (strandedParticleReason checks
+  // obl + compound:prt). fakeUdTokens emits prep->verb / pobj->prep /
+  // prt, which never exercises that branch.
+  assert.ok(score.udParse)
+  const [tokens] = await score.udParse(['She picked up the cup from the table.'])
+  const byText = (/** @type {string} */ word) => tokens.find((token) => token.text === word)
+  const table = byText('table')
+  assert.ok(table)
+  assert.equal(byText('up')?.deprel, 'compound:prt')
+  assert.equal(table.deprel, 'obl')
+  assert.equal(byText('from')?.deprel, 'case')
+  assert.equal(byText('from')?.head, tokens.indexOf(table) + 1)
+})
+
 test('udParse round-trips offsets past an emoji variation selector', async () => {
   assert.ok(score.udParse)
   const text = 'She waited \u2764\uFE0F there today.'

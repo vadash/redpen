@@ -38,6 +38,62 @@ test('the real model leaves a clean reply untouched', async () => {
   assert.equal((await redpen(reply, score, DEFAULTS)).text, reply)
 })
 
+// Debug-export settings (20261212-002149). Fixtures are sentence-aligned
+// slices of the full Kennedi messages in Kennedi SLOP.jsonl (chat index
+// 2 = C1, 30 = C20, 110 = C156). The fake substring scorer in
+// test/scorer.js cannot prove these: with `hot` spans it cuts C1/C20 by
+// construction, and isolated sentences score cold under the real model.
+// Model verdicts are window-sensitive, so context is part of the fixture.
+// At HEAD each cited sentence falls whole; no broken tail remnant
+// (`and .`, `quiet for .`, `palms with a practiced little giggle`) survives.
+const debugSettings = {
+  ...DEFAULTS,
+  threshold: 0.9,
+  maxCutFraction: 0.35,
+  scorchFallback: 0.35,
+  scorchOpaque: true,
+}
+
+test('real model cuts the in-context C1 beer sentence whole, no remnant', async () => {
+  const before =
+    '"How old even are you? Chat needs it for your wiki page. This is a lore drop, do not fumble it."'
+  const target = 'The beer part takes a second longer to land, and when it does, her nose wrinkles.'
+  const after = '"Beer? Ew, okay, that\'s so 2016. Booked, though, obviously."'
+  const { text } = await redpen(`${before}\n\n${target} ${after}`, score, debugSettings)
+  assert.equal(text, `${before}\n\n${after}`)
+})
+
+test('real model cuts the in-context C20 kiss sentence whole, no remnant', async () => {
+  const prefix =
+    "She hums into it, small and surprised, then her hand comes up and grips his jaw and she pours into the kiss, tongue sliding slow against his, sloppy and warm and unhurried in a way she wasn't all afternoon. The borrowed shirt slips off one shoulder. <hotpink:whisper>\"Mmh... 'kay, that's, that's bussin, don't stop...\"</hotpink> She breaks it just far enough to look at him, lips shining, eyes hazy, thumb dragging across his lower lip. <hotpink>\"You're leaking again. I can smell it from here, you're literally a faucet, that's so—\"</hotpink> "
+  const target =
+    'The kiss takes her mid-sentence and she lets it, melting down into the cushions with him, beer-tipsy and quiet for once, one little sound escaping on every third breath.'
+  const { text } = await redpen(prefix + target, score, debugSettings)
+  assert.equal(text, prefix.trimEnd())
+})
+
+test('real parse cuts the in-context C156 bite-lip sentence whole, no remnant', async () => {
+  const before =
+    '<pink>"Mmm... hiii, chat. Kennedi\'s being sooo bad tonight. A big strong man has me on the floor and he won\'t let me finish until I ask nice."</pink>'
+  const target =
+    'Her back arches deeper, tits pressing into your squeezing palms, and she bites her lip with a practiced little giggle.'
+  const after = '<pink>"He wants to know if his good girl deserves the big toy."</pink>'
+  const { text } = await redpen(`${before} ${target} ${after}`, score, debugSettings, [
+    'She bites her lip.',
+  ])
+  assert.equal(text, `${before} ${after}`)
+})
+
+test('real parse leaves the C275 bit-her-lip tracker line intact', async () => {
+  // fakeUdTokens attaches `lip` as amod of the root, so the P11 partial
+  // cut survives as `visibly white`; Electra attaches lip[obj] of conj
+  // `bit` with white[advmod], and arcRule promotion refuses the partial.
+  const text =
+    'He nods slowly. - [T] She swallowed the word "please" visibly, bit her lip white, offered titles instead — begging bet unresolved, pressure maxed.'
+  const { text: out } = await redpen(text, score, debugSettings, [text, text])
+  assert.equal(out, text)
+})
+
 test('a run-on sentence past the token limit still scores its tail', async () => {
   const lead = Array(28).fill('she walks to the market and buys warm bread,').join(' ')
   const text = `${lead} her breath hitches badly in her chest.`
