@@ -139,6 +139,13 @@ test('file path pattern reports the matched path', () => {
   assert.equal(String(v?.message).includes('src/core/text.js'), true)
 })
 
+test('jsx and tsx paths report the full extension', () => {
+  const jsx = 'const x = 1\n// see src/App.jsx here\nfunction f() {\nreturn 1\n}\n'
+  const tsx = 'const x = 1\n// see src/View.tsx here\nfunction f() {\nreturn 1\n}\n'
+  assert.equal(String(find(jsx, 'patterns.file-path')?.message).includes('src/App.jsx'), true)
+  assert.equal(String(find(tsx, 'patterns.file-path')?.message).includes('src/View.tsx'), true)
+})
+
 test('library name and type import are not file paths', () => {
   const lib =
     'const x = 1\n// transformers.js resolves the local model path\nfunction f() {\nreturn 1\n}\n'

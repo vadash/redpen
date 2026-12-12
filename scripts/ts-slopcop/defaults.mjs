@@ -41,7 +41,7 @@ export const DEFAULT_CONFIG = {
     },
     'file-path': {
       pattern:
-        '(?<![\\w./-])(?:\\.{1,2}\\/|(?:[\\w.-]+\\/)+[\\w.-]+\\.(?:js|mjs|cjs|jsx|ts|mts|cts|tsx|md|json|css|html))',
+        '(?<![\\w./-])(?:\\.{1,2}\\/|(?:[\\w.-]+\\/)+[\\w.-]+\\.(?:jsx|tsx|js|mjs|cjs|ts|mts|cts|md|json|css|html))',
       flags: 'u',
       level: 'error',
       message: 'file path "{match}" in comment; restate the rule instead',
