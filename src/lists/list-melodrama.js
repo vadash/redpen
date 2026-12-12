@@ -1,5 +1,9 @@
 // @ts-strict
 // Melodrama pack: triple-repeat exclamations and stock formulas. First-hit exceptions cut on first sight.
+// Repeat shapes already repeat in one utterance and stock formulas are
+// unambiguous, so a single use is the habit. Spoken doubles stay
+// repeat-gated because a double reads as natural speech; triples cut at
+// first sight.
 /** @type {string[]} */
 export const MELODRAMA_PATTERNS = [
   String.raw`/\bas\s+[\w'-]+\s+as\s+[\w'-]+(?:\s+[\w'-]+){0,1}(?:,\s+yet\s+|\s+and\s+|,\s+)as\s+[\w'-]+\s+as\s+[\w'-]+(?:\s+[\w'-]+){0,2}\b[^.!?\n…\u0022”»]*/iu`,

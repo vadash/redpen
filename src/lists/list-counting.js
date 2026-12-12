@@ -1,5 +1,8 @@
 // @ts-strict
 // Counting pack: scorekeeping frames from wordlist adjudication
+// `I counted` bundles subject and verb, so a plain entry would strand the
+// counted object. The pattern consumes the clause to force a whole-sentence
+// decision.
 /** @type {string[]} */
 export const COUNTING_PLAIN_WORDS = [
   'keeping score',

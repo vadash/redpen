@@ -2,7 +2,9 @@
 // Body pack: breath, jaw and knuckle tics. First-hit exceptions carry an
 // optional comma/possessive lead, so a comma clause trims cleanly without
 // stranding its possessive. Pinch-bridge and swallow-lump first entries
-// narrow their repeat-gated patterns to slop forms only.
+// narrow their repeat-gated patterns to slop forms only. One beat reads as
+// real, so other tells stay repeat-gated. Include I/my and you/your forms,
+// and make lead subjects optional.
 /** @type {string[]} */
 export const BODY_PATTERNS = [
   String.raw`/\bhitched breath\b/iu`,

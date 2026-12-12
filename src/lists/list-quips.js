@@ -1,5 +1,9 @@
 // @ts-strict
 // Quips pack: contrastive one-liners. First-hit exceptions cut on first sight.
+// Remaining quips stay repeat-gated because one use is a usable dialogue
+// formula; repeats across replies show the habit. Tight-contrast token
+// classes hold word characters, apostrophes and hyphens only; a nested
+// class fails under the `u` flag.
 /** @type {string[]} */
 export const QUIPS_PATTERNS = [
   String.raw`/\bmost\s+(?:(?:people|men|women|guys|girls|folks)\s+(?:wouldn['‘’]t(?:\s+even)?|couldn['‘’]t|can['‘’]t|won['‘’]t|don['‘’]t|didn['‘’]t|never|just|only|aren['‘’]t|are\s+too\s+(?:\w+\s+){1,3}?to)|folks\s+would)\b[^.!?\n…\u0022”»]*/iu`,

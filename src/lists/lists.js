@@ -1,4 +1,6 @@
 // @ts-strict
+// PACKS order is listing order. The tier split, structural gates, settings
+// toggles and export counts all derive from this one registry.
 
 import {
   BODY_FIRST_PATTERNS,
@@ -140,6 +142,7 @@ function regexOf(entry, global = true) {
  * Literal text as a regex fragment: metacharacters escaped, straight and
  * curly apostrophes folded into one class (model output uses typographic
  * apostrophes where the word lists use straight ones).
+ * Slash is escaped too, so fragments survive inside slash-wrapped entries.
  * @param {string} text
  * @returns {string}
  */
@@ -212,6 +215,7 @@ const PACKS = [
  * Built-in entries split by tier, each tagged with its pack. Master switch
  * `useDefaultWords: false` empties every pack; a pack leaves only on
  * explicit `false`, so stored settings keep carried values.
+ * Repeat-tier entries cut only on a prior-reply hit.
  * @param {{ useDefaultWords?: boolean, packClerical?: boolean, packLegal?: boolean, packCounting?: boolean, packQuips?: boolean, packMelodrama?: boolean, packBody?: boolean, packErotica?: boolean }} [settings]
  * @returns {{ first: TieredEntry[], repeat: TieredEntry[] }}
  */
@@ -263,6 +267,7 @@ function structuralPacks(settings = {}) {
 
 /**
  * Built-in words grouped by pack.
+ * `builtinListText` joins these sections flat, so both views cannot drift.
  * @returns {{ title: string, lines: string[] }[]}
  */
 function builtinListSections() {
