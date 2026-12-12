@@ -128,6 +128,65 @@ async function onMessage(id, type, deps) {
 }
 
 /**
+ * Popup body for a message's cuts; shared by the initial open and the
+ * refresh after an ignore edit re-cuts the message.
+ * @param {number} id
+ * @param {{ original: string, spans: import('../core/types.js').Range[], cuts?: import('../core/types.js').Cut[] } | null} record
+ * @param {number} cutCount
+ * @param {Iterable<string>} [ignoredKeys]
+ * @returns {string}
+ */
+function cutsPopupBody(id, record, cutCount, ignoredKeys = []) {
+  if (!record || cutCount === 0)
+    return '<h3>Redpen cuts</h3><p class="redpen-cuts-none">No cuts remain on this message.</p>'
+  return (
+    `<h3>Redpen cut ${cutCount} from this message</h3>` +
+    '<small class="rp-hint" data-redpen-cuts-status hidden></small>' +
+    `<div class="redpen-cuts-text">${cutsBody(record, ignoredKeys, id)}</div>`
+  )
+}
+
+/**
+ * @param {number} id
+ * @param {{ original: string, spans: import('../core/types.js').Range[], cuts?: import('../core/types.js').Cut[] } | null} record
+ * @param {number} cutCount
+ * @param {Iterable<string>} [ignoredKeys]
+ * @returns {string}
+ */
+function cutsPopupHtml(id, record, cutCount, ignoredKeys = []) {
+  return `<div data-redpen-cuts-popup="${id}">${cutsPopupBody(id, record, cutCount, ignoredKeys)}</div>`
+}
+
+/**
+ * Re-render an open cuts popup from the message's current record.
+ * @param {ReturnType<RedpenDeps['context']>} context
+ * @param {Iterable<string>} [ignoredKeys]
+ */
+function refreshCutsPopup(context, ignoredKeys = []) {
+  const root = document.querySelector('[data-redpen-cuts-popup]')
+  if (!(root instanceof HTMLElement)) return
+  const id = Number(root.dataset.redpenCutsPopup)
+  if (!Number.isInteger(id) || id < 0) return
+  const message = context.chat[id]
+  if (!message) return
+  const { record, cutCount } = stateOf(message)
+  root.innerHTML = cutsPopupBody(id, record, cutCount, ignoredKeys)
+}
+
+/**
+ * Mark an open cuts popup as awaiting the re-cut an ignore edit queued.
+ * @param {Element} button
+ */
+function markCutsUpdating(button) {
+  const status = button
+    .closest('[data-redpen-cuts-popup]')
+    ?.querySelector('[data-redpen-cuts-status]')
+  if (!(status instanceof HTMLElement)) return
+  status.textContent = 'Updating cuts…'
+  status.hidden = false
+}
+
+/**
  * @param {number} id
  * @param {RedpenDeps} deps
  */
@@ -143,9 +202,7 @@ async function openCuts(id, deps) {
     const now = deps.context().chat[id]
     return now === message && swipeIndex(now) === swipeAtOpen
   }
-  const html =
-    `<h3>Redpen cut ${cutCount} from this message</h3>` +
-    `<div class="redpen-cuts-text">${cutsBody(record, deps.settings().ignoredKeys ?? [], id)}</div>`
+  const html = cutsPopupHtml(id, record, cutCount, deps.settings().ignoredKeys ?? [])
   const result = await callGenericPopup(html, POPUP_TYPE.TEXT, '', {
     wide: true,
     large: true,
@@ -352,7 +409,9 @@ export {
   finalize,
   onMessage,
   openBuiltinList,
+  markCutsUpdating,
   openCuts,
+  refreshCutsPopup,
   runBatch,
   runRevertAll,
   sweep,

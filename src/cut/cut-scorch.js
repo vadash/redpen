@@ -18,6 +18,7 @@ import { scorchContext } from './cut-scorch-match.js'
 import {
   emptiesOpaque,
   extendCommaClauses,
+  extendPostCommaTails,
   fallenQuoteDecision,
   guardNames,
   guardValues,
@@ -40,14 +41,15 @@ import {
  * @returns {{ removed: Match[], verdict: PartialVerdict }}
  */
 function clauseVerdict(sentence, context, matches) {
-  const verdict = partialVerdict(sentence, context, matches)
+  const widened = extendPostCommaTails(matches, sentence, context)
+  const verdict = partialVerdict(sentence, context, widened)
   if (!verdict.whole || !verdict.dangling || !verdict.commaTrim)
-    return { removed: matches, verdict }
-  const extended = extendCommaClauses(matches, sentence, context)
-  if (!extended.some((match, at) => match.end !== matches[at]?.end))
-    return { removed: matches, verdict }
+    return { removed: widened, verdict }
+  const extended = extendCommaClauses(widened, sentence, context)
+  if (!extended.some((match, at) => match.end !== widened[at]?.end))
+    return { removed: widened, verdict }
   const retried = partialVerdict(sentence, context, extended)
-  return retried.whole ? { removed: matches, verdict } : { removed: extended, verdict: retried }
+  return retried.whole ? { removed: widened, verdict } : { removed: extended, verdict: retried }
 }
 
 /**

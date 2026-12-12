@@ -6,6 +6,7 @@
 const COMPLEMENTS = new Set(['obj', 'ccomp'])
 const REATTACH = new Set(['conj', 'advcl'])
 const CONJUNCTS = new Set(['conj'])
+const AUX_MARK = new Set(['aux', 'mark'])
 
 /**
  * Head index of `t` inside `[lo, hi)`, or -1 when the head is root,
@@ -124,6 +125,30 @@ function deletedCopulaReason(tokens, deleted, lo, hi, excluded) {
       )
         return 'deleted copula of predicate'
     }
+  }
+  return null
+}
+
+/**
+ * Reason to promote when a deleted auxiliary or marker belonged to a
+ * kept head (`wants to dance` minus `to` leaves `wants dance`). Null
+ * when no deleted token in the slice is such a dependent.
+ * @param {Array<{head: number, deprel: string, upos?: string}>} tokens
+ * @param {ReadonlySet<number>} deleted
+ * @param {number} lo
+ * @param {number} hi
+ * @param {ReadonlySet<number>} excluded
+ * @returns {string | null}
+ */
+function deletedAuxMarkReason(tokens, deleted, lo, hi, excluded) {
+  for (let i = lo; i < hi; i++) {
+    const t = tokens[i]
+    if (!deleted.has(i) || excluded.has(i)) continue
+    const base = deprelBase(t)
+    if (!AUX_MARK.has(base)) continue
+    const headIdx = arcHeadAt(t, lo, hi, excluded)
+    if (headIdx < 0 || deleted.has(headIdx)) continue
+    return `deleted ${base} of kept head`
   }
   return null
 }
@@ -262,6 +287,7 @@ function arcRule(tokens, deleted, sliceStart = 0, sliceEnd = tokens.length, excl
     keptArcReason(tokens, deleted, lo, hi, excluded) ??
     deletedSubjectReason(tokens, deleted, lo, hi, excluded) ??
     deletedCopulaReason(tokens, deleted, lo, hi, excluded) ??
+    deletedAuxMarkReason(tokens, deleted, lo, hi, excluded) ??
     strandedParticleReason(tokens, deleted, lo, hi, excluded) ??
     deletedObjectReason(tokens, deleted, lo, hi, excluded)
   return reason ? { promote: true, reason } : { promote: false, reason: '' }

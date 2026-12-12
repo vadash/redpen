@@ -101,6 +101,11 @@
   opacity: 0.68;
 }
 
+.rp-hint--warn {
+  color: var(--rp-accent);
+  opacity: 1;
+}
+
 .rp-tab-list {
   position: sticky;
   top: 0;

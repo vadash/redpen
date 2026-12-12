@@ -100,6 +100,60 @@ function extendCommaClauses(matches, sentence, context) {
   )
 }
 
+const POST_COMMA = /,[ \t]*$/u
+
+/**
+ * Whether deleting `match` strands the post-comma tail it heads.
+ * @param {ScorchContext} context
+ * @param {Sentence} sentence
+ * @param {Match} match
+ * @returns {boolean}
+ */
+function tailArcPromotes(context, sentence, match) {
+  const at = context.sentences.findIndex(
+    (candidate) => sentence.start >= candidate.start && sentence.end <= candidate.end,
+  )
+  if (at < 0) return false
+  const tokens = context.ud?.[at] ?? []
+  if (tokens.length === 0) return false
+  const boundary = context.masked.slice(match.end, sentence.end).search(SEGMENT_BOUNDARY)
+  const boundaryAt = boundary < 0 ? sentence.end : match.end + boundary
+  const lo = tokens.findIndex((token) => token.end > match.start)
+  const hiAt = tokens.findIndex((token) => token.start >= boundaryAt)
+  const hi = hiAt < 0 ? tokens.length : hiAt
+  if (lo < 0 || hi <= lo) return false
+  /** @type {Set<number>} */
+  const deleted = new Set()
+  tokens.forEach((token, index) => {
+    if (token.start < match.end && match.start < token.end) deleted.add(index)
+  })
+  return arcRule(tokens, deleted, lo, hi).promote
+}
+
+/**
+ * Widen a match heading a post-comma tail to the comma and tail end.
+ * @param {Match[]} matches
+ * @param {Sentence} sentence
+ * @param {ScorchContext} context
+ * @returns {Match[]}
+ */
+function extendPostCommaTails(matches, sentence, context) {
+  return matches.map((match) => {
+    const before = context.masked.slice(sentence.start, match.start)
+    if (
+      context.masked[match.start] === ',' ||
+      !POST_COMMA.test(before) ||
+      !tailArcPromotes(context, sentence, match)
+    )
+      return match
+    return {
+      ...match,
+      start: sentence.start + before.lastIndexOf(','),
+      end: Math.max(match.end, trailingClauseEnd(context, sentence, match)),
+    }
+  })
+}
+
 /**
  * @param {ScorchContext} context
  * @param {number} start
@@ -397,6 +451,7 @@ export {
   hudCapped,
   insideRanges,
   extendCommaClauses,
+  extendPostCommaTails,
   partialVerdict,
   piecesIn,
   quoteEndsPunctuation,

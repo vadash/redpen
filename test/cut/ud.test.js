@@ -2,10 +2,12 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 // biome-ignore lint/performance/noNamespaceImport: loadUdParser takes the transformers namespace object
 import * as transformers from '@huggingface/transformers'
+import { DEFAULTS, redpen } from '../../src/cut/cut.js'
 import { configureTransformers } from '../../src/cut/model.js'
 import { arcRule } from '../../src/scorch/ud-arcs.js'
 import { decodeUD } from '../../src/scorch/ud-decode.js'
 import { loadUdParser, prepareChunks, splitWords } from '../../src/scorch/ud.js'
+import { scorer } from '../scorer.js'
 
 configureTransformers(transformers)
 const udParse = await loadUdParser(transformers)
@@ -347,6 +349,8 @@ test('real UD labels drive the stranding branches of arcRule', async () => {
     ['She quietly relied on balance.', ['balance'], 'kept case head deleted'],
     ['She bites her lip with a giggle.', ['giggle'], 'kept case head deleted'],
     ['He filed without looking up.', ['looking'], 'kept mark head deleted'],
+    ['He wants to dance.', ['to'], 'deleted mark of kept head'],
+    ['She could swim.', ['could'], 'deleted aux of kept head'],
   ]
   const parses = await udParse(cases.map(([text]) => text))
   cases.forEach(([text, deleteWords, reason], at) => {
@@ -380,6 +384,23 @@ test('real UD cut of receipt promotes through the read xcomp', async () => {
     promote: true,
     reason: 'deleted object of kept verb',
   })
+})
+
+test('a deleted post-comma participle takes its tail with it', async () => {
+  assert.ok(udParse)
+  const text = 'The request gets processed while she works, filed without looking up.'
+  const result = await redpen(text, scorer([], 0.999, udParse), {
+    ...DEFAULTS,
+    useDefaultWords: false,
+    customWords: 'filed',
+    opaqueTags: [],
+    scorchFallback: 0.35,
+  })
+  assert.equal(result.text, 'The request gets processed while she works.')
+  assert.deepEqual(
+    result.cuts.map((cut) => cut.removed),
+    [', filed without looking up'],
+  )
 })
 
 test('udParse round-trips offsets past an emoji variation selector', async () => {

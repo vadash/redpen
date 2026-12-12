@@ -9,7 +9,7 @@
 /** @typedef {{ index: number, message: ChatMessage }} ChangedMessage */
 /** @typedef {{ context: RedpenDeps['context'], settings: RedpenDeps['settings'], trySave: RedpenDeps['trySave'], reportError: RedpenDeps['reportError'], loadedScorer: RedpenDeps['loadedScorer'], renderMessage: RedpenDeps['renderMessage'], epoch: RedpenDeps, deps: RedpenDeps }} IgnoreLifecycleHost */
 
-import { finalize } from './message-pipeline.js'
+import { finalize, refreshCutsPopup } from './message-pipeline.js'
 import {
   processMessage,
   priorTexts,
@@ -212,6 +212,7 @@ async function drainRecutQueue() {
       'Redpen could not re-cut recent messages.',
     )
   }
+  if (current) refreshCutsPopup(current, host?.settings()?.ignoredKeys ?? [])
   return drainRecutQueue()
 }
 
