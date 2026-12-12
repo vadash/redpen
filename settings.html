@@ -73,37 +73,20 @@
 
           <div class="rp-row">
             <label for="redpen_threshold"><span>Confidence needed to cut</span></label>
-            <small class="rp-hint">Higher cuts less. Recommended 0.94–0.97; below 0.92 often cuts real action and sensory detail — prefer Scorch packs or Tic adoption to cut more. At 0.95, 92% of what it flags is slop; at 0.99, 97% is.</small>
+            <small class="rp-hint">Higher cuts less. Default 0.95.</small>
             <div class="rp-slider-row">
-              <input id="redpen_threshold" type="range" min="0.7" max="0.999" step="0.001" data-redpen="threshold">
+              <input id="redpen_threshold" type="range" min="0.7" max="0.99" step="0.01" data-redpen="threshold">
               <span class="rp-val" data-redpen-value="threshold"></span>
             </div>
           </div>
 
           <div class="rp-row">
             <label for="redpen_budget"><span>Most narration the model may remove</span></label>
-            <small class="rp-hint">Very short replies keep a small minimum allowance, or one slop sentence would always exceed the share.</small>
+            <small class="rp-hint">Safety cap per reply — most replies stop well before it.</small>
             <div class="rp-slider-row">
-              <input id="redpen_budget" type="range" min="5" max="60" step="5" data-redpen="maxCutFraction" data-unit="percent">
+              <input id="redpen_budget" type="range" min="5" max="40" step="5" data-redpen="maxCutFraction" data-unit="percent">
               <span class="rp-val" data-redpen-value="maxCutFraction"></span>
             </div>
-          </div>
-
-          <div class="rp-toggle-grid">
-            <label class="checkbox_label rp-toggle-row">
-              <span class="rp-toggle-icon fa-solid fa-scissors" aria-hidden="true"></span>
-              <span class="rp-toggle-copy">
-                <span class="rp-toggle-title">Remove a sentence when most of it is slop</span>
-              </span>
-              <input type="checkbox" data-redpen="cutSentences">
-            </label>
-            <label class="checkbox_label rp-toggle-row">
-              <span class="rp-toggle-icon fa-solid fa-arrow-right" aria-hidden="true"></span>
-              <span class="rp-toggle-copy">
-                <span class="rp-toggle-title">Trim a slop tail that starts a new clause</span>
-              </span>
-              <input type="checkbox" data-redpen="cutTails">
-            </label>
           </div>
         </section>
       </div>
@@ -120,9 +103,9 @@
 
           <div class="rp-row">
             <label for="redpen_scorch"><span>Scorch fallback</span></label>
-            <small class="rp-hint">When removing the listed words would take this share of a sentence, the whole sentence or quote goes instead.</small>
+            <small class="rp-hint">When listed words reach this share of a sentence, the whole sentence goes instead.</small>
             <div class="rp-slider-row">
-              <input id="redpen_scorch" type="range" min="5" max="90" step="5" data-redpen="scorchFallback" data-unit="percent">
+              <input id="redpen_scorch" type="range" min="5" max="40" step="5" data-redpen="scorchFallback" data-unit="percent">
               <span class="rp-val" data-redpen-value="scorchFallback"></span>
             </div>
           </div>

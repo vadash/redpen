@@ -1032,10 +1032,10 @@ export async function redpen(text, score, settings = DEFAULTS, priors = []) {
 /** @type {Readonly<Settings>} */
 export const DEFAULTS = Object.freeze({
   threshold: 0.95,
-  maxCutFraction: 0.3,
+  maxCutFraction: 0.25,
   cutSentences: true,
   cutTails: true,
-  scorchFallback: 0.35,
+  scorchFallback: 0.25,
   useDefaultWords: true,
   customWords: '',
   ignoredKeys: Object.freeze([]),

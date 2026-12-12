@@ -67,7 +67,12 @@ function settings() {
     current = {}
     store[KEY] = current
   }
-  return applySettings(current, INITIAL)
+  const merged = applySettings(current, INITIAL)
+  // Sentence/tail trimming has no drawer controls: always on, so a
+  // stored opt-out from the old toggles cannot strand the setting.
+  merged.cutSentences = true
+  merged.cutTails = true
+  return merged
 }
 
 let scorer

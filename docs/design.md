@@ -8,7 +8,7 @@ Redpen and Summaryception are separate extensions by the same desk, shown side b
 
 - Reference implementation: `Extension-Summaryception/settings.html` and `style.css` (read-only reference; no Summaryception code is imported or copied verbatim — class names, sizes, and rules below are Redpen's own `rp-` namespace re-derived from the same host variables).
 - Borrowed from Summaryception: the token block derived from `SmartTheme*` variables, the `0.9em` root size, section cards at 7px padding, `0.76em` hints at 0.68 opacity, toggle-row cards (icon | copy | checkbox), slider rows with a value pill, the sticky opaque tab list, the 520px collapse breakpoint, and the drawer-header title pattern (accent icon + bold name).
-- Not borrowed: Summaryception's Off/Easy/Advanced operation-mode system. Redpen has one on/off checkbox and eleven settings; a complexity mode would be machinery with nothing to hide. Tabs carry the navigation instead (below).
+- Not borrowed: Summaryception's Off/Easy/Advanced operation-mode system. Redpen has one on/off checkbox and a handful of settings; a complexity mode would be machinery with nothing to hide. Tabs carry the navigation instead (below).
 
 ## Mode and success
 
@@ -46,7 +46,7 @@ Body colour is `var(--SmartThemeBodyColor, rgb(221,221,221))`. The accent is the
 
 ## Iconography
 
-Font Awesome solid (`fa-solid`) only, accent-coloured, `aria-hidden` — icons decorate text that already says the same thing, so a missing glyph never hides meaning. The drawer header icon is `fa-pen-nib`: the tool Redpen is named for, and the editorial mark a reader links to striking-out text. Scissors remain only on the settings whole-sentence toggle, where cutting is the literal action; the per-message cuts button uses `fa-pen-nib` beside the host pencil edit button, which is accepted.
+Font Awesome solid (`fa-solid`) only, accent-coloured, `aria-hidden` — icons decorate text that already says the same thing, so a missing glyph never hides meaning. The drawer header icon is `fa-pen-nib`: the tool Redpen is named for, and the editorial mark a reader links to striking-out text. The per-message cuts button uses `fa-pen-nib` beside the host pencil edit button, which is accepted.
 
 | Place | Icon |
 |---|---|
@@ -57,7 +57,7 @@ Font Awesome solid (`fa-solid`) only, accent-coloured, `aria-hidden` — icons d
 | Section titles | `fa-microchip`, `fa-fire`, `fa-tags` |
 | Pack sub-header | `fa-list` |
 | Ignore sub-header | `fa-eye-slash` |
-| Toggles | sentences `fa-scissors`, tail `fa-arrow-right`, built-in `fa-book-open`, clerical `fa-file-lines`, legal `fa-gavel`, counting `fa-list-ol`, quips `fa-quote-left`, melodrama `fa-masks-theater`, body `fa-person`, erotica `fa-heart`, opaque tags `fa-shield-halved`, scorch-in-opaque `fa-fire` |
+| Toggles | built-in `fa-book-open`, clerical `fa-file-lines`, legal `fa-gavel`, counting `fa-list-ol`, quips `fa-quote-left`, melodrama `fa-masks-theater`, body `fa-person`, erotica `fa-heart`, opaque tags `fa-shield-halved`, scorch-in-opaque `fa-fire` |
 
 Action buttons (Cut whole chat / Restore / Export debug) deliberately carry **no icons**: `index.js` rewrites their labels (`Restore (n)`, `Cancel` while a batch runs), so an icon span would be destroyed by `textContent` writes or stuck showing a bolt over "Cancel". Their compact text-only row still matches the series button metrics.
 
@@ -75,13 +75,13 @@ Action buttons (Cut whole chat / Restore / Export debug) deliberately carry **no
 
 ## Copy rules
 
-Title + at most one hint sentence per control; the hint carries the fact the title cannot (recommended ranges, measured precision at 0.95/0.99, what changes when a toggle is off). Facts and numbers from the old copy are preserved verbatim where they carry meaning; only connective padding was cut. Section glosses keep the old fieldset legends' qualifiers (`narration only`, `listed words & tropes`) so the model/deterministic split stays stated at the top of each panel. Pack toggles moved their parentheticals into hints (title names the pack, hint names its contents), which is what lets them grid two-across.
+Title + one short hint line per control: direction and default only (e.g. threshold `Higher cuts less. Default 0.95.`). Measured tuning lives in code comments and sweep results, not drawer copy. Section glosses keep the old fieldset legends' qualifiers (`narration only`, `listed words & tropes`) so the model/deterministic split stays stated at the top of each panel. Pack toggles moved their parentheticals into hints (title names the pack, hint names its contents), which is what lets them grid two-across. Sentence/tail trimming (`cutSentences`/`cutTails`) has no controls: always on, forced in `settings()` so a stored opt-out cannot strand it. The two percent sliders share range 5–40% step 5 (defaults 25%); the threshold slider steps 0.01 and displays two decimals.
 
 ## Binding contract (do not rename)
 
 `settings.html` is a fetched template; `mountSettings` in `index.js` binds by hook, and a rename silently unbinds a control:
 
-- `data-redpen="<settings key>"` on every input (`enabled`, `threshold`, `maxCutFraction`, `cutSentences`, `cutTails`, `scorchFallback`, `useDefaultWords`, `packClerical`, `packLegal`, `packCounting`, `packQuips`, `packMelodrama`, `packBody`, `packErotica`, `customWords`, `useDefaultOpaqueTags`, `customOpaqueTags`, `scorchOpaque`), with `data-unit="percent"` on the two percent sliders.
+- `data-redpen="<settings key>"` on every input (`enabled`, `threshold`, `maxCutFraction`, `scorchFallback`, `useDefaultWords`, `packClerical`, `packLegal`, `packCounting`, `packQuips`, `packMelodrama`, `packBody`, `packErotica`, `customWords`, `useDefaultOpaqueTags`, `customOpaqueTags`, `scorchOpaque`), with `data-unit="percent"` on the two percent sliders. `cutSentences`/`cutTails` are deliberately unbound: forced true in `settings()`.
 - `data-redpen-value="<key>"` spans for slider readouts; ids `redpen_threshold`, `redpen_budget`, `redpen_scorch`, `redpen_words`, `redpen_opaque` for the `label for=` pairs.
 - `data-redpen-process`, `data-redpen-restore`, `data-redpen-export`, `data-redpen-status`, `data-redpen-tics`, `data-redpen-viewlist`.
 - Ignore hooks: `data-redpen-ignore-count`, `data-redpen-ignore-input` (id `redpen_ignore_input`), `data-redpen-ignore-add`, `data-redpen-ignore-rows`; rows carry `data-redpen-ignore-remove="<key>"`, popup buttons `data-redpen-ignore-entry="<key>"`.

@@ -55,7 +55,7 @@ function bindSettingInputs(panel, options, deps) {
       if (label)
         label.textContent = percent
           ? `${Math.round(/** @type {number} */ (options[name]) * 100)}%`
-          : Number(options[name]).toFixed(3)
+          : Number(options[name]).toFixed(2)
     }
     if (input.type === 'checkbox') input.checked = /** @type {boolean} */ (options[name])
     else
