@@ -3,143 +3,34 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import process from 'node:process'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { classify } from './check-comments-classify.mjs'
+import { checkLineRules } from './check-comments-lines.mjs'
+import {
+  codeCharCount,
+  commentMaskOf,
+  lineAt,
+  lineStarts,
+  textLines,
+} from './check-comments-text.mjs'
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
 const DEFAULT_DIRS = ['src']
 const DEFAULT_FILES = ['index.js']
 const TOTAL_EXEMPT = new Set(['src/core/types.js', 'src/app/debug-export-types.js'])
-const DIRECTIVE_RE = /@ts-[a-z-]+|biome-ignore(?:-all)?\b/u
-const TAG_RE = /@[A-Za-z][\w-]*(?:\s|$)/u
-const PARAM_RE = /@(?:param|property|arg|argument)\b/u
-const LEADING_STAR_RE = /^\s*\*\s?/u
-const PARAM_DESC_RE = /^@(?:param|property|arg|argument)\b\s*(?:\{[^}]*\}\s*)?(?:\[[^\]]*\]\s*)?/u
-const SPACE_RE = /\s/u
 const GAP_COMMENT_RE = /\/\*[\s\S]*?\*\//gu
 const GAP_LINE_RE = /\/\/[^\n]*/gu
-
-/**
- * @param {string} text
- * @returns {{ line: number, value: string }[]}
- */
-function textLines(text) {
-  const out = []
-  const parts = text.split('\n')
-  for (let i = 0; i < parts.length; i++) out.push({ line: i + 1, value: parts[i] ?? '' })
-  return out
-}
-
-/**
- * @param {string} text
- * @returns {number[]}
- */
-function lineStarts(text) {
-  const starts = [0]
-  for (let i = 0; i < text.length; i++) {
-    if (text[i] === '\n') starts.push(i + 1)
-  }
-  return starts
-}
-
-/**
- * @param {number[]} starts
- * @param {number} offset
- * @returns {number}
- */
-function lineAt(starts, offset) {
-  let lo = 0
-  let hi = starts.length - 1
-  while (lo < hi) {
-    const mid = Math.floor((lo + hi + 1) / 2)
-    if ((starts[mid] ?? 0) <= offset) lo = mid
-    else hi = mid - 1
-  }
-  return lo + 1
-}
-
-/**
- * @param {string} trimmed
- * @returns {number} net bracket depth change
- */
-function depthDelta(trimmed) {
-  let delta = 0
-  for (const ch of trimmed) {
-    if (ch === '{' || ch === '[' || ch === '(') delta++
-    else if (ch === '}' || ch === ']' || ch === ')') delta--
-  }
-  return delta
-}
-
-/**
- * @param {string} line
- * @returns {number}
- */
-function paramProse(line) {
-  const at = line.search(PARAM_RE)
-  if (at < 0) return 0
-  const desc = line.slice(at).replace(PARAM_DESC_RE, '').trim()
-  return desc.length
-}
-
-/**
- * @param {string} raw
- * @param {number} chars
- * @returns {{ kind: 'directive' | 'pure-type' | 'prose', prose: number, chars: number }}
- */
-function classifyBlock(raw, chars) {
-  const body = raw.slice(2, raw.endsWith('*/') ? -2 : undefined)
-  if (DIRECTIVE_RE.test(body)) return { kind: 'directive', prose: 0, chars }
-  const lines = body.split('\n').map((l) => l.replace(LEADING_STAR_RE, ''))
-  let depth = 0
-  let pure = true
-  let prose = 0
-  for (const line of lines) {
-    const trimmed = line.trim()
-    if (trimmed === '') continue
-    if (depth > 0) {
-      depth += depthDelta(trimmed)
-      continue
-    }
-    if (!TAG_RE.test(line)) {
-      pure = false
-      prose += trimmed.length
-      continue
-    }
-    prose += paramProse(line)
-    depth += depthDelta(trimmed)
-  }
-  const isPure = pure && prose === 0
-  return { kind: isPure ? 'pure-type' : 'prose', prose: isPure ? 0 : prose, chars }
-}
-
-/**
- * @param {Record<string, unknown>} comment
- * @param {string} text
- * @returns {{ kind: 'directive' | 'pure-type' | 'prose', prose: number, chars: number }}
- */
-function classify(comment, text) {
-  const raw = text.slice(comment.start, comment.end)
-  const chars = raw.length
-  let body = raw
-  if (raw.startsWith('//')) body = raw.slice(2)
-  else if (raw.startsWith('/*')) body = raw.slice(2, raw.endsWith('*/') ? -2 : undefined)
-  if (DIRECTIVE_RE.test(body)) return { kind: 'directive', prose: 0, chars }
-  if (!raw.startsWith('/*')) return { kind: 'prose', prose: body.trim().length, chars }
-  return classifyBlock(raw, chars)
-}
 
 /**
  * @param {unknown} node
  * @returns {boolean}
  */
 function isFunctionNode(node) {
+  if (!node || typeof node !== 'object') return false
+  const { type } = /** @type {{ type?: unknown }} */ (node)
   return (
-    typeof node === 'object' &&
-    node !== null &&
-    /** @type {{ type?: string }} */ (
-      node.type === 'FunctionDeclaration' ||
-        /** @type {{ type?: string }} */ (node).type === 'FunctionExpression' ||
-        /** @type {{ type?: string }} */ (node).type === 'ArrowFunctionExpression'
-    )
+    type === 'FunctionDeclaration' ||
+    type === 'FunctionExpression' ||
+    type === 'ArrowFunctionExpression'
   )
 }
 
@@ -160,12 +51,35 @@ function collectExport(anyNode, targets) {
       fn: dType === 'FunctionDeclaration' ? d : null,
     })
   } else if (dType === 'VariableDeclaration') {
-    for (const dec of /** @type {Record<string, unknown>[]} */ (d.declarations ?? [])) {
-      if (isFunctionNode(dec.init))
-        targets.push({ start: anyNode.start, end: anyNode.end, fn: dec.init })
-    }
+    collectVarDecl(d, anyNode.start, anyNode.end, targets)
   } else {
     collectTargets(decl, targets)
+  }
+}
+
+/**
+ * @param {Record<string, unknown>} anyNode
+ * @param {Record<string, unknown>[]} targets
+ * @returns {void}
+ */
+function collectMethod(anyNode, targets) {
+  const value = /** @type {Record<string, unknown>} */ (anyNode.value)
+  const kind = typeof anyNode.kind === 'string' ? anyNode.kind : 'method'
+  const isAccessor = kind === 'get' || kind === 'set'
+  const start = /** @type {number} */ (anyNode.start ?? value.start)
+  targets.push({ start, end: anyNode.end, fn: value, accessor: isAccessor })
+}
+
+/**
+ * @param {Record<string, unknown>} holder
+ * @param {unknown} start
+ * @param {unknown} end
+ * @param {Record<string, unknown>[]} targets
+ * @returns {void}
+ */
+function collectVarDecl(holder, start, end, targets) {
+  for (const dec of /** @type {Record<string, unknown>[]} */ (holder.declarations ?? [])) {
+    if (isFunctionNode(dec.init)) targets.push({ start, end, fn: dec.init })
   }
 }
 
@@ -206,39 +120,16 @@ function collectDirect(anyNode, targets) {
 }
 
 /**
- * @param {Record<string, unknown>} anyNode
- * @param {Record<string, unknown>[]} targets
- * @returns {void}
- */
-function collectMethod(anyNode, targets) {
-  const value = /** @type {Record<string, unknown>} */ (anyNode.value)
-  const key = /** @type {Record<string, unknown>} */ (anyNode.key)
-  const kind = typeof anyNode.kind === 'string' ? anyNode.kind : 'method'
-  const isAccessor = kind === 'get' || kind === 'set'
-  const start = isAccessor ? (anyNode.start ?? value.start) : (key.start ?? anyNode.start)
-  targets.push({ start, end: anyNode.end, fn: value, accessor: isAccessor })
-}
-
-/**
- * @param {Record<string, unknown>} holder
- * @param {unknown} start
- * @param {unknown} end
- * @param {Record<string, unknown>[]} targets
- * @returns {void}
- */
-function collectVarDecl(holder, start, end, targets) {
-  for (const dec of /** @type {Record<string, unknown>[]} */ (holder.declarations ?? [])) {
-    if (isFunctionNode(dec.init)) targets.push({ start, end, fn: dec.init })
-  }
-}
-
-/**
  * @param {unknown} node
  * @param {Record<string, unknown>[]} targets
  * @returns {void}
  */
 function collectTargets(node, targets) {
   if (!node || typeof node !== 'object') return
+  if (Array.isArray(node)) {
+    for (const item of node) collectTargets(item, targets)
+    return
+  }
   const anyNode = /** @type {Record<string, unknown>} */ (node)
   if (collectDirect(anyNode, targets)) return
   for (const value of Object.values(anyNode)) {
@@ -258,7 +149,10 @@ function collectTargets(node, targets) {
  */
 function isAttached(text, a, b) {
   if (!a || !b) return false
-  const gap = text.slice(/** @type {number} */ (a.end), /** @type {number} */ (b.start))
+  const gap = text.slice(
+    /** @type {number} */ (a.end),
+    /** @type {number} */ (/** @type {{ start?: unknown }} */ (b).start),
+  )
   const rest = gap.replace(GAP_COMMENT_RE, '').replace(GAP_LINE_RE, '')
   return rest.trim() === ''
 }
@@ -269,8 +163,9 @@ function isAttached(text, a, b) {
  * @returns {Record<string, unknown> | null}
  */
 function nextTarget(targets, c) {
+  const end = /** @type {number} */ (c.end)
   for (const t of targets) {
-    if (/** @type {number} */ (t.start) > /** @type {number} */ (c.end)) return t
+    if (/** @type {number} */ (t.start) > end) return t
   }
   return null
 }
@@ -310,7 +205,7 @@ function placeComment(c, firstStart, line, targets, text, violations) {
   }
   const next = nextTarget(targets, c)
   if (next && isAttached(text, c, next)) {
-    addHeaderProse(next, info.prose, line, start, violations)
+    addHeaderProse(next, info.prose, line)
     return { total: info.prose, fileHeaderProse: 0, fileHeaderLine: line, counted: false }
   }
   violations.push({
@@ -328,235 +223,11 @@ function placeComment(c, firstStart, line, targets, text, violations) {
  * @param {Record<string, unknown>} next
  * @param {number} prose
  * @param {number} line
- * @param {number} offset
- * @param {Array<Record<string, unknown>>} violations
  * @returns {void}
  */
-function addHeaderProse(next, prose, line, offset, violations) {
-  const sum = /** @type {number} */ (next._header ?? 0) + prose
-  next._header = sum
+function addHeaderProse(next, prose, line) {
+  next._header = /** @type {number} */ (next._header ?? 0) + prose
   next._headerLine = next._headerLine ?? line
-  if (sum > 300) {
-    violations.push({
-      line: /** @type {number} */ (next._headerLine),
-      kind: 'function-header',
-      measured: sum,
-      cap: 300,
-      message: `function header prose ${sum} chars exceeds 300; shorten or trim the description`,
-      offset,
-    })
-  }
-}
-
-/**
- * @param {Record<string, unknown>[]} comments
- * @param {number[]} starts
- * @param {string} text
- * @returns {Uint8Array}
- */
-function commentMaskOf(comments, starts, text) {
-  void starts
-  const mask = new Uint8Array(text.length)
-  for (const c of comments) {
-    for (let i = /** @type {number} */ (c.start); i < /** @type {number} */ (c.end); i++)
-      mask[i] = 1
-  }
-  return mask
-}
-
-/**
- * @param {string} text
- * @param {Uint8Array} mask
- * @returns {number}
- */
-function codeCharCount(text, mask) {
-  let count = 0
-  for (let i = 0; i < text.length; i++) {
-    if (mask[i]) continue
-    if (!SPACE_RE.test(text[i] ?? '')) count++
-  }
-  return count
-}
-
-/**
- * @param {number} ln
- * @param {number[]} starts
- * @param {string} text
- * @param {Uint8Array} mask
- * @returns {string}
- */
-function codeOfLine(ln, starts, text, mask) {
-  let out = ''
-  const from = starts[ln - 1] ?? 0
-  const to = (starts[ln] ?? text.length + 1) - 1
-  for (let i = from; i < to && i < text.length; i++) {
-    if (!mask[i]) out += text[i]
-  }
-  return out
-}
-
-/**
- * @param {unknown} node
- * @param {number[]} starts
- * @param {string} text
- * @param {Uint8Array} mask
- * @param {Set<number>} firstBraceOnly
- * @param {Set<number>} lastBraceStart
- * @param {Set<number>} templateCont
- * @returns {void}
- */
-function walkBracesInto(node, starts, text, mask, firstBraceOnly, lastBraceStart, templateCont) {
-  if (!node || typeof node !== 'object') return
-  if (Array.isArray(node)) {
-    for (const item of node)
-      walkBracesInto(item, starts, text, mask, firstBraceOnly, lastBraceStart, templateCont)
-    return
-  }
-  const anyNode = /** @type {Record<string, unknown>} */ (node)
-  const type = typeof anyNode.type === 'string' ? anyNode.type : ''
-  const loc = /** @type {{ start: { line: number }, end: { line: number } } | undefined} */ (
-    anyNode.loc
-  )
-  if (
-    loc &&
-    (type === 'BlockStatement' ||
-      type === 'ObjectExpression' ||
-      type === 'ClassBody' ||
-      type === 'SwitchStatement')
-  ) {
-    if (codeOfLine(loc.start.line, starts, text, mask).trim() === '{')
-      firstBraceOnly.add(loc.start.line)
-    if (codeOfLine(loc.end.line, starts, text, mask).trim().startsWith('}'))
-      lastBraceStart.add(loc.end.line)
-  }
-  if (loc && type === 'TemplateLiteral') {
-    for (let ln = loc.start.line + 1; ln <= loc.end.line; ln++) templateCont.add(ln)
-  }
-  for (const value of Object.values(anyNode)) {
-    walkBracesInto(value, starts, text, mask, firstBraceOnly, lastBraceStart, templateCont)
-  }
-}
-
-/**
- * @param {number} ln
- * @param {{ line: number, value: string }[]} lines
- * @param {number[]} starts
- * @param {string} text
- * @param {Uint8Array} mask
- * @param {Set<number>} firstBraceOnly
- * @param {Set<number>} lastBraceStart
- * @param {Set<number>} templateCont
- * @returns {boolean}
- */
-function isFreeLine(ln, lines, starts, text, mask, firstBraceOnly, lastBraceStart, templateCont) {
-  const raw = lines[ln - 1]?.value ?? ''
-  if (raw.trim() === '') return true
-  if (codeOfLine(ln, starts, text, mask).trim() === '') return true
-  if (firstBraceOnly.has(ln) || lastBraceStart.has(ln) || templateCont.has(ln)) return true
-  return false
-}
-
-/**
- * @param {unknown} node
- * @param {boolean} accessor
- * @param {Array<Record<string, unknown>>} functions
- * @returns {void}
- */
-function gatherInto(node, accessor, functions) {
-  if (!node || typeof node !== 'object') return
-  if (Array.isArray(node)) {
-    for (const item of node) gatherInto(item, accessor, functions)
-    return
-  }
-  const anyNode = /** @type {Record<string, unknown>} */ (node)
-  const type = typeof anyNode.type === 'string' ? anyNode.type : ''
-  const isFn =
-    type === 'FunctionDeclaration' ||
-    type === 'FunctionExpression' ||
-    type === 'ArrowFunctionExpression'
-  let nextAccessor = accessor
-  if (type === 'MethodDefinition' || type === 'Property') {
-    const kind = typeof anyNode.kind === 'string' ? anyNode.kind : ''
-    nextAccessor = kind === 'get' || kind === 'set'
-  }
-  if (isFn && !nextAccessor) functions.push(anyNode)
-  for (const value of Object.values(anyNode)) gatherInto(value, nextAccessor, functions)
-}
-
-/**
- * @param {Record<string, unknown>} fn
- * @param {Record<string, unknown>[]} classified
- * @param {string} text
- * @param {Record<string, unknown>[]} targets
- * @returns {boolean}
- */
-function fnSuppressed(fn, classified, text, targets) {
-  for (const c of classified) {
-    const info = /** @type {{ kind: string }} */ (c.info)
-    if (info.kind !== 'directive') continue
-    const raw = text.slice(/** @type {number} */ (c.start), /** @type {number} */ (c.end))
-    if (!raw.includes('biome-ignore-all') && !raw.includes('noExcessiveLinesPerFunction')) continue
-    const hit = nextTarget(targets, c)
-    if (!hit || !isAttached(text, c, hit)) continue
-    if (suppressionHits(hit, fn)) return true
-  }
-  return false
-}
-
-/**
- * @param {Record<string, unknown>} hit
- * @param {Record<string, unknown>} fn
- * @returns {boolean}
- */
-function suppressionHits(hit, fn) {
-  if (hit.fn === fn) return true
-  const fnStart = /** @type {number} */ (fn.start ?? 0)
-  const fnEnd = /** @type {number} */ (fn.end ?? 0)
-  if (/** @type {number} */ (hit.start) <= fnStart && fnEnd <= /** @type {number} */ (hit.end))
-    return true
-  if (hit.fn && typeof hit.fn === 'object') {
-    const hf = /** @type {Record<string, unknown>} */ (hit.fn)
-    if ((hf.start ?? 0) <= fnStart && fnEnd <= (hf.end ?? 0)) return true
-  }
-  return false
-}
-
-/**
- * @param {Record<string, unknown>} fn
- * @param {number[]} starts
- * @param {string} text
- * @param {Uint8Array} mask
- * @param {{ line: number, value: string }[]} lines
- * @param {Set<number>} firstBraceOnly
- * @param {Set<number>} lastBraceStart
- * @param {Set<number>} templateCont
- * @returns {{ count: number, first: number } | null}
- */
-function countFnLines(fn, starts, text, mask, lines, firstBraceOnly, lastBraceStart, templateCont) {
-  const body = /** @type {Record<string, unknown>} */ (fn.body)
-  if (!body) return null
-  const bodyType = typeof body.type === 'string' ? body.type : ''
-  const loc = /** @type {{ start: { line: number }, end: { line: number } } | undefined} */ (fn.loc)
-  const bodyLoc = /** @type {{ start: { line: number }, end: { line: number } } | undefined} */ (
-    body.loc
-  )
-  if (!loc || !bodyLoc) return null
-  let count = 0
-  let first = loc.start.line
-  if (bodyType === 'BlockStatement') {
-    for (let ln = loc.start.line + 1; ln < bodyLoc.end.line; ln++) {
-      if (!isFreeLine(ln, lines, starts, text, mask, firstBraceOnly, lastBraceStart, templateCont))
-        count++
-    }
-    first = loc.start.line
-  } else {
-    for (let ln = bodyLoc.start.line; ln < bodyLoc.end.line; ln++) {
-      if (!isFreeLine(ln, lines, starts, text, mask, firstBraceOnly, lastBraceStart, templateCont))
-        count++
-    }
-    first = bodyLoc.start.line
-  }
-  return { count, first }
 }
 
 /**
@@ -581,6 +252,19 @@ function placeAll(classified, firstStart, starts, targets, text, violations) {
     if (placed.counted && !counted) {
       ;({ fileHeaderLine } = placed)
       counted = true
+    }
+  }
+  for (const t of targets) {
+    const sum = /** @type {number} */ (t._header ?? 0)
+    if (sum > 300) {
+      violations.push({
+        line: /** @type {number} */ (t._headerLine ?? 1),
+        kind: 'function-header',
+        measured: sum,
+        cap: 300,
+        message: `function header prose ${sum} chars exceeds 300; shorten or trim the description`,
+        offset: /** @type {number} */ (t.start ?? 0),
+      })
     }
   }
   return { total, fileHeaderProse, fileHeaderLine, counted }
@@ -609,64 +293,14 @@ function checkTotal(normalized, total, codeChars, violations) {
 }
 
 /**
- * @param {Record<string, unknown>} fn
- * @param {number[]} starts
- * @param {string} text
- * @param {Uint8Array} mask
- * @param {{ line: number, value: string }[]} lines
- * @param {Set<number>} firstBraceOnly
- * @param {Set<number>} lastBraceStart
- * @param {Set<number>} templateCont
- * @param {Record<string, unknown>[]} classified
- * @param {Record<string, unknown>[]} targets
- * @param {Array<Record<string, unknown>>} violations
- * @returns {void}
- */
-function checkOneFunction(
-  fn,
-  starts,
-  text,
-  mask,
-  lines,
-  firstBraceOnly,
-  lastBraceStart,
-  templateCont,
-  classified,
-  targets,
-  violations,
-) {
-  const countedFn = countFnLines(
-    fn,
-    starts,
-    text,
-    mask,
-    lines,
-    firstBraceOnly,
-    lastBraceStart,
-    templateCont,
-  )
-  if (!countedFn) return
-  if (countedFn.count > 100 && !fnSuppressed(fn, classified, text, targets)) {
-    violations.push({
-      line: countedFn.first,
-      kind: 'lines-per-function',
-      measured: countedFn.count,
-      cap: 100,
-      message: `function has ${countedFn.count} counted lines exceeding 100; split the function`,
-      offset: /** @type {number} */ (fn.start ?? 0),
-    })
-  }
-}
-
-/**
  * @param {string} text
  * @param {string} relPath
  * @returns {Array<Record<string, unknown>>}
  */
-function checkTextImpl(text, relPath) {
+function checkText(text, relPath) {
   const normalized = relPath.split(sep).join('/')
-  /** @type {Record<string, unknown>[]} */
-  const comments = []
+  /** @type {import('acorn').Comment[]} */
+  const rawComments = []
   let ast
   try {
     ast = parse(text, {
@@ -674,20 +308,25 @@ function checkTextImpl(text, relPath) {
       sourceType: 'module',
       locations: true,
       ranges: true,
-      onComment: comments,
+      onComment: rawComments,
     })
   } catch {
     return [
       { line: 1, kind: 'placement', measured: 0, cap: 0, message: 'unparseable file', offset: 0 },
     ]
   }
-  comments.sort((a, b) => (a.start ?? 0) - (b.start ?? 0))
+  const comments = /** @type {Record<string, unknown>[]} */ (/** @type {unknown} */ (rawComments))
+  comments.sort(
+    (a, b) => /** @type {number} */ (a.start ?? 0) - /** @type {number} */ (b.start ?? 0),
+  )
   const starts = lineStarts(text)
   const lines = textLines(text)
   /** @type {Record<string, unknown>[]} */
   const targets = []
   collectTargets(/** @type {Record<string, unknown>} */ (ast), targets)
-  targets.sort((a, b) => (a.start ?? 0) - (b.start ?? 0))
+  targets.sort(
+    (a, b) => /** @type {number} */ (a.start ?? 0) - /** @type {number} */ (b.start ?? 0),
+  )
   const firstStatement = /** @type {Record<string, unknown>} */ (ast.body?.[0] ?? {})
   const firstStart = typeof firstStatement.start === 'number' ? firstStatement.start : text.length
   const classified = comments.map((c) => ({ ...c, info: classify(c, text) }))
@@ -706,49 +345,20 @@ function checkTextImpl(text, relPath) {
       offset: 0,
     })
   }
-  const mask = commentMaskOf(comments, starts, text)
+  const mask = commentMaskOf(text, comments)
   checkTotal(normalized, total, codeCharCount(text, mask), violations)
-  const firstBraceOnly = new Set()
-  const lastBraceStart = new Set()
-  const templateCont = new Set()
-  walkBracesInto(ast, starts, text, mask, firstBraceOnly, lastBraceStart, templateCont)
-  /** @type {Array<Record<string, unknown>>} */
-  const functions = []
-  gatherInto(ast, false, functions)
-  for (const fn of functions) {
-    checkOneFunction(
-      fn,
-      starts,
-      text,
-      mask,
-      lines,
-      firstBraceOnly,
-      lastBraceStart,
-      templateCont,
-      classified,
-      targets,
-      violations,
-    )
-  }
-  const isLists = normalized.startsWith('src/lists/')
-  if (!isLists) {
-    let count = 0
-    for (const { line } of lines) {
-      if (isFreeLine(line, lines, starts, text, mask, firstBraceOnly, lastBraceStart, templateCont))
-        continue
-      count++
-    }
-    if (count > 1500 && !suppressFileLines) {
-      violations.push({
-        line: 1,
-        kind: 'lines-per-file',
-        measured: count,
-        cap: 1500,
-        message: `file has ${count} counted lines exceeding 1500; split the file`,
-        offset: 0,
-      })
-    }
-  }
+  checkLineRules(
+    ast,
+    starts,
+    text,
+    mask,
+    lines,
+    normalized,
+    suppressFileLines,
+    violations,
+    classified,
+    targets,
+  )
   violations.sort((a, b) => {
     const ao = /** @type {number} */ (a.offset ?? a.line ?? 0)
     const bo = /** @type {number} */ (b.offset ?? b.line ?? 0)
@@ -798,13 +408,29 @@ function resolveFiles(args) {
     try {
       st = statSync(full)
     } catch {
-      out.push(arg)
+      out.push(arg.split(sep).join('/'))
       continue
     }
     if (st.isDirectory()) pushDir(full)
     else out.push(relative(ROOT, full).split(sep).join('/'))
   }
   return out.sort()
+}
+
+/**
+ * @param {string} rel
+ * @returns {{ line: number, kind: string, measured: number, cap: number, message: string, offset: number, file: string }}
+ */
+function readViolation(rel) {
+  return {
+    line: 1,
+    kind: 'read',
+    measured: 0,
+    cap: 0,
+    message: `cannot read ${rel}`,
+    offset: 0,
+    file: rel,
+  }
 }
 
 /**
@@ -821,11 +447,13 @@ function main() {
     let text
     try {
       text = readFileSync(full, 'utf8')
-    } catch {
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err)
+      all.push({ ...readViolation(rel), message: `cannot read ${rel}: ${message}` })
       continue
     }
     checked++
-    for (const v of checkTextImpl(text, rel)) all.push({ ...v, file: rel })
+    for (const v of checkText(text, rel)) all.push({ ...v, file: rel })
   }
   all.sort((a, b) => {
     const fa = String(a.file)
@@ -847,7 +475,4 @@ function main() {
 const isMain = process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href
 if (isMain) main()
 
-/** @param {string} _text @param {string} _relPath @returns {Array<Record<string, unknown>>} */
-export function checkText(_text, _relPath) {
-  return checkTextImpl(_text, _relPath)
-}
+export { checkText }

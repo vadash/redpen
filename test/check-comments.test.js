@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { test } from 'node:test'
 import { checkText } from '../scripts/check-comments.mjs'
+import process from 'node:process'
 
 const find = (text, path, kind) => checkText(text, path).find((v) => v.kind === kind)
 const has = (text, path, kind) => find(text, path, kind) !== undefined
 const body = (n) => Array.from({ length: n }, (_, i) => `f(${i})`).join('\n')
 const fnText = (n) => `function f() {\n${body(n)}\n}\n`
 const bigCode = (chars) => `const s='${'a'.repeat(chars - 9)}'\n`
+const MISSING_FILE_RE = /does-not-exist\.js/u
 
 test('worked example: codeChars 7000 allowance 2250, counted 2300 fails', () => {
   const v = find(`// ${'a'.repeat(2300)}\n${bigCode(7000)}`, 'src/x.js', 'total')
@@ -85,7 +88,7 @@ test('file header prose 400 passes, 401 fails', () => {
 test('@param description in mixed JSDoc counts as function header prose', () => {
   const text = `const x = 1\n/**\n * @param {string} name ${'a'.repeat(301)}\n */\nfunction f() {\nreturn 1\n}\n`
   const v = find(text, 'src/x.js', 'function-header')
-  assert.equal(v?.measured, 306)
+  assert.equal(v?.measured, 301)
   assert.equal(v?.cap, 300)
 })
 
@@ -165,6 +168,72 @@ test('naming directive suppresses the file line rule', () => {
   const big = `${Array.from({ length: 1501 }, (_, i) => `const a${i} = ${i}`).join('\n')}\n`
   const head = '// biome-ignore-all noExcessiveLinesPerFile\n'
   assert.equal(find(head + big, 'src/big.js', 'lines-per-file'), undefined)
+})
+
+test('@returns description counts as function header prose', () => {
+  const text = `const x = 1\n/**\n * @returns {string} ${'a'.repeat(301)}\n */\nfunction f() {\nreturn 1\n}\n`
+  const v = find(text, 'src/x.js', 'function-header')
+  assert.equal(v?.measured, 301)
+  assert.equal(v?.cap, 300)
+})
+
+test('@returns with type only is pure-type', () => {
+  const text = 'const x = 1\n/** @returns {string} */\nconst y = 2\n'
+  assert.deepEqual(checkText(text, 'src/x.js'), [])
+})
+
+test('@template description counts as prose', () => {
+  const text = `const x = 1\n/**\n * @template ${'a'.repeat(301)}\n */\nfunction f() {\nreturn 1\n}\n`
+  const v = find(text, 'src/x.js', 'function-header')
+  assert.equal(v?.measured, 301)
+})
+
+test('multiline signature: 3-line signature plus 98 body lines passes', () => {
+  const text = `function f(\n  a,\n  b\n) {\n${body(98)}\n}\n`
+  assert.equal(find(text, 'src/x.js', 'lines-per-function'), undefined)
+})
+
+test('multiline signature: 3-line signature plus 101 body lines fails', () => {
+  const text = `function f(\n  a,\n  b\n) {\n${body(101)}\n}\n`
+  const v = find(text, 'src/x.js', 'lines-per-function')
+  assert.equal(v?.measured, 101)
+  assert.equal(v?.cap, 100)
+})
+
+test('prose above static async generator method attaches', () => {
+  const text = 'class A {\n// explains gen\nstatic async *gen() {\nreturn 1\n}\n}\n'
+  assert.equal(has(text, 'src/x.js', 'placement'), false)
+})
+
+test('prose above object async method attaches', () => {
+  const text = 'const o = {\n// explains m\nasync m() {\nreturn 1\n},\n}\n'
+  assert.equal(has(text, 'src/x.js', 'placement'), false)
+})
+
+test('plain function nested in a getter is not exempt', () => {
+  const text = `const o = {\nget x() {\nfunction inner() {\n${body(101)}\n}\nreturn inner\n},\n}\n`
+  const v = find(text, 'src/x.js', 'lines-per-function')
+  assert.equal(v?.measured, 101)
+})
+
+test('stacked header comments crossing 300 emit one violation', () => {
+  const text = `const x = 1\n// ${'a'.repeat(200)}\n// ${'b'.repeat(200)}\n// ${'c'.repeat(200)}\nfunction f() {\nreturn 1\n}\n`
+  const headers = checkText(text, 'src/x.js').filter((v) => v.kind === 'function-header')
+  assert.equal(headers.length, 1)
+  assert.equal(headers[0]?.measured, 600)
+  assert.equal(headers[0]?.cap, 300)
+})
+
+test('CLI exits 1 for a missing listed file', () => {
+  const result = spawnSync(
+    process.execPath,
+    ['scripts/check-comments.mjs', 'src/does-not-exist.js'],
+    {
+      encoding: 'utf8',
+    },
+  )
+  assert.equal(result.status, 1)
+  assert.match(result.stdout + result.stderr, MISSING_FILE_RE)
 })
 
 test('lists files are exempt from the file line rule only', () => {
