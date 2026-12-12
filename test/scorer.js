@@ -339,8 +339,8 @@ async function fakeUdTokens(text) {
     }
     if (segment.copAt >= 0 && segment.copAt !== segHead) attach(segment.copAt, segHead, 'cop')
     let currentVerb = -1
-    let pendingPrep = -1
-    let pendingPrepHead = -1
+    /** @type {Array<{ at: number, head: number }>} */
+    const pendingPreps = []
     let lastNominal = -1
     let subjectDone = false
     let seenVerb = false
@@ -377,17 +377,13 @@ async function fakeUdTokens(text) {
           attach(member.at, headToken.at, rel)
         }
         if (headToken.at === segHead || headToken.at === rootAt) {
-          if (pendingPrep >= 0) {
-            attach(pendingPrep, headToken.at, 'case')
-            pendingPrep = -1
-            pendingPrepHead = -1
-          }
+          for (const prep of pendingPreps) attach(prep.at, headToken.at, 'case')
+          pendingPreps.length = 0
           // clause or sentence head, already attached
-        } else if (pendingPrep >= 0) {
-          attach(headToken.at, pendingPrepHead >= 0 ? pendingPrepHead : pendingPrep, 'obl')
-          attach(pendingPrep, headToken.at, 'case')
-          pendingPrep = -1
-          pendingPrepHead = -1
+        } else if (pendingPreps.length > 0) {
+          attach(headToken.at, pendingPreps[0].head, 'obl')
+          for (const prep of pendingPreps) attach(prep.at, headToken.at, 'case')
+          pendingPreps.length = 0
         } else if (!seenVerb && segVerb >= 0 && !subjectDone) {
           const ahead = list
             .slice(runHeadPos + 1)
@@ -461,9 +457,7 @@ async function fakeUdTokens(text) {
         if (segHead >= 0) prepHead = segHead
         if (lastNominal >= 0) prepHead = lastNominal
         if (currentVerb >= 0) prepHead = currentVerb
-        if (pendingPrep >= 0) attach(pendingPrep, prepHead, 'case')
-        pendingPrep = token.at
-        pendingPrepHead = prepHead
+        pendingPreps.push({ at: token.at, head: prepHead })
         continue
       }
       if (lower === 'to' && token.upos === 'PART') {
@@ -477,8 +471,7 @@ async function fakeUdTokens(text) {
       if (currentVerb >= 0) verbTarget = currentVerb
       attach(token.at, verbTarget, token.upos === 'ADJ' && currentVerb < 0 ? 'amod' : 'advmod')
     }
-    if (pendingPrep >= 0)
-      attach(pendingPrep, pendingPrepHead >= 0 ? pendingPrepHead : rootAt, 'case')
+    for (const prep of pendingPreps) attach(prep.at, prep.head, 'case')
   }
 
   return tokens.map((token) => ({
