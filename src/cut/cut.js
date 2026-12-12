@@ -113,7 +113,7 @@ function configOf(settings) {
 }
 
 /**
- * Model entries come first. Scorch spans split at model-removal seams so a partial match cannot wrap across a dropped range and overlap its model entry, and a promoted `whole` span splits the same way so the enclosed model cut keeps its entry.
+ * Model entries come first. Scorch spans split at model-removal seams so a partial match cannot wrap across a dropped range and overlap its model entry, and a promoted `whole` span splits the same way so the enclosed model cut keeps its entry. A seam piece with no word outside markup drops, though its tag bytes pass `HAS_WORD`.
  * @param {string} text
  * @param {ModelDecision[]} model
  * @param {Cut[]} scorchCuts

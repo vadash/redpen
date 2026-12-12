@@ -52,7 +52,7 @@ const LANES = Object.freeze({
 })
 /**
  * Parse markup into lane views.
- * Block and opaque tags end sentences in both masked views, break at the first byte so a trailing Scorch pattern cannot consume blanked tag bytes to the far edge. Raw blocks also end sentences. Technical tags stay out of the scorch lane always.
+ * Block and opaque tags end sentences in both masked views, break at the first byte so a scorch pattern cannot eat blanked tag bytes. Raw blocks also end sentences. The model lane never reads opaque content; the scorch lane reads it unless `scorchOpaque` is off. Technical tags stay out. Views build lazily.
  * @param {string} text
  * @param {MarkupOptions} [options]
  * @returns {ParsedMarkup}

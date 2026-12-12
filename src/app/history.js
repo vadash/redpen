@@ -213,9 +213,10 @@ function recutTargetAt(chat, index, changed, restored) {
 }
 
 /**
- * Newest recorded targets after an ignore edit, newest first, from the newest `limit` recorded messages. Hand edits skip.
- * With `restored`, unchanged recorded messages target because a spared message has no hit for the removed entry.
- * Pinned indexes follow the same rules outside the window.
+ * Targets after an ignore edit, newest first, from the newest `limit` records. Hand edits skip.
+ * With `restored`, unchanged messages target: a spared message has no hit for the entry.
+ * A fingerprint mismatch never skips: an ignore edit changes it by design; the recorded original is the input.
+ * Pinned indexes follow the same rules outside it.
  * @param {ChatMessage[]} chat
  * @param {Iterable<string>} changedKeys
  * @param {boolean} [restored]
