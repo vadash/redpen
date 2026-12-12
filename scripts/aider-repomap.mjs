@@ -62,6 +62,8 @@ function parseArgs(argv) {
 
 /**
  * Run Aider on one subtree and return its map with the startup chatter removed.
+ * Force UTF-8 stdout: the map contains `⋮` and `│`, which Python cannot encode
+ * to the Windows ANSI code page when Node captures a pipe.
  * @param {string} cwd
  * @param {number} tokens
  * @returns {string}
@@ -79,7 +81,12 @@ function runAider(cwd, tokens) {
       '--chat-history-file',
       join(outDir, '.aider.chat.history.md'),
     ],
-    { cwd, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 },
+    {
+      cwd,
+      encoding: 'utf8',
+      maxBuffer: 32 * 1024 * 1024,
+      env: { ...process.env, PYTHONIOENCODING: 'utf-8' },
+    },
   )
   if (result.error) {
     if (result.error.code === 'ENOENT') fail('aider not found; install aider-chat first')
