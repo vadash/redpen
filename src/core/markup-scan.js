@@ -123,7 +123,7 @@ const BOOLEAN_ATTRS = new Set([
 ])
 const ATTR_TOKEN = /^([A-Za-z_][A-Za-z0-9_:.-]*?)(?:=("[^"]*"|'[^']*'|[^\s"'=<>`]+))?\/?$/u
 const WS_CHAR = /\s/u
-const UNPAIRED_BOUNDARY = /[\s,.;:!?)\]}…—–]/u
+const UNPAIRED_BOUNDARY = /[\s,.;:!?)\]}…—–"'“”‘’«»*_]/u
 const ATTR_NAME_END = /[A-Za-z0-9_-]$/u
 
 /**

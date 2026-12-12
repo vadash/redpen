@@ -31,6 +31,7 @@ const QUOTED_COMMA_END = /[,;]+([”’»"])[ \t]*$/u
 const TRAILING_COMMAS = /[,;]+$/u
 const CLOSING_QUOTE_CHARS = new Set(['"', '”', '’', '»'])
 const SENTENCE_TERMINAL = /[.!?…—–]["”’»]?$/u
+const TERMINAL_BEFORE_QUOTE = /[.!?…]/u
 
 /**
  * Apply the live seam scrub to slice text so the preview shows no spacing that live cleanup already removed.
@@ -106,6 +107,19 @@ function crossedQuoteAt(original, end, omit) {
 function sealQuote(text, quote) {
   const body = text.replace(TRAILING_COMMAS, '')
   return `${SENTENCE_TERMINAL.test(body) ? body : `${body}.`}${quote}`
+}
+
+/**
+ * Whether a closing quote at `at` seals a sentence terminal just before it.
+ * @param {string} original
+ * @param {number} at
+ * @returns {boolean}
+ */
+function sealsTerminal(original, at) {
+  const quote = original[at] ?? ''
+  if (!CLOSING_QUOTE_CHARS.has(quote)) return false
+  if (!TERMINAL_BEFORE_QUOTE.test(original[at - 1] ?? '')) return false
+  return quote !== '"' || parityClosingQuotes(original).has(at)
 }
 
 /**
@@ -187,6 +201,7 @@ function remainderOf(original, found, pieces, span, numbered, spans, attribution
 function sentenceSurvivor(original, cand, pieces, tagRanges, numbered, spans) {
   let { end } = cand
   while (end < original.length && (original[end] === '*' || original[end] === '_')) end++
+  if (sealsTerminal(original, end)) end++
   /**
    * @param {Range} range
    * @returns {boolean}

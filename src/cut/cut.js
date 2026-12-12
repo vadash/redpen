@@ -23,6 +23,18 @@ import { LANES, parseMarkup, removeRanges } from '../core/markup.js'
 import { HAS_WORD, blankRanges, mergeRanges, subtractRanges } from '../core/text.js'
 
 /**
+ * Whether text holds a word outside markup. Tag names and attributes must not satisfy the anti-empty guard.
+ * @param {string} value
+ * @param {string | string[]} [opaqueTags]
+ * @returns {boolean}
+ */
+function hasWordOutsideMarkup(value, opaqueTags) {
+  return HAS_WORD.test(
+    blankRanges(value, parseMarkup(value, { opaqueTags }).lane(LANES.scorch).tokenRanges),
+  )
+}
+
+/**
  * Removal holds markup bytes in place even inside a dropped range, so kept segments follow the ranges actually dropped. Range ends map inclusively, so an end on a segment joint stays with the segment it closes.
  * @param {string} text
  * @param {Range[]} dropped
@@ -198,7 +210,10 @@ async function applyCuts(text, model, settings, priors, udParse) {
     cutPoints,
   )
   if (!result) return { text, cuts: [], spans: [], failed: false }
-  if (!HAS_WORD.test(result) && HAS_WORD.test(text))
+  if (
+    !hasWordOutsideMarkup(result, settings.opaqueTags) &&
+    hasWordOutsideMarkup(text, settings.opaqueTags)
+  )
     return { text, cuts: [], spans: [], failed: false }
   if (result === text) return { text, cuts: [], spans: [], failed: false }
   const spans = mergeRanges([...modelRanges, ...mapSpans(text, dropped, scorchRanges)])

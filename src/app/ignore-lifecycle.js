@@ -278,6 +278,8 @@ async function recutKeys(changedKeys, epoch, restored = false, pinned = []) {
     const renderAll = host?.renderMessage
     const fullDeps = host?.deps
     if (renderAll && fullDeps) {
+      clearTimeout(saveTimer)
+      saveTimer = undefined
       await finalize(
         {
           render: () => {

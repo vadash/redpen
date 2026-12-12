@@ -479,7 +479,7 @@ test('remainder: space before a closing straight quote follows clean', () => {
   assert.ok(doc.includes('→ ""Alpha bravo" she said softly."'))
 })
 
-test('remainder: sentence cut previews the cleaned survivor fragment', () => {
+test('remainder: a sentence cut after a closed quote previews nothing', () => {
   const original = `"I'm fine," her breath hitched. She left the room.`
   const doc = exportWith([
     item(0, 0, {
@@ -496,7 +496,7 @@ test('remainder: sentence cut previews the cleaned survivor fragment', () => {
       ],
     }),
   ])
-  assert.ok(doc.includes('→ ""I\'m fine.""'))
+  assert.equal(doc.includes('→'), false)
 })
 
 test('remainder: lone orphaned emphasis closer previews nothing', () => {

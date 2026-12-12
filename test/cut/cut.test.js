@@ -146,6 +146,13 @@ test('a cut removing a sentence-opening word leaves no orphaned leading comma', 
   )
 })
 
+test('a model cut that leaves only a tag does not empty the reply', async () => {
+  const text = 'That goes in my ledger.<br>'
+  const result = await modelRun(text, ['That goes in my ledger.'])
+  assert.equal(result.text, text)
+  assert.deepEqual(result.cuts, [])
+})
+
 test('a leading decimal inside quotes keeps its dot', async () => {
   const text =
     'She raised the ".50 caliber" pistol up today. The illegal clause binds them today now.'

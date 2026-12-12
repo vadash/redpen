@@ -30,3 +30,13 @@ test('a dash at the cut point is still a seam separator', () => {
 test('a seam cut before a quoted-comma cut keeps both offsets aligned', () => {
   assert.equal(cleanup('A.\n, B.," Next', [], false, [5, 10]), 'A.\nB." Next')
 })
+
+test('a straight quote inside an opaque element does not flip narration quote parity', () => {
+  const text = '<sola_hud>He said "hi</sola_hud> She said "fine." And left.'
+  assert.equal(cleanup(text, ['sola_hud'], false, [text.indexOf('fine')]), text)
+})
+
+test('a straight quote inside an unclosed tag does not flip narration quote parity', () => {
+  const text = '<b>He said "hi She said "fine." And left.'
+  assert.equal(cleanup(text, [], false, [text.indexOf('fine')]), text)
+})

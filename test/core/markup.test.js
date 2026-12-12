@@ -363,6 +363,10 @@ test('an unpaired unknown emote followed by punctuation does not blind the rest'
     '<sigh>, she walked away. Her breath hitching badly today.',
     '<nods>. Her breath hitching badly today.',
     '<chuckles softly>! Her breath hitching badly today.',
+    'He laughed. *<sigh>* Her breath hitching badly today.',
+    'He laughed. "<gasp>" Her breath hitching badly today.',
+    'He laughed. _<chuckle>_ Her breath hitching badly today.',
+    'He laughed. «<gasp>» Her breath hitching badly today.',
   ]
   for (const text of texts)
     assert.equal(

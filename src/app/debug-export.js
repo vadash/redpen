@@ -142,7 +142,7 @@ export function buildDebugExport(input) {
     const priorItems = input.items.slice(Math.max(0, position - 5), position)
     const priorMessages = priorItems.map((prior) => prior.messageIndex)
     const priorOriginals = priorItems.map((prior) => prior.record?.original ?? null)
-    const { masked } = parseMarkup(record.original, {
+    const { masked, quotes } = parseMarkup(record.original, {
       opaqueTags,
       scorchOpaque: settings.scorchOpaque,
     }).lane(LANES.scorch)
@@ -168,6 +168,7 @@ export function buildDebugExport(input) {
       spans: /** @type {Range[]} */ ((record.spans ?? []).map(([start, end]) => [start, end])),
       priorMessages,
       priorOriginals,
+      quotes,
       hudTags,
     })
   }

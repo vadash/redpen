@@ -16,12 +16,22 @@ import { isProperNoun } from '../scorch/pos-tags.js'
 
 const CAPITALISED_POSSESSIVE = /^[\p{Lu}][\p{L}\p{M}]*['’](?:s|S)?$/u
 const CAPITAL_START = /^\p{Lu}/u
+const HAS_LOWER = /\p{Ll}/u
 
 const WHITESPACE_RUN = /\s+/gu
 
 const TIC_CACHE_LIMIT = 256
 /** @type {Map<string, Promise<AnalyzedMessage>>} */
 const cache = new Map()
+
+/**
+ * A capitalised word with a lowercase letter. An ALL-CAPS shout is not a name.
+ * @param {string} text
+ * @returns {boolean}
+ */
+function capitalisedName(text) {
+  return CAPITAL_START.test(text) && HAS_LOWER.test(text)
+}
 
 /**
  * Quote delimited segments of one sentence, clipped to its range and closed with the tail after the last overlapping quote.
@@ -118,7 +128,7 @@ function fillSkeletonTokens(analyzed, ranges, found, masked) {
       headIndexes.add(at)
       return
     }
-    if (CAPITAL_START.test(piece.text) && !isQuoteInitial(masked, piece))
+    if (capitalisedName(piece.text) && !isQuoteInitial(masked, piece))
       properForms.add(piece.text.toLowerCase())
   })
   /**
@@ -126,7 +136,8 @@ function fillSkeletonTokens(analyzed, ranges, found, masked) {
    * @param {number} at
    * @returns {boolean}
    */
-  const isProper = (at) => isProperNoun(found, at) && !headIndexes.has(at)
+  const isProper = (at) =>
+    capitalisedName(found[at]?.text ?? '') && isProperNoun(found, at) && !headIndexes.has(at)
   found.forEach((piece, at) => {
     if (isProper(at)) properForms.add(piece.text.toLowerCase())
   })

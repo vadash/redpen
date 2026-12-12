@@ -208,6 +208,17 @@ test('a capitalised dialogue opener is not a proper noun form', async () => {
   )
 })
 
+test('an all-caps dialogue word does not suppress its lowercase uses', async () => {
+  const base = 'She told him to go harder now.'
+  const messages = [{ mes: 'Hello.' }]
+  for (let at = 0; at < 5; at++) messages.push({ mes: base })
+  messages.push({ mes: 'She shouted HARDER and then told him to go harder now.' })
+  const rows = await findTics(messages)
+  const hit = rows.find((found) => found.phrase === 'told him to go harder')
+  assert.ok(hit, JSON.stringify(rows))
+  assert.equal(hit.count, 6)
+})
+
 test('a listed base word suppresses its inflected candidate by lemma token', async () => {
   const fillers = ['alpha', 'bravo', 'charlie', 'delta', 'echo', 'foxtrot', 'golf', 'hotel']
   const messages = [

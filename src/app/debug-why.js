@@ -191,6 +191,20 @@ function remainderLine(reply, cut, remainder) {
 }
 
 /**
+ * Whether a sentence cut starts after a quote that closed earlier in the same sentence. The survivor is the untouched dialogue before the cut, so its preview says nothing about the cut.
+ * @param {PreparedReply} reply
+ * @param {NumberedCut} cut
+ * @returns {boolean}
+ */
+function cutsAfterClosedQuote(reply, cut) {
+  const sentence = reply.found.find(
+    (candidate) => candidate.start <= cut.span[0] && cut.span[0] < candidate.end,
+  )
+  if (!sentence) return false
+  return reply.quotes.some(([, end]) => end > sentence.start && end <= cut.span[0])
+}
+
+/**
  * One why line per cut in C# order. A remainder line always follows a partial scorch or head, tail, or both model cut, even when empty.
  * An empty model survivor names the cuts that took its kept half.
  * After a whole or sentence cut it follows only for a word bearing survivor. A lone quote kept for other sentences previews nothing.
@@ -223,6 +237,7 @@ function whyLinesOf(reply, dictionary, fallback) {
     const wholeRemainder =
       (cut.kind === 'scorch' && cut.why?.verdict === 'whole') || cut.kind === 'sentence'
     if (!alwaysRemainder && !wholeRemainder) continue
+    if (cut.kind === 'sentence' && cutsAfterClosedQuote(reply, cut)) continue
     const remainder = remainderOf(
       reply.original,
       reply.found,

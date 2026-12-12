@@ -194,13 +194,13 @@ function opaqueScrub(fragment) {
 }
 
 /**
- * Pair straight quotes on token-masked text, so a quote inside a tag attribute, comment, or raw block cannot flip parity for the whole reply.
+ * Pair straight quotes on skip-masked text, so a quote inside a tag attribute, comment, raw block, or opaque element cannot flip parity for the whole reply.
  * @param {string} text
- * @param {ReadonlyArray<ReadonlyRange>} tokenRanges
+ * @param {ReadonlyArray<ReadonlyRange>} skipRanges
  * @returns {Set<number>}
  */
-function closingStraightOf(text, tokenRanges) {
-  return new Set(quoteRanges(blankRanges(text, tokenRanges)).map(([, end]) => end - 1))
+function closingStraightOf(text, skipRanges) {
+  return new Set(quoteRanges(blankRanges(text, skipRanges)).map(([, end]) => end - 1))
 }
 
 /**
@@ -271,7 +271,7 @@ function clean(text, opaqueTags = [], scorchOpaque = false, cutPoints = []) {
   const lane = parseMarkup(text, { opaqueTags }).lane(LANES.model)
   const skip = lane.skipRanges
   const opaque = scorchOpaque ? subtractRanges(lane.opaqueRanges, lane.tokenRanges) : []
-  const closingStraight = closingStraightOf(text, lane.tokenRanges)
+  const closingStraight = closingStraightOf(text, skip)
   /**
    * Whether text past skip ranges resumes a new sentence at a capital, digit, opening quote, or text end. A lowercase letter is attribution continuing the quote, so its comma stays.
    * @param {number} from
