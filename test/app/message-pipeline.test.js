@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { runBatch } from '../../src/app/message-pipeline.js'
+import { onMessage, runBatch } from '../../src/app/message-pipeline.js'
+import { recordOf } from '../../src/app/history.js'
 import { DEFAULTS } from '../../src/cut/cut.js'
 import { fakeUdParse, scorer } from '../scorer.js'
 
-// finalize sweeps the chat DOM for cut buttons; an empty document keeps it inert.
+// finalize/sweep look up message blocks in the chat DOM; an empty document keeps them inert.
 globalThis.document = /** @type {Document} */ (
-  /** @type {unknown} */ ({ querySelectorAll: () => [] })
+  /** @type {unknown} */ ({ querySelectorAll: () => [], querySelector: () => null })
 )
 
 const settings = { ...DEFAULTS, useDefaultWords: false, customWords: 'ledger', maxCutFraction: 1 }
@@ -34,6 +35,64 @@ function assetScorer(marker) {
   }
   return scorer(['Her breath hitches', 'jaw tight'], 0.999, udParse)
 }
+
+/** @param {Array<ReturnType<typeof msg>>} chat */
+function onMessageDeps(chat) {
+  /** @type {number[]} */
+  const rendered = []
+  let saveCount = 0
+  const deps = /** @type {Parameters<typeof onMessage>[2]} */ ({
+    processButton: null,
+    restoreButton: null,
+    exportButton: null,
+    statusEl: null,
+    ticsEl: null,
+    ignoreCountEl: null,
+    ignoreRowsEl: null,
+    ignoreInputEl: null,
+    wordsEl: null,
+    batchRunning: false,
+    batchCancelled: false,
+    revertRunning: false,
+    chatChanged: false,
+    chatEpoch: 1,
+    context: () => ({ chat }),
+    settings: () => ({ ...settings, enabled: true }),
+    loadedScorer: async () => scorer(['Her breath hitches', 'jaw tight'], 0.999),
+    setStatus: () => undefined,
+    reportError: () => undefined,
+    errorToast: () => undefined,
+    trySave: () => {
+      saveCount++
+      return Promise.resolve(true)
+    },
+    renderMessage: (/** @type {number} */ index) => rendered.push(index),
+    editIgnore: () => undefined,
+    refreshCounts: () => undefined,
+    syncIgnoreReplicas: () => ({}),
+  })
+  return { deps, rendered, saves: () => saveCount }
+}
+
+test('onMessage saves a clean record without re-rendering the unchanged block', async () => {
+  const clean = 'She crosses the room and sets the cup down.'
+  const chat = [msg('A greeting.'), msg(clean)]
+  const { deps, rendered, saves } = onMessageDeps(chat)
+  await onMessage(1, 'normal', deps)
+  assert.equal(chat[1].mes, clean)
+  assert.deepEqual(rendered, [])
+  assert.equal(saves(), 1)
+  assert.deepEqual(recordOf(chat[1])?.cuts, [])
+})
+
+test('onMessage re-renders and saves when a cut changes the text', async () => {
+  const chat = [msg('A greeting.'), msg(worked)]
+  const { deps, rendered, saves } = onMessageDeps(chat)
+  await onMessage(1, 'normal', deps)
+  assert.equal(chat[1].mes, workedResult)
+  assert.deepEqual(rendered, [1])
+  assert.equal(saves(), 1)
+})
 
 test('runBatch saves earlier cuts and reports the stop when a later message hits an asset error', async () => {
   const boom = 'Boom she puts the ledger down today now.'

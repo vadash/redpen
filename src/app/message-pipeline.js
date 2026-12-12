@@ -98,6 +98,7 @@ async function onMessage(id, type, deps) {
   if (!message || message.is_user || message.is_system || !message.mes) return
 
   try {
+    const before = message.mes
     const status = await processMessage(
       message,
       await deps.loadedScorer(),
@@ -119,7 +120,9 @@ async function onMessage(id, type, deps) {
     if (status !== 'cut' && status !== 'clean') return
     await finalize(
       {
-        render: () => deps.renderMessage(id, message),
+        // A clean pass leaves `mes` byte-identical (cleanup is seam-local), so
+        // re-rendering only flickers; the save still persists the clean record.
+        render: message.mes === before ? undefined : () => deps.renderMessage(id, message),
         sweepId: id,
       },
       deps,

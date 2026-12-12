@@ -402,6 +402,8 @@ async function drainRecutQueue() {
  */
 async function recutKeys(changedKeys, epoch, restored = false, pinned = []) {
   const options = settings()
+  // Automatic re-cuts honor the master toggle, like onMessage; the explicit
+  // Cut whole chat / Restore buttons do not — `enabled` gates automatic work.
   if (!options.enabled) return
   const targets = recutTargets(context().chat, changedKeys, restored, 10, pinned)
   if (targets.length === 0) return
@@ -506,6 +508,7 @@ async function init() {
     recutQueued.clear()
     recutPinned.clear()
     recutRestored = false
+    clearTimeout(recutTimer)
     recutTimer = undefined
     // A pending debounced save survives the switch: `syncIgnoreReplicas`
     // below writes the merged replicas into this chat, and its fire
