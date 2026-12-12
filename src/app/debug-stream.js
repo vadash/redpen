@@ -1,7 +1,6 @@
 // @ts-strict
 
-// Stream rendering: tag pieces, the segment walker behind both the
-// marked stream and the remainder survivor, and merged-span display.
+// Stream rendering and merged-span display.
 
 import { BLOCK_TAGS, scanMarkup } from '../core/markup-scan.js'
 import { ANY_WHITESPACE } from '../cut/cut-tidy.js'
@@ -12,9 +11,8 @@ import { ANY_WHITESPACE } from '../cut/cut-tidy.js'
 /** @typedef {import('./debug-export-types.js').HudTag} HudTag */
 /** @typedef {import('./debug-export-types.js').NumberedCut} NumberedCut */
 /** @typedef {import('./debug-export-types.js').PreparedReply} PreparedReply */
+/** @typedef {import('./debug-export-types.js').StreamGroup} StreamGroup */
 
-// Stands in for a `<br>` newline while remainder whitespace collapses, so
-// only br newlines survive collapsing (original newlines do not).
 const BR_SENTINEL = '\u0001'
 const WORD_CHAR = /[\p{L}\p{N}]/u
 
@@ -60,11 +58,7 @@ function tagPiecesOf(text, opaqueTags) {
 }
 
 /**
- * Replacement text for one tag piece. In the stream an opaque edge keeps
- * its tag name (`‹div›`/`‹/div›`) so a HUD boundary is not mistaken for
- * narration; inline tags vanish. In remainder mode a block edge is a
- * plain space (it collapses with surrounding whitespace) and a br is the
- * sentinel, so only br newlines survive the remainder collapse.
+ * Replacement text for one tag piece.
  * @param {TagPiece} piece
  * @param {boolean} remainder
  * @returns {string}
@@ -77,13 +71,11 @@ function pieceText(piece, remainder) {
 }
 
 /**
- * Sorted breakpoints inside `[from, to)`: the range edges plus every tag,
- * cut, and omitted boundary clipped to the range.
  * @param {number} from
  * @param {number} to
  * @param {TagPiece[]} pieces
  * @param {NumberedCut[] | null} numbered
- * @param {ReadonlyArray<Range>} omit Ranges dropped entirely (remainder mode).
+ * @param {ReadonlyArray<Range>} omit
  * @returns {number[]}
  */
 function slicePoints(from, to, pieces, numbered, omit) {
@@ -123,11 +115,7 @@ function markerAt(at, numbered, open) {
 }
 
 /**
- * Renders `original[from, to)` segment by segment: tag bytes become their
- * replacement text, cut spans gain markers when `numbered` is given, and
- * the `omit` range drops out entirely (remainder mode). Every cut and tag
- * boundary inside the range is a breakpoint, so no segment straddles a
- * marker edge or a tag edge.
+ * Renders `original[from, to)` segment by segment.
  * @param {string} original
  * @param {number} from
  * @param {number} to
@@ -151,8 +139,6 @@ function sliceWalk(original, from, to, pieces, numbered, omit, remainder) {
     open = nextOpen
     const piece = pieces.find((candidate) => candidate.start <= at && at < candidate.end)
     if (piece) {
-      // A piece split by a cut boundary emits its replacement once, at its
-      // first segment inside the range.
       if (at === Math.max(piece.start, from)) out += pieceText(piece, remainder)
     } else {
       out += original.slice(at, next)
@@ -218,9 +204,7 @@ function emittedRuns(found, numbered) {
 }
 
 /**
- * Whether `[from, to)` holds no word outside markup (`sliceWalk` strips
- * tag bytes): a seam piece the report dropped, per `reportCuts` in
- * src/cut/cut.js.
+ * Whether `[from, to)` holds no word outside markup.
  * @param {string} original
  * @param {TagPiece[]} pieces
  * @param {number} from
@@ -233,8 +217,6 @@ function wordlessGap(original, pieces, from, to) {
 }
 
 /**
- * Extend the first cut in a merged span back over its wordless leading
- * gap (leading blanks stay outside the marker).
  * @param {string} original
  * @param {TagPiece[]} pieces
  * @param {NumberedCut} first
@@ -249,11 +231,9 @@ function joinLeadingGap(original, pieces, first, spanStart) {
 }
 
 /**
- * Extend each cut in a merged span over the wordless gap that follows
- * it, up to the next cut.
  * @param {string} original
  * @param {TagPiece[]} pieces
- * @param {NumberedCut[]} inside Span-ordered cuts inside one merged span.
+ * @param {NumberedCut[]} inside
  * @returns {void}
  */
 function joinInternalGaps(original, pieces, inside) {
@@ -270,8 +250,6 @@ function joinInternalGaps(original, pieces, inside) {
 }
 
 /**
- * Extend the last cut in a merged span over its wordless trailing gap
- * (trailing blanks stay outside the marker).
  * @param {string} original
  * @param {TagPiece[]} pieces
  * @param {NumberedCut} last
@@ -286,12 +264,7 @@ function joinTrailingGap(original, pieces, last, spanEnd) {
 }
 
 /**
- * Stream marker ranges: report spans extended over wordless gaps inside
- * a merged actual-removal span (`record.spans`), so a seam piece the
- * report dropped (punctuation or tag bytes at a model+scorch seam) does
- * not read as kept text. A leading gap joins the first cut inside the
- * span, other gaps the preceding cut. Wordful gaps keep their text
- * unmarked rather than attributing it to the wrong cut.
+ * Report spans extended over wordless gaps inside merged spans.
  * @param {PreparedReply} reply
  * @returns {NumberedCut[]}
  */
@@ -317,9 +290,7 @@ function displayCutsOf(reply) {
 }
 
 /**
- * The reply stream: sentences touched by any cut plus one neighbour on
- * each side, each sentence once, disjoint groups separated by a standalone
- * gap line. A cut overlapping no sentence stands alone on its own line.
+ * Touched sentences plus one neighbour each side, joined by gap lines.
  * @param {PreparedReply} reply
  * @returns {string}
  */
@@ -330,7 +301,7 @@ function streamOf(reply) {
   )
   const ownedNums = new Set(owned.map((cut) => cut.num))
   const displayOwned = displayCutsOf(reply).filter((cut) => ownedNums.has(cut.num))
-  /** @type {Array<{ start: number, text: string }>} */
+  /** @type {StreamGroup[]} */
   const groups = []
   for (const [firstIndex, lastIndex] of emittedRuns(found, numbered)) {
     const first = found[firstIndex]

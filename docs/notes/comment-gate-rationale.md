@@ -317,3 +317,138 @@ Long rationale that did not fit the 300-char function-header or 400-char file-he
 - `keptArcReason()` — a reattach-kind dependent with a surviving head never promotes unless a kept coordinator still points at it (the `cc` of a surviving conjunct strands when its first conjunct dies).
 - `deletedObjectReason()` — signed contracts minus contracts leaves signed stranded; kept ledgers and journals minus ledgers and reattaches journals.
 - `arcRule()` — a head outside the slice counts as root, so a quote fragment does not promote on a head the caller left out; `excluded` indices (fallen quotes) never judge as dependents and count as outside heads, while kept tokens either side of an excluded run still judge arcs between themselves.
+
+## src/app/history.js
+
+- `recordOf()` — the active swipe slot holds the record for swipeable messages and the top level mirrors it, because a swipe switch replaces the top level from the slot. A top level record still counts when no slot carries one (a record written before swipe slots existed). When another slot carries a record, an active slot without one is an unprocessed swipe: its top level still mirrors the previous swipe, so it must not count as recorded. The host also clones the top level into a fresh swipe's slot when saving it, so a slot holding another swipe's record while the message differs from that record's result is stale for the same reason. The clone lands in a later slot than the record's owner, so only an earlier carrier makes the active slot a clone; the first carrier whose swipe is hand-edited keeps its record (and its diverged state) even if a later clone exists.
+- `priorTexts()` — a prior counts from its recorded original while its record is valid (displayed text still equals the recorded result); diverged, restored, unprocessed, and stale-clone messages count from displayed text instead.
+- `recutTargets()` — the window counts the newest `limit` eligible messages carrying a record; inside it, messages whose text no longer equals the recorded result (a hand edit) are skipped. With `restored` (an ignore entry was removed) every unchanged recorded message in the window is a target: a message spared while the entry was ignored carries no hit for it, so hits cannot identify it, and the re-cut itself skips messages whose result does not change. A fingerprint mismatch alone never skips: an ignore edit changes the fingerprint by design, and the recorded original is the re-cut input. Indices in `pinned` (the message whose cuts popup carried the clicked Ignore button) are targets under the same recorded, unchanged, and hit rules even when they fall outside the window, so the clicked message re-cuts immediately instead of staying cut under a button that already reads Ignored.
+- `processMessage()` — eligibility is decided before the recorded check, so an ineligible message is never counted as recorded. A scorer failure is reported without applying or recording anything. A `continue` or `append` receipt carries text appended to the recorded result; when the message still starts with that result, the whole reply is rebuilt from the recorded original plus the appended text and processed again, so a sentence or quote spanning the join is scored whole and restore returns the joined original. A hand-edited message does not start with the recorded result and stays recorded, keeping its diverged restore behaviour. A clean record (no cuts) written under different settings re-scans from its original on the next pass, so a later threshold or wordlist change can still cut it; a hand-edited clean message stays recorded. Cut records never re-scan implicitly: restore, then re-process. A swipe or edit that lands while scoring runs also stays recorded: the result is discarded rather than written over the new text or into the new swipe's slot. Inside `continued`: the recorded original may end in a blank line that tidy stripped from the result, while the appended text starts with a space, so joining verbatim leaves a stray blank line in the rebuilt reply.
+- `restorableCounts()` — walk `stateOf` for every message, not the eligible-only `recordsOf`: `revertAll` restores any recorded message, so counts must match it.
+- `PRIOR_WINDOW` — number of previous eligible replies the repeat gate counts. Fixed in code, not a setting.
+- `HistoryRecord.fingerprint` @property — settings fingerprint the record was written under; absent on records written before fingerprints existed. `ProcessCounts.error` — asset failure that stopped the batch, present only when stopped for that reason. `RecordState.appended` — text appended past the recorded result; empty unless continued. Unused `WhyHit`/`ScorchWhy` typedef imports dropped.
+
+## src/app/debug-export.js
+
+- File header — caller-prepared active-swipe records in, a judge-ready document out. Stream rendering, remainder previews and why lines live in sibling modules; this file keeps the public seam (`buildDebugExport`/`exportableCutCounts`) and document assembly.
+- `buildDebugExport()` priors window — the five eligible replies before this one, oldest first (`priorTexts`); items are that eligible list, so `repeatFrom` indexes this slice.
+- `exportableCutCounts()` — callers need totals because the document is a string with no summary object to read counts from.
+
+## src/app/debug-export-types.js
+
+- `@property` descriptions — `ExportSourceRecord.result` is post-cut text never exported verbatim; `spans` are actual removed ranges (merged model+scorch spans), preferred for remainder omission since report cuts can miss seam punctuation. `ExportItem.record` is null on unrecorded messages and contributes nothing. `DebugExportInput.settings` allows partial settings (absent fields fall back to engine defaults) and `messages` is the scanned count printed as-is. `NumberedCut.num` is global C# in span order per reply, input order across replies; `hits` are deduped in stored order, empty on model cuts. `TagPiece.name` is lowercase; `opaque` marks lane-guarded content; `close` marks the closing tag. `HudTag.start`/`end` are content start/end (openEnd, closeStart or tag end when unclosed). `PreparedReply.found` offsets are original coordinates; `spans` are empty on legacy records without spans; `priorOriginals` are parallel to `priorMessages` with null where the prior carries no record. `Tally.dictionary` holds patterns used at least twice in first-use order; `packCounts` is distinct pack per cut; `whole`/`partial` count scorch verdicts; `repeatGated` counts cuts with a repeat-gated hit. `StreamGroup` — stream display group (start, text).
+
+## src/app/debug-remainder.js
+
+- File header — remainder preview shows what live cleanup leaves; slice-local rules (edge emphasis, opening capitalisation) stay here while shared primitives live in `src/cut/cut-capitalise.js` and `src/cut/cut-cleanup.js`.
+- `scrubRemainder()` — seam scrub on slice text so spacing live cleanup removed does not show (`, ` after an opening quote, ` ,`, `, .`, space before a closing straight quote). Straight quotes pair over the slice alone; the slice is already whitespace-collapsed, so no double-space collapse runs.
+- `stripUnpairedEmphasisEdges()` — a partner may sit outside the slice in kept text, so a trailing run goes only when no marker remains inside and it sits at a clause or sentence boundary; paired runs stay.
+- `capitaliseRemainder()` — a cut starting inside the opening run (spaces, emphasis, opening quotes) still orphans the sentence opener, as a scorch head cut does.
+- `remainderOf()` — omitting only the one cut would show text another cut on the same sentence removed as if it survived. `spans` win over report cuts: a scorch span split at a model seam drops its punctuation-only piece from the report, so the report alone leaves a lone `.` the live text does not have. The sentence end extends over a trailing emphasis run: the segmenter starts a new sentence at `*`, splitting a closer from its sentence. Reply-edge punctuation and a seam-orphaned quoted comma drop the way live cleanup drops them. `attribution` — only scorch removals orphan an attribution in the next sentence. Inside: the segmenter can give a cut quote its own sentence, leaving the attribution in the next one, so preview that sentence instead of nothing.
+- `applyRemainderEdges()` — normal dialogue with no seam after its quote keeps the comma. Orphaned when the removal sits after the quote (attribution cut) or between the comma and the quote (cut sealing the quote). The segmenter can split at the removed span's own terminator, leaving the survivor ending at the comma where live cleanup drops it against the closing quote in the next sentence.
+
+## src/app/debug-stream.js
+
+- File header — tag pieces, the segment walker behind both the marked stream and the remainder survivor, and merged-span display.
+- `BR_SENTINEL` — stands in for a `<br>` newline while remainder whitespace collapses, so only br newlines survive collapsing (original newlines do not).
+- `pieceText()` — in the stream an opaque edge keeps its tag name so a HUD boundary is not mistaken for narration; inline tags vanish. In remainder mode a block edge is a plain space and a br is the sentinel.
+- `sliceWalk()` — every cut and tag boundary inside the range is a breakpoint, so no segment straddles a marker edge or a tag edge. Inside: a piece split by a cut boundary emits its replacement once, at its first segment inside the range.
+- `wordlessGap()` — a seam piece the report dropped (`reportCuts`).
+- `joinLeadingGap()`/`joinTrailingGap()` — leading/trailing blanks stay outside the marker.
+- `joinInternalGaps()` — span-ordered cuts inside one merged span.
+- `displayCutsOf()` — report spans extended over wordless gaps inside a merged actual-removal span, so a seam piece the report dropped does not read as kept text. A leading gap joins the first cut, other gaps the preceding cut. Wordful gaps keep their text unmarked rather than attributing it to the wrong cut.
+- `streamOf()` — a cut overlapping no sentence stands alone on its own line.
+
+## src/app/debug-why.js
+
+- File header — one why line per cut in C# order, each with its remainder preview where one survives.
+- `priorSnippetOf()` — needles are `hit.text`, then the bare word/lemma entry; a `pattern:` entry falls back to its compiled regex, since the prior may word the same pattern differently. Empty when no prior original is available or neither needle appears, so a repeat attribution can be checked against its source instead of naming a message the document may not contain.
+- `snippetWindow()` — word-snapped, about 24 characters of context each side, ellipsised where truncated.
+- `hitText()` @param `dictionary` — pattern entry to its Pn label. `@param priorMessages` — message indexes of the priors window, oldest first; maps `repeatFrom` to a message. `@param priorOriginals` — recorded originals parallel to `priorMessages`; a repeat hit appends the source excerpt found there.
+- `guardText()` @param `fallback` — resolved scorch fallback for the fraction comparison.
+- `scorchLine()` @param `fallback` — resolved scorch fallback for guard rendering. `@param priorMessages` — priors window message indexes for repeat rendering. `@param hudTags` — opaque tag ranges for the hud-capped guard. `@param priorOriginals` — priors window originals for repeat source excerpts.
+- `whyLinesOf()` — remainder line after a partial scorch or head/tail/both model cut always (even empty), and after a whole scorch or model sentence cut only when a word-bearing survivor remains. A lone quote a multi-sentence quote keeps for its surviving sentences is not prose and previews nothing. `@param fallback` — resolved scorch fallback for guard rendering.
+
+## src/app/ignore-lifecycle.js
+
+- File header — the global/chat replica pair, debounced saves, and the re-cut queue. The host entry owns `deps` and hands it over once at startup; this module owns every mutable lifecycle state beyond the replicas. Replica merge primitives stay in the core ignore store.
+- `IgnoreLifecycleHost` @property `epoch` — shared chat-epoch holder (the deps object). `@property deps` — full deps, passed through to `finalize`.
+- `recutRestored` — set when a queued edit removed an ignore entry: hits then cannot identify targets.
+- `globalIgnoreMap()` — configure runs before every lifecycle call; the fallback only keeps the unconfigured probe path from throwing.
+- `sameIgnoreMap()` — comparing `JSON.stringify` output would call converged replicas unequal whenever their stored key order differs, re-saving both stores on every chat switch for no change.
+- `syncIgnoreReplicas()` — convergence writes in memory and debounces the global settings only; the chat replica persists on the next host save (an explicit `editIgnore` still saves the chat).
+- `scheduleSave()` — rapid clicks on several ignore rows coalesce into one `saveChat()` instead of one concurrent POST per click.
+- `editIgnore()` @param `messageIndex` — cuts-popup message to re-cut even outside the recent window.
+- `pinnedMesid()` — or undefined when the button carries none (or a malformed one).
+- `scheduleRecut()` @param `restored` — an entry was removed from the ignore list. `@param messageIndex` — cuts-popup message to pin for immediate re-cut.
+- `clearRecutQueue()` — drops queued edits and their pending pass; they belong to the chat they were made in.
+- `runSequentially()` — run `step` over `items` one at a time, in order, stopping when a step returns `'abort'`.
+- `drainRecutQueue()` (in `recutRecent` header) — keys queued while a pass runs are picked up by the drain recursion, so no edit is lost to the busy guard. The snapshot batch is dropped, never requeued, when it fails or the chat changes under it: re-arming it would toast an error every second forever, and its keys belong to the previous chat. A failed batch is reported once; the next ignore edit schedules a fresh pass.
+- `recutKeys()` — with `restored`, every unchanged recorded message in the window re-cuts, since a message spared while the entry was ignored has no hit for it. Pinned messages re-cut even outside the window. Inside: automatic re-cuts honor the master toggle, like `onMessage`; the explicit Cut whole chat / Restore buttons do not.
+- `recutOne()` — re-cut through a scratch message, so a scorer failure or a mid-run edit or swipe discards the result instead of overwriting the live message. The live message and its record are replaced only when the re-cut text differs.
+- `configureIgnoreLifecycle()` — hand the host wiring over once at startup, before any lifecycle call.
+
+## src/app/message-pipeline.js
+
+- File header — per-message hooks, popups, batch run, revert, and debug export. Host access and shared state arrive through the deps object the host entry owns.
+- `sweepOne()` — a native button, not a div: keyboard focus plus Enter/Space come free and fire the same delegated click in index.js. Reset/focus styles for the button form live with `.redpen_cuts` in style.css.
+- `finalize()` — callers keep only their differences: `save: false` when a chat change aborted the batch (nothing saved, status already carries that suffix).
+- `onMessage()` — the chat may have changed while the model loaded or scored; the old message must not be rendered into, or saved over, the new chat. Same chat, but the slot may have been deleted or replaced while loading/scoring; never render or save the detached message. A clean pass leaves `mes` byte-identical (cleanup is seam-local), so re-rendering only flickers; the save still persists the clean record.
+- `openCuts()` — a swipe swaps `mes` and `swipe_id` on the same object, so the reference check alone cannot tell the popup's target from the new swipe. The slot may have been deleted, replaced, or swiped while the popup was open (same chat, so the epoch alone cannot catch it); never restore into whichever swipe now sits at `id`.
+- `openBuiltinList()` — one section per pack (the cuts-popup section classes): headings make the ~1,950-line list scannable, and find-in-page still searches the body text. No filter input: the generic popup offers no lifecycle hook to wire one reliably.
+- `runBatch()` — ST splices the live chat array on chat load, so the run holds its own snapshot of the message references. One macrotask per message keeps scrolling smooth and the Cancel click handler running while the whole chat processes.
+
+## src/app/settings-ui.js
+
+- File header — panel fetch, input bindings, and button wiring. Host access and shared state arrive through the deps object the host entry owns.
+- `bindSettingInputs()` — bind every `[data-redpen]` settings input to its settings key, with slider readouts and the tic refresh hook.
+- `bindPackToggles()` — dim the pack toggles while the built-in list master switch is off.
+- `bindSettingsTabs()` inner `activate` — `.active`/`aria-selected` on the buttons and panels, plus roving tabindex (active `0`, the rest `-1`) per the ARIA tabs pattern. The markup ships the same initial roving values.
+- `mountSettings()` — no eager `refreshTics` at mount: the tic list renders only inside the drawer, and `bindSettingsTabs` already refreshes it on drawer-toggle (open). Loading wink at mount paid a 3.5MB parse before any chat was cut or the drawer opened; settings/chat-change/finalize paths still refresh while the drawer is in use.
+
+## src/app/tic-skeleton.js
+
+- `CAPITALISED_POSSESSIVE` — wink tags known names, but invented possessive character names get no proper-noun reading; a capitalised possessive is a name for skeleton purposes. Stopwords are filtered before this test, so `That's`/`It's` never reach it.
+- Cache — analysis depends on which tags are opaque, so the tag list is part of the key; reusing an entry masked under other tags would leak hidden text. Bounded like the sentence cache in `pos.js`: a long single-chat session otherwise retains every intermediate swipe/edit `mes` string in memory.
+- `splitAtQuotes()` — tokens either side of a quote are not contiguous prose, so no gram bridges the marks, while dialogue still counts on its own tokens.
+- `isQuoteInitial()` — a capital there is dialogue casing, not a name, so it must not enter `properForms` and suppress the word across the reply.
+- `fillSkeletonTokens()` — a piece keeps its lowercased form unless the shared sentence analysis carries a lemma for it. `@param masked` — masked message text the pieces index into. Inside: the first found piece of a range is its sentence head. It never counts as a name, because wink reads a capitalised common noun there as a proper noun and a capital alone proves nothing. `isProper` — a proper noun past its sentence head, so the predicate sees its index within its sentence pieces.
+- `analyze()` header — retained skeleton tokens per sentence of one message. Masking blanks ranges without shrinking the text, so every offset still indexes the original message. Inside: tokens either side of a blanked opaque/status range are not contiguous prose: split the sentence there so no gram bridges it. Plain markup (`<em>`) is not guarded, so emphasis still joins. One wink parse per sentence feeds both tags and lemmas.
+- `cachedAnalysis()` — LRU touch: re-insert as most-recently-used so eviction drops the stalest analysis, not the oldest-inserted live one.
+- `gramsOf()` — a gram spanning the whole sentence marks `whole`, which spares short sentences from the bigram reply floor in `findTics`. Unigrams need `MIN_UNIGRAM_REPLIES` (see `findTics`): skeleton tokens are already non-stopword/non-name, but a single content word in a few replies is ordinary prose, not yet a habit.
+- `collectOccurrences()` — visited in chat order so the stored surface form is that of the most recent reply. Inside: surface forms differing only by capitalisation are one variant.
+- `Gram.whole` @property — whether the gram is the whole sentence.
+
+## src/app/tic-ui.js
+
+- File header — the busy flag, refresh timer, and refresh sequence are private to this module.
+- `renderIgnoreRows()` — callers sync first (mount, chat change, editIgnore); rendering never persists, so it reads the effective keys sync/editIgnore just set.
+- `addIgnoreFromInput()` — a `/…/flags` entry is a pattern ignore; anything else is a word or phrase ignore matching the hit surface whatever produced it. A wrapped entry that does not compile is rejected with feedback instead of silently stored as a literal word.
+- `scheduleTicRefresh()` — debounced tic refresh for textarea settings: every keystroke would otherwise re-parse replies under new opaque tags and recompile the listed matchers. Discrete toggles refresh immediately.
+- `refreshTics()` — only first-hit builtins listed: repeat-gated entries must not suppress suggestions for phrases scorch has not cut.
+
+## src/app/tic.js
+
+- `TicOptions.opaqueTags` @property — explicit effective list; wins verbatim when present (empty means none). Absent: `effectiveOpaqueTags(options)` (default HUD pack on unless `useDefaultOpaqueTags` is false, plus `customOpaqueTags`).
+- `joinerFor()` — `\s+` where every form had whitespace, nothing where all were tight, `\s*` where forms disagreed. `@param at` — piece index being joined from the previous one.
+- `variantsAt()` — distinct piece texts at one aligned position, in first-seen order, ignoring case: the adoption regex is `/i`, so a `Knuckles`/`knuckles` slot would be redundant.
+- `alignedBody()` @param `lists` — equal-length piece lists.
+- `listedMatchers()` — regex entries match a surface form directly; plain entries suppress by whole-word match inside a surface form (scorch already cuts them, so a containing phrase is not new) and share one alternation regex built once per call. `plainListed` also carries the plain entries themselves, so an inflected candidate (`audited`, key `V:audit`) suppresses against the listed base (`audit`) that scorch cuts by lemma.
+- `rowsFrom()` — prune a candidate only when a surviving longer candidate covers every reply it occurs in and contains its key as a contiguous token slice. A shorter unrelated habit on the same replies survives, and a dismissed, adopted, or listed longer gram suppresses nothing.
+- `findTics()` — no gram can reach `MIN_REPLIES` distinct replies below the floor, so skip the analysis entirely (and the wink load it triggers).
+- `adoptionEntry()` — the plain phrase when every occurrence surfaced identically, else a `/.../iu` regex alternating the aligned pieces that varied (verb inflections, intervening possessives), so unseen combinations of seen variants still match. Pieces are words plus single punctuation marks. Forms with differing piece counts fall back to alternating the whole forms. Inside: a literal `|` would split into two entries in `customWords`; the regex form keeps it one entry (`splitList` never splits inside `/.../`).
+
+## src/app/ui-helpers.js
+
+- File header — host access (context(), saving) stays in index.js; these take plain objects.
+- `applySettings()` — legacy single-field settings, migrated once: `words` became `customWords`, and the old effective `opaqueTags` list became `useDefaultOpaqueTags` + `customOpaqueTags`, preserving the effective opaque list exactly. Stored new fields win; the legacy keys are then dropped so the drawer controls govern again. A stored `undefined` must not override the initial value it shadows.
+- `GUARD_LABELS` — human labels for scorch guard names in `why.guards`.
+- `ignoreButton()` — pattern entries carry the full pattern as the title because the label stays short. `mesid` stamps the popup's message index on the button so an Ignore click can pin that message for re-cutting even outside the recent recut window.
+- `entryIgnored()` — uses the same candidate keys as `matchIgnored`, so any ignore that stops this hit (its entry key, a raw pattern or trope, or a word key on the hit surface) disables it.
+- `ignoreButtons()` — hits without an entry get no button.
+- `cutWhy()` — model kind and percentage score, or the scorch verdict with its hits and guards.
+- `cutEntries()` — display entries for `cutsBody`: record cuts in span order.
+- `struckSpan()` — the span carries a `` #number reason `` title and the item quotes a truncated excerpt of what was removed, with Ignore buttons for scorch entries. Lane is the scorch predicate, so a cut colours scorch iff it carries `why`.
+- `cutsBody()` @param `ignoredKeys` — effective ignore keys; matching entries render disabled. `@param mesid` — popup message index stamped on Ignore buttons for immediate re-cut.
+- `VERSION` sync note — `VERSION` in debug-export stays synced with manifest.json by `scripts/bump.mjs`.
+- Casts — inline object-literal `@type` casts classify as prose (trailing brace) and cannot sit mid-body; named typedefs (`CodedError`, `StreamGroup`, `CutListItem`, `TicLists`, `ChangedMessage`, `Sentence`) replace them as pure-type where the checker allows.

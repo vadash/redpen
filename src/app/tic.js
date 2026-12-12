@@ -2,22 +2,8 @@
 
 /** @typedef {import('../core/types.js').ChatMessage} ChatMessage */
 /** @typedef {import('./tic-skeleton.js').Occurrence} Occurrence */
-/**
- * @typedef {Object} TicOptions
- * @property {string | string[]} [opaqueTags] Explicit effective list; wins verbatim when present (empty means none). Absent: `effectiveOpaqueTags(options)` (default HUD pack on unless `useDefaultOpaqueTags` is false, plus `customOpaqueTags`).
- * @property {boolean} [useDefaultOpaqueTags]
- * @property {string | string[]} [customOpaqueTags]
- * @property {Iterable<string>} [dismissed]
- * @property {Iterable<string>} [adopted]
- * @property {Iterable<string>} [listed]
- * @typedef {Object} TicRow
- * @property {string} key
- * @property {string} phrase
- * @property {string[]} surfaceForms
- * @property {number} count
- * @property {string} example
- * @property {number} lastReply
- */
+/** @typedef {{ opaqueTags?: string | string[], useDefaultOpaqueTags?: boolean, customOpaqueTags?: string | string[], dismissed?: Iterable<string>, adopted?: Iterable<string>, listed?: Iterable<string> }} TicOptions */
+/** @typedef {{ key: string, phrase: string, surfaceForms: string[], count: number, example: string, lastReply: number }} TicRow */
 
 import { eligible } from './history.js'
 import { effectiveOpaqueTags, escapeLiteral, regexOf } from '../lists/lists.js'
@@ -34,12 +20,9 @@ const WHITESPACE_ONLY = /^\s+$/u
 const WHITESPACE_RUN = /\s+/gu
 
 /**
- * Regex join between aligned pieces: `\s+` where every form had
- * whitespace, nothing where all were tight (`opened,`), `\s*` where
- * forms disagreed.
  * @param {string[]} forms
  * @param {ReturnType<typeof pieces>[]} lists
- * @param {number} at piece index being joined from the previous one
+ * @param {number} at
  * @returns {string}
  */
 function joinerFor(forms, lists, at) {
@@ -53,9 +36,6 @@ function joinerFor(forms, lists, at) {
 }
 
 /**
- * Distinct piece texts at one aligned position, in first-seen order,
- * ignoring case: the adoption regex is `/i`, so a `Knuckles`/`knuckles`
- * slot would be redundant.
  * @param {ReturnType<typeof pieces>[]} lists
  * @param {number} at
  * @returns {string[]}
@@ -73,9 +53,8 @@ function variantsAt(lists, at) {
 }
 
 /**
- * Regex body for forms whose piece lists align position by position.
  * @param {string[]} forms
- * @param {ReturnType<typeof pieces>[]} lists equal-length piece lists
+ * @param {ReturnType<typeof pieces>[]} lists
  * @returns {string}
  */
 function alignedBody(forms, lists) {
@@ -95,7 +74,6 @@ function alignedBody(forms, lists) {
 }
 
 /**
- * Regex body alternating the whole forms, whitespace-flexible.
  * @param {string[]} forms
  * @returns {string}
  */
@@ -103,14 +81,8 @@ function wholeBody(forms) {
   return `(?:${forms.map((form) => escapeLiteral(form).replace(WHITESPACE_RUN, '\\s+')).join('|')})`
 }
 /**
- * Matchers for the listed entries: regex entries (builtin patterns,
- * adopted entries, user regexes) match a surface form directly; plain
- * entries suppress by whole-word match inside a surface form (scorch
- * already cuts them, so a containing phrase is not new) and share one
- * alternation regex built once per call. `plainListed` also carries the
- * plain entries themselves, so an inflected candidate (`audited`, key
- * `V:audit`) suppresses against the listed base (`audit`) that scorch
- * cuts by lemma.
+ * Matchers for listed entries. Regex entries match directly;
+ * plain entries suppress by whole-word match.
  * @param {Iterable<string>} listed
  * @returns {{ listedPatterns: RegExp[], plainPattern: RegExp | null, plainListed: Set<string> }}
  */
@@ -136,11 +108,7 @@ function listedMatchers(listed) {
   return { listedPatterns, plainPattern, plainListed }
 }
 /**
- * Drops suppressed candidates, then prunes a candidate only when a surviving
- * longer candidate covers every reply it occurs in and contains its key as a
- * contiguous token slice. A shorter unrelated habit on the same replies
- * survives, and a dismissed, adopted, or listed longer gram suppresses
- * nothing. Sorts by count, then most recent reply.
+ * Drop suppressed candidates; prune covered shorter ones.
  * @param {Occurrence[]} candidates
  * @param {TicOptions} options
  * @returns {TicRow[]}
@@ -197,8 +165,7 @@ function rowsFrom(candidates, options) {
 }
 
 /**
- * Repeated phrases across the last ten assistant replies. A phrase counts
- * once per reply.
+ * Repeated phrases across the last ten replies. Once per reply.
  * @param {ChatMessage[]} messages
  * @param {TicOptions} [options]
  * @returns {Promise<TicRow[]>}
@@ -211,8 +178,6 @@ export async function findTics(messages, options = {}) {
     if (eligible(message, at)) eligibleIndexes.push(at)
   })
   const windowed = eligibleIndexes.slice(-WINDOW)
-  // No gram can reach MIN_REPLIES distinct replies below the floor, so
-  // skip the analysis entirely (and the wink load it triggers).
   if (windowed.length < MIN_REPLIES) return []
   const found = await collectOccurrences(messages, windowed, opaqueTags)
   const candidates = [...found.values()].filter((occurrence) => {
@@ -225,12 +190,7 @@ export async function findTics(messages, options = {}) {
 }
 
 /**
- * The `customWords` entry adopting a row: the plain phrase when every
- * occurrence surfaced identically, else a `/.../iu` regex alternating
- * the aligned pieces that varied (verb inflections, intervening
- * possessives), so unseen combinations of seen variants still match.
- * Pieces are words plus single punctuation marks. Forms with differing
- * piece counts fall back to alternating the whole forms.
+ * Plain phrase when forms match, else alternating regex.
  * @param {Iterable<string>} surfaceForms
  * @returns {string}
  */
@@ -238,8 +198,6 @@ export function adoptionEntry(surfaceForms) {
   const forms = [...new Set(surfaceForms)].filter(Boolean)
   if (forms.length <= 1) {
     const [form] = forms
-    // A literal `|` would split into two entries in `customWords`; the
-    // regex form keeps it one entry (splitList never splits inside `/.../`).
     return form?.includes('|')
       ? `/(?<![\\p{L}\\p{N}_])${wholeBody([form])}(?![\\p{L}\\p{N}_])/iu`
       : (form ?? '')

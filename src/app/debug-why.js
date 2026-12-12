@@ -1,7 +1,6 @@
 // @ts-strict
 
-// Why lines and the tally behind the export summary: one line per cut
-// in C# order, each with its remainder preview where one survives.
+// Why lines and export tally.
 
 import { regexOf } from '../lists/lists.js'
 import { WORD_CHAR } from './debug-stream.js'
@@ -17,13 +16,7 @@ import { remainderOf } from './debug-remainder.js'
 const ENTRY_PREFIX = /^(?:word|lemma):/u
 
 /**
- * Short excerpt of a prior reply around the first occurrence of the hit
- * (`hit.text`, then the bare word/lemma entry; a `pattern:` entry falls
- * back to its compiled regex, since the prior may word the same pattern
- * differently), tags stripped. Empty
- * when no prior original is available or neither needle appears, so a
- * repeat attribution can be checked against its source instead of
- * naming a message the document may not contain.
+ * Excerpt of prior around first hit occurrence, tags stripped.
  * @param {string} prior
  * @param {WhyHit} hit
  * @returns {string}
@@ -51,8 +44,6 @@ function priorSnippetOf(prior, hit) {
 }
 
 /**
- * Word-snapped excerpt of `plain` around `[at, at + length)`, about 24
- * characters of context each side, ellipsised where truncated.
  * @param {string} plain
  * @param {number} at
  * @param {number} length
@@ -75,9 +66,9 @@ function snippetWindow(plain, at, length) {
 
 /**
  * @param {WhyHit} hit
- * @param {ReadonlyMap<string, string>} dictionary Pattern entry to its Pn label.
- * @param {ReadonlyArray<number>} [priorMessages] Message indexes of the priors window, oldest first; maps `repeatFrom` to a message.
- * @param {ReadonlyArray<string | null>} [priorOriginals] Recorded originals parallel to `priorMessages`; a repeat hit appends the source excerpt found there.
+ * @param {ReadonlyMap<string, string>} dictionary
+ * @param {ReadonlyArray<number>} [priorMessages]
+ * @param {ReadonlyArray<string | null>} [priorOriginals]
  * @returns {string}
  */
 function hitText(hit, dictionary, priorMessages, priorOriginals) {
@@ -107,7 +98,7 @@ function hitText(hit, dictionary, priorMessages, priorOriginals) {
 /**
  * @param {string} guard
  * @param {ScorchWhy | undefined} why
- * @param {number} fallback Resolved scorch fallback for the fraction comparison.
+ * @param {number} fallback
  * @returns {string}
  */
 function guardText(guard, why, fallback) {
@@ -123,10 +114,10 @@ function guardText(guard, why, fallback) {
 /**
  * @param {NumberedCut} cut
  * @param {ReadonlyMap<string, string>} dictionary
- * @param {number} fallback Resolved scorch fallback for guard rendering.
- * @param {ReadonlyArray<number>} [priorMessages] Priors window message indexes for repeat rendering.
- * @param {HudTag[]} [hudTags] Opaque tag ranges for the hud-capped guard.
- * @param {ReadonlyArray<string | null>} [priorOriginals] Priors window originals for repeat source excerpts.
+ * @param {number} fallback
+ * @param {ReadonlyArray<number>} [priorMessages]
+ * @param {HudTag[]} [hudTags]
+ * @param {ReadonlyArray<string | null>} [priorOriginals]
  * @returns {string}
  */
 function scorchLine(cut, dictionary, fallback, priorMessages, hudTags, priorOriginals) {
@@ -162,16 +153,10 @@ function modelLine(cut) {
 }
 
 /**
- * One why line per cut in C# order, with the remainder line directly after
- * a partial scorch or a head/tail/both model cut (always, even when the
- * survivor is empty), and after a whole scorch or model sentence cut
- * only when a word-bearing survivor remains — a cleaned fragment the
- * stream still shows in pre-cleanup form (orphaned quote comma, capitalised
- * attribution). A lone quote a multi-sentence quote keeps for its
- * surviving sentences is not prose and previews nothing.
+ * One why line per cut in C# order, plus remainder lines.
  * @param {PreparedReply} reply
  * @param {ReadonlyMap<string, string>} dictionary
- * @param {number} fallback Resolved scorch fallback for guard rendering.
+ * @param {number} fallback
  * @returns {string[]}
  */
 function whyLinesOf(reply, dictionary, fallback) {
@@ -208,9 +193,6 @@ function whyLinesOf(reply, dictionary, fallback) {
       cut.kind === 'scorch',
     )
     if (remainder === null) continue
-    // A whole/sentence survivor with no word is quote punctuation a
-    // multi-sentence quote keeps for its other sentences (`→ """`),
-    // not surviving prose.
     if (!alwaysRemainder && !WORD_CHAR.test(remainder)) continue
     lines.push(`→ "${remainder}"`)
   }

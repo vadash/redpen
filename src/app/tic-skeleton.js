@@ -2,66 +2,34 @@
 
 /** @typedef {import('../core/types.js').ChatMessage} ChatMessage */
 /** @typedef {import('../core/types.js').AnnotatedPiece} AnnotatedPiece */
-/**
- * @typedef {Object} RetainedToken
- * @property {string} token
- * @property {number} start
- * @property {number} end
- * @typedef {Object} AnalyzedSentence
- * @property {number} start
- * @property {number} end
- * @property {RetainedToken[]} tokens
- * @typedef {Object} AnalyzedMessage
- * @property {AnalyzedSentence[]} sentences
- * @property {string} masked
- * @typedef {Object} Gram
- * @property {string} key
- * @property {number} length
- * @property {number} start
- * @property {number} end
- * @property {boolean} whole Whether the gram is the whole sentence.
- * @typedef {Object} Occurrence
- * @property {string} key
- * @property {number} length
- * @property {Set<number>} replies
- * @property {string} phrase
- * @property {Set<string>} surfaceForms
- * @property {string} example
- * @property {number} lastReply
- * @property {boolean} whole
- */
+/** @typedef {import('../core/types.js').Sentence} Sentence */
+/** @typedef {{ token: string, start: number, end: number }} RetainedToken */
+/** @typedef {{ start: number, end: number, tokens: RetainedToken[] }} AnalyzedSentence */
+/** @typedef {{ sentences: AnalyzedSentence[], masked: string }} AnalyzedMessage */
+/** @typedef {{ key: string, length: number, start: number, end: number, whole: boolean }} Gram */
+/** @typedef {{ key: string, length: number, replies: Set<number>, phrase: string, surfaceForms: Set<string>, example: string, lastReply: number, whole: boolean }} Occurrence */
 
 import { LANES, parseMarkup } from '../core/markup.js'
 import { isStopWord, segmentWords, sentences } from '../core/text.js'
 import { analyzeSentences } from '../scorch/pos.js'
 import { isProperNoun } from '../scorch/pos-tags.js'
 
-// Wink tags known names, but invented possessive character names
-// (`Zorblax's`, `Gandalf's`) get no proper-noun reading; a capitalised
-// possessive is a name for skeleton purposes. Stopwords are filtered
-// before this test, so `That's`/`It's` never reach it.
 const CAPITALISED_POSSESSIVE = /^[\p{Lu}][\p{L}\p{M}]*['’](?:s|S)?$/u
 const CAPITAL_START = /^\p{Lu}/u
 
 const WHITESPACE_RUN = /\s+/gu
 
-// Analysis depends on which tags are opaque, so the tag list is part of the
-// key; reusing an entry masked under other tags would leak hidden text.
-// Bounded like the sentence cache in pos.js: a long single-chat session
-// otherwise retains every intermediate swipe/edit `mes` string in memory.
 const TIC_CACHE_LIMIT = 256
 /** @type {Map<string, Promise<AnalyzedMessage>>} */
 const cache = new Map()
 
 /**
- * Quote-delimited segments of one sentence, clipped to its range and
- * closed with the tail after the last overlapping quote.
  * @param {AnalyzedSentence} sentence
  * @param {ReadonlyArray<readonly [number, number]>} quotes
- * @returns {{ start: number, end: number }[]}
+ * @returns {Sentence[]}
  */
 function quoteSegments(sentence, quotes) {
-  /** @type {{ start: number, end: number }[]} */
+  /** @type {Sentence[]} */
   const segments = []
   let at = sentence.start
   for (const [start, end] of quotes) {
@@ -78,10 +46,7 @@ function quoteSegments(sentence, quotes) {
 }
 
 /**
- * Splits sentences at quote boundaries, keeping quoted wording as its
- * own fragment: tokens either side of a quote are not contiguous
- * prose, so no gram bridges the marks, while dialogue still counts on
- * its own tokens.
+ * Split sentences at quote boundaries.
  * @param {AnalyzedSentence[]} analyzed
  * @param {ReadonlyArray<readonly [number, number]>} quotes
  * @returns {AnalyzedSentence[]}
@@ -110,10 +75,7 @@ function splitAtQuotes(analyzed, quotes) {
 }
 
 /**
- * Whether `piece` opens a quote: walking back over spaces and emphasis
- * markers reaches an opening quote. A capital there is dialogue casing
- * (`She shouted, "Stop!"`), not a name, so it must not enter
- * `properForms` and suppress the word across the reply.
+ * Whether `piece` opens a quote. Dialogue casing is not a name.
  * @param {string} masked
  * @param {AnnotatedPiece} piece
  * @returns {boolean}
@@ -129,21 +91,15 @@ function isQuoteInitial(masked, piece) {
 }
 
 /**
- * Fills skeleton tokens from annotated word pieces, skipping stopwords
- * and proper nouns. A piece keeps its lowercased form unless the shared
- * sentence analysis carries a lemma for it.
  * @param {AnalyzedSentence[]} analyzed
  * @param {{ start: number, end: number }[]} ranges
  * @param {AnnotatedPiece[]} found
- * @param {string} masked Masked message text the pieces index into.
+ * @param {string} masked
  */
 function fillSkeletonTokens(analyzed, ranges, found, masked) {
-  // The first found piece of a range is its sentence head. It never
-  // counts as a name, because wink reads a capitalised common noun
-  // there as a proper noun and a capital alone proves nothing.
-  /** @type {Set<number>} range indexes already started */
+  /** @type {Set<number>} */
   const startedRanges = new Set()
-  /** @type {Set<number>} indexes into `found` */
+  /** @type {Set<number>} */
   const headIndexes = new Set()
   /** @type {Set<string>} */
   const properForms = new Set()
@@ -161,9 +117,7 @@ function fillSkeletonTokens(analyzed, ranges, found, masked) {
       properForms.add(piece.text.toLowerCase())
   })
   /**
-   * Whether `found[at]` is a name: a proper noun past its sentence
-   * head, so the predicate sees its index within its sentence pieces.
-   * @param {number} at index into `found`
+   * @param {number} at
    * @returns {boolean}
    */
   const isProper = (at) => isProperNoun(found, at) && !headIndexes.has(at)
@@ -187,9 +141,6 @@ function fillSkeletonTokens(analyzed, ranges, found, masked) {
   })
 }
 /**
- * Retained skeleton tokens per sentence of one message. Masking blanks
- * ranges without shrinking the text, so every offset still indexes the
- * original message.
  * @param {string} mes
  * @param {string[]} opaqueTags
  * @returns {Promise<AnalyzedMessage>}
@@ -200,7 +151,6 @@ async function analyze(mes, opaqueTags) {
   const { masked, quotes } = lane
   const found = segmentWords(masked)
   const ranges = sentences(masked)
-  // One wink parse per sentence feeds both tags and lemmas.
   const { pieces: annotated } = await analyzeSentences(
     masked,
     ranges.filter((range) =>
@@ -215,9 +165,6 @@ async function analyze(mes, opaqueTags) {
     tokens: [],
   }))
   fillSkeletonTokens(analyzed, ranges, annotated, masked)
-  // Tokens either side of a blanked opaque/status range are not
-  // contiguous prose: split the sentence there so no gram bridges it.
-  // Plain markup (`<em>`) is not guarded, so emphasis still joins.
   /** @type {AnalyzedSentence[]} */
   let split = analyzed
   for (const [start, end] of lane.guarded) {
@@ -248,8 +195,6 @@ function cachedAnalysis(mes, opaqueTags) {
   const key = JSON.stringify([mes, opaqueTags])
   let found = cache.get(key)
   if (found) {
-    // LRU touch: re-insert as most-recently-used so eviction drops the
-    // stalest analysis, not the oldest-inserted live one.
     cache.delete(key)
     cache.set(key, found)
     return found
@@ -267,7 +212,7 @@ function cachedAnalysis(mes, opaqueTags) {
 }
 
 /**
- * Contiguous 1-, 2-, 3-, and 4-token grams of a skeleton. A gram spanning the whole sentence marks `whole`, which spares short sentences from the bigram reply floor in `findTics`. Unigrams need `MIN_UNIGRAM_REPLIES` (see `findTics`): skeleton tokens are already non-stopword/non-name, but a single content word in a few replies is ordinary prose, not yet a habit.
+ * Contiguous 1- to 4-token grams. Whole-sentence grams mark `whole`.
  * @param {AnalyzedSentence} sentence
  * @returns {Gram[]}
  */
@@ -301,8 +246,6 @@ function squash(value) {
 }
 
 /**
- * Every gram occurrence in the windowed replies, visited in chat order so
- * the stored surface form is that of the most recent reply.
  * @param {ChatMessage[]} messages
  * @param {number[]} indexes
  * @param {string[]} opaqueTags
@@ -341,7 +284,6 @@ export async function collectOccurrences(messages, indexes, opaqueTags) {
         occurrence.whole ||= gram.whole
         const phrase = squash(analysis.masked.slice(gram.start, gram.end))
         occurrence.phrase = phrase
-        // Surface forms differing only by capitalisation are one variant.
         if (
           ![...occurrence.surfaceForms].some((form) => form.toLowerCase() === phrase.toLowerCase())
         )

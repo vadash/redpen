@@ -1,15 +1,13 @@
 // @ts-strict
-// Ignore-list lifecycle: the global/chat replica pair, debounced saves,
-// and the re-cut queue for recent messages that used an edited entry.
-// The host entry owns `deps` and hands it over once at startup; this
-// module owns every mutable lifecycle state beyond the replicas.
-// Replica merge primitives stay in the core ignore store.
+// Ignore-list lifecycle: replica pair, debounced saves, re-cut queue.
 
 /** @typedef {import('../core/types.js').ChatMessage} ChatMessage */
 /** @typedef {import('../core/types.js').IgnoreMap} IgnoreMap */
 /** @typedef {import('../core/types.js').RedpenDeps} RedpenDeps */
 /** @typedef {import('../core/types.js').Settings} Settings */
 /** @typedef {import('./history.js').HistoryRecord} HistoryRecord */
+/** @typedef {{ index: number, message: ChatMessage }} ChangedMessage */
+/** @typedef {{ context: RedpenDeps['context'], settings: RedpenDeps['settings'], trySave: RedpenDeps['trySave'], reportError: RedpenDeps['reportError'], loadedScorer: RedpenDeps['loadedScorer'], renderMessage: RedpenDeps['renderMessage'], epoch: RedpenDeps, deps: RedpenDeps }} IgnoreLifecycleHost */
 
 import { finalize } from './message-pipeline.js'
 import {
@@ -21,20 +19,6 @@ import {
   writeRecord,
 } from './history.js'
 import { effectiveKeys, mergeIgnore, stampEntry } from '../core/ignore-store.js'
-
-/**
- * Host wiring handed over once at startup. Every field already rides on
- * the shared deps object; nothing new is invented for this module.
- * @typedef {Object} IgnoreLifecycleHost
- * @property {RedpenDeps['context']} context
- * @property {RedpenDeps['settings']} settings
- * @property {RedpenDeps['trySave']} trySave
- * @property {RedpenDeps['reportError']} reportError
- * @property {RedpenDeps['loadedScorer']} loadedScorer
- * @property {RedpenDeps['renderMessage']} renderMessage
- * @property {{ chatEpoch: number }} epoch Shared chat-epoch holder (the deps object).
- * @property {RedpenDeps} deps Full deps, passed through to `finalize`.
- */
 
 /** @type {IgnoreLifecycleHost | undefined} */
 let host
@@ -48,23 +32,20 @@ let saveTimer
 const recutQueued = new Set()
 /** @type {Set<number>} */
 const recutPinned = new Set()
-/** Set when a queued edit removed an ignore entry: hits then cannot identify targets. */
 let recutRestored = false
 
-/** Live global ignore map on extension settings, created when absent.
+/**
  * @returns {IgnoreMap}
  */
 function globalIgnoreMap() {
   const options = host?.settings()
-  // configureIgnoreLifecycle runs before every lifecycle call; the
-  // fallback only keeps the unconfigured probe path from throwing.
   if (!options) return {}
   const stored = options.ignoreMap
   if (!stored || typeof stored !== 'object' || Array.isArray(stored)) options.ignoreMap = {}
   return /** @type {IgnoreMap} */ (options.ignoreMap)
 }
 
-/** Live chat ignore map on chat metadata, created when absent.
+/**
  * @returns {IgnoreMap}
  */
 function chatIgnoreMap() {
@@ -90,10 +71,7 @@ function writeIgnoreReplicas(merged) {
 }
 
 /**
- * Structural equality of two ignore maps: same keys, same `gone`/`ts`
- * stamps, in any key order. Comparing `JSON.stringify` output would call
- * converged replicas unequal whenever their stored key order differs,
- * re-saving both stores on every chat switch for no change.
+ * Structural equality of two ignore maps, any key order.
  * @param {IgnoreMap | null | undefined} a
  * @param {IgnoreMap | null | undefined} b
  * @returns {boolean}
@@ -116,11 +94,7 @@ function sameIgnoreMap(a, b) {
 }
 
 /**
- * Converge the global and chat ignore replicas: merge into one map, write it
- * back to both replicas only when one differs, then refresh the effective
- * keys the scorch lane reads from settings. Convergence writes in memory and
- * debounces the global settings only; the chat replica persists on the next
- * host save (an explicit `editIgnore` still saves the chat).
+ * Merge global and chat replicas, write back only when one differs.
  * @returns {IgnoreMap}
  */
 function syncIgnoreReplicas() {
@@ -135,11 +109,7 @@ function syncIgnoreReplicas() {
   return merged
 }
 
-/**
- * Debounced chat save for ignore edits: rapid clicks on several ignore
- * rows coalesce into one `saveChat()` instead of one concurrent POST
- * per click.
- */
+/** Debounced chat save for ignore edits. */
 function scheduleSave() {
   clearTimeout(saveTimer)
   saveTimer = setTimeout(() => {
@@ -149,12 +119,9 @@ function scheduleSave() {
 }
 
 /**
- * Stamp one ignore entry into both replicas, refresh the effective keys,
- * persist both stores, and schedule a re-cut of recent messages that used
- * the entry.
  * @param {string} key
  * @param {boolean} gone
- * @param {number} [messageIndex] Cuts-popup message to re-cut even outside the recent window.
+ * @param {number} [messageIndex]
  */
 function editIgnore(key, gone, messageIndex) {
   const merged = stampEntry(syncIgnoreReplicas(), key, gone)
@@ -166,8 +133,6 @@ function editIgnore(key, gone, messageIndex) {
   scheduleRecut([key], gone, messageIndex)
 }
 /**
- * Popup message index stamped on an Ignore button, or undefined when the
- * button carries none (or a malformed one).
  * @param {HTMLButtonElement} button
  * @returns {number | undefined}
  */
@@ -178,8 +143,8 @@ function pinnedMesid(button) {
 
 /**
  * @param {Iterable<string>} changedKeys
- * @param {boolean} [restored] an entry was removed from the ignore list
- * @param {number} [messageIndex] cuts-popup message to pin for immediate re-cut
+ * @param {boolean} [restored]
+ * @param {number} [messageIndex]
  */
 function scheduleRecut(changedKeys, restored = false, messageIndex = undefined) {
   for (const key of changedKeys) recutQueued.add(key)
@@ -192,7 +157,6 @@ function scheduleRecut(changedKeys, restored = false, messageIndex = undefined) 
   }, 1000)
 }
 
-/** Drops queued ignore edits and their pending pass; they belong to the chat they were made in. */
 function clearRecutQueue() {
   recutQueued.clear()
   recutPinned.clear()
@@ -202,8 +166,6 @@ function clearRecutQueue() {
 }
 
 /**
- * Run `step` over `items` one at a time, in order, stopping when a step
- * returns `'abort'`.
  * @template T
  * @param {T[]} items
  * @param {(item: T) => Promise<'abort' | void>} step
@@ -217,12 +179,8 @@ async function runSequentially(items, step, at = 0) {
 }
 
 /**
- * Drain queued ignore edits into re-cuts. Keys queued while a pass runs are
- * picked up by the drain recursion, so no edit is lost to the busy guard. The
- * snapshot batch is dropped, never requeued, when it fails or the chat
- * changes under it: re-arming it would toast an error every second forever,
- * and its keys belong to the previous chat. A failed batch is reported once;
- * the next ignore edit schedules a fresh pass.
+ * Drain queued edits into re-cuts. Failed or stale batches drop.
+ * @returns {Promise<void>}
  */
 async function recutRecent() {
   if (recutBusy) return
@@ -258,11 +216,7 @@ async function drainRecutQueue() {
 }
 
 /**
- * Re-run recent recorded messages that used a changed entry — or, with
- * `restored`, every unchanged recorded message in the window, since a message
- * spared while the entry was ignored has no hit for it — from each recorded
- * original, under current settings. Pinned messages (the cuts-popup message
- * whose Ignore button was clicked) re-cut even outside the window.
+ * Re-run recent recorded messages under current settings.
  * @param {string[]} changedKeys
  * @param {number} epoch
  * @param {boolean} [restored]
@@ -272,15 +226,13 @@ async function recutKeys(changedKeys, epoch, restored = false, pinned = []) {
   const current = host?.context()
   const options = host?.settings()
   if (!current || !options) return
-  // Automatic re-cuts honor the master toggle, like onMessage; the explicit
-  // Cut whole chat / Restore buttons do not — `enabled` gates automatic work.
   if (!options.enabled) return
   const targets = recutTargets(current.chat, changedKeys, restored, 10, pinned)
   if (targets.length === 0) return
   const score = await host?.loadedScorer()
   if (score === undefined) return
   if (epoch !== (host?.epoch.chatEpoch ?? epoch)) return
-  /** @type {{ index: number, message: ChatMessage }[]} */
+  /** @type {ChangedMessage[]} */
   const changed = []
   /** @type {unknown} */
   let failure
@@ -322,10 +274,6 @@ async function recutKeys(changedKeys, epoch, restored = false, pinned = []) {
 }
 
 /**
- * Re-cut one target through a scratch message, so a scorer failure or a
- * mid-run edit or swipe discards the result instead of overwriting the live
- * message. The live message and its record are replaced only when the
- * re-cut text differs.
  * @param {{ index: number, message: ChatMessage, record: HistoryRecord }} target
  * @param {Awaited<ReturnType<typeof import('../cut/model.js').loadScorer>>} score
  * @param {Settings} options
@@ -363,7 +311,6 @@ async function recutOne({ index, message, record }, score, options, epoch) {
 }
 
 /**
- * Hand the host wiring over once at startup, before any lifecycle call.
  * @param {RedpenDeps} deps
  */
 function configureIgnoreLifecycle(deps) {

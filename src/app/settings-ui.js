@@ -1,7 +1,5 @@
 // @ts-strict
-// Settings drawer: panel fetch, input bindings, and button wiring. Host
-// access and shared state arrive through the deps object the host entry
-// owns.
+// Settings drawer: panel fetch, bindings, button wiring.
 
 /** @typedef {import('../core/types.js').RedpenDeps} RedpenDeps */
 
@@ -22,8 +20,6 @@ function readInput(input, percent) {
 }
 
 /**
- * Bind every `[data-redpen]` settings input in the fetched panel to its
- * settings key, with slider readouts and the tic refresh hook.
  * @param {HTMLElement} panel
  * @param {ReturnType<RedpenDeps['settings']>} options
  * @param {RedpenDeps} deps
@@ -72,7 +68,6 @@ function bindSettingInputs(panel, options, deps) {
 }
 
 /**
- * Dim the pack toggles while the built-in list master switch is off.
  * @param {HTMLElement} panel
  * @param {ReturnType<RedpenDeps['settings']>} options
  */
@@ -142,9 +137,6 @@ function bindSettingsTabs(panel, deps) {
     .../** @type {NodeListOf<HTMLButtonElement>} */ (panel.querySelectorAll('[data-rp-tab]')),
   ]
   /**
-   * Activate one tab: `.active`/`aria-selected` on the buttons and panels,
-   * plus roving tabindex (active `0`, the rest `-1`) per the ARIA tabs
-   * pattern. The markup ships the same initial roving values.
    * @param {HTMLButtonElement} tabButton
    */
   const activate = (tabButton) => {
@@ -208,11 +200,6 @@ async function mountSettings(deps) {
   bindSettingsButtons(panel, deps)
   bindSettingsTabs(panel, deps)
   deps.refreshCounts()
-  // No eager refreshTics here: the tic list renders only inside the
-  // drawer, and bindSettingsTabs already refreshes it on drawer-toggle
-  // (open). Loading wink at mount paid a 3.5MB parse before any chat was
-  // cut or the drawer opened; settings/chat-change/finalize paths still
-  // refresh while the drawer is in use.
   deps.syncIgnoreReplicas()
   renderIgnoreRows(deps)
 }

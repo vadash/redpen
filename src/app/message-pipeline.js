@@ -1,7 +1,5 @@
 // @ts-strict
-// Message cutting pipeline: per-message hooks, popups, batch run, revert,
-// and debug export. Host access and shared state arrive through the deps
-// object the host entry owns.
+// Message pipeline: hooks, popups, batch, revert, debug export.
 
 /** @typedef {import('../core/types.js').RedpenDeps} RedpenDeps */
 
@@ -43,9 +41,6 @@ function sweepOne(mesid, deps) {
     existing.setAttribute('aria-label', title)
     return
   }
-  // A native button, not a div: keyboard focus plus Enter/Space come free
-  // and fire the same delegated click in index.js. Reset/focus styles for
-  // the button form live with `.redpen_cuts` in style.css.
   const item = document.createElement('button')
   item.type = 'button'
   item.className = 'mes_button fa-solid fa-pen-nib redpen_cuts'
@@ -70,15 +65,8 @@ function sweep(id, deps) {
 }
 
 /**
- * Shared tail for the chat-changing flows: re-render changed blocks, report,
- * save, then refresh the cut buttons, restore count, and tic list. Callers
- * keep only their differences: `save: false` when a chat change aborted the
- * batch (nothing saved, status already carries that suffix).
- * @param {Object} tail
- * @param {() => void} [tail.render]
- * @param {string} [tail.status]
- * @param {boolean} [tail.save]
- * @param {string | number} [tail.sweepId]
+ * Shared tail: render, report, save, refresh.
+ * @param {{ render?: () => void, status?: string, save?: boolean, sweepId?: string | number }} tail
  * @param {RedpenDeps} deps
  */
 async function finalize({ render, status, save = true, sweepId }, deps) {
@@ -114,11 +102,7 @@ async function onMessage(id, type, deps) {
       type,
       priors,
     )
-    // The chat may have changed while the model loaded or scored; the old
-    // message must not be rendered into, or saved over, the new chat.
     if (epoch !== deps.chatEpoch) return
-    // Same chat, but the slot may have been deleted or replaced while
-    // loading/scoring; never render or save the detached message.
     if (deps.context().chat[id] !== message) return
     if (status === 'failed') {
       deps.errorToast('Redpen could not cut this reply. It was left unchanged.')
@@ -127,8 +111,6 @@ async function onMessage(id, type, deps) {
     if (status !== 'cut' && status !== 'clean') return
     await finalize(
       {
-        // A clean pass leaves `mes` byte-identical (cleanup is seam-local), so
-        // re-rendering only flickers; the save still persists the clean record.
         render: message.mes === before ? undefined : () => deps.renderMessage(id, message),
         sweepId: id,
       },
@@ -157,8 +139,6 @@ async function openCuts(id, deps) {
   const swipeAtOpen = swipeIndex(message)
   const { record, cutCount } = stateOf(message)
   if (!record || cutCount === 0) return
-  // A swipe swaps `mes` and `swipe_id` on the same object, so the reference
-  // check alone cannot tell the popup's target from the new swipe.
   const stillOpenTarget = () => {
     const now = deps.context().chat[id]
     return now === message && swipeIndex(now) === swipeAtOpen
@@ -174,9 +154,6 @@ async function openCuts(id, deps) {
     customButtons: [{ text: 'Restore original', result: POPUP_RESULT.CUSTOM1 }],
   })
   if (result !== POPUP_RESULT.CUSTOM1 || epoch !== deps.chatEpoch) return
-  // The slot may have been deleted, replaced, or swiped while the popup was
-  // open (same chat, so the epoch alone cannot catch it); never restore
-  // into whichever swipe now sits at `id`.
   if (!stillOpenTarget()) return
   let target = message
   let restored = restoreMessage(target)
@@ -205,10 +182,6 @@ async function openCuts(id, deps) {
 /** @param {RedpenDeps} deps */
 async function openBuiltinList(deps) {
   const { callGenericPopup, POPUP_TYPE } = deps.context()
-  // One section per pack (the cuts-popup section classes): headings make
-  // the ~1,950-line list scannable, and find-in-page still searches the
-  // body text. No filter input: the generic popup offers no lifecycle
-  // hook to wire one reliably.
   const html = builtinListSections()
     .map(
       ({ title, lines }) =>
@@ -251,15 +224,12 @@ async function runBatch(deps) {
       deps.setStatus('Nothing saved (chat changed)')
       return
     }
-    // ST splices the live chat array on chat load, so the run holds its own snapshot of the message references.
     const snapshot = [...deps.context().chat]
     const beforeTexts = snapshot.map((message) => message.mes)
     const counts = await processAll(snapshot, score, deps.settings(), {
       cancelled: () => deps.batchCancelled || deps.chatChanged,
       onProgress: async (done, total) => {
         deps.setStatus(`Cutting slop… ${done} of ${total}`)
-        // One macrotask per message keeps scrolling smooth and the Cancel
-        // click handler running while the whole chat processes.
         await new Promise((wake) => setTimeout(wake, 0))
       },
     })

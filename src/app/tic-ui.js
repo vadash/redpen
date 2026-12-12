@@ -1,7 +1,5 @@
 // @ts-strict
-// Repeated-phrase (tic) list and ignore-list UI. Host access and shared
-// state arrive through the deps object the host entry owns; the busy flag,
-// refresh timer, and refresh sequence are private to this module.
+// Repeated-phrase and ignore-list UI.
 
 /** @typedef {import('../core/types.js').RedpenDeps} RedpenDeps */
 
@@ -167,8 +165,6 @@ function ignoreRowEl(key, deps) {
 /** @param {RedpenDeps} deps */
 function renderIgnoreRows(deps) {
   if (!deps.ignoreRowsEl || !deps.ignoreCountEl) return
-  // Callers sync first (mount, chat change, editIgnore); rendering never
-  // persists, so it reads the effective keys sync/editIgnore just set.
   const keys = [...(deps.settings().ignoredKeys ?? [])].sort()
   deps.ignoreCountEl.textContent = String(keys.length)
   deps.ignoreRowsEl.textContent = ''
@@ -181,10 +177,6 @@ function addIgnoreFromInput(deps) {
   if (!deps.ignoreInputEl) return
   const typed = deps.ignoreInputEl.value.trim()
   if (!typed) return
-  // A `/…/flags` entry is a pattern ignore; anything else is a word or
-  // phrase ignore matching the hit surface whatever produced it. A
-  // wrapped entry that does not compile is rejected with feedback
-  // instead of silently stored as a literal word.
   const pattern = regexOf(typed)
   if (!pattern && WRAPPED_PATTERN.test(typed)) {
     deps.errorToast(`Redpen: invalid pattern ${typed} — check the regex and try again.`)
@@ -195,9 +187,7 @@ function addIgnoreFromInput(deps) {
   renderIgnoreRows(deps)
 }
 
-/** Debounced tic refresh for textarea settings: every keystroke would
- * otherwise re-parse replies under new opaque tags and recompile the
- * listed matchers. Discrete toggles refresh immediately.
+/** Debounced tic refresh for textarea settings.
  * @param {RedpenDeps} deps
  */
 function scheduleTicRefresh(deps) {
@@ -230,8 +220,6 @@ async function refreshTics(deps) {
         opaqueTags: effectiveOpaqueTags(options),
         dismissed: lists.dismissed,
         adopted: lists.adopted,
-        // Only first-hit builtins: repeat-gated entries must not suppress
-        // suggestions for phrases scorch has not cut.
         listed: [
           ...tieredBuiltinWords(options).first.map(({ entry }) => entry),
           ...splitList(options.customWords),

@@ -1,9 +1,6 @@
 // @ts-strict
 
-// Markdown feedback document: caller-prepared active-swipe records in,
-// a judge-ready document out. Stream rendering, remainder previews and
-// why lines live in their sibling modules; this file keeps the public
-// seam (`buildDebugExport`/`exportableCutCounts`) and document assembly.
+// Markdown feedback document: prepared records in, judge document out.
 
 import { PACKS, effectiveOpaqueTags, splitList } from '../lists/lists.js'
 import { LANES, parseMarkup } from '../core/markup.js'
@@ -20,7 +17,7 @@ import { countText, rankedCounts, tallyOf, whyLinesOf } from './debug-why.js'
 /** @typedef {import('./debug-export-types.js').DebugExportInput} DebugExportInput */
 /** @typedef {import('./debug-export-types.js').PreparedReply} PreparedReply */
 
-const VERSION = '11.0.0' // Synced with manifest.json by scripts/bump.mjs.
+const VERSION = '11.0.0'
 const PROMPT = [
   'Judge Redpen cuts. ⟦C#⟧ marks text Redpen deleted; the why-line after each reply gives its reason.',
   'For every cut decide correct (slop, or fragment left by a word cut) or wrong (good prose cut, or broken remainder).',
@@ -50,9 +47,7 @@ function numOr(value, fallback) {
 }
 
 /**
- * Hits with duplicates removed, stored order preserved. Two hits are the
- * same when every stored field matches, so a repeat-gated copy of a hit
- * keeps its own place.
+ * Dedup hits, stored order preserved. Equality is every stored field.
  * @param {WhyHit[]} hits
  * @returns {WhyHit[]}
  */
@@ -110,9 +105,6 @@ function settingsLineOf(settings) {
 }
 
 /**
- * Exportable totals over raw items: the replies and cuts the document
- * contains. Callers need this because the document is a string with no
- * summary object to read counts from.
  * @param {ExportItem[]} items
  * @returns {{ cuts: number, cutMessages: number }}
  */
@@ -129,8 +121,6 @@ export function exportableCutCounts(items) {
 }
 
 /**
- * Markdown feedback document from caller-prepared active-swipe records.
- * Records without cuts and items without a record contribute nothing.
  * @param {DebugExportInput} input
  * @returns {string}
  */
@@ -144,9 +134,6 @@ export function buildDebugExport(input) {
   for (const [position, item] of input.items.entries()) {
     const { record } = item
     if (!record || record.cuts.length === 0) continue
-    // The priors window is the five eligible replies before this one,
-    // oldest first (`priorTexts` in src/app/history.js); items are that
-    // eligible list, so `repeatFrom` indexes this slice.
     const priorItems = input.items.slice(Math.max(0, position - 5), position)
     const priorMessages = priorItems.map((prior) => prior.messageIndex)
     const priorOriginals = priorItems.map((prior) => prior.record?.original ?? null)

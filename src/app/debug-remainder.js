@@ -1,10 +1,6 @@
 // @ts-strict
 
-// Remainder preview: what survives of one sentence after a cut, shown
-// the way live cleanup in src/cut/cut.js leaves it. Slice-local rules
-// (edge emphasis, opening capitalisation) stay here; the shared
-// primitives they call live in src/cut/cut-capitalise.js and
-// src/cut/cut-cleanup.js.
+// Remainder preview: survivor of one sentence after a cut.
 
 import {
   INLINE_FORMATTING_TAGS,
@@ -34,12 +30,7 @@ const QUOTED_COMMA_END = /[,;]+([”’»"])[ \t]*$/u
 const TRAILING_COMMAS = /[,;]+$/u
 
 /**
- * Seam spacing of the live scrub (`scrubFragmentText` in
- * src/cut/cut-cleanup.js) on slice text, so the remainder does not show
- * spacing the live cleanup already removed (`, ` after an opening
- * quote, ` ,`, `, .`, space before a closing straight quote). Straight
- * quotes pair over the slice alone; the slice is already whitespace-
- * collapsed, so no double-space collapse runs.
+ * Live seam scrub on slice text. Straight quotes pair over the slice.
  * @param {string} text
  * @returns {string}
  */
@@ -51,11 +42,7 @@ function scrubRemainder(text) {
 }
 
 /**
- * Drop emphasis runs at the remainder edges that have no partner inside
- * the slice (`**Heart …**` head cuts, a lone closer a whole-sentence
- * cut strands). A partner may sit outside the slice in kept text, so a
- * trailing run goes only when no marker remains inside and it sits at
- * a clause or sentence boundary; paired runs stay.
+ * Drop unpaired emphasis runs at slice edges. Paired runs stay.
  * @param {string} text
  * @returns {string}
  */
@@ -100,9 +87,6 @@ function stripUnpairedMarker(text, marker) {
 function capitaliseRemainder(original, text, sentenceStart, omit) {
   const head = omit.find(([start, end]) => {
     if (start <= sentenceStart && sentenceStart < end) return true
-    // A cut starting inside the opening run (spaces, emphasis, opening
-    // quotes) still orphans the sentence opener, as a scorch head cut
-    // does (`"No no no," you` cut after the quote).
     return (
       start > sentenceStart &&
       isSentenceOpening(original, start) &&
@@ -114,27 +98,16 @@ function capitaliseRemainder(original, text, sentenceStart, omit) {
 }
 
 /**
- * What survives of the first overlapping sentence after every removal
- * overlapping it is dropped: tags stripped, whitespace collapsed, br
- * newlines kept, seam spacing scrubbed, opening capitalised. Omitting
- * only the one cut would show the text another cut on the same sentence
- * removed as if it survived. `spans` (actual merged removals) win over
- * report cuts when present: a scorch span split at a model seam drops
- * its punctuation-only piece from the report, so the report alone
- * leaves a lone `.` the live text does not have. The sentence end
- * extends over a trailing emphasis run (`.*`): the segmenter starts a
- * new sentence at `*`, splitting a closer from its sentence. Reply-edge
- * punctuation (`clean` leading/trailing rules) and a quoted comma
- * orphaned by a seam after its quote are dropped the way live cleanup
- * drops them.
+ * Survivor of first overlapping sentence after all removals.
+ * `spans` win over report cuts. Null when none overlaps.
  * @param {string} original
  * @param {Sentence[]} found
  * @param {TagPiece[]} pieces
  * @param {Range} span
  * @param {NumberedCut[]} numbered
  * @param {Range[]} spans
- * @param {boolean} [attribution] Whether the previewed cut is scorch: only scorch removals orphan an attribution in the next sentence (`capitaliseAttributions` in src/cut/cut-capitalise.js).
- * @returns {string | null} Null when no sentence overlaps; empty when nothing survives.
+ * @param {boolean} [attribution]
+ * @returns {string | null}
  */
 function remainderOf(original, found, pieces, span, numbered, spans, attribution = false) {
   const sentence = found.find((candidate) => overlapsSentence(candidate, span))
@@ -143,9 +116,6 @@ function remainderOf(original, found, pieces, span, numbered, spans, attribution
   const first = sentenceSurvivor(original, sentence, pieces, tagRanges, numbered, spans)
   const cleaned = capitaliseRemainder(original, first.text, sentence.start, first.omit)
   if (cleaned.trim() !== '') return cleaned
-  // The segmenter can give a cut quote its own sentence, leaving the
-  // attribution in the next one: a scorch quote at a sentence opening
-  // capitalises it live, so preview that sentence instead of nothing.
   if (!attribution) return cleaned
   const next = found[found.indexOf(sentence) + 1]
   if (!next) return cleaned
@@ -169,8 +139,6 @@ function remainderOf(original, found, pieces, span, numbered, spans, attribution
 }
 
 /**
- * Survivor of one sentence after every overlapping removal is dropped,
- * with `clean` edge rules applied.
  * @param {string} original
  * @param {Sentence} cand
  * @param {TagPiece[]} pieces
@@ -212,13 +180,10 @@ function sentenceSurvivor(original, cand, pieces, tagRanges, numbered, spans) {
 }
 
 /**
- * Reply-edge punctuation and a seam-orphaned quoted comma, dropped the
- * way `clean` in src/cut/cut-cleanup.js drops them. Normal dialogue
- * with no seam after its quote keeps the comma.
  * @param {string} cleaned
  * @param {string} original
- * @param {number} start Sentence start.
- * @param {number} end Sentence end (emphasis-extended).
+ * @param {number} start
+ * @param {number} end
  * @param {Range[]} omit
  * @param {Range[]} tagRanges
  * @returns {string}
@@ -248,8 +213,6 @@ function applyRemainderEdges(cleaned, original, start, end, omit, tagRanges) {
   if (lastVisible >= start && '”’»"'.includes(lastChar)) {
     const commaAt = visibleBefore(lastVisible - 1)
     const prevChar = original[commaAt] ?? ''
-    // Orphaned when the removal sits after the quote (attribution cut) or
-    // between the comma and the quote (cut sealing the quote, `hand, <cut>…</cut>"`).
     const orphaned = omit.some(
       ([rangeStart, rangeEnd]) =>
         rangeStart > lastVisible || (rangeStart > commaAt && rangeEnd <= lastVisible),
@@ -257,9 +220,6 @@ function applyRemainderEdges(cleaned, original, start, end, omit, tagRanges) {
     if ((prevChar === ',' || prevChar === ';') && orphaned)
       out = out.replace(QUOTED_COMMA_END, '$1')
   }
-  // The segmenter can split at the removed span's own terminator, leaving
-  // the survivor ending at the comma (`…hand, <cut>okay.</cut>`) where live
-  // cleanup drops it against the closing quote in the next sentence.
   if (
     (lastChar === ',' || lastChar === ';') &&
     omit.some(([rangeStart]) => rangeStart > lastVisible && rangeStart < end)
