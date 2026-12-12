@@ -580,6 +580,31 @@ test('remainder: a cut at an inline-tagged opening previews the capitalised surv
   assert.ok(doc.includes('→ ""Put it back right now and keep walking today.'), doc)
 })
 
+test('remainder: a dash after the cut previews the capitalised survivor', () => {
+  const original = '"No no no — you moved the cup today now please.'
+  const removed = 'No no no'
+  const doc = exportWith([
+    item(0, 0, {
+      original,
+      result: '',
+      spans: [sentenceSpan(original, removed)],
+      cuts: [
+        {
+          kind: 'scorch',
+          removed,
+          span: sentenceSpan(original, removed),
+          why: {
+            hits: [{ text: removed, source: 'word', pack: 'custom' }],
+            verdict: 'partial',
+            guards: [],
+          },
+        },
+      ],
+    }),
+  ])
+  assert.ok(doc.includes('→ ""You moved the cup today now please.'), doc)
+})
+
 test('remainder: whole quote cut previews the capitalised attribution', () => {
   const original = `He nods first. "That's illegal!" she snapped at him loudly. She waits there.`
   const span = [15, 32]

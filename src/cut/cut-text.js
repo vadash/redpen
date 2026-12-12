@@ -11,6 +11,7 @@ import { overlaps } from '../core/text.js'
 const TAG_START = /^<\/?[A-Za-z]/u
 const TAG_NAME = /^<\/?[A-Za-z][A-Za-z0-9:_-]*/u
 const LOWERCASE_LETTER = /^\p{Ll}/u
+const GAP_PUNCTUATION = new Set([',', ';', ':', '.', '…', '—', '–'])
 
 /**
  * Use the attribute-aware scanner end so a `>` inside a quoted attribute value does not close the tag. `openTagEnd` starts after the tag name, so measure the name first.
@@ -48,6 +49,7 @@ function trailingQuote(text, start, end) {
 }
 
 /**
+ * A head cut can leave any of these between the seam and the next kept word; all are scrub debris, not kept prose.
  * @param {string} char
  * @param {GapOptions} [gap]
  * @returns {boolean}
@@ -59,7 +61,7 @@ function optionalGapChar(
   return (
     (newline && char === '\n') ||
     (carriageReturn && char === '\r') ||
-    (punctuation && (char === ',' || char === ';' || char === ':'))
+    (punctuation && GAP_PUNCTUATION.has(char))
   )
 }
 

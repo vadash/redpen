@@ -1264,6 +1264,22 @@ test('a scorch cut at a sentence opening capitalises the orphaned lowercase lett
   )
 })
 
+test('a sentence-opening cut strips a leftover dash and capitalises the kept word', async () => {
+  const opts = { customWords: 'No no no' }
+  assert.equal(
+    (await scorch('No no no — you moved the cup today now please.', opts)).text,
+    'You moved the cup today now please.',
+  )
+  assert.equal(
+    (await scorch('"No no no – you moved the cup today now please."', opts)).text,
+    '"You moved the cup today now please."',
+  )
+  assert.equal(
+    (await scorch('She turned. No no no — you moved the cup today now please.', opts)).text,
+    'She turned. You moved the cup today now please.',
+  )
+})
+
 test('a fallen quote does not promote its outside remainder through excluded tokens when its root hangs from the deleted reporting verb', async () => {
   /** @type {Array<[number, string, string]>} */
   const heads = [

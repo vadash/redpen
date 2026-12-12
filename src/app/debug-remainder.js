@@ -26,7 +26,7 @@ const INLINE_TAG_STRIP = new RegExp(
 const SPACE_OR_TAB = /[ \t]/u
 const OPENING_RUN = /^[ \t*_"“«]*$/u
 const EMPHASIS_BOUNDARY_BEFORE = /[.!?…[,;:]/u
-const LEADING_EDGE_PUNCT = /^[,;:][ \t]*/u
+const LEADING_EDGE_PUNCT = /^(?:[,;:]+|[—–]+)[ \t]*/u
 const QUOTED_COMMA_END = /[,;]+([”’»"])[ \t]*$/u
 const TRAILING_COMMAS = /[,;]+$/u
 const CLOSING_QUOTE_CHARS = new Set(['"', '”', '’', '»'])
@@ -219,7 +219,7 @@ function sentenceSurvivor(original, cand, pieces, tagRanges, numbered, spans) {
 }
 
 /**
- * Drop reply edge punctuation and a seam orphaned quoted comma as live cleanup drops them.
+ * Drop a seam's leading separator when a removal covers the opening, at the reply edge or a later sentence, and a seam orphaned quoted comma as live cleanup drops them.
  * Normal dialogue with no seam after its quote keeps the comma. A removal after the quote or between comma and quote orphans it.
  * @param {string} cleaned
  * @param {string} original
@@ -231,7 +231,7 @@ function sentenceSurvivor(original, cand, pieces, tagRanges, numbered, spans) {
  */
 function applyRemainderEdges(cleaned, original, start, end, omit, tagRanges) {
   let out = cleaned
-  if (start === 0 && omit.some(([rangeStart, rangeEnd]) => rangeStart <= 0 && 0 < rangeEnd))
+  if (omit.some(([rangeStart, rangeEnd]) => rangeStart <= start && start < rangeEnd))
     out = out.replace(LEADING_EDGE_PUNCT, '')
   /**
    * @param {number} at

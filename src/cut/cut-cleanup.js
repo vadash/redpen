@@ -18,14 +18,14 @@ import {
   tidy,
 } from './cut-tidy.js'
 
-const LEADING_PUNCTUATION = /^[,;:]\s*/u
+const LEADING_PUNCTUATION = /^(?:[,;:]+|[—–]+)\s*/u
 const TRAILING_COMMA_SEMICOLON = /[,;]+$/u
 const TRAILING_QUOTED_COMMA = /[,;]+([”’»"])$/u
 const SPACE_OR_MARKER = /[\s*_]/u
 const SENTENCE_START = /[\p{Lu}\d“"«'‘’.\-—–[(…]/u
 const FRAGMENT_TRAILING_QUOTED_COMMA = /[,;]+[ \t]*([”’»"])([ \t\n]*)$/u
-const SEAM_LEADING_NEWLINE = /(\n+)[,;:][ \t]*/gu
-const SEAM_LEADING_TERMINAL = /([.!?…][”’»"]?)[,;:][ \t]*/gu
+const SEAM_LEADING_NEWLINE = /(\n+)[,;:—–][ \t]*/gu
+const SEAM_LEADING_TERMINAL = /([.!?…][”’»"]?)[ \t]*[,;:—–][ \t]*/gu
 const TERMINAL_END = /[.!?…—–]["”’»]?$/u
 const OUTSIDE_TERMINAL = /^\s*[.!?…]/u
 const OPEN_PREV = /[\s([{"'“«\-—–]/u
@@ -99,7 +99,7 @@ function scrubFragmentText(
 ) {
   let out = stripEmptyQuotes(closeQuoteSpaces(fragment, closingStraight, start, smartClosersFirst))
   if (!smartClosersFirst) out = out.replace(/[ \t]+([”’»])/gu, '$1')
-  out = out.replace(/(^|\s)(["“«])\s*(?:[,;:]+|\.(?![\d.]))\s*/gu, '$1$2')
+  out = out.replace(/(^|\s)(["“«])\s*(?:[,;:]+|[—–]+|\.(?![\d.]))\s*/gu, '$1$2')
   out = stripEmptyQuotes(out)
   if (collapseSpaces) out = out.replace(/[ \t]{2,}/gu, ' ')
   out = out

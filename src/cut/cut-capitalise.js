@@ -248,7 +248,7 @@ function capitaliseSliceOpening(text, { attribution = false } = {}) {
   let at = 0
   while (at < text.length) {
     const char = text.at(at)
-    if (char === undefined || !' \t\n*_"“«'.includes(char)) break
+    if (char === undefined || !' \t\n*_"“«—–….'.includes(char)) break
     at++
   }
   const char = text.at(at)
