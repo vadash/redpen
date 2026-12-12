@@ -114,7 +114,31 @@ test('arcRule keeps a verb with a surviving complement after an object cut', () 
     { head: 2, deprel: 'nsubj' },
     { head: 0, deprel: 'root' },
     { head: 2, deprel: 'obj' },
-    { head: 2, deprel: 'xcomp' },
+    { head: 2, deprel: 'xcomp', upos: 'ADJ' },
+  ]
+  assert.deepEqual(arcRule(tokens, new Set([2])), { promote: false, reason: '' })
+})
+
+test('arcRule promotes when a bare participial xcomp hangs off the deleted object', () => {
+  const tokens = [
+    { head: 2, deprel: 'nsubj' },
+    { head: 0, deprel: 'root' },
+    { head: 2, deprel: 'obj' },
+    { head: 2, deprel: 'xcomp', upos: 'VERB' },
+  ]
+  assert.deepEqual(arcRule(tokens, new Set([2])), {
+    promote: true,
+    reason: 'deleted object of kept verb',
+  })
+})
+
+test('arcRule keeps a marked xcomp after an object cut', () => {
+  const tokens = [
+    { head: 2, deprel: 'nsubj' },
+    { head: 0, deprel: 'root' },
+    { head: 2, deprel: 'obj' },
+    { head: 2, deprel: 'xcomp', upos: 'VERB' },
+    { head: 4, deprel: 'mark' },
   ]
   assert.deepEqual(arcRule(tokens, new Set([2])), { promote: false, reason: '' })
 })
@@ -336,7 +360,7 @@ test('real UD labels drive the stranding branches of arcRule', async () => {
   })
 })
 
-test('real UD context wraps deployed under read, so receipt deletion leaves a remnant', async () => {
+test('real UD cut of receipt promotes through the read xcomp', async () => {
   assert.ok(udParse)
   const isolated = 'mod_deedee: read receipt deployed.'
   const [alone] = await udParse([isolated])
@@ -346,13 +370,16 @@ test('real UD context wraps deployed under read, so receipt deletion leaves a re
     promote: true,
     reason: 'deleted object of kept verb',
   })
-  // In reply context Electra reads `deployed` as an xcomp of `read`, so
-  // deletedObjectReason sees a surviving complement and keeps
-  // `read deployed.` (the Kennedi C45 remnant).
+  // In reply context Electra reads `deployed` as a bare participial xcomp
+  // of `read`; the deleted object controls it, so the sentence promotes
+  // (the Kennedi C45 remnant is gone).
   const [inContext] = await udParse(["mod_deedee: read receipt deployed. she's lethal today."])
   const contextReceipt = inContext.findIndex((token) => token.text === 'receipt')
   assert.ok(contextReceipt >= 0)
-  assert.deepEqual(arcRule(inContext, new Set([contextReceipt])), { promote: false, reason: '' })
+  assert.deepEqual(arcRule(inContext, new Set([contextReceipt])), {
+    promote: true,
+    reason: 'deleted object of kept verb',
+  })
 })
 
 test('udParse round-trips offsets past an emoji variation selector', async () => {

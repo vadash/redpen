@@ -3,7 +3,7 @@
 // Strand-guard arc rule over decoded UD tokens: a surviving clause
 // promotes when it loses the token it hangs from.
 
-const COMPLEMENTS = new Set(['obj', 'ccomp', 'xcomp'])
+const COMPLEMENTS = new Set(['obj', 'ccomp'])
 const REATTACH = new Set(['conj', 'advcl'])
 const CONJUNCTS = new Set(['conj'])
 
@@ -183,6 +183,40 @@ function hasKeptChildOf(tokens, deleted, lo, hi, excluded, headIdx, bases) {
 }
 
 /**
+ * Kept xcomp that still heads its own predicate. A bare participial
+ * xcomp after the deleted object is a reduced clause hanging off that
+ * object (`read receipt deployed`), so it does not survive the cut.
+ * @param {Array<{head: number, deprel: string, upos?: string}>} tokens
+ * @param {ReadonlySet<number>} deleted
+ * @param {number} lo
+ * @param {number} hi
+ * @param {ReadonlySet<number>} excluded
+ * @param {number} headIdx
+ * @param {number} objIdx
+ * @returns {boolean}
+ */
+function hasStandingXcomp(tokens, deleted, lo, hi, excluded, headIdx, objIdx) {
+  for (let j = lo; j < hi; j++) {
+    const child = tokens[j]
+    if (deleted.has(j) || excluded.has(j)) continue
+    if (arcHeadAt(child, lo, hi, excluded) !== headIdx) continue
+    if (deprelBase(child) !== 'xcomp') continue
+    if (j <= objIdx || child.upos !== 'VERB') return true
+    const marked = tokens.some(
+      (mark, k) =>
+        k >= lo &&
+        k < hi &&
+        !deleted.has(k) &&
+        !excluded.has(k) &&
+        deprelBase(mark) === 'mark' &&
+        arcHeadAt(mark, lo, hi, excluded) === j,
+    )
+    if (marked) return true
+  }
+  return false
+}
+
+/**
  * Reason to promote when a deleted `obj` or `ccomp` leaves its kept
  * head with no surviving complement and no surviving `conj` child of
  * the deleted object. Null when no such dependent is deleted.
@@ -203,6 +237,7 @@ function deletedObjectReason(tokens, deleted, lo, hi, excluded) {
     if (headIdx < 0 || deleted.has(headIdx)) continue
     const surviving =
       hasKeptChildOf(tokens, deleted, lo, hi, excluded, headIdx, COMPLEMENTS) ||
+      hasStandingXcomp(tokens, deleted, lo, hi, excluded, headIdx, i) ||
       hasKeptChildOf(tokens, deleted, lo, hi, excluded, i, CONJUNCTS)
     if (!surviving) return 'deleted object of kept verb'
   }
