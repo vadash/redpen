@@ -5,6 +5,7 @@ const NAMED_TAGS = new Set(['param', 'property', 'arg', 'argument', 'typedef'])
 const NAME_TOKEN_RE = /^(?:\[[^\]]*\]\s*|[A-Za-z_$][\w$-]*(?:\s+|$))/u
 const TAG_FIND_RE = /@([\w-]+)/u
 const TAG_PREFIX_RE = /^@[\w-]+\s*/u
+const TAG_PROSE_MIN = 30
 
 /**
  * @param {string} trimmed
@@ -106,58 +107,65 @@ function continuationProse(line, depthBefore, tag) {
 
 /**
  * @param {string} raw
- * @param {number} chars
- * @returns {{ kind: 'directive' | 'pure-type' | 'prose', prose: number, chars: number }}
+ * @returns {{ kind: 'directive' | 'pure-type' | 'prose', prose: number }}
  */
-function classifyBlock(raw, chars) {
+function classifyBlock(raw) {
   const body = raw.slice(2, raw.endsWith('*/') ? -2 : undefined)
-  if (DIRECTIVE_RE.test(body)) return { kind: 'directive', prose: 0, chars }
+  if (DIRECTIVE_RE.test(body)) return { kind: 'directive', prose: 0 }
   const lines = body.split('\n').map((l) => l.replace(LEADING_STAR_RE, ''))
   let depth = 0
   let pure = true
-  let prose = 0
+  let billed = 0
+  let entry = 0
   let currentTag = ''
+  /** @returns {void} */
+  const flush = () => {
+    if (entry > TAG_PROSE_MIN) billed += entry
+    entry = 0
+  }
   for (const line of lines) {
     const trimmed = line.trim()
     if (trimmed === '') continue
     if (depth > 0) {
       const handled = continuationProse(line, depth, currentTag)
-      prose += handled.prose
+      entry += handled.prose
       ;({ depth } = handled)
-      if (depth === 0 && handled.prose > 0) pure = false
       continue
     }
     if (!TAG_RE.test(line)) {
+      flush()
       pure = false
-      prose += trimmed.length
+      billed += trimmed.length
       continue
     }
     const parsed = parseTag(line)
     if (!parsed) {
+      flush()
       pure = false
-      prose += trimmed.length
+      billed += trimmed.length
       continue
     }
+    flush()
     currentTag = parsed.tag
-    prose += tagProse(parsed.rest, parsed.tag)
+    entry += tagProse(parsed.rest, parsed.tag)
     depth += depthDelta(trimmed)
   }
-  const isPure = pure && prose === 0
-  return { kind: isPure ? 'pure-type' : 'prose', prose: isPure ? 0 : prose, chars }
+  flush()
+  const isPure = pure && billed === 0
+  return { kind: isPure ? 'pure-type' : 'prose', prose: billed }
 }
 
 /**
  * @param {Record<string, unknown>} comment
  * @param {string} text
- * @returns {{ kind: 'directive' | 'pure-type' | 'prose', prose: number, chars: number }}
+ * @returns {{ kind: 'directive' | 'pure-type' | 'prose', prose: number }}
  */
 export function classify(comment, text) {
   const raw = text.slice(/** @type {number} */ (comment.start), /** @type {number} */ (comment.end))
-  const chars = raw.length
   let body = raw
   if (raw.startsWith('//')) body = raw.slice(2)
   else if (raw.startsWith('/*')) body = raw.slice(2, raw.endsWith('*/') ? -2 : undefined)
-  if (DIRECTIVE_RE.test(body)) return { kind: 'directive', prose: 0, chars }
-  if (!raw.startsWith('/*')) return { kind: 'prose', prose: body.trim().length, chars }
-  return classifyBlock(raw, chars)
+  if (DIRECTIVE_RE.test(body)) return { kind: 'directive', prose: 0 }
+  if (!raw.startsWith('/*')) return { kind: 'prose', prose: body.trim().length }
+  return classifyBlock(raw)
 }

@@ -17,7 +17,6 @@ import {
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
 const DEFAULT_DIRS = ['src']
 const DEFAULT_FILES = ['index.js']
-const TOTAL_EXEMPT = new Set(['src/core/types.js', 'src/app/debug-export-types.js'])
 
 /**
  * @param {unknown} node
@@ -177,11 +176,11 @@ function fileLinesSuppressed(classified, text) {
  * @returns {{ total: number, fileHeaderProse: number, fileHeaderLine: number, counted: boolean }}
  */
 function placeComment(c, firstStart, line, targets, text, violations) {
-  const info = /** @type {{ kind: string, prose: number, chars: number }} */ (c.info)
+  const info = /** @type {{ kind: string, prose: number }} */ (c.info)
   if (info.kind === 'directive')
     return { total: 0, fileHeaderProse: 0, fileHeaderLine: line, counted: false }
   if (info.kind === 'pure-type')
-    return { total: info.chars, fileHeaderProse: 0, fileHeaderLine: line, counted: false }
+    return { total: 0, fileHeaderProse: 0, fileHeaderLine: line, counted: false }
   const start = /** @type {number} */ (c.start)
   if (start < firstStart) {
     return { total: info.prose, fileHeaderProse: info.prose, fileHeaderLine: line, counted: true }
@@ -254,15 +253,13 @@ function placeAll(classified, firstStart, starts, targets, text, violations) {
 }
 
 /**
- * @param {string} normalized
  * @param {number} total
  * @param {number} codeChars
  * @param {Array<Record<string, unknown>>} violations
  * @returns {void}
  */
-function checkTotal(normalized, total, codeChars, violations) {
-  if (TOTAL_EXEMPT.has(normalized)) return
-  const cap = Math.floor(1200 + 0.15 * codeChars)
+function checkTotal(total, codeChars, violations) {
+  const cap = Math.floor(800 + 0.27 * codeChars)
   if (total > cap) {
     violations.push({
       line: 1,
@@ -329,7 +326,7 @@ function checkText(text, relPath) {
     })
   }
   const mask = commentMaskOf(text, comments)
-  checkTotal(normalized, total, codeCharCount(text, mask), violations)
+  checkTotal(total, codeCharCount(text, mask), violations)
   checkLineRules(
     ast,
     starts,

@@ -1,27 +1,29 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { test } from 'node:test'
+import { classify } from '../scripts/check-comments-classify.mjs'
 import { checkText } from '../scripts/check-comments.mjs'
 import process from 'node:process'
 
 const find = (text, path, kind) => checkText(text, path).find((v) => v.kind === kind)
+const infoOf = (raw) => classify({ start: 0, end: raw.length }, raw)
 const has = (text, path, kind) => find(text, path, kind) !== undefined
 const body = (n) => Array.from({ length: n }, (_, i) => `f(${i})`).join('\n')
 const fnText = (n) => `function f() {\n${body(n)}\n}\n`
 const bigCode = (chars) => `const s='${'a'.repeat(chars - 9)}'\n`
 const MISSING_FILE_RE = /does-not-exist\.js/u
 
-test('worked example: codeChars 7000 allowance 2250, counted 2300 fails', () => {
-  const v = find(`// ${'a'.repeat(2300)}\n${bigCode(7000)}`, 'src/x.js', 'total')
-  assert.equal(v?.measured, 2300)
-  assert.equal(v?.cap, 2250)
+test('worked example: codeChars 7000 allowance 2690, counted 2691 fails', () => {
+  const v = find(`// ${'a'.repeat(2691)}\n${bigCode(7000)}`, 'src/x.js', 'total')
+  assert.equal(v?.measured, 2691)
+  assert.equal(v?.cap, 2690)
 })
 
-test('worked example: codeChars 3000 allowance 1650 passes at 1650, fails at 1651', () => {
-  assert.equal(find(`// ${'a'.repeat(1650)}\n${bigCode(3000)}`, 'src/x.js', 'total'), undefined)
-  const v = find(`// ${'a'.repeat(1651)}\n${bigCode(3000)}`, 'src/x.js', 'total')
-  assert.equal(v?.measured, 1651)
-  assert.equal(v?.cap, 1650)
+test('worked example: codeChars 3000 allowance 1610 passes at 1610, fails at 1611', () => {
+  assert.equal(find(`// ${'a'.repeat(1610)}\n${bigCode(3000)}`, 'src/x.js', 'total'), undefined)
+  const v = find(`// ${'a'.repeat(1611)}\n${bigCode(3000)}`, 'src/x.js', 'total')
+  assert.equal(v?.measured, 1611)
+  assert.equal(v?.cap, 1610)
 })
 
 test('prose inside a function body is a placement violation', () => {
@@ -56,17 +58,26 @@ test('pure-type above a const passes placement', () => {
   assert.deepEqual(checkText(text, 'src/x.js'), [])
 })
 
-test('pure-type chars count toward the file total', () => {
+test('pure-type comment bills nothing toward the file total', () => {
   const text = `/** @type {${'a'.repeat(1300)}} */\nconst x = 1\n`
-  const v = find(text, 'src/x.js', 'total')
-  assert.equal(v?.measured, 1315)
-  assert.equal(has(text, 'src/x.js', 'placement'), false)
+  assert.deepEqual(checkText(text, 'src/x.js'), [])
 })
 
-test('exempt paths skip the total ratio', () => {
-  const text = `/** @type {${'a'.repeat(1300)}} */\nconst x = 1\n`
-  assert.equal(find(text, 'src/core/types.js', 'total'), undefined)
-  assert.equal(find(text, 'src/app/debug-export-types.js', 'total'), undefined)
+test('short tag description is free and pure-type', () => {
+  const info = infoOf('/**\n * @param {string} name two words\n */')
+  assert.equal(info.kind, 'pure-type')
+  assert.equal(info.prose, 0)
+})
+
+test('tag description over 30 chars bills the whole entry', () => {
+  const info = infoOf(`/**\n * @param {string} name ${'a'.repeat(31)}\n */`)
+  assert.equal(info.kind, 'prose')
+  assert.equal(info.prose, 31)
+})
+
+test('continuation prose joins its tag entry', () => {
+  const info = infoOf(`/**\n * @param {{\n *   a: string,\n * }} o ${'a'.repeat(31)}\n */`)
+  assert.equal(info.prose, 31)
 })
 
 test('function header prose 300 passes, 301 fails', () => {
