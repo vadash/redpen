@@ -1,6 +1,6 @@
 // @ts-strict
 
-// Model lane.
+// Model lane: scored-piece spans, per-sentence decisions, and the batched pre-score behind `modelCuts`.
 /** @typedef {import('../core/types.js').Range} Range */
 /** @typedef {import('../core/types.js').Score} Score */
 /** @typedef {import('../core/types.js').ScoredPiece} ScoredPiece */
@@ -62,6 +62,7 @@ function modelContext(text, settings) {
 }
 
 /**
+ * Shared by the decision and the batch pre-score so both enumerate byte-identical bodies. A quote blanked at the sentence lead counts as one kept word, so a short dialogue tag can carry a tail cut.
  * @param {Sentence} sentence
  * @param {ModelContext} context
  * @returns {{ inner: Core, body: string, keptCredit: number } | null}
@@ -93,6 +94,7 @@ function modelBodies(context) {
 }
 
 /**
+ * Previous sentence ends interrupted (dash, ellipsis, or trailing words), a quote opening in it is still open past its end, or this sentence's masked prefix ends interrupted.
  * @param {Sentence} sentence
  * @param {ModelContext} context
  * @param {Core} inner
@@ -112,6 +114,7 @@ function afterInterruptedSpeech(sentence, context, inner) {
 }
 
 /**
+ * A meta sentence right after interrupted speech is that speech's own tail, not a fresh slop sentence, because cutting it would orphan the dangling open quote before it.
  * @param {Sentence} sentence
  * @param {ModelContext} context
  * @param {Settings} settings
@@ -165,6 +168,7 @@ async function modelDecide(sentence, context, settings, score) {
 }
 
 /**
+ * Scorers without `batch` pass through untouched. Follow-up texts go through the lone scorer and cache. A prebuilt `context` shares segmentation and masking with the decision pass, so bodies cannot drift from what the decision scores.
  * @param {string} text
  * @param {Score} score
  * @param {Settings} settings
@@ -201,6 +205,7 @@ async function batchedScore(text, score, settings, context) {
 }
 
 /**
+ * Extend over a stranded one-word fragment, the condemned sentence's other half. Never across guarded or token ranges or a fragment a planned cut already covers, so characters are never charged or reported twice.
  * @param {ModelDecision} cut
  * @param {ModelContext} context
  * @param {Sentence[]} allSentences
@@ -232,6 +237,7 @@ function extendSentenceOverFragment(cut, context, allSentences, planned) {
 
 const BUDGET_FLOOR = 75
 /**
+ * Floor keeps the allowance at 75 counted characters (letters and digits only), so a short reply can still afford one slop sentence. A rejected cut must not keep its extension, because later cuts judge fragment coverage against every planned range.
  * @param {string} text
  * @param {Score} score
  * @param {Settings} settings

@@ -23,6 +23,7 @@ import { LANES, parseMarkup, removeRanges } from '../core/markup.js'
 import { HAS_WORD, blankRanges, mergeRanges, subtractRanges } from '../core/text.js'
 
 /**
+ * Removal holds markup bytes in place even inside a dropped range, so kept segments follow the ranges actually dropped. Range ends map inclusively, so an end on a segment joint stays with the segment it closes.
  * @param {string} text
  * @param {Range[]} dropped
  * @param {Range[]} intermediateRanges
@@ -71,6 +72,7 @@ function mapSpans(text, dropped, intermediateRanges) {
 }
 
 /**
+ * Slice original text, so casing a removal in intermediate text cannot change the hit text.
  * @param {string} text
  * @param {Range[]} dropped
  * @returns {(start: number, end: number) => string}
@@ -83,6 +85,7 @@ function originalSurface(text, dropped) {
 }
 
 /**
+ * `removed` is the trimmed original slice, so it reconciles with the slice at `span` up to surrounding whitespace.
  * @param {string} text
  * @param {string} kind
  * @param {Range} span
@@ -110,6 +113,7 @@ function configOf(settings) {
 }
 
 /**
+ * Model entries come first. Scorch spans split at model-removal seams so a partial match cannot wrap across a dropped range and overlap its model entry, and a promoted `whole` span splits the same way so the enclosed model cut keeps its entry.
  * @param {string} text
  * @param {ModelDecision[]} model
  * @param {Cut[]} scorchCuts
@@ -147,6 +151,9 @@ function reportCuts(text, model, scorchCuts, dropped) {
   ]
 }
 
+/**
+ * Remove model ranges, capitalise head orphans, plan scorch on the remainder, remove those, capitalise quote orphans, run cleanup, and map scorch spans back. Collapse points mark where dropped segments landed after removals, and cleanup prunes only tags holding a point.
+ */
 async function applyCuts(text, model, settings, priors, udParse) {
   const modelRanges = model.flatMap((cut) => cut.ranges)
   const heads = model.flatMap((cut) =>
@@ -199,6 +206,7 @@ async function applyCuts(text, model, settings, priors, udParse) {
 }
 
 /**
+ * A UD asset failure aborts the operation because no fail-open parse exists. `priors` are previous eligible replies, already source-selected and windowed by caller; absent or empty means repeat-gated entries never fire.
  * @param {string} text
  * @param {Score} score
  * @param {Partial<Settings>} [settings]
@@ -248,6 +256,7 @@ export const DEFAULTS = Object.freeze({
 })
 
 /**
+ * Fingerprint covers every DEFAULTS field plus derived effective opaque list, so a new setting joins rescans without a second list to update. String and array settings normalize through `splitList` and sort, so spellings of one list and ignore-set orders fingerprint alike.
  * @param {Partial<Settings>} [settings]
  * @returns {string}
  */

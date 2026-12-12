@@ -15,6 +15,7 @@ const WINDOWS_DRIVE_PREFIX = /^\/([A-Za-z]:)/u
 const WINDOW_OVERLAP = 16
 
 /**
+ * Skip zero-token pieces such as emoji forward, or closing an empty window respawns overlapping rows.
  * @param {number[][]} subs
  * @param {number} start
  * @param {number} capacity
@@ -47,6 +48,7 @@ function windowSlice(subs, start, capacity, cls, sep) {
   return { ids, owner, end }
 }
 /**
+ * Sentences past `MAX_TOKENS` split into sliding windows with a 16-piece overlap so their tails still score. Probabilities merge with `Math.max` across windows.
  * @param {{ encode: (text: string, options?: object) => number[] }} tokenizer
  * @param {number} cls
  * @param {number} sep
@@ -87,6 +89,7 @@ function accumulateProbs(probs, owner, logits, base) {
 }
 
 /**
+ * Sort rows by length and pad each chunk only to its longest row, or one reply-wide pad stretches every short sentence to the longest window.
  * @param {(input: object) => Promise<{ logits: { data: ArrayLike<number> } }>} network
  * @param {(values: BigInt64Array, shape: number[]) => object} tensor
  * @param {{ encode: (text: string, options?: object) => number[], pad_token_id?: number }} tokenizer
@@ -133,6 +136,9 @@ async function batchRows(network, tensor, tokenizer, cls, sep, texts) {
   )
 }
 
+/**
+ * Return the path, not the full URL, because the transformers.js metadata probe treats an http(s) local path as a remote URL, skips the local check, and reports every file missing, so tokenizer loading dies reading `tokenizer_class`.
+ */
 /** @returns {string} */
 function localModelPath() {
   const root = new URL('../../3rdparty/', import.meta.url)
@@ -141,7 +147,7 @@ function localModelPath() {
 }
 
 /**
- * Point transformers at the vendored models and WASM; no CDN.
+ * Point transformers at the vendored models and WASM; no CDN. The single-segment name resolves against `env.localModelPath`. Caches stay off so a stale copy cannot hide a missing vendored file. Set WASM paths in browser only, because under Node they dump stack noise.
  * @param {typeof import('@huggingface/transformers')} transformers
  */
 export function configureTransformers(transformers) {
@@ -162,6 +168,7 @@ export function configureTransformers(transformers) {
 }
 
 /**
+ * Load the UD parser before returning, so a missing UD model fails here rather than later inside a guard.
  * @param {typeof import('@huggingface/transformers')} transformers
  * @param {{ onProgress?: import('@huggingface/transformers').ProgressCallback }} [options]
  */

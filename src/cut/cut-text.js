@@ -13,6 +13,7 @@ const TAG_NAME = /^<\/?[A-Za-z][A-Za-z0-9:_-]*/u
 const LOWERCASE_LETTER = /^\p{Ll}/u
 
 /**
+ * Use the attribute-aware scanner end so a `>` inside a quoted attribute value does not close the tag. `openTagEnd` starts after the tag name, so measure the name first.
  * @param {string} text
  * @param {number} from
  * @returns {number}
@@ -63,6 +64,7 @@ function optionalGapChar(
 }
 
 /**
+ * A line feed counts as gap only under `newline`, a carriage return only under `carriageReturn`, and separator punctuation only under `punctuation`, for separators a head cut leaves behind.
  * @param {string} text
  * @param {number} from
  * @param {GapOptions} [gap]
@@ -96,6 +98,7 @@ function skipGap(text, from, gap = {}) {
 }
 
 /**
+ * Find the first lowercase letter at or after `from`, skipping spaces, emphasis markers, and HTML tags, or -1 when the next kept character is anything else. A letter inside `ranges` is removed text, not kept text, so it never counts.
  * @param {string} text
  * @param {number} from
  * @param {{ spaced?: boolean, newline?: boolean, punctuation?: boolean, carriageReturn?: boolean, ranges?: Range[] }} [options]

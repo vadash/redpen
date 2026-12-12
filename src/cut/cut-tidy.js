@@ -28,6 +28,7 @@ function isSentenceBoundary(text, end, at) {
 }
 
 /**
+ * A terminator only bounds the window when whitespace or the range end follows it past closing quotes, so a spaced or decimal dot never splits the seam window.
  * @param {string} text
  * @param {number} start
  * @param {number} end
@@ -47,6 +48,7 @@ function sentenceWindow(text, start, end, point) {
 }
 
 /**
+ * Extend the left edge over the sentence before when the seam lands right after that sentence, because the seam joins the two sentences and artifacts such as the spaced dot in `"hello ."` sit left of it inside the joined sentence.
  * @param {string} text
  * @param {number} start
  * @param {number} end
@@ -118,6 +120,7 @@ function remapPoints(parts, points) {
 }
 
 /**
+ * Only lines a collapse point touches lose trailing blanks, only blank runs holding a point collapse, and leading or trailing whitespace trims only when a point lands in it.
  * @param {string} text
  * @param {number[]} [cutPoints]
  * @returns {{ text: string, cuts: number[] }}

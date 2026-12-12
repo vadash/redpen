@@ -1,6 +1,6 @@
 // @ts-strict
 
-// The one cleanup order every cut remnant passes through.
+// The one cleanup order every cut remnant passes through, plus the slice-text scrub the remainder preview shares through `scrubFragmentText` and `parityClosingQuotes`.
 /** @typedef {import('../core/types.js').Range} Range */
 /** @typedef {import('../core/types.js').ReadonlyRange} ReadonlyRange */
 /** @typedef {import('../core/types.js').TextPart} TextPart */
@@ -34,6 +34,7 @@ const CLAUSE_PUNCT = /[,.;:!?…]/u
 const DOUBLE_SPACE_AFTER = /(?<=\S)[ \t]{2,}/gu
 
 /**
+ * A spaced pair is a closing quote next to an opening quote after a cut, not an empty quote.
  * @param {string} value
  * @returns {string}
  */
@@ -45,6 +46,7 @@ function stripEmptyQuotes(value) {
 }
 
 /**
+ * Smart closers always collapse, unless `smartClosers` is off for slice scrub that strips empty quotes first. A straight quote collapses only when its index, offset by `start`, is in `closingStraight`, so an opening quote keeps its separating space.
  * @param {string} fragment
  * @param {ReadonlySet<number>} closingStraight
  * @param {number} [start]
@@ -65,6 +67,7 @@ function closeQuoteSpaces(fragment, closingStraight, start = 0, smartClosers = t
 }
 
 /**
+ * Straight closing quotes paired over slice text alone. An odd-positioned quote is an opener and keeps its separating space.
  * @param {string} text
  * @returns {Set<number>}
  */
@@ -81,6 +84,7 @@ function parityClosingQuotes(text) {
 }
 
 /**
+ * Slice text passes space collapse and smart-closer collapse off because empty quotes strip before smart closers collapse there. A dot before a digit is a decimal, never an orphan. Strip empty quotes again because scrubbing a quote to punctuation can empty it.
  * @param {string} fragment
  * @param {ReadonlySet<number>} closingStraight
  * @param {number} [start]
@@ -133,6 +137,7 @@ function scrubSeamPunctuation(out, start, atCut) {
 }
 
 /**
+ * A cut inside opaque content can leave double spaces and spaced punctuation. Callers pass only non-token ranges, and collapse never touches indentation at a line start.
  * @param {string} fragment
  * @returns {string}
  */
@@ -144,6 +149,7 @@ function opaqueScrub(fragment) {
 }
 
 /**
+ * Pair straight quotes on token-masked text, so a quote inside a tag attribute, comment, or raw block cannot flip parity for the whole reply.
  * @param {string} text
  * @param {ReadonlyArray<ReadonlyRange>} tokenRanges
  * @returns {Set<number>}
@@ -181,6 +187,7 @@ function pastSkip(text, skip, from) {
 }
 
 /**
+ * Render only sentence windows around collapse points and keep text outside verbatim, so untouched sentences keep their bytes.
  * @param {string} text
  * @param {number} from
  * @param {number} to
@@ -208,6 +215,7 @@ function windowParts(text, from, to, cutPoints, render) {
 }
 
 /**
+ * Token ranges stay verbatim because scrubbing them would rewrite nested markup and raw blocks inside an opaque element. A quoted comma is orphaned only at a cut seam, so normal dialogue keeps its comma.
  * @param {string} text
  * @param {string | string[]} [opaqueTags]
  * @param {boolean} [scorchOpaque]
@@ -220,6 +228,7 @@ function clean(text, opaqueTags = [], scorchOpaque = false, cutPoints = []) {
   const opaque = scorchOpaque ? subtractRanges(lane.opaqueRanges, lane.tokenRanges) : []
   const closingStraight = closingStraightOf(text, lane.tokenRanges)
   /**
+   * Whether text past skip ranges resumes a new sentence at a capital, digit, opening quote, or text end. A lowercase letter is attribution continuing the quote, so its comma stays.
    * @param {number} from
    * @returns {boolean}
    */
@@ -228,6 +237,7 @@ function clean(text, opaqueTags = [], scorchOpaque = false, cutPoints = []) {
     return at >= text.length || SENTENCE_START.test(text[at])
   }
   /**
+   * Whether only skip ranges, whitespace, and emphasis markers follow, so a quoted comma ends the reply and is orphaned even when the seam landed in an earlier fragment.
    * @param {number} from
    * @returns {boolean}
    */
@@ -267,6 +277,7 @@ function clean(text, opaqueTags = [], scorchOpaque = false, cutPoints = []) {
     return out
   }
   /**
+   * Scrub parts for one narration fragment, plus the reply-tail rule: a quoted comma at a fragment end with nothing after it is orphaned when any seam exists in the reply, even in an earlier fragment.
    * @param {number} from
    * @param {number} to
    * @returns {TextPart[]}
@@ -321,6 +332,7 @@ function clean(text, opaqueTags = [], scorchOpaque = false, cutPoints = []) {
 }
 
 /**
+ * Remove emphasis markers a cut orphaned at a clause or sentence boundary. Paired markers survive, and single `*` runs stay out so list bullets survive; only boundary-adjacent orphans inside seam windows go.
  * @param {string} text
  * @param {string | string[]} [opaqueTags]
  * @param {number[]} [cutPoints]
@@ -395,6 +407,7 @@ function stripOrphanEmphasis(text, opaqueTags = [], cutPoints = []) {
 }
 
 /**
+ * Prune tags cuts emptied, scrub quotes and spacing, prune again in case scrubbing emptied a tag, then tidy and strip orphan emphasis. Each pass remaps `cutPoints`, so pre-existing empty tags outside cuts survive.
  * @param {string} text
  * @param {string | string[]} opaqueTags
  * @param {boolean} scorchOpaque

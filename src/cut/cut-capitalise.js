@@ -9,6 +9,7 @@
 import { lowercaseAfter, trailingQuote } from './cut-text.js'
 
 /**
+ * Removal holds markup bytes in place inside a dropped range, so only ranges ending at or before `at` shift it.
  * @param {Range[]} dropped
  * @param {number} at
  * @returns {number}
@@ -20,6 +21,7 @@ function shiftedIndex(dropped, at) {
 }
 
 /**
+ * Apply only a 1:1 uppercase, because letters such as ß expand to multiple characters and would shift every later offset, breaking the coordinate invariant span mapping relies on.
  * @param {string} out
  * @param {number} at
  * @returns {string}
@@ -73,6 +75,7 @@ const CONTINUATION_WORDS = new Set([
 ])
 
 /**
+ * Continuation words and `-ly` adverbs continue a kept clause after a removed quote and never open one.
  * @param {string} bare
  * @returns {boolean}
  */
@@ -85,6 +88,7 @@ const WORD_LETTERS = /^\p{L}+/u
 const LOWERCASE_LETTER = /\p{Ll}/u
 
 /**
+ * Start, terminator, or label colon past spaces, emphasis, opening quotes, and tags means the range opened a sentence or HUD label row. A mid-sentence quote reaches a comma, so its word continues the clause.
  * @param {string} text
  * @param {number} at
  * @returns {boolean}
@@ -123,6 +127,7 @@ function quoteOpensSentence(text, at) {
 }
 
 /**
+ * Capitalise the lowercase attribution a removed quote orphans, even with emphasis or tags between. The gap must still hold a space or tab.
  * @param {string} text
  * @param {Range[]} ranges
  * @param {Removal} removal
@@ -140,6 +145,7 @@ function capitaliseAttributions(text, ranges, removal) {
 }
 
 /**
+ * A head cut removes the capitalised opener, so capitalise the lowercase letter that now starts the kept sentence. The opening gate stops a post-quote cut from capitalising a continuation and faking a sentence break.
  * @param {string} text
  * @param {Range[]} heads
  * @param {Range[]} ranges
@@ -168,6 +174,7 @@ const INLINE_FORMATTING_TAGS = new Set([
 const INLINE_TAG_NAME = /^<\/?([a-z][\w-]*)/iu
 
 /**
+ * Only start, whitespace, emphasis, opening quote, or inline formatting tags may precede it, ending at a terminator, line break, or start. Other tags never qualify, so HUD content after `<sola_hud>` keeps its casing.
  * @param {string} text
  * @param {number} start
  * @returns {boolean}
@@ -232,6 +239,7 @@ function capitaliseScorchHeads(text, ranges, removal) {
 }
 
 /**
+ * With `attribution`, a word that continues the kept clause stays lowercase. Slice text has markup stripped already, so its coordinates are the slice's own.
  * @param {string} text
  * @param {{ attribution?: boolean }} [options]
  * @returns {string}

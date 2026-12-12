@@ -1,6 +1,6 @@
 // @ts-strict
 
-// Span geometry for the cut lanes.
+// Span geometry for the cut lanes: spans rebased between body and remainder coordinates, and the range a whole-sentence cut removes.
 /** @typedef {import('../core/types.js').Sentence} Sentence */
 /** @typedef {import('../core/types.js').Span} Span */
 /** @typedef {import('../core/types.js').Core} Core */
@@ -17,6 +17,7 @@ function offsetSpan(span, offset) {
 }
 
 /**
+ * Return null when the span straddles the gap joint or starts before the gap ends, because either shape would swallow the gap itself.
  * @param {Span} span
  * @param {number} gapStart
  * @param {number} gapEnd
@@ -49,6 +50,7 @@ function core(text, sentence) {
 }
 
 /**
+ * Masked text blanks stop ranges to spaces, so a whitespace walk that ignores them steps into another lane's territory, one byte into a blanked closing tag or across a whole blanked quote.
  * @param {ReadonlyArray<readonly [number, number]>} stops
  * @param {number} at
  * @returns {boolean}
@@ -86,6 +88,7 @@ function extendLeft(text, at, stops) {
 }
 
 /**
+ * Full sentence when edge emphasis balances, otherwise the core plus one adjacent space on the unbalanced side. Lane additions build on this range: the model lane eats space runs around it, and the scorch lane takes the quote and trailing newline.
  * @param {string} text
  * @param {Sentence} sentence
  * @param {Core} inner
@@ -95,7 +98,10 @@ function extendLeft(text, at, stops) {
 function coreSpan(text, sentence, inner, stops = []) {
   const balanced = inner.lead === inner.trail
   const interior = text.slice(inner.start, inner.end)
-  /** @param {string} edge */
+  /**
+   * An edge marker balancing an unmatched marker inside the core belongs to this cut, because eating the core alone would strand it. An edge marker with no interior partner closes emphasis over neighbouring sentences and stays.
+   * @param {string} edge
+   */
   const balancesInterior = (edge) =>
     ['*', '_'].some((marker) => edge.includes(marker) && interior.split(marker).length % 2 === 0)
   const eatsLead =

@@ -160,6 +160,7 @@ const hot = (piece) => piece.prob >= SPAN_FLOOR
 const wordPieces = (scored) => scored.filter((piece) => piece.word)
 
 /**
+ * At least half the words must be hot, and every word must be hot or filler, because filler may score cold inside an otherwise hot tail while content may not.
  * @param {ScoredPiece[]} run
  * @returns {boolean}
  */
@@ -170,6 +171,7 @@ function isHotRun(run) {
   )
 }
 /**
+ * A coordinator before the opener belongs to the tail too, or cutting at the opener would strand it. `with` sits with coordinators because it bare-opens a tight prepositional modifier, not an independent clause, so a tail starting at `with` needs clause punctuation before it.
  * @param {ScoredPiece[]} scored
  * @param {ScoredPiece[]} words
  * @param {number} w
@@ -225,6 +227,7 @@ function tailOf(scored, keptCredit = 0) {
 }
 
 /**
+ * Primary first. A hot word early in a clean action clause can be context bleed from a slop tail, so later clause splits let `readsClean` judge the isolated prefix instead of losing the whole sentence to the first hot index.
  * @param {ScoredPiece[]} scored
  * @returns {{ start: number, end: number }[]}
  */
@@ -249,6 +252,7 @@ function tailCandidates(scored, keptCredit = 0) {
 }
 
 /**
+ * Head scan walks bare words, so it would jump over a comma into cold filler without this check. Intra-word marks like the apostrophe in `didn't` are not boundaries, because only marks between adjacent word pieces count.
  * @param {ScoredPiece[]} scored
  * @param {Map<ScoredPiece, number>} atWord
  * @param {ScoredPiece} prev
@@ -261,6 +265,7 @@ function crossesClause(scored, atWord, prev, next) {
 }
 
 /**
+ * A bare verb continuation is a fragment, so the first kept word must be a proper noun, an opener category, or an `-ly` adverb. `don` stands for the `don't` piece split (`don`/`'`/`t`).
  * @param {ScoredPiece} piece
  * @returns {boolean}
  */
@@ -287,6 +292,7 @@ function headEnd(scored, words, atWord) {
 }
 
 /**
+ * Mirror of `tailOf` for a leading clause. The kept remainder must still pass `readsClean` after this cut.
  * @param {ScoredPiece[]} scored
  * @returns {{ start: number, end: number } | null}
  */
@@ -310,6 +316,7 @@ function headOf(scored) {
 }
 
 /**
+ * End past a temporal subordinator when the following word opens the remainder, because keeping it leaves a fragment; past clause punctuation otherwise. Always -1 before a non-temporal subordinator or coordinator or when neither boundary holds, because the remainder would be a dependent fragment.
  * @param {ScoredPiece[]} scored
  * @param {Map<ScoredPiece, number>} atWord
  * @param {ScoredPiece[]} words
@@ -333,6 +340,7 @@ function headBoundaryEnd(scored, atWord, words, last) {
 }
 
 /**
+ * Primary first: each clause boundary whose leading words read hot and whose remainder opens a sentence. `modelHead` commits one only when the isolated remainder, or its core after a tail strip, reads clean.
  * @param {ScoredPiece[]} scored
  * @returns {{ start: number, end: number }[]}
  */

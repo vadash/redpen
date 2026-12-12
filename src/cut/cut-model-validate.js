@@ -56,6 +56,7 @@ const PAST_ONLY_VERBS = new Set([
 ])
 
 /**
+ * Copular predicate accepts through its cop child. A verb or aux root needs an aux child, a base `-ing` surface such as `bring`, or a non-`-ing` surface, because a bare `-ing` form with no aux is a fragment continuation. A subjectless past-only root rejects as a fragment, never as an imperative.
  * @param {UdToken[]} tokens
  * @param {number} rootAt
  * @returns {boolean}
@@ -78,6 +79,7 @@ function rootHasVerb(tokens, rootAt) {
 }
 
 /**
+ * The MST may root several tokens, and punctuation roots never count.
  * @param {UdToken[]} tokens
  * @returns {boolean}
  */
@@ -105,6 +107,7 @@ function isClean(scored) {
 }
 
 /**
+ * No word piece may reach the slop floor. A cached score answers without another scorer call.
  * @param {string} text
  * @param {Score} score
  * @returns {Promise<boolean>}
@@ -131,6 +134,7 @@ function headCore(body, head, rescored, keptCredit) {
 }
 
 /**
+ * When the head remainder still reads hot, strip a tail off the remainder and keep the core only when both cuts validate together, because slop at both ends defeats either cut alone.
  * @param {string} body
  * @param {Span} head
  * @param {Score} score
@@ -153,6 +157,7 @@ async function modelHead(body, head, score, keptCredit, top) {
 }
 
 /**
+ * Spans stay empty unless the body is partially hot at or over threshold with tail cuts on, and each candidate validates against its own isolated remainder. `udParse` is required whenever either candidate kind exists, for head-remainder root checks and tail-strand checks.
  * @param {string} body
  * @param {ScoredPiece[]} scored
  * @param {Settings} settings
