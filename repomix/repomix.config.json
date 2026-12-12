@@ -10,8 +10,8 @@
       { "pattern": "test/**/*.js", "directoryStructureOnly": true },
       { "pattern": "test/lists/cases/**/*.txt", "directoryStructureOnly": true }
     ],
-    "tokenBudget": 155000,
-    "headerText": "Redpen core pack: runtime source, extension surface, docs, configs. Full raw: src/ except src/lists/list-*.js (word-list data; full copy in repomix/repomix-output-lists.md), test/scorer.js, docs/, index.js, settings.html, style.css, manifest.json, package.json, tsconfig.json, biome.json, ts-slopcop.json, scripts/check.mjs, scripts/lab.js. Test bodies are omitted here (paths remain in the directory tree); full tests plus the compressed ts-slopcop linter sources are in repomix/repomix-output-tests.md. JSDoc comments are kept on purpose: they carry the checkJs types. Omitted on purpose: package-lock.json, LICENSE, assets/, 3rdparty/ (vendored libraries incl. UD/slop q8 bundles), proto/, wordlist-input/ (gitignored list sources), scripts/bump.mjs, scripts/pre-commit.js, scripts/setup-hooks.js, .github/, .vscode/, .githooks/, repomix/repomix-output*.md. Generated with npm run repomix."
+    "tokenBudget": 152000,
+    "headerText": "Redpen core pack: runtime source, extension surface, docs, configs. Full raw: src/ except src/lists/list-*.js (word-list data; full copy in repomix/repomix-output-lists.md), test/scorer.js, docs/, index.js, settings.html, style.css, manifest.json, package.json, tsconfig.json, biome.json, ts-slopcop.json. Test bodies are omitted here (paths remain in the directory tree); full tests are in repomix/repomix-output-tests.md. JSDoc comments are kept on purpose: they carry the checkJs types. Omitted on purpose: all of scripts/, package-lock.json, LICENSE, assets/, 3rdparty/ (vendored libraries incl. UD/slop q8 bundles), proto/, wordlist-input/ (gitignored list sources), .github/, .vscode/, .githooks/, repomix/repomix-output*.md. Generated with npm run repomix."
   },
   "include": [
     "index.js",
@@ -20,8 +20,6 @@
     "manifest.json",
     "src/**/*.js",
     "types/globals.d.ts",
-    "scripts/check.mjs",
-    "scripts/lab.js",
     "ts-slopcop.json",
     "package.json",
     "tsconfig.json",
