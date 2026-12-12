@@ -13,7 +13,7 @@
 
 import { LANES, parseMarkup } from '../core/markup.js'
 import { HAS_WORD, mergeRanges, sentences } from '../core/text.js'
-import { FRAGMENT_SENTENCE, INTERRUPTED_END, META_SENTENCE } from './cut-model-candidates.js'
+import { FRAGMENT_SENTENCE } from './cut-model-candidates.js'
 import { modelHead, partialCuts, readsClean } from './cut-model-validate.js'
 import { core, headRange, offsetSpan, sentenceRange, tailRange } from './cut-span.js'
 import { overlapsGuarded } from './cut-text.js'
@@ -94,27 +94,7 @@ function modelBodies(context) {
 }
 
 /**
- * Previous sentence ends interrupted (dash, ellipsis, or trailing words), a quote opening in it is still open past its end, or this sentence's masked prefix ends interrupted.
- * @param {Sentence} sentence
- * @param {ModelContext} context
- * @param {Core} inner
- * @returns {boolean}
- */
-function afterInterruptedSpeech(sentence, context, inner) {
-  const at = context.sentences.indexOf(sentence)
-  const prev = at > 0 ? context.sentences[at - 1] : undefined
-  const prevText = prev ? context.masked.slice(prev.start, prev.end) : ''
-  const prefix = context.masked.slice(sentence.start, inner.start)
-  const interrupted =
-    INTERRUPTED_END.test(prevText) ||
-    INTERRUPTED_END.test(prefix) ||
-    (prev !== undefined &&
-      context.quotes.some(([from, to]) => from >= prev.start && from < prev.end && to > prev.end))
-  return interrupted && (prev !== undefined || prefix.trim() !== '')
-}
-
-/**
- * A meta sentence right after interrupted speech is that speech's own tail, not a fresh slop sentence, because cutting it would orphan the dangling open quote before it.
+ * Score a sentence body and map the chosen cut back through its guarded ranges.
  * @param {Sentence} sentence
  * @param {ModelContext} context
  * @param {Settings} settings
@@ -125,8 +105,6 @@ async function modelDecide(sentence, context, settings, score) {
   const held = modelBody(sentence, context)
   if (!held) return null
   const { inner, body } = held
-  if (META_SENTENCE.test(body.trim()) && afterInterruptedSpeech(sentence, context, inner))
-    return null
   const decision = await modelSentence(body, score, settings, held.keptCredit)
   if (!decision) return null
   const stops = mergeRanges([...context.guarded, ...context.tokenRanges])

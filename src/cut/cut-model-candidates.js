@@ -11,9 +11,6 @@ const SPAN_FLOOR = 0.5
 const STILL_SLOP = 0.7
 const FRAGMENT_SENTENCE = /^[\p{L}\p{N}][\p{L}\p{N}'’_-]*\.$/u
 const TAIL_PUNCTUATION = new Set([',', ';', '—', '–'])
-const META_SENTENCE =
-  /^the sentence\s+(?:dies|never lands|never arrives|trails off|fades|stops)\.$/iu
-const INTERRUPTED_END = /(?:[—–-]|…|\.\.\.|[^.!?…\s]\s+)["”»]?\s*$/u
 const CLAUSE_OPENERS = new Set([
   'and',
   'but',
@@ -371,14 +368,4 @@ function headCandidates(scored) {
   return found
 }
 
-export {
-  FRAGMENT_SENTENCE,
-  INTERRUPTED_END,
-  META_SENTENCE,
-  STILL_SLOP,
-  headCandidates,
-  hot,
-  tailCandidates,
-  tailOf,
-  wordPieces,
-}
+export { FRAGMENT_SENTENCE, STILL_SLOP, headCandidates, hot, tailCandidates, tailOf, wordPieces }

@@ -766,10 +766,16 @@ test('a clause tail is rescued when an early hot word is context bleed because t
   assert.equal(text, 'She grabs his sleeve firmly.')
 })
 
-test('a meta sentence after ellipsis- or hyphen-interrupted speech is spared', async () => {
+test('a meta sentence after a closed quote is cut, even when the quote ends in a space', async () => {
   const settings = { threshold: 0.5 }
-  for (const opener of ['"I think..."', '"I think-"', '"I think…', '"I think ']) {
-    const text = `${opener} The sentence dies.`
-    assert.equal(await run(text, ['The sentence dies'], settings), text)
+  for (const [text, kept] of [
+    ['"I think..." The sentence dies.', '"I think..."'],
+    ['"I think-" The sentence dies.', '"I think-"'],
+    [
+      '"Oh my god, why is that the one that " The sentence never lands.',
+      '"Oh my god, why is that the one that"',
+    ],
+  ]) {
+    assert.equal(await run(text, ['The sentence dies', 'The sentence never lands'], settings), kept)
   }
 })
