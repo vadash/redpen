@@ -302,7 +302,7 @@ test('udParse keeps accented words as single tokens', async () => {
   assert.equal(text.slice(cafe.start, cafe.end), 'café')
 })
 
-test('real UD uses case/obl/compound:prt, not fake prep/pobj/prt', async () => {
+test('real UD emits case/obl/compound:prt', async () => {
   // Guard the shipped Electra labels the arc rule branches on.
   // fakeUdTokens mirrors this topology, but only the real model proves it.
   assert.ok(score.udParse)
