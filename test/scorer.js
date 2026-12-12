@@ -9,8 +9,9 @@ import { isNegative, isNoun, uposOf } from '../src/scorch/pos-tags.js'
 // finite verb, else first verb), noun-phrase runs hang their modifiers off
 // the run head, and remaining words attach to the clause verb in order.
 // Contraction fragments (`'s`, `'ve`, `n't` pieces) read as cop/aux tokens.
-// Fake ≠ Electra labels: `prep`/`pobj`/`prt` here vs `case`/`obl`/`compound:prt` in the
-// real parse. Probe `loadScorer(...).udParse` before trusting label claims in arcRule work.
+// Labels mirror Electra's UD v2 topology (`case` -> noun, `obl` -> verb,
+// `compound:prt`), so mocked arcRule branches match the shipped parser.
+// Probe `loadScorer(...).udParse` for shapes this fake never emits.
 
 const SUBORDINATORS = new Set([
   'until',
@@ -326,6 +327,7 @@ async function fakeUdTokens(text) {
     if (segment.copAt >= 0 && segment.copAt !== segHead) attach(segment.copAt, segHead, 'cop')
     let currentVerb = -1
     let pendingPrep = -1
+    let pendingPrepHead = -1
     let lastNominal = -1
     let subjectDone = false
     let seenVerb = false
@@ -362,10 +364,17 @@ async function fakeUdTokens(text) {
           attach(member.at, headToken.at, rel)
         }
         if (headToken.at === segHead || headToken.at === rootAt) {
+          if (pendingPrep >= 0) {
+            attach(pendingPrep, headToken.at, 'case')
+            pendingPrep = -1
+            pendingPrepHead = -1
+          }
           // clause or sentence head, already attached
         } else if (pendingPrep >= 0) {
-          attach(headToken.at, pendingPrep, 'pobj')
+          attach(headToken.at, pendingPrepHead >= 0 ? pendingPrepHead : pendingPrep, 'obl')
+          attach(pendingPrep, headToken.at, 'case')
           pendingPrep = -1
+          pendingPrepHead = -1
         } else if (!seenVerb && segVerb >= 0 && !subjectDone) {
           const ahead = list
             .slice(runHeadPos + 1)
@@ -431,7 +440,7 @@ async function fakeUdTokens(text) {
         ['down', 'up', 'out', 'off', 'back', 'away', 'over'].includes(lower) &&
         token.upos === 'ADP'
       ) {
-        attach(token.at, currentVerb, 'prt')
+        attach(token.at, currentVerb, 'compound:prt')
         continue
       }
       if (token.upos === 'ADP') {
@@ -439,8 +448,9 @@ async function fakeUdTokens(text) {
         if (segHead >= 0) prepHead = segHead
         if (lastNominal >= 0) prepHead = lastNominal
         if (currentVerb >= 0) prepHead = currentVerb
-        attach(token.at, prepHead, 'prep')
+        if (pendingPrep >= 0) attach(pendingPrep, prepHead, 'case')
         pendingPrep = token.at
+        pendingPrepHead = prepHead
         continue
       }
       if (lower === 'to' && token.upos === 'PART') {
@@ -454,6 +464,8 @@ async function fakeUdTokens(text) {
       if (currentVerb >= 0) verbTarget = currentVerb
       attach(token.at, verbTarget, token.upos === 'ADJ' && currentVerb < 0 ? 'amod' : 'advmod')
     }
+    if (pendingPrep >= 0)
+      attach(pendingPrep, pendingPrepHead >= 0 ? pendingPrepHead : rootAt, 'case')
   }
 
   return tokens.map((token) => ({

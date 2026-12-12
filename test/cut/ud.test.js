@@ -303,9 +303,8 @@ test('udParse keeps accented words as single tokens', async () => {
 })
 
 test('real UD uses case/obl/compound:prt, not fake prep/pobj/prt', async () => {
-  // The arc rule branches on these labels (strandedParticleReason checks
-  // obl + compound:prt). fakeUdTokens emits prep->verb / pobj->prep /
-  // prt, which never exercises that branch.
+  // Guard the shipped Electra labels the arc rule branches on.
+  // fakeUdTokens mirrors this topology, but only the real model proves it.
   assert.ok(score.udParse)
   const [tokens] = await score.udParse(['She picked up the cup from the table.'])
   const byText = (/** @type {string} */ word) => tokens.find((token) => token.text === word)
@@ -315,6 +314,48 @@ test('real UD uses case/obl/compound:prt, not fake prep/pobj/prt', async () => {
   assert.equal(table.deprel, 'obl')
   assert.equal(byText('from')?.deprel, 'case')
   assert.equal(byText('from')?.head, tokens.indexOf(table) + 1)
+})
+
+test('real UD labels drive the stranding branches of arcRule', async () => {
+  assert.ok(score.udParse)
+  /** @type {Array<[string, string[], string]>} */
+  const cases = [
+    ['She picked up the cup.', ['the', 'cup'], 'particle stranded by deleted object'],
+    ['She quietly relied on balance.', ['balance'], 'kept case head deleted'],
+    ['She bites her lip with a giggle.', ['giggle'], 'kept case head deleted'],
+    ['He filed without looking up.', ['looking'], 'kept mark head deleted'],
+  ]
+  const parses = await score.udParse(cases.map(([text]) => text))
+  cases.forEach(([text, deleteWords, reason], at) => {
+    const tokens = parses[at]
+    const deleted = new Set(
+      tokens.flatMap((token, index) =>
+        deleteWords.includes(token.text.toLowerCase()) ? [index] : [],
+      ),
+    )
+    assert.deepEqual(arcRule(tokens, deleted), { promote: true, reason }, text)
+  })
+})
+
+test('real UD context wraps deployed under read, so receipt deletion leaves a remnant', async () => {
+  assert.ok(score.udParse)
+  const isolated = 'mod_deedee: read receipt deployed.'
+  const [alone] = await score.udParse([isolated])
+  const aloneReceipt = alone.findIndex((token) => token.text === 'receipt')
+  assert.ok(aloneReceipt >= 0)
+  assert.deepEqual(arcRule(alone, new Set([aloneReceipt])), {
+    promote: true,
+    reason: 'deleted object of kept verb',
+  })
+  // In reply context Electra reads `deployed` as an xcomp of `read`, so
+  // deletedObjectReason sees a surviving complement and keeps
+  // `read deployed.` (the Kennedi C45 remnant).
+  const [inContext] = await score.udParse([
+    "mod_deedee: read receipt deployed. she's lethal today.",
+  ])
+  const contextReceipt = inContext.findIndex((token) => token.text === 'receipt')
+  assert.ok(contextReceipt >= 0)
+  assert.deepEqual(arcRule(inContext, new Set([contextReceipt])), { promote: false, reason: '' })
 })
 
 test('udParse round-trips offsets past an emoji variation selector', async () => {

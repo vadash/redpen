@@ -938,15 +938,15 @@ test('a partial cut ending after a dangling function word takes the whole senten
   results.forEach((result) => {
     assert.equal(result.text, kept)
   })
-  // UD miss: deleting a preposition object strands the preposition, and
-  // no arc rule covers a kept prep whose object died (`relied on.`).
+  // The oblique object dies, so its kept `case` preposition strands and
+  // the whole sentence falls (`relied on.` never survives).
   assert.equal(
     (
       await scorch('He nods there. She quietly relied on balance. She sits down.', {
         customWords: 'balance',
       })
     ).text,
-    'He nods there. She quietly relied on. She sits down.',
+    kept,
   )
 })
 
@@ -1065,10 +1065,7 @@ test('a fallback crossing out of a multi-sentence quote spares the clean quote h
   const original =
     'She watches. "Well then. Learn from ME—" The recording takes everything now, the mug set down careful like evidence. She waits there.'
   const { text, cuts } = await scorch(original, { customWords: 'evidence' })
-  assert.equal(
-    text,
-    'She watches. "Well then. Learn from ME—" The recording takes everything now, the mug set down careful like. She waits there.',
-  )
+  assert.equal(text, 'She watches. "Well then. Learn from ME—" She waits there.')
   assert.ok(cuts.some((cut) => cut.removed.includes('evidence')))
   assertSpanInvariant(original, cuts)
 })
