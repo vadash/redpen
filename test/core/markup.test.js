@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { LANES, parseMarkup, pruneEmptyTags, removeRanges } from '../../src/core/markup.js'
+import { LANES, parseMarkup, pruneEmptyTagsMapped, removeRanges } from '../../src/core/markup.js'
 import { sentences } from '../../src/core/text.js'
 import { effectiveOpaqueTags } from '../../src/lists/lists.js'
 import { run } from '../scorer.js'
@@ -123,18 +123,21 @@ test('removeRanges deletes prose and keeps tag bytes when a range crosses them',
 })
 
 test('pruneEmptyTags prunes nested empty tags and keeps void, opaque, and punctuation-only tags', async () => {
-  assert.equal(pruneEmptyTags('a<b><i></i></b>b'), 'ab')
-  assert.equal(pruneEmptyTags('<hotpink></hotpink> She sits.'), ' She sits.')
-  assert.equal(pruneEmptyTags('<div><br></div>'), '<div><br></div>')
-  assert.equal(pruneEmptyTags('<div class="msg"></div> hi', { opaqueTags: ['div'] }), ' hi')
+  assert.equal(pruneEmptyTagsMapped('a<b><i></i></b>b').text, 'ab')
+  assert.equal(pruneEmptyTagsMapped('<hotpink></hotpink> She sits.').text, ' She sits.')
+  assert.equal(pruneEmptyTagsMapped('<div><br></div>').text, '<div><br></div>')
   assert.equal(
-    pruneEmptyTags('<b><sola_hud></sola_hud></b>', { opaqueTags: ['sola_hud'] }),
+    pruneEmptyTagsMapped('<div class="msg"></div> hi', { opaqueTags: ['div'] }).text,
+    ' hi',
+  )
+  assert.equal(
+    pruneEmptyTagsMapped('<b><sola_hud></sola_hud></b>', { opaqueTags: ['sola_hud'] }).text,
     '<b><sola_hud></sola_hud></b>',
   )
-  assert.equal(pruneEmptyTags('She stood up<em>.</em>'), 'She stood up<em>.</em>')
-  assert.equal(pruneEmptyTags('<span>—</span>'), '<span>—</span>')
-  assert.equal(pruneEmptyTags('<i>...</i>'), '<i>...</i>')
-  assert.equal(pruneEmptyTags('a<b> </b>b'), 'ab')
+  assert.equal(pruneEmptyTagsMapped('She stood up<em>.</em>').text, 'She stood up<em>.</em>')
+  assert.equal(pruneEmptyTagsMapped('<span>—</span>').text, '<span>—</span>')
+  assert.equal(pruneEmptyTagsMapped('<i>...</i>').text, '<i>...</i>')
+  assert.equal(pruneEmptyTagsMapped('a<b> </b>b').text, 'ab')
   assert.equal(
     await run('She stood up, <em>her breath hitching.</em>', ['her breath hitching']),
     'She stood up<em>.</em>',
@@ -144,18 +147,18 @@ test('pruneEmptyTags prunes nested empty tags and keeps void, opaque, and punctu
 test('pruneEmptyTags keeps empty tags inside an opaque ancestor', () => {
   const hud =
     '<sola_hud><div class="hp-fill" style="width:72%"></div><i class="fa-solid fa-heart"></i>HP</sola_hud>'
-  assert.equal(pruneEmptyTags(hud, { opaqueTags: ['sola_hud'] }), hud)
-  assert.equal(pruneEmptyTags(hud, { opaqueTags: ['sola_hud', 'div'] }), hud)
+  assert.equal(pruneEmptyTagsMapped(hud, { opaqueTags: ['sola_hud'] }).text, hud)
+  assert.equal(pruneEmptyTagsMapped(hud, { opaqueTags: ['sola_hud', 'div'] }).text, hud)
 })
 
 test('pruneEmptyTags with cut points prunes only tags holding a point', () => {
   const after = 'pre <span class="icon"></span> mid <b></b> post <i></i>'
   const point = after.indexOf('<b></b>') + 3
   assert.equal(
-    pruneEmptyTags(after, { cuts: [point] }),
+    pruneEmptyTagsMapped(after, { cuts: [point] }).text,
     'pre <span class="icon"></span> mid  post <i></i>',
   )
-  assert.equal(pruneEmptyTags(after, { cuts: [] }), after)
+  assert.equal(pruneEmptyTagsMapped(after, { cuts: [] }).text, after)
 })
 
 test('an inch mark inside dialogue does not close the quote', () => {
@@ -279,7 +282,10 @@ test('prose containers are visible, styled divs stay opaque by default', () => {
 test('pruneEmptyTags prunes a cut-emptied tag inside an unstyled div', () => {
   const text = '<div>Hello. <em></em></div>'
   const point = text.indexOf('<em>') + 4
-  assert.equal(pruneEmptyTags(text, { opaqueTags: ['div'], cuts: [point] }), '<div>Hello. </div>')
+  assert.equal(
+    pruneEmptyTagsMapped(text, { opaqueTags: ['div'], cuts: [point] }).text,
+    '<div>Hello. </div>',
+  )
 })
 
 test('a bare inch mark inside dialogue does not close the quote', () => {

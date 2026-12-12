@@ -153,6 +153,54 @@
  * @property {number} [swipe_id]
  * @property {SwipeInfo[]} [swipe_info]
  * @property {Record<string, unknown>} [extra]
+
+ * @typedef {Object} Tag
+ * @property {string} name
+ * @property {string} rawName
+ * @property {number} start
+ * @property {number} openEnd
+ * @property {number | null} closeStart
+ * @property {number | null} closeEnd
+ * @property {number} end
+ * @property {boolean} selfClosing
+ * @property {boolean} unclosed
+ * @property {boolean} opaque
+ * @property {boolean} raw
+ * @typedef {Object} ScanResult
+ * @property {Tag[]} tags
+ * @property {Range[]} textRanges
+ * @property {Range[]} markupRanges
+ * @property {Range[]} opaqueRanges
+ * @property {Range[]} rawRanges
+ * @property {number} strayCloses Close tags matching no open tag on the stack.
+ * @typedef {Object} LanePolicy
+ * @property {'model' | 'scorch'} base Which base masking the lane starts from: model blanks opaque contents, scorch blanks them only when scorchOpaque is false.
+ * @property {boolean} blankStatuses Blank status lines out of masked.
+ * @property {boolean} adjacentQuoteBreaks Turn the gap between adjacent quotes into a sentence break in masked.
+ * @property {boolean} guardQuotes Add dialogue ranges to guarded.
+ * @property {boolean} guardStatuses Add status ranges to guarded.
+ * @property {boolean} labels Compute HUD labels and capped ranges from masked.
+ * @property {boolean} narration Blank statuses and dialogue out of masked into narration.
+ * @typedef {Object} Lane
+ * @property {string} masked
+ * @property {string} narration
+ * @property {ReadonlyArray<readonly [number, number]>} statuses
+ * @property {ReadonlyArray<readonly [number, number]>} quotes
+ * @property {ReadonlyArray<readonly [number, number]>} labels
+ * @property {ReadonlyArray<readonly [number, number]>} cappedRanges
+ * @property {ReadonlyArray<readonly [number, number]>} guarded
+ * @property {ReadonlyArray<readonly [number, number]>} tokenRanges
+ * @property {ReadonlyArray<readonly [number, number]>} opaqueRanges
+ * @property {ReadonlyArray<readonly [number, number]>} skipRanges
+ * @typedef {Object} Removal
+ * @property {string} text
+ * @property {Range[]} dropped
+ * @typedef {Object} ParsedMarkup
+ * @property {(policy: LanePolicy) => Lane} lane Build the masked lane view for one policy row, cached per row.
+ * @typedef {Object} MarkupOptions
+ * @property {string | string[]} [opaqueTags]
+ * @property {boolean} [scorchOpaque] When false the scorch lane hides opaque contents like the model lane; default false keeps trackers untouched unless opted in.
+ * @property {number[]} [cuts] Collapse points in the text where a cut removed content (`pruneEmptyTagsMapped` only): when present, only tags containing a point may prune.
  */
 
 export {}
