@@ -118,7 +118,7 @@ test('hits carry their entry for word, lemma, and regex sources', async () => {
       source: 'regex',
       entry: patternKey(
         BODY_FIRST_PATTERNS.find(
-          (pattern) => pattern.includes('knuckles\\s+(?:that') && !pattern.startsWith('/\\b,'),
+          (pattern) => pattern.includes('knuckles\\s+(?:that') && !pattern.startsWith('/,'),
         ) ?? '',
       ),
       pack: 'body',

@@ -106,6 +106,28 @@ test('a trailing lip-bite clause cuts only its comma clause', async () => {
   assertSpanInvariant(text, result.cuts)
 })
 
+test('an emphasis-led comma clause trims instead of taking the lead', async () => {
+  const text = `${CARRIER} *palms*, and her knuckles turned white on the table today now.`
+  const result = await runBody(text)
+  assert.equal(result.text, `${CARRIER} *palms*.`)
+  assertSpanInvariant(text, result.cuts)
+})
+
+test('an emphasis-led breath clause captures its comma', async () => {
+  const text = `${CARRIER} *sigh*, and her breath hitches in her chest today now.`
+  const result = await runBody(text)
+  assert.equal(result.text, `${CARRIER} *sigh*.`)
+  assert.equal(result.cuts[0]?.why?.hits?.[0]?.text, ', and her breath hitches')
+  assertSpanInvariant(text, result.cuts)
+})
+
+test('a quoted comma clause with a coordinator keeps the quote', async () => {
+  const text = `${CARRIER} "I told you the truth," and she bites her lip.`
+  const result = await runBody(text)
+  assert.equal(result.text, `${CARRIER} "I told you the truth".`)
+  assertSpanInvariant(text, result.cuts)
+})
+
 test('first-person bite-lip tell cuts on first hit without priors', async () => {
   const text = `${CARRIER} I bit my lip as the letter ended today now.`
   const result = await redpen(text, scorer([]), BODY_ONLY, [])

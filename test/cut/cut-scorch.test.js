@@ -170,7 +170,7 @@ test('scorch why records a knuckles regex hit', async () => {
       source: 'regex',
       entry: patternKey(
         BODY_FIRST_PATTERNS.find(
-          (pattern) => pattern.includes('knuckles\\s+(?:that') && !pattern.startsWith('/\\b,'),
+          (pattern) => pattern.includes('knuckles\\s+(?:that') && !pattern.startsWith('/,'),
         ) ?? '',
       ),
       pack: 'body',
