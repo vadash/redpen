@@ -4,6 +4,7 @@
 /** @typedef {import('./types.js').ReadonlyRange} ReadonlyRange */
 /** @typedef {import('./types.js').Piece} Piece */
 /** @typedef {import('./types.js').Sentence} Sentence */
+/** @typedef {import('./types.js').FenceLine} FenceLine */
 
 import { winkStopwords } from '../../3rdparty/wink-stopwords.mjs'
 /** @type {Intl.Segmenter | undefined} */
@@ -84,14 +85,7 @@ function subtractRanges(ranges, cuts) {
 const BLANK_LINE = /(?:\r?\n)[ \t]*(?:\r?\n)/gu
 
 /**
- * Inline code span opening at the backtick run starting at `tick`:
- * the ranges to guard (backtick runs as markup, contents as raw) and
- * where scanning resumes. The closer is the next run of the same
- * length (neighbouring backticks make a run longer, never a closer)
- * within the same paragraph: a blank line ends the search, as in
- * Markdown block parsing, so two stray backticks paragraphs apart
- * cannot guard everything between them. An unpaired run guards
- * nothing and ends past the run.
+ * Inline code span opening at the backtick run at `tick`.
  * @param {string} text
  * @param {number} tick
  * @returns {{ end: number, markup: Range[], raw: Range[] }}
@@ -125,18 +119,14 @@ function inlineCodeSpan(text, tick) {
 const FENCE_LINE = /^```[^\n]*$/gmu
 
 /**
- * Fence lines (```` ``` ```` at a line start) as bare lines, unpaired:
- * pairing happens in the markup scan when it actually reaches a fence
- * outside a comment/raw block, so a ```` ``` ```` inside `<!-- -->`,
- * `<style>` or `<pre>` cannot shift every later pairing.
+ * Fence lines at line starts, unpaired.
  * @param {string} text
- * @returns {{ start: number, lineEnd: number }[]}
+ * @returns {FenceLine[]}
  */
 function fenceLines(text) {
-  /** @type {{ start: number, lineEnd: number }[]} */
+  /** @type {FenceLine[]} */
   const found = []
   for (const match of text.matchAll(FENCE_LINE)) {
-    // Single-line inline code such as ```code``` is not a block fence opener.
     if (match[0].slice(3).includes('```')) continue
     found.push({ start: match.index, lineEnd: match.index + match[0].length })
   }
@@ -204,22 +194,16 @@ function sentences(text) {
   return found
 }
 
-// Content density counts only non-stopwords, so a remnant of pure function
-// words (`That's a.`) is not a sentence. The base set is wink-derived;
-// contraction handling in isStopWord retains the irregular negatives.
 const STOPWORDS = new Set(winkStopwords)
 
 /**
- * Whether a word segment is a function word: in the stopword set as-is, or
- * via its contraction base (`that's` → `that`, `didn't` → `did`).
+ * Whether a word segment is a function word.
  * @param {string} word
  * @returns {boolean}
  */
 function isStopWord(word) {
   const lower = word.toLowerCase().replaceAll('’', "'")
   if (STOPWORDS.has(lower)) return true
-  // Irregular negative contractions whose n't-stripped stem is not a word
-  // (`wo`, `ca`, `sha`, `ai`); their bases are stopwords.
   if (lower === "won't" || lower === "can't" || lower === "shan't" || lower === "ain't") return true
   if (lower.endsWith("n't")) return STOPWORDS.has(lower.slice(0, -3))
   const [base] = lower.split("'")
@@ -252,9 +236,6 @@ function segmentWords(text) {
 }
 
 const HAS_WORD = /[\p{L}\p{N}]/u
-// Kept-word floors for partial cuts: a remainder below these is a
-// fragment, shared by the model head/tail spans and the scorch remnant
-// verdicts so both lanes apply the same floor.
 const MIN_WORDS_KEPT = 3
 const MIN_CONTENT_WORDS_KEPT = 2
 

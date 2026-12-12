@@ -1,6 +1,5 @@
 // @ts-strict
-// Ignore-list replica model: one stamp per entry key, merged last-write-wins
-// so two storage replicas converge without coordination.
+// Ignore-list replica model: one stamp per entry key, merged last-write-wins.
 
 /** @typedef {import('./types.js').IgnoreEntry} IgnoreEntry */
 /** @typedef {import('./types.js').IgnoreMap} IgnoreMap */
@@ -28,7 +27,7 @@ function wordKey(text) {
 }
 
 /**
- * @param {string} typed Typed lemma (`V:file`, `N:cats`) or a bare lemma word.
+ * @param {string} typed
  * @returns {string}
  */
 function lemmaKey(typed) {
@@ -38,7 +37,7 @@ function lemmaKey(typed) {
 }
 
 /**
- * @param {string} entry Exact list entry as written, slashes and flags included.
+ * @param {string} entry
  * @returns {string}
  */
 function patternKey(entry) {
@@ -46,22 +45,19 @@ function patternKey(entry) {
 }
 
 /**
- * @param {string} trope Structural trope id.
+ * @param {string} trope
  * @returns {string}
  */
 function tropeKey(trope) {
   return `trope:${trope.trim()}`
 }
 
-/** Compiled `/.../flags` ignores by entry text, bounded like the matcher cache. */
 const PATTERN_IGNORE_CACHE_LIMIT = 64
 /** @type {Map<string, RegExp | null>} */
 const patternIgnoreCache = new Map()
 
 /**
- * Compiled regex behind one `pattern:` ignore key, or null when the key is
- * not a pattern or its entry does not compile. `global` is off so `.test()`
- * stays stateless.
+ * Compiled regex behind one `pattern:` key, or null.
  * @param {string} key
  * @returns {RegExp | null}
  */
@@ -80,11 +76,7 @@ function patternIgnoreOf(key) {
 }
 
 /**
- * Whether any `pattern:` key in `keys` compiles to a regex matching
- * `surface`: a user-typed `/…/flags` ignore names no authored entry, so
- * exact candidate keys alone leave it inert. Keys in `skip` (authored
- * pattern keys) are excluded: those stay entry-scoped, so ignoring an
- * authored pattern does not drop a same-span lemma hit on its surface.
+ * Whether any `pattern:` key in `keys` compiles to a regex matching `surface`.
  * @param {Iterable<string>} keys
  * @param {string} surface
  * @param {ReadonlySet<string>} [skip]
@@ -100,9 +92,7 @@ function patternIgnoresSurface(keys, surface, skip) {
 }
 
 /**
- * Per-key last-write-wins union: the higher stamp wins and `gone` wins a tie,
- * so concurrent edits converge whatever order replicas merge in. Entries are
- * copied, so neither input is mutated or aliased by the result.
+ * Per-key last-write-wins union.
  * @param {IgnoreMap | null | undefined} a
  * @param {IgnoreMap | null | undefined} b
  * @returns {IgnoreMap}
@@ -139,20 +129,15 @@ function stampEntry(map, key, gone, ts = Date.now()) {
   return { ...(map ?? {}), [key]: { gone, ts } }
 }
 
-/** Token regex: letter/marks sequences (apostrophes kept inside a token); all other punctuation is dropped. */
 const WORD_TOKENS = /[\p{L}\p{M}\p{N}]+(?:['’][\p{L}\p{M}\p{N}]+)*/gu
 
-/** Trope phrases keyed by a distinctive token/variant appearing in hit text or a trope id. */
 const TROPE_PHRASES = {
   knuckle: 'white knuckles',
   knuckles: 'white knuckles',
 }
 
 /**
- * Singular form of a plural word from the pluralizer, which owns
- * irregular pairs (`knives`/`knife`, `teeth`/`tooth`). Singular inputs
- * such as `glass` and `bus` come back unchanged, so they yield no
- * singular candidate instead of a stripped stem.
+ * Singular form of a plural word.
  * @param {string} normalized
  * @returns {string[]}
  */
@@ -163,8 +148,7 @@ function singularsOf(normalized) {
 }
 
 /**
- * Plural form of a singular word from the pluralizer. An empty word
- * yields `''`.
+ * Plural form of a singular word.
  * @param {string} singular
  * @returns {string}
  */
@@ -173,10 +157,7 @@ function pluralOf(singular) {
 }
 
 /**
- * Verb-family forms of one stem: base, third-person, past, and gerund
- * spellings, with e-ending and doubled-final-consonant variants. The
- * doubled spellings of an undoubled stem (and vice versa) are harmless
- * extra candidates. Irregular pasts are not derived.
+ * Verb-family forms of one stem.
  * @param {string} stem
  * @returns {string[]}
  */
@@ -196,8 +177,7 @@ function verbForms(stem) {
 }
 
 /**
- * Stems a suffixed verb form may have come from: `-ing`/`-ed` stripped,
- * with the e-ending and undoubled-consonant stems restored.
+ * Stems a suffixed verb form may have come from.
  * @param {string} word
  * @returns {Set<string>}
  */
@@ -222,9 +202,7 @@ const WORD_VARIANT_CACHE_LIMIT = 1024
 const wordVariantCache = new Map()
 
 /**
- * Singular and plural forms of a single word, plus its verb family:
- * pluralizer singular/plural pairs (including irregulars), and the
- * regular verb inflections of every stem derived from them.
+ * Singular and plural forms of a word, plus its verb family.
  * @param {string} word
  * @returns {string[]}
  */
@@ -253,7 +231,7 @@ function wordVariants(word) {
 }
 
 /**
- * Tokenize text into normalized words, dropping punctuation.
+ * Tokenize text into normalized words.
  * @param {string} text
  * @returns {string[]}
  */
@@ -264,11 +242,7 @@ function tokenizeWords(text) {
 }
 
 /**
- * Hyphen-preserved chunk keys for a surface: tokenizing splits
- * `non-negotiable terms` into `non`/`negotiable`, so a saved
- * `word:non-negotiable` key would never name the regex hit. Chunks are
- * whitespace spans normalized with edge punctuation stripped, plus
- * their contiguous 2–8 grams.
+ * Hyphen-preserved chunk keys for a surface.
  * @param {string} surface
  * @returns {string[]}
  */
@@ -290,11 +264,7 @@ function chunkKeys(surface) {
 }
 
 /**
- * Candidate ignore keys for one recorded hit: its entry, the bare word and
- * raw typed-lemma forms behind a lemma hit, and the raw pattern or trope
- * behind a prefixed entry, expanded across word/lemma kinds, singular and
- * plural variants, trope phrases, and contiguous 2–8-word grams of
- * multiword hit text. A hit without an entry yields no keys.
+ * Candidate ignore keys for one recorded hit.
  * @param {WhyHit} hit
  * @returns {string[]}
  */
@@ -313,8 +283,7 @@ function hitCandidateKeys(hit) {
     }
   }
   /**
-   * Cross-kind candidates for one word/phrase variant. -- the word, its bare
-   * normalized form, and bare/N/V lemma forms.
+   * Cross-kind candidates.
    * @param {string} variant
    */
   const pushCrossKind = (variant) => {
@@ -322,7 +291,7 @@ function hitCandidateKeys(hit) {
     push(`word:${variant}`, variant, `lemma:${variant}`, `lemma:N:${variant}`, `lemma:V:${variant}`)
   }
   /**
-   * Add trope-phrase candidates triggered by any token or its variants.
+   * Add trope-phrase candidates.
    * @param {string[]} tokens
    */
   const pushTropePhrases = (tokens) => {
@@ -331,14 +300,12 @@ function hitCandidateKeys(hit) {
         const phrase = TROPE_PHRASES[form]
         if (!phrase) continue
         pushCrossKind(phrase)
-        // White knuckles moved from a structural trope to a regex entry;
-        // a stored `trope:knuckles` ignore still spares its hits.
         if (phrase === 'white knuckles') push('trope:knuckles')
       }
     }
   }
   /**
-   * Add contiguous 2–8-word grams (bare and `word:` forms) of tokenized text.
+   * Add contiguous grams.
    * @param {string[]} tokens
    */
   const pushGrams = (tokens) => {
@@ -350,18 +317,14 @@ function hitCandidateKeys(hit) {
     }
   }
   /**
-   * Cross-kind candidates for every variant of every token.
+   * Cross-kind candidates for every variant.
    * @param {string[]} tokens
    */
   const pushTokenVariants = (tokens) => {
     for (const token of tokens) for (const variant of wordVariants(token)) pushCrossKind(variant)
   }
   /**
-   * Candidates for a surface: cross-kind per variant for a single token,
-   * grams for multiword text, and any trope phrases it triggers. A
-   * multiword surface also contributes each of its tokens, so ignoring
-   * one word (`word:ledger`) spares a phrase hit containing it
-   * (`the ledger`).
+   * Candidates for a surface.
    * @param {string} surface
    */
   const pushSurface = (surface) => {
@@ -403,14 +366,13 @@ function hitCandidateKeys(hit) {
     pushSurface(hit.text)
     push(wordKey(hit.text), normalizeWordKey(hit.text))
   }
-  // Tokenized full surface (punctuation dropped), when it has multiple words.
   const textTokens = tokenizeWords(hit.text)
   if (textTokens.length > 1) push(textTokens.join(' '), `word:${textTokens.join(' ')}`)
   return keys
 }
 
 /**
- * Whether any recorded hit used an entry behind `changedKeys`.
+ * Whether any hit used an entry behind `changedKeys`.
  * @param {WhyHit[]} hits
  * @param {Iterable<string>} changedKeys
  * @returns {boolean}
@@ -426,10 +388,7 @@ function hitsIntersect(hits, changedKeys) {
 }
 
 /**
- * Whether two ignore keys name the same word/lemma family, judged by the
- * candidate keys of synthetic hits built from each key: `word:asset`
- * and `lemma:N:asset` are equivalent, as are `word:accused` and
- * `lemma:V:accuse`. Pattern and trope keys match only themselves.
+ * Whether two ignore keys name the same word/lemma family.
  * @param {string} a
  * @param {string} b
  * @returns {boolean}

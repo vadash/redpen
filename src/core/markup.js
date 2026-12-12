@@ -8,6 +8,7 @@
 /** @typedef {import('./types.js').ParsedMarkup} ParsedMarkup */
 /** @typedef {import('./types.js').MarkupOptions} MarkupOptions */
 /** @typedef {import('./types.js').Removal} Removal */
+/** @typedef {import('./types.js').Lanes} Lanes */
 
 import { blankRanges, mergeRanges, statusRanges, subtractRanges } from './text.js'
 import { BLOCK_TAGS, HAS_CONTENT, TECHNICAL_TAGS, dropRanges, scanMarkup } from './markup-scan.js'
@@ -19,10 +20,7 @@ import {
   quoteRanges,
 } from './markup-labels.js'
 
-// The model lane reads no opaque content, while the scorch lane finds words inside it unless scorchOpaque is false.
-// Both lanes hide an unclosed tag up to its known end: an ancestor's close, or EOF.
-// Lane views build on first access, so a caller pays only for its lane.
-/** @type {{ model: LanePolicy, scorch: LanePolicy, tic: LanePolicy }} */
+/** @type {Lanes} */
 const LANES = Object.freeze({
   model: Object.freeze({
     base: 'model',
@@ -53,6 +51,7 @@ const LANES = Object.freeze({
   }),
 })
 /**
+ * Parse markup into lane views.
  * @param {string} text
  * @param {MarkupOptions} [options]
  * @returns {ParsedMarkup}
@@ -62,12 +61,6 @@ function parseMarkup(text, { opaqueTags = [], scorchOpaque = false } = {}) {
   const unclosed = tags
     .filter((tag) => tag.unclosed)
     .map((tag) => /** @type {Range} */ ([tag.openEnd, Math.max(tag.end, tag.openEnd)]))
-  // Block-level and opaque tags end sentences in both masked views: without
-  // a break the segmenter runs the text on either side of the tag together
-  // and a whole cut can swallow the neighbouring block. The break sits at
-  // the tag's first byte, not its last: Scorch regexes run on the whole
-  // masked text, so a trailing `[^.!?\n]*` would otherwise consume the
-  // blanked tag bytes up to the far edge (`frame</details` in a hit).
   /** @type {number[]} */
   const breaks = []
   for (const tag of tags) {
@@ -75,12 +68,10 @@ function parseMarkup(text, { opaqueTags = [], scorchOpaque = false } = {}) {
     breaks.push(tag.start)
     if (tag.closeEnd) breaks.push(tag.closeStart ?? tag.start)
   }
-  // Raw blocks (style/script/svg/pre/code, fenced code) also end sentences.
   for (const [rawStart, rawEnd] of rawRanges) {
     if (rawStart > 0) breaks.push(rawStart - 1)
     if (rawEnd < text.length) breaks.push(rawEnd)
   }
-  // Technical tags keep their content out of the scorch lane always.
   /** @type {Range[]} */
   const technicalRanges = tags
     .filter((tag) => TECHNICAL_TAGS.has(tag.name))
@@ -155,9 +146,7 @@ function parseMarkup(text, { opaqueTags = [], scorchOpaque = false } = {}) {
 }
 
 /**
- * Text with `ranges` removed, plus the ranges actually dropped: markup
- * bytes inside a range stay, so the dropped set is the ranges minus the
- * markup ranges. Coordinate remaps downstream shift by this set alone.
+ * Text with `ranges` removed.
  * @param {string} text
  * @param {ReadonlyArray<ReadonlyRange>} ranges
  * @returns {Removal}
@@ -256,12 +245,7 @@ function tagEmptied(current, tag, tags, markupRanges) {
 }
 
 /**
- * Prune emptied content tags. A tag inside an ancestor opaque tag never
- * prunes: an empty HUD part (a progress-fill div, an icon) is layout, not
- * a cut remnant. When `cuts` collapse points are supplied, only a tag
- * whose interior holds a point may prune, so a pre-existing empty tag
- * elsewhere survives an unrelated cut; the returned points are remapped
- * into the pruned text for the next pass.
+ * Prune emptied content tags.
  * @param {string} text
  * @param {MarkupOptions} [options]
  * @returns {{ text: string, cuts: number[] | undefined }}

@@ -1,18 +1,11 @@
 // @ts-strict
-// Erotica pack: romance vocabulary
+// Erotica pack: romance vocabulary. First-hit exceptions cut on first sight.
 /** @type {string[]} */
 export const EROTICA_PLAIN_WORDS = [
-  // Existing Slice A entries (verbatim).
   'guttural',
   'ministrations',
   'sinewy',
   'bruising grip',
-  // Part 1 KEEP — WORD. Everyday bare words deleted in the Slice 2 audit
-  // (creamy, coppery, famished, the drenched and glisten families,
-  // sizzling, smoldering, molten, the cascade and climax families,
-  // husky, gravelly, the musk family, incandescent, sultry, lust, the
-  // bliss family, and peers): repeated use still reads as ordinary
-  // prose, and erotic collocations stay covered by patterns below.
   'alabaster',
   'animalistic',
   'ardor',
@@ -28,7 +21,6 @@ export const EROTICA_PLAIN_WORDS = [
   'insatiable',
   'languid',
   'languorous',
-  // Part 2 KEEP-WORDS.
   'oblivion',
   'primal',
   'rapture',
@@ -37,12 +29,8 @@ export const EROTICA_PLAIN_WORDS = [
   'submissive',
   'unbridled',
   'wolfish',
-  // Part 2 TRAP-CANDIDATES as exact plain forms. The everyday trap
-  // forms were deleted with their families in the audit above.
   'ravished',
   'torrid',
-  // Converted literals: bare everyday words kept only in their erotic
-  // collocations (bare forms cut literal prose; see header note).
   'ozone and musk',
   'porcelain skin',
   'porcelain flesh',
@@ -54,7 +42,6 @@ export const EROTICA_PLAIN_WORDS = [
   'ravaged his mouth',
   'ravaged her lips',
   'ravaged his lips',
-  // Part 3 KEEP-PHRASES (168).
   'aching emptiness',
   'aching with need',
   'aftershocks rippled',
@@ -219,17 +206,12 @@ export const EROTICA_PLAIN_WORDS = [
 ]
 /** @type {string[]} */
 export const EROTICA_PATTERNS = [
-  // Part 1 KEEP — PATTERN: breathless, anchored fire verbs, mewl.
   String.raw`/\b(?:breathless|breathlessly|breathy)\b/iu`,
-  // Bare fire verbs anchored to erotic subjects: the bare forms cut
-  // literal campfires, volcanoes, torches and melting metal.
   String.raw`/\b(?:desire|passion|lust|heat|hunger)\s+(?:blazed|blazes|blazing|ignited|ignites|igniting|erupted|erupts|erupting|kindled|kindles|kindling)\b/iu`,
   String.raw`/\b(?:eyes|gaze)\s+(?:blazed|blazing)\s+with\s+(?:desire|lust|need|passion|hunger|heat)\b/iu`,
   String.raw`/\bmolten\s+(?:lava|magma)\s+in\s+(?:his|her|their)\s+veins\b/iu`,
   String.raw`/\b(?:mewl|mewled|mewling)\b/iu`,
-  // Part 2 PATTERNS (1).
   String.raw`/\bsexual tension\b/iu`,
-  // Part 3 KEEP-PATTERNS (37) converted from slot templates.
   String.raw`/\b(?:voice|tone|whisper|murmur|growl)\s+(?:was\s+|sounded\s+|felt\s+)?(?:thick|rough|dark|husky|hoarse|gravelly|low|raw|ragged)\s+with\s+(?:[\w'-]+\s+)?(?:desire|lust|need|arousal|heat|hunger|want)\b/iu`,
   String.raw`/\b(?:voice|tone|whisper)\s+(?:dropped|drops|dropping|fell|falls)\s+(?:an\s+octave|half\s+an\s+octave|a\s+notch)\b/iu`,
   String.raw`/\b(?:breath|exhale)\s+(?:escaped|escape|spilled|left)\s+in\s+a\s+(?:ragged\s+|broken\s+)?(?:groan|moan|gasp|whimper|sigh)\b/iu`,
@@ -271,9 +253,6 @@ export const EROTICA_PATTERNS = [
   String.raw`/\bravag(?:e|es|ed|ing)\s+(?:(?:his|her|their|my|your)\s+)?(?:lips|mouth)\b/iu`,
 ]
 
-// First-hit exceptions in this pack: the unambiguous purple formulas
-// below cut on first sight; every remaining erotica entry reads once as
-// scene description, so only the repeated habit across replies is slop.
 /** @type {string[]} */
 export const EROTICA_FIRST_PATTERNS = [
   String.raw`/\b(?:steel|velvet|iron|silk|satin)\s+(?:wrapped|wound)\s+in\s+(?:silk|satin|velvet|steel)\b/iu`,

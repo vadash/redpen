@@ -1,14 +1,7 @@
 // @ts-strict
-// Body pack: breath, jaw and knuckle tics
+// Body pack: breath, jaw and knuckle tics. First-hit exceptions cut on first sight.
 /** @type {string[]} */
 export const BODY_PATTERNS = [
-  // Person variants (Slice 2 widening): patterns carrying both a subject and
-  // a possessive now also admit the coherent I/my and you/your pairs in the
-  // same alternations. Possessive-only patterns stay as authored.
-  // Optional-subject widening: leading pronoun subjects in verb-initial
-  // patterns are now optional, so proper-name subjects (Elena bit her lip)
-  // and subjectless participle clauses (Running a hand down his face, ...)
-  // also match. Mid-pattern pronouns stay unchanged.
   String.raw`/\bhitched breath\b/iu`,
   String.raw`/\b(?:crescents|half-moons) into (?:his|her|their|my|your) palms\b/iu`,
   String.raw`/\bspine (?:straightens|straightened|stiffens|stiffened)\b/iu`,
@@ -90,8 +83,6 @@ export const BODY_PATTERNS = [
   String.raw`/\b(?:a|the)?\s*(?:vein|nerve|muscle)\s+(?:throb|throbs|throbbed|pulse|pulses|pulsed|twitch|twitches|twitched|jump|jumps|jumped)\s+(?:in|at|along)\s+(?:his|her|their|my|your)\s+(?:temple|forehead|neck|jaw|cheek)\b/iu`,
   String.raw`/\b(?:his|her|their|my|your) face\s+(?:fall|falls|fell|pale|pales|paled|drain|drains|drained|harden|hardens|hardened|crumple|crumples|crumpled|slacken|slackens|slackened|freeze|freezes|froze|twitch|twitches|twitched)\b/iu`,
   String.raw`/\b(?:every muscle|all the muscles)\s+in\s+(?:his|her|their|my|your)\s+(?:body|back|shoulders|jaw|face)\s+(?:tense|tenses|tensed|lock|locks|locked|stiffen|stiffens|stiffened|coil|coils|coiled|unwind|unwinds|unwound|relax|relaxes|relaxed)\b/iu`,
-  // KEEP-PHRASES folded in as person/subject variants (adjudicated preferred
-  // fold; not also listed as plain phrases below).
   String.raw`/\b(?:(?:(?:he|she|they|i|you) )?(?:catch|catches|caught|catching) (?:his|her|their|my|your) breath|(?:breaths?) (?:caught|catches|catching))\b/iu`,
   String.raw`/\b(?:(?:he|she|they|i|you) )?(?:crack|cracks|cracked|cracking|pop|pops|popped|popping) (?:his|her|their|my|your) knuckles\b/iu`,
   String.raw`/\b(?:his|her|their|my|your) (?:cheeks|ears) (?:flush|flushes|flushed|flushing|burn|burns|burned|burning) (?:pink|red)\b/iu`,
@@ -114,12 +105,6 @@ export const BODY_PATTERNS = [
 /** @type {string[]} */
 export const BODY_PLAIN_WORDS = ['nail-biting', 'sternum']
 
-// First-hit exceptions: unambiguous AI tics cut on first sight, with an
-// optional comma/possessive lead so a comma clause trims cleanly
-// instead of stranding its possessive. Every other body tell reads as a
-// real physical beat once, so it stays repeat-gated. The pinch-bridge
-// and swallow-lump first entries narrow their repeat-gated patterns to
-// the slop forms only; the ordinary rub/swallow forms stay gated.
 /** @type {string[]} */
 export const BODY_FIRST_PATTERNS = [
   String.raw`/\b(?:(?:,\s*(?:and\s+)?|and\s+)?(?:his|her|their|my|your)\s+|,\s*(?:and\s+)?)?(?:breath|breaths) (?:hitches|hitched|hitching)\b/iu`,

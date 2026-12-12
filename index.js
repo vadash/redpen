@@ -17,13 +17,17 @@ import { clearTicCache } from './src/app/tic.js'
 import { refreshTics, renderIgnoreRows } from './src/app/tic-ui.js'
 import { applySettings } from './src/app/ui-helpers.js'
 /** @typedef {import('./src/core/types.js').RedpenDeps} RedpenDeps */
+/** @typedef {import('./src/core/types.js').Settings} Settings */
 
 const KEY = 'redpen'
 const TRANSFORMERS = './3rdparty/transformers-4.3.2/transformers.js'
 const INITIAL = Object.freeze({ enabled: true, ...DEFAULTS })
 const context = () => globalThis.SillyTavern.getContext()
 
-/** @returns {import('./src/core/types.js').Settings} */
+/**
+ * Settings with sentence and tail trimming forced on.
+ * @returns {Settings}
+ */
 function settings() {
   const store = context().extensionSettings
   let current = store[KEY]
@@ -32,11 +36,9 @@ function settings() {
     store[KEY] = current
   }
   const merged = applySettings(current, INITIAL)
-  // Sentence/tail trimming has no drawer controls: always on, so a
-  // stored opt-out from the old toggles cannot strand the setting.
   merged.cutSentences = true
   merged.cutTails = true
-  return /** @type {import('./src/core/types.js').Settings} */ (merged)
+  return /** @type {Settings} */ (merged)
 }
 
 let scorer
@@ -70,7 +72,6 @@ const deps = {
   syncIgnoreReplicas,
 }
 function loadedScorer() {
-  // A rejected load stays cached, so a broken model fails once and stays failed.
   scorer ??= (async () => {
     try {
       const transformers = await import(TRANSFORMERS)
@@ -85,7 +86,6 @@ function loadedScorer() {
       if (deps.statusEl?.textContent.startsWith('Loading model')) setStatus('')
       return score
     } catch (error) {
-      // Callers toast the failure; the loading text must not outlive it.
       if (deps.statusEl?.textContent.startsWith('Loading model')) setStatus('')
       throw error
     }
@@ -172,12 +172,7 @@ async function init() {
     })
   eventSource.on(eventTypes.CHAT_CHANGED, () => {
     deps.chatEpoch++
-    // Queued ignore edits belong to the chat they were made in; a pass for
-    // the previous chat must not run against this one's records.
     clearRecutQueue()
-    // A pending debounced save survives the switch: `syncIgnoreReplicas`
-    // below writes the merged replicas into this chat, and its fire
-    // persists them instead of saving the previous chat stale.
     syncIgnoreReplicas()
     renderIgnoreRows(deps)
     if (deps.batchRunning) deps.chatChanged = true
@@ -216,6 +211,4 @@ async function init() {
   sweep(undefined, deps)
 }
 
-// The host loads this module for its side effects. A bare import has no host
-// globals, so the wiring only runs where the host is present.
 if (globalThis.SillyTavern && typeof document !== 'undefined') await init()

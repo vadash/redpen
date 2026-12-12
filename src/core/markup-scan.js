@@ -10,8 +10,6 @@ import { fenceLines, inlineCodeSpan, mergeRanges, subtractRanges } from './text.
 import { splitList } from '../lists/lists.js'
 
 const RAW_TAGS = new Set(['style', 'script', 'svg', 'pre', 'code'])
-// Form controls are never prose: their content stays out of the scorch
-// lane even when `scorchOpaque` unblanks ordinary opaque tags.
 const TECHNICAL_TAGS = new Set(['textarea', 'input', 'select', 'option', 'button'])
 const VOID_TAGS = new Set([
   'area',
@@ -29,8 +27,6 @@ const VOID_TAGS = new Set([
   'track',
   'wbr',
 ])
-// Tags whose edges are sentence boundaries in masked views. Inline tags
-// stay plain spaces so emphasis inside a sentence does not split it.
 const BLOCK_TAGS = new Set([
   'address',
   'article',
@@ -72,11 +68,6 @@ const BLOCK_TAGS = new Set([
   'tr',
   'ul',
 ])
-// Unknown tags are trusted only when a matching close exists; unpaired
-// unknown tags (`<sigh>`) must not blind the rest of the reply. An unpaired
-// unknown tag self-closes only when whitespace, sentence punctuation, or
-// end-of-text follows its open end, so a content-hugging unclosed custom
-// tag stays opaque.
 const KNOWN_TAGS = new Set([
   ...BLOCK_TAGS,
   ...VOID_TAGS,
@@ -107,10 +98,7 @@ const KNOWN_TAGS = new Set([
 const HAS_CONTENT = /\S/u
 const OPEN_TAG = /<([A-Za-z][A-Za-z0-9:_-]*)(?=[\s/>])/uy
 const CLOSE_TAG = /<\/([A-Za-z][A-Za-z0-9:_-]*)\s*>/uy
-// A styled div is a layout/HUD mock while an unstyled div is a prose container.
 const DIV_STYLE_ATTR = /\sstyle\s*=/iu
-// Boolean attributes carry no value; any other bare word in a tag open
-// is prose, not markup (see `tagAttrsRead`).
 const BOOLEAN_ATTRS = new Set([
   'async',
   'autofocus',
@@ -145,14 +133,8 @@ function tagNames(value) {
 }
 
 /**
- * Whether the text between a tag name and its `>` reads as attributes.
- * Prose angle brackets (`<left and then she >`, comparisons and arrows
- * whose `>` sits sentences later) otherwise open an unclosed tag that
- * guards the rest of the reply from every cut. Tokens split on
- * unquoted whitespace; each must be a `name`, `name=value` (quoted or
- * bare value), or the self-closing `/`. More than one bare word that is
- * not a known boolean attribute is prose, not an attribute list.
- * @param {string} inner text after the tag name, before `>`
+ * Whether the text between a tag name and `>` reads as attributes.
+ * @param {string} inner
  * @returns {boolean}
  */
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: one tokenise-then-validate pass over quoted attribute text; splitting it scatters the quote/token state
@@ -262,6 +244,7 @@ function innermostTagIndex(stack, name) {
 }
 
 /**
+ * Scan markup tags and ranges.
  * @param {string} text
  * @param {MarkupOptions} [options]
  * @returns {ScanResult}
@@ -301,9 +284,6 @@ function scanMarkup(text, { opaqueTags = [] } = {}) {
       fenceAt += closing ? 2 : 1
       continue
     }
-    // Inline code spans (`` `...` ``) guard their contents like fences, so
-    // a markup example inside one never opens a tag over the rest of the
-    // reply. An unpaired backtick run stays ordinary text.
     const tick = text.indexOf('`', at)
     if (tick >= 0 && (start < 0 || tick < start)) {
       const span = inlineCodeSpan(text, tick)
@@ -337,8 +317,6 @@ function scanMarkup(text, { opaqueTags = [] } = {}) {
       for (let above = stack.length - 1; above > index; above--) {
         stack[above].unclosed = true
         stack[above].opaque = true
-        // An ancestor's close implicitly closes this tag here, so its
-        // unclosed span ends at the ancestor's close, not at EOF.
         stack[above].closeStart = start
         stack[above].end = start
       }
@@ -397,7 +375,6 @@ function scanMarkup(text, { opaqueTags = [] } = {}) {
 
     if (selfClosing) continue
 
-    // Raw contents are never parsed, so a close tag inside style, script, or svg stays inert.
     if (raw) {
       const pair = rawClose(name, text, openEnd)
       if (pair) {
@@ -433,7 +410,6 @@ function scanMarkup(text, { opaqueTags = [] } = {}) {
     stack.push(tag)
   }
 
-  // A tag without its close stays opaque, so no lane cuts or prunes it.
   for (const tag of stack) {
     tag.unclosed = true
     tag.opaque = true

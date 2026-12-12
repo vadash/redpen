@@ -1,5 +1,5 @@
 // @ts-strict
-// Melodrama pack: triple-repeat exclamations and stock formulas.
+// Melodrama pack: triple-repeat exclamations and stock formulas. First-hit exceptions cut on first sight.
 /** @type {string[]} */
 export const MELODRAMA_PATTERNS = [
   String.raw`/\bas\s+[\w'-]+\s+as\s+[\w'-]+(?:\s+[\w'-]+){0,1}(?:,\s+yet\s+|\s+and\s+|,\s+)as\s+[\w'-]+\s+as\s+[\w'-]+(?:\s+[\w'-]+){0,2}\b[^.!?\n…\u0022”»]*/iu`,
@@ -69,7 +69,6 @@ export const MELODRAMA_PATTERNS = [
   String.raw`/\bcrushed\s+beneath\s+the\s+weight\s+of\s+[\w'-]+(?:\s+[\w'-]+){0,2}\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bthere\s+was\s+no\s+\w+ing\s+from\s+[\w'-]+(?:\s+[\w'-]+){0,2}\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b[\w'-]+(?:\s+[\w'-]+){0,2}\s+(?:threaten|threatens|threatened|threatening)\s+to\s+(?:consume|engulf|swallow)\s+(?:her|him|them|me|us)\b[^.!?\n…\u0022”»]*/iu`,
-  // Natural spoken doubles (`Come on, come on`) cut only as a repeated habit.
   String.raw`/\b(come on|hold on|hang on|slow down|calm down|back off|back up|step back|stay back|get out|get back|get down|let go|let me go|trust me|believe me|listen to me|look at me|talk to me|stay with me|forgive me|spare me|save me|don['‘’]t move|don['‘’]t go|don['‘’]t leave|not yet|not now|not here|not again|never again|I['‘’]m sorry|I know|I see|I get it|I understand|oh god|my god|thank god|of course|all right|shut up|wake up|hurry up)(?:,\s+)\1\b[.!?]?/iu`,
   String.raw`/\bshadows?\s+(?:dancing|dance|danced)\b/iu`,
   String.raw`/\balmost\s+a\s+whisper\b/iu`,
@@ -86,10 +85,6 @@ export const MELODRAMA_PATTERNS = [
   String.raw`/\bthe kind of\s+(?:[\w'-]+\s+){1,3}?that\b[^.!?\n…\u0022”»]*/iu`,
 ]
 
-// First-hit exceptions: the repeat shapes already repeat inside one
-// utterance, and the stock formulas below are unambiguous AI teller
-// slop on a single use, so a single occurrence is the habit, not a
-// first use. Ordinary beats stay in the repeat-gated patterns above.
 /** @type {string[]} */
 export const MELODRAMA_FIRST_PATTERNS = [
   String.raw`/\b(okay|wait|stop|no|please|fine|come on|hold on|yes|yeah|hey|look|listen|stay|go|run|move|back|down|help|sorry|god|damn|shit|fuck|easy|slow|careful|calm|breathe|hold|enough|never|always|maybe|really|seriously|right|well|now|what|why|who|how|where|shh|hush|quiet|done|over|dead|gone|mine|hurry|faster|deeper|harder|closer|more|again|cool|good|great|fantastic|wow|alright|ok)(?:,\s+|\s+-\s+|\s+)\1(?:,\s+|\s+-\s+|\s+)\1(?:(?:\s*[,.\s—-]+\s*|\s+)\1)*\b[.!?]?/iu`,

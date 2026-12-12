@@ -29,6 +29,10 @@ import {
 } from './list-quips.js'
 import { STRUCTURAL_DESCRIPTIONS } from '../scorch/pos-tropes-locative.js'
 
+/** @typedef {import('../core/types.js').Pack} Pack */
+/** @typedef {import('../core/types.js').TieredEntry} TieredEntry */
+/** @typedef {import('../core/types.js').StructuralPacks} StructuralPacks */
+
 const FLAG_CHAR = /[a-z]/iu
 
 /**
@@ -108,7 +112,6 @@ function splitList(value) {
 }
 
 const ENTRY_WRAPPER = /^\/(.*)\/([a-z]*)$/isu
-// `/` is escaped too, so the fragment also survives inside a `/.../` entry.
 const LITERAL_ESCAPE = /[.*+?^${}()|[\]\\/]/gu
 
 /**
@@ -144,19 +147,6 @@ function escapeLiteral(text) {
   return text.replace(LITERAL_ESCAPE, '\\$&').replace(/['‘’]/gu, "['‘’]")
 }
 
-/**
- * @typedef {{ entry: string, pack: string }} TieredEntry
- * @typedef {Object} Pack
- * @property {string} key Pack name used in tiered entries and export counts.
- * @property {string} settingKey Settings toggle that gates the pack.
- * @property {string} title Section heading in the built-in list.
- * @property {string[]} first First-hit entries, plain words then patterns.
- * @property {string[]} repeat Repeat-gated entries; empty for first-only packs.
- * @property {boolean} structural Whether the same-key structural trope follows the master and pack gates.
- * @property {string} [note] Extra trailing line in the built-in list.
- */
-
-/** Every built-in pack in listing order; the one registry the tier split, structural gates, settings toggles, and export counts derive from. */
 /** @type {Pack[]} */
 const PACKS = [
   {
@@ -219,13 +209,7 @@ const PACKS = [
 ]
 
 /**
- * Built-in entries split by tier, each tagged with its pack. Clerical,
- * legal, and counting entries are first-hit, as are the gated packs'
- * explicit first-hit exceptions; every other gated-pack entry is
- * repeat-gated and cuts only on a prior-reply hit. The master switch
- * `useDefaultWords` disables every pack; each family pack defaults on
- * and leaves the pool only on an explicit `false`, so stored settings
- * keep the values they carry.
+ * Built-in entries split by tier, each tagged with its pack.
  * @param {{ useDefaultWords?: boolean, packClerical?: boolean, packLegal?: boolean, packCounting?: boolean, packQuips?: boolean, packMelodrama?: boolean, packBody?: boolean, packErotica?: boolean }} [settings]
  * @returns {{ first: TieredEntry[], repeat: TieredEntry[] }}
  */
@@ -249,9 +233,7 @@ function tieredBuiltinWords(settings = {}) {
 }
 
 /**
- * Every built-in entry for the pack settings, both tiers flattened. Callers
- * that only need the pool (listed-suppression, list display) keep the
- * pre-tier shape; the tier split lives in `tieredBuiltinWords`.
+ * Every built-in entry, both tiers flattened.
  * @param {{ useDefaultWords?: boolean, packClerical?: boolean, packLegal?: boolean, packCounting?: boolean, packQuips?: boolean, packMelodrama?: boolean, packBody?: boolean, packErotica?: boolean }} [settings]
  * @returns {string[]}
  */
@@ -261,12 +243,9 @@ function builtinWords(settings = {}) {
 }
 
 /**
- * Structural trope packs: `legal` (courtroom indictment) follows the
- * master switch and the legal pack; `body` (knuckles, goldfish) follows
- * the master switch and the body pack. An unset switch counts as on, to
- * match `builtinWords` before the DEFAULTS merge.
+ * Structural trope packs enabled for the settings.
  * @param {{ useDefaultWords?: boolean, packLegal?: boolean, packBody?: boolean }} [settings]
- * @returns {{ legal: boolean, body: boolean }}
+ * @returns {StructuralPacks}
  */
 function structuralPacks(settings = {}) {
   const master = settings.useDefaultWords !== false
@@ -276,12 +255,11 @@ function structuralPacks(settings = {}) {
   for (const pack of PACKS) {
     if (pack.structural) packs[pack.key] = master && gate[pack.settingKey] !== false
   }
-  return /** @type {{ legal: boolean, body: boolean }} */ (packs)
+  return /** @type {StructuralPacks} */ (packs)
 }
 
 /**
- * Built-in words and patterns grouped by pack, for the list inspector.
- * `builtinListText` is this joined flat, so the two views cannot drift.
+ * Built-in words and patterns grouped by pack.
  * @returns {{ title: string, lines: string[] }[]}
  */
 function builtinListSections() {

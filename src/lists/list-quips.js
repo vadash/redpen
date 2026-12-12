@@ -1,5 +1,5 @@
 // @ts-strict
-// Quips pack: contrastive one-liners.
+// Quips pack: contrastive one-liners. First-hit exceptions cut on first sight.
 /** @type {string[]} */
 export const QUIPS_PATTERNS = [
   String.raw`/\bmost\s+(?:(?:people|men|women|guys|girls|folks)\s+(?:wouldn['‘’]t(?:\s+even)?|couldn['‘’]t|can['‘’]t|won['‘’]t|don['‘’]t|didn['‘’]t|never|just|only|aren['‘’]t|are\s+too\s+(?:\w+\s+){1,3}?to)|folks\s+would)\b[^.!?\n…\u0022”»]*/iu`,
@@ -27,8 +27,6 @@ export const QUIPS_PATTERNS = [
   String.raw`/\bhow\s+dare\s+(?:you|he|she|they|it)\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\byou\s+aren['‘’]t\s+allowed\s+to\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(?:it['‘’]s\s+not|that['‘’]s\s+not|that\s+isn['‘’]t)\s+(?:your|his|her|their)\s+call\b[^.!?\n…\u0022”»]*/iu`,
-  // Tight-contrast token class drops the adjudicated stray `[` (invalid
-  // nested class under `u`); word/apostrophe/hyphen semantics unchanged.
   String.raw`/\byou\s+(?:have\s+no\s+say|don['‘’]t\s+get\s+(?:a\s+)?(?:say|vote))\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bwho\s+(?:put|made)\s+you\s+(?:in\s+charge|judge)\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(?:who\s+asked\s+you|(?:nobody|no\s+one)\s+asked\s+you)\b[^.!?\n…\u0022”»]*/iu`,
@@ -84,10 +82,6 @@ export const QUIPS_PLAIN_WORDS = [
   'heart and mind at war',
 ]
 
-// First-hit exceptions in this pack: the contrastive formulas attested as
-// first-use slop in the thread, plus the two whole-utterance quips.
-// Every other quips entry is a usable dialogue formula once, so the habit
-// across replies is the slop.
 /** @type {string[]} */
 export const QUIPS_FIRST_PATTERNS = [
   String.raw`/\bmost\s+(?:people|men|women|guys|girls)\s+would\b[^.!?\n…\u0022”»]*/iu`,

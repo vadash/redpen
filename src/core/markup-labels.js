@@ -26,20 +26,13 @@ const PIPE_LABEL =
   /\|\s*[*_]{0,2}\s*(?:\[[^\]]*\]\s*)?[*_]{0,2}\s*[A-Za-z][A-Za-z0-9 _'’;-]{0,40}(?:\s*:[*_]{0,2}|[*_]{0,2}\s*:)/gu
 const CLOSING_QUOTES = new Set(['”', '»'])
 
-// Connectors allowed lowercase inside a Title-Case field name.
 const SMALL_LABEL_WORDS = new Set(['of', 'the', 'and', 'for', 'at', 'in', 'on', 'a', 'an', 'de'])
 
 /**
- * Whether a `FIELD_LABEL` match is a field label rather than prose that
- * merely opens a line with a colon (`First rule: don't move.`): inside an
- * opaque block any line-start colon shape is a HUD key, and outside one
- * only structural or HUD-shaped names count — a bullet, a bracket
- * prefix, emphasis markers hugging the name, a single-word name, a
- * possessive name, or a Title-Case name. A sentence-case opener is
- * narration, so slop words before its colon stay scorchable.
- * @param {string} raw matched label text
- * @param {number} start offset of `raw` in the masked text
- * @param {number} end offset just past `raw`
+ * Whether a `FIELD_LABEL` match is a field label, not prose with a colon.
+ * @param {string} raw
+ * @param {number} start
+ * @param {number} end
  * @param {ReadonlyArray<ReadonlyRange>} opaqueRanges
  * @returns {boolean}
  */
@@ -48,8 +41,6 @@ function isFieldLabel(raw, start, end, opaqueRanges) {
   if (BULLET_PREFIX.test(raw) || raw.includes('[')) return true
   const firstLetter = raw.search(FIRST_LETTER)
   if (firstLetter < 0) return false
-  // `*` never occurs inside a label name, and a `_` before the first
-  // letter is an emphasis opener; both mark a HUD-style label.
   if (raw.includes('*') || raw.slice(0, firstLetter).includes('_')) return true
   let lastLetter = raw.length - 1
   while (lastLetter > firstLetter && !ALNUM_CHAR.test(raw[lastLetter])) lastLetter--
@@ -58,9 +49,6 @@ function isFieldLabel(raw, start, end, opaqueRanges) {
     .split(WS_RUN)
     .filter(Boolean)
   if (tokens.length <= 1) return true
-  // A possessive field name (`Kennedi's mood:`) or a Title-Case name
-  // (`Current Mood:`, `Time of Day:`) reads as a HUD key, while a
-  // sentence-case opener (`First rule:`, `The truth:`) is narration.
   if (tokens.some((token) => POSSESSIVE_END.test(token))) return true
   return tokens.every(
     (token) => UPPER_FIRST_CHAR.test(token) || SMALL_LABEL_WORDS.has(token.toLowerCase()),
@@ -78,9 +66,6 @@ function labelRanges(text, opaqueRanges = []) {
   eachLine(text, (line, lineStart) => {
     const match = line.match(FIELD_LABEL)
     if (match) {
-      // The label starts at its first non-blank byte: leading blanks may
-      // be a blanked block tag, and a range starting there would fall
-      // outside the opaque range the HUD row belongs to.
       const lead = match[0].length - match[0].trimStart().length
       const start = lineStart + lead
       if (isFieldLabel(match[0], start, lineStart + match[0].length, opaqueRanges))
@@ -93,9 +78,7 @@ function labelRanges(text, opaqueRanges = []) {
 }
 
 /**
- * HUD rows inside opaque ranges: labels there, plus lines that start
- * with `- `, `•` or `|`, or contain `|` (a `sola_board` row has no colon
- * label). A whole cut overlapping one caps to the matched words instead.
+ * HUD rows inside opaque ranges.
  * @param {string} text
  * @param {ReadonlyArray<ReadonlyRange>} opaqueRanges
  * @param {ReadonlyArray<ReadonlyRange>} labels
@@ -156,11 +139,7 @@ function quoteReopens(text, at) {
 }
 
 /**
- * Whether a digit-followed `"`, while a quote is open, is a bare inch
- * mark rather than the close: the next `"` in the same paragraph exists
- * and is attached to the preceding word/punctuation (a real close, e.g.
- * `pipe!"`). When the next quote is whitespace-preceded (a later opening
- * quote) the digit quote still closes.
+ * Whether a digit-followed quote is a bare inch mark.
  * @param {string} text
  * @param {number} at
  * @returns {boolean}
@@ -169,8 +148,6 @@ function bareInch(text, at) {
   const next = text.indexOf('"', at + 1)
   if (next < 0 || next === at + 1) return false
   if (BLANK_LINE.test(text.slice(at, next))) return false
-  // No word between the quotes (`10"—"Wait!"`): the next quote opens the
-  // following utterance, so the digit quote closes this one.
   if (!WORD_CHAR.test(text.slice(at + 1, next))) return false
   const before = text[next - 1]
   return before !== undefined && !WS_CHAR.test(before)
@@ -186,11 +163,6 @@ function bareInch(text, at) {
 function quoteStep(text, at, open, found) {
   const char = text[at]
   if (char === '"') {
-    // An inch mark after a digit (`6'2" tall`) is not an opening quote;
-    // only skip it while no quote is open, so a closing quote after a
-    // digit inside dialogue still closes. A feet/inches measure inside
-    // dialogue (`5'10"`) ends digit-apostrophe-digit before the mark and
-    // is skipped even while a quote is open.
     const inch = INCH_MEASURE.test(text.slice(Math.max(0, at - 16), at))
     if (
       DIGIT_CHAR.test(text[at - 1] ?? '') &&
@@ -260,19 +232,9 @@ function paragraphCarriesQuote(text, at) {
 }
 
 /**
- * Quotes are scanned over the whole text because dialogue routinely spans
- * paragraphs. A paragraph that reopens its quote (`"Para one\n\n"Para two"`)
- * closes the previous span at the reopening quote instead of carrying it.
- * A blank line whose next paragraph does not reopen the quote closes the
- * span there, so one unclosed quote cannot swallow following narration
- * paragraphs, unless that paragraph carries the quote to a close
- * attached to its last word.
- * A quote left open at EOF names no range: a stray `"` (an inch mark, a
- * missed close) would otherwise turn the whole narration tail into dialogue.
+ * Quote ranges over the whole text.
  * @param {string} text
- * @param {ReadonlyArray<ReadonlyRange>} [statuses] Masked status ranges:
- * a status line blanked to spaces reads as a space-filled blank line, but
- * a quote spanning it stays open.
+ * @param {ReadonlyArray<ReadonlyRange>} [statuses]
  * @returns {Range[]}
  */
 function quoteRanges(text, statuses = []) {

@@ -57,9 +57,6 @@ export const COUNTING_PATTERNS = [
   String.raw`/\bstrike\s+(?:one|two|three)(?:\s+for\b|(?=\s*[".!?…\n]))[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bpoint\s+(?:one|two|three)(?:\s*\.|\s*[:—-][^.!?\n…\u0022”»]*)/iu`,
   String.raw`/\bcount:\s*(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\b[^.!?\n…\u0022”»]*/iu`,
-  // `i counted` bundles the subject with its verb, so a plain entry would
-  // delete the verb and strand the subject (`every penny ...` left behind).
-  // Consuming the rest of the clause forces the whole-sentence decision.
   String.raw`/\bi\s+counted\b(?:\s*(?:—|:|,)?\s*(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|dozen|\d+)\b|\s+(?:every|all|them|down)\b|\s+the\s+(?:seconds|pennies|steps|beats|lies|breaths|glances|heartbeats)\b|\s*[,—:]|\s*(?=[.!?]))[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bthat['‘’]s\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+[\w'-]+(?:\s+[\w'-]+){0,2}\s+now\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bthat['‘’]s\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+[\w'-]+(?:\s+[\w'-]+){0,2}\s+in\b[^.!?\n…\u0022”»]*/iu`,
