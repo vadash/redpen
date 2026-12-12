@@ -107,7 +107,7 @@ function extendCommaClauses(matches, sentence, context) {
   )
 }
 
-const POST_COMMA = /,[ \t]*$/u
+const POST_COMMA = /,[ \t]*(?:and[ \t]+)?$/u
 
 /**
  * Whether deleting `match` strands the post-comma tail it heads.

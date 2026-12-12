@@ -1455,6 +1455,34 @@ test('a comma-led knuckles clause trims instead of taking the main clause', asyn
   )
 })
 
+test('a post-comma coordinator tail trims instead of promoting', async () => {
+  const udParse = stubUd({
+    he: ['nsubj', 'PRON', 'nods'],
+    nods: ['root', 'VERB', null],
+    she: ['nsubj', 'PRON', 'sets'],
+    sets: ['root', 'VERB', null],
+    the: ['det', 'DET', 'cup'],
+    cup: ['obj', 'NOUN', 'sets'],
+    down: ['advmod', 'ADV', 'sets'],
+    and: ['cc', 'CCONJ', 'curl'],
+    her: ['nmod:poss', 'PRON', 'fingers'],
+    fingers: ['nsubj', 'NOUN', 'curl'],
+    curl: ['conj', 'VERB', 'sets'],
+    above: ['case', 'ADP', 'cords'],
+    knotted: ['amod', 'ADJ', 'cords'],
+    cords: ['obl', 'NOUN', 'curl'],
+    nearby: ['advmod', 'ADV', 'curl'],
+  })
+  const { text, cuts } = await scorch(
+    'He nods there. She sets the cup down, and her fingers curl above knotted cords nearby. She waits there.',
+    { customWords: 'her fingers curl' },
+    [],
+    udParse,
+  )
+  assert.equal(text, 'He nods there. She sets the cup down. She waits there.')
+  assert.equal(cuts[0]?.removed, ', and her fingers curl above knotted cords nearby')
+})
+
 test('a comma-led breath clause trims instead of taking the main clause', async () => {
   const defaults = { useDefaultWords: true, customWords: '' }
   assert.equal(
