@@ -1,6 +1,6 @@
 // @ts-strict
 
-// Stream rendering and merged-span display.
+// Stream rendering: tag pieces, the segment walker behind the marked stream and the remainder survivor, and merged span display.
 
 import { BLOCK_TAGS, scanMarkup } from '../core/markup-scan.js'
 import { ANY_WHITESPACE } from '../cut/cut-tidy.js'
@@ -58,7 +58,8 @@ function tagPiecesOf(text, opaqueTags) {
 }
 
 /**
- * Replacement text for one tag piece.
+ * Replacement text for one tag piece. In the stream an opaque edge keeps its tag name so a HUD boundary is not mistaken for narration; inline tags vanish.
+ * In remainder mode a block edge is a space and a br is the sentinel, so only br newlines survive collapse.
  * @param {TagPiece} piece
  * @param {boolean} remainder
  * @returns {string}
@@ -71,11 +72,13 @@ function pieceText(piece, remainder) {
 }
 
 /**
+ * Sorted breakpoints inside the range: both edges plus every tag, cut, and omitted boundary clipped to the range.
+ * Every boundary is a breakpoint so no segment straddles a marker or tag edge.
  * @param {number} from
  * @param {number} to
  * @param {TagPiece[]} pieces
  * @param {NumberedCut[] | null} numbered
- * @param {ReadonlyArray<Range>} omit
+ * @param {ReadonlyArray<Range>} omit Ranges dropped entirely in remainder mode.
  * @returns {number[]}
  */
 function slicePoints(from, to, pieces, numbered, omit) {
@@ -115,7 +118,8 @@ function markerAt(at, numbered, open) {
 }
 
 /**
- * Renders `original[from, to)` segment by segment.
+ * Render the range segment by segment: tag bytes become replacement text, numbered cuts gain markers, and omitted ranges drop out.
+ * Breakpoints at every cut and tag edge stop a segment straddling a marker or tag edge. A split piece emits its replacement once, at its first segment.
  * @param {string} original
  * @param {number} from
  * @param {number} to
@@ -169,7 +173,7 @@ function overlapsSentence(sentence, span) {
 }
 
 /**
- * Runs of sentence indexes to emit.
+ * Runs of sentence indexes to emit: touched sentences plus one neighbour each side, deduped into consecutive runs.
  * @param {Sentence[]} found
  * @param {NumberedCut[]} numbered
  * @returns {Array<readonly [number, number]>}
@@ -203,7 +207,7 @@ function emittedRuns(found, numbered) {
 }
 
 /**
- * Whether `[from, to)` holds no word outside markup.
+ * Whether the range holds no word outside markup, because the walker strips tag bytes. Such a gap is a seam piece the report dropped.
  * @param {string} original
  * @param {TagPiece[]} pieces
  * @param {number} from
@@ -216,6 +220,7 @@ function wordlessGap(original, pieces, from, to) {
 }
 
 /**
+ * Extend the first cut in a merged span back over its wordless leading gap. Leading blanks stay outside the marker.
  * @param {string} original
  * @param {TagPiece[]} pieces
  * @param {NumberedCut} first
@@ -230,9 +235,10 @@ function joinLeadingGap(original, pieces, first, spanStart) {
 }
 
 /**
+ * Extend each cut in a merged span over the wordless gap that follows it, up to the next cut.
  * @param {string} original
  * @param {TagPiece[]} pieces
- * @param {NumberedCut[]} inside
+ * @param {NumberedCut[]} inside Span ordered cuts inside one merged span.
  * @returns {void}
  */
 function joinInternalGaps(original, pieces, inside) {
@@ -249,6 +255,7 @@ function joinInternalGaps(original, pieces, inside) {
 }
 
 /**
+ * Extend the last cut in a merged span over its wordless trailing gap. Trailing blanks stay outside the marker.
  * @param {string} original
  * @param {TagPiece[]} pieces
  * @param {NumberedCut} last
@@ -263,7 +270,8 @@ function joinTrailingGap(original, pieces, last, spanEnd) {
 }
 
 /**
- * Report spans extended over wordless gaps.
+ * Extend report spans over wordless gaps inside a merged removal span so a dropped seam piece does not read as kept text.
+ * A leading gap joins the first cut; other gaps join the preceding cut. Wordful gaps stay unmarked instead of blaming the wrong cut.
  * @param {PreparedReply} reply
  * @returns {NumberedCut[]}
  */
@@ -289,7 +297,8 @@ function displayCutsOf(reply) {
 }
 
 /**
- * Touched sentences plus neighbours, joined by gap lines.
+ * Touched sentences plus one neighbour each side, each sentence once, in disjoint groups separated by a gap line.
+ * A cut overlapping no sentence stands alone on its own line.
  * @param {PreparedReply} reply
  * @returns {string}
  */

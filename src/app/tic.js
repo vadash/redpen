@@ -20,6 +20,7 @@ const WHITESPACE_ONLY = /^\s+$/u
 const WHITESPACE_RUN = /\s+/gu
 
 /**
+ * Join aligned pieces with `\s+` when every form had whitespace, nothing when all were tight, and `\s*` when forms disagreed.
  * @param {string[]} forms
  * @param {ReturnType<typeof pieces>[]} lists
  * @param {number} at
@@ -36,6 +37,7 @@ function joinerFor(forms, lists, at) {
 }
 
 /**
+ * Distinct piece texts at one aligned position in first seen order, ignoring case. The adoption regex is case insensitive, so a case variant slot would be redundant.
  * @param {ReturnType<typeof pieces>[]} lists
  * @param {number} at
  * @returns {string[]}
@@ -53,6 +55,7 @@ function variantsAt(lists, at) {
 }
 
 /**
+ * Regex body for forms whose piece lists align position by position.
  * @param {string[]} forms
  * @param {ReturnType<typeof pieces>[]} lists
  * @returns {string}
@@ -74,6 +77,7 @@ function alignedBody(forms, lists) {
 }
 
 /**
+ * Regex body alternating the whole forms, whitespace flexible.
  * @param {string[]} forms
  * @returns {string}
  */
@@ -81,8 +85,8 @@ function wholeBody(forms) {
   return `(?:${forms.map((form) => escapeLiteral(form).replace(WHITESPACE_RUN, '\\s+')).join('|')})`
 }
 /**
- * Matchers for listed entries. Regex entries match directly;
- * plain entries suppress by whole-word match.
+ * Regex entries match a surface form directly. Plain entries suppress by whole word match because scorch already cuts them, so a containing phrase is not new.
+ * Carry the plain entries too, so an inflected candidate suppresses against the listed base that scorch cuts by lemma.
  * @param {Iterable<string>} listed
  * @returns {{ listedPatterns: RegExp[], plainPattern: RegExp | null, plainListed: Set<string> }}
  */
@@ -108,7 +112,8 @@ function listedMatchers(listed) {
   return { listedPatterns, plainPattern, plainListed }
 }
 /**
- * Drop suppressed candidates; prune covered shorter ones.
+ * Drop suppressed candidates, then prune only when a surviving longer candidate covers every reply and contains the key as a contiguous slice.
+ * A shorter unrelated habit on the same replies survives. A dismissed, adopted, or listed longer gram suppresses nothing.
  * @param {Occurrence[]} candidates
  * @param {TicOptions} options
  * @returns {TicRow[]}
@@ -165,7 +170,9 @@ function rowsFrom(candidates, options) {
 }
 
 /**
- * Repeated phrases across the last ten replies. Once per reply.
+ * Repeated phrases across the last ten assistant replies. A phrase counts once per reply.
+ * Skip analysis entirely below the reply floor because no gram can reach it, which also avoids the tokeniser load.
+ * An explicit opaqueTags option wins verbatim, even when empty.
  * @param {ChatMessage[]} messages
  * @param {TicOptions} [options]
  * @returns {Promise<TicRow[]>}
@@ -190,7 +197,8 @@ export async function findTics(messages, options = {}) {
 }
 
 /**
- * Plain phrase when forms match, else alternating regex.
+ * Plain phrase when forms match. Else alternate the varied aligned pieces so unseen combinations of seen variants match.
+ * A literal pipe in one form would split into two customWords entries, so the regex form keeps one. Differing piece counts fall back to whole forms.
  * @param {Iterable<string>} surfaceForms
  * @returns {string}
  */

@@ -24,6 +24,7 @@ const TIC_CACHE_LIMIT = 256
 const cache = new Map()
 
 /**
+ * Quote delimited segments of one sentence, clipped to its range and closed with the tail after the last overlapping quote.
  * @param {AnalyzedSentence} sentence
  * @param {ReadonlyArray<readonly [number, number]>} quotes
  * @returns {Sentence[]}
@@ -46,7 +47,8 @@ function quoteSegments(sentence, quotes) {
 }
 
 /**
- * Split sentences at quote boundaries.
+ * Split sentences at quote boundaries, keeping quoted wording as its own fragment.
+ * Tokens either side of a quote are not contiguous prose, so no gram bridges the marks, while dialogue still counts on its own tokens.
  * @param {AnalyzedSentence[]} analyzed
  * @param {ReadonlyArray<readonly [number, number]>} quotes
  * @returns {AnalyzedSentence[]}
@@ -75,7 +77,8 @@ function splitAtQuotes(analyzed, quotes) {
 }
 
 /**
- * Whether `piece` opens a quote.
+ * Whether a piece opens a quote after walking back over spaces and emphasis markers.
+ * A capital there is dialogue casing, not a name, so it must not enter the proper forms and suppress the word across the reply.
  * @param {string} masked
  * @param {AnnotatedPiece} piece
  * @returns {boolean}
@@ -91,6 +94,8 @@ function isQuoteInitial(masked, piece) {
 }
 
 /**
+ * Fill skeleton tokens from word pieces, skipping stopwords and proper nouns. Keep the lowercased form unless analysis carries a lemma.
+ * A capitalised possessive counts as a name because invented names get no proper noun reading.
  * @param {AnalyzedSentence[]} analyzed
  * @param {{ start: number, end: number }[]} ranges
  * @param {AnnotatedPiece[]} found
@@ -117,6 +122,7 @@ function fillSkeletonTokens(analyzed, ranges, found, masked) {
       properForms.add(piece.text.toLowerCase())
   })
   /**
+   * Whether a piece is a name. The sentence head never counts because the tagger reads a capitalised common noun there as a proper noun.
    * @param {number} at
    * @returns {boolean}
    */
@@ -141,6 +147,8 @@ function fillSkeletonTokens(analyzed, ranges, found, masked) {
   })
 }
 /**
+ * Retained skeleton tokens per sentence of one message. Masking blanks ranges without shrinking text, so offsets still index the original message.
+ * Split at blanked guarded ranges so no gram bridges hidden text. Plain markup stays unguarded, so emphasis joins.
  * @param {string} mes
  * @param {string[]} opaqueTags
  * @returns {Promise<AnalyzedMessage>}
@@ -187,6 +195,8 @@ async function analyze(mes, opaqueTags) {
 }
 
 /**
+ * Cache by message text and opaque tag list together. Analysis depends on the tag list, so reuse under other tags would leak hidden text.
+ * The cache stays bounded. A hit moves back to most recently used, so eviction drops the stalest analysis.
  * @param {string} mes
  * @param {string[]} opaqueTags
  * @returns {Promise<AnalyzedMessage>}
@@ -212,7 +222,8 @@ function cachedAnalysis(mes, opaqueTags) {
 }
 
 /**
- * Contiguous 1- to 4-token grams.
+ * Contiguous 1 to 4 token grams. A whole sentence gram marks whole, which spares short sentences from the bigram reply floor.
+ * Unigrams need the unigram reply floor because one content word in a few replies is ordinary prose, not yet a habit.
  * @param {AnalyzedSentence} sentence
  * @returns {Gram[]}
  */
@@ -246,6 +257,8 @@ function squash(value) {
 }
 
 /**
+ * Every gram occurrence in the windowed replies, visited in chat order so the stored surface form comes from the most recent reply.
+ * Surface forms differing only by capitalisation count as one variant.
  * @param {ChatMessage[]} messages
  * @param {number[]} indexes
  * @param {string[]} opaqueTags

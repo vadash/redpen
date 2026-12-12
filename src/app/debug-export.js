@@ -1,6 +1,8 @@
 // @ts-strict
 
-// Markdown feedback document: prepared records in, judge document out.
+// Markdown feedback document: caller prepared active swipe records in, judge document out.
+// Stream rendering, remainder previews, and why lines stay in sibling modules. This file keeps the public seam and document assembly.
+// VERSION stays in sync with the manifest through the bump script.
 
 import { PACKS, effectiveOpaqueTags, splitList } from '../lists/lists.js'
 import { LANES, parseMarkup } from '../core/markup.js'
@@ -47,7 +49,7 @@ function numOr(value, fallback) {
 }
 
 /**
- * Dedup hits, stored order preserved. Equality is every stored field.
+ * Dedup hits in stored order. Equality is every stored field, so a repeat gated copy keeps its own place.
  * @param {WhyHit[]} hits
  * @returns {WhyHit[]}
  */
@@ -105,6 +107,7 @@ function settingsLineOf(settings) {
 }
 
 /**
+ * Exportable totals over raw items. Callers need the counts because the document is a string and carries no summary object.
  * @param {ExportItem[]} items
  * @returns {{ cuts: number, cutMessages: number }}
  */
@@ -121,6 +124,8 @@ export function exportableCutCounts(items) {
 }
 
 /**
+ * Markdown document from caller prepared active swipe records. Items without a record or cuts contribute nothing.
+ * The priors window holds the five eligible replies before the reply, oldest first, and `repeatFrom` indexes that window.
  * @param {DebugExportInput} input
  * @returns {string}
  */

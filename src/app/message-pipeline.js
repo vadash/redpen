@@ -1,5 +1,6 @@
 // @ts-strict
-// Message pipeline: hooks, popups, batch, revert, debug export.
+// Message pipeline: per-message hooks, popups, batch run, revert, and debug export.
+// Host access and shared state arrive through the deps object the host entry owns.
 
 /** @typedef {import('../core/types.js').RedpenDeps} RedpenDeps */
 
@@ -20,6 +21,7 @@ import { refreshTics } from './tic-ui.js'
 import { cutsBody, escapeHtml } from './ui-helpers.js'
 
 /**
+ * Use a native button, not a div, so keyboard focus and Enter and Space come free and fire the same delegated click.
  * @param {string} mesid
  * @param {RedpenDeps} deps
  */
@@ -65,7 +67,8 @@ function sweep(id, deps) {
 }
 
 /**
- * Shared tail: render, report, save, refresh.
+ * Shared tail for chat changing flows: re-render changed blocks, report, save, then refresh cut buttons, restore count, and tic list.
+ * Keep only caller differences here. `save: false` marks a chat change abort where nothing saved and the status already carries that suffix.
  * @param {{ render?: () => void, status?: string, save?: boolean, sweepId?: string | number }} tail
  * @param {RedpenDeps} deps
  */
@@ -79,6 +82,8 @@ async function finalize({ render, status, save = true, sweepId }, deps) {
 }
 
 /**
+ * If the chat changes during loading or scoring, never render or save the old message into the new chat. A deleted or replaced slot in the same chat also blocks both.
+ * A clean pass leaves text byte identical, so skip re-render to avoid flicker. The save still persists the clean record.
  * @param {number} id
  * @param {string} type
  * @param {RedpenDeps} deps
@@ -187,6 +192,8 @@ function markCutsUpdating(button) {
 }
 
 /**
+ * A swipe swaps text and swipe id on the same object, so a reference check alone cannot tell the popup target from the new swipe.
+ * The slot may change while the popup stays open, and the epoch cannot catch a same chat swap. Never restore into the swipe now at this id.
  * @param {number} id
  * @param {RedpenDeps} deps
  */
@@ -236,7 +243,11 @@ async function openCuts(id, deps) {
   )
 }
 
-/** @param {RedpenDeps} deps */
+/**
+ * One section per pack so headings make the long list scannable and find in page still searches the body.
+ * No filter input follows because the generic popup offers no lifecycle hook to wire one reliably.
+ * @param {RedpenDeps} deps
+ */
 async function openBuiltinList(deps) {
   const { callGenericPopup, POPUP_TYPE } = deps.context()
   const html = builtinListSections()
@@ -254,7 +265,11 @@ async function openBuiltinList(deps) {
   })
 }
 
-/** @param {RedpenDeps} deps */
+/**
+ * The host splices the live chat array on chat load, so hold a snapshot of message references for the run.
+ * Yield one macrotask per message so scrolling stays smooth and the Cancel click handler runs during the batch.
+ * @param {RedpenDeps} deps
+ */
 async function runBatch(deps) {
   if (deps.batchRunning || deps.revertRunning) return
   deps.batchRunning = true

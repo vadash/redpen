@@ -1,6 +1,7 @@
 // @ts-strict
 
-// Remainder preview: survivor of one sentence after a cut.
+// Remainder preview: what survives of one sentence after a cut, shown as live cleanup leaves it.
+// Slice local edge emphasis and opening capitalisation stay here. Shared cleanup primitives do the seam work.
 
 import {
   INLINE_FORMATTING_TAGS,
@@ -32,7 +33,8 @@ const CLOSING_QUOTE_CHARS = new Set(['"', '”', '’', '»'])
 const SENTENCE_TERMINAL = /[.!?…—–]["”’»]?$/u
 
 /**
- * Live seam scrub on slice text. Straight quotes pair over the slice.
+ * Apply the live seam scrub to slice text so the preview shows no spacing that live cleanup already removed.
+ * Straight quotes pair over the slice alone. The slice is already whitespace collapsed, so no double space collapse runs.
  * @param {string} text
  * @returns {string}
  */
@@ -44,7 +46,8 @@ function scrubRemainder(text) {
 }
 
 /**
- * Drop unpaired emphasis runs at slice edges. Paired runs stay.
+ * Drop emphasis runs at the slice edges that have no partner inside the slice. Paired runs stay.
+ * A partner may sit outside the slice, so drop a trailing run only when no marker remains inside and it sits at a clause or sentence boundary.
  * @param {string} text
  * @returns {string}
  */
@@ -107,7 +110,7 @@ function sealQuote(text, quote) {
 
 /**
  * Capitalise the remainder's first letter when a removed range covered
- * the sentence opening.
+ * the sentence opening. A cut inside the opening run still orphans the opener, as a scorch head cut does.
  * @param {string} original
  * @param {string} text
  * @param {number} sentenceStart
@@ -128,8 +131,9 @@ function capitaliseRemainder(original, text, sentenceStart, omit) {
 }
 
 /**
- * Survivor of first overlapping sentence after all removals.
- * `spans` win over report cuts. Null when none overlaps.
+ * Survivor of the first overlapping sentence after all removals drop.
+ * `spans` win over report cuts because a report can miss seam punctuation.
+ * Only a scorch removal orphans an attribution, so a quoted opening can move the preview to the next sentence.
  * @param {string} original
  * @param {Sentence[]} found
  * @param {TagPiece[]} pieces
@@ -170,6 +174,8 @@ function remainderOf(original, found, pieces, span, numbered, spans, attribution
 }
 
 /**
+ * Survivor of one sentence after every overlapping removal drops, with remainder edge rules applied.
+ * The end extends over a trailing emphasis run because the segmenter starts a new sentence at the marker and splits the closer from its sentence.
  * @param {string} original
  * @param {Sentence} cand
  * @param {TagPiece[]} pieces
@@ -213,10 +219,12 @@ function sentenceSurvivor(original, cand, pieces, tagRanges, numbered, spans) {
 }
 
 /**
+ * Drop reply edge punctuation and a seam orphaned quoted comma as live cleanup drops them.
+ * Normal dialogue with no seam after its quote keeps the comma. A removal after the quote or between comma and quote orphans it.
  * @param {string} cleaned
  * @param {string} original
- * @param {number} start
- * @param {number} end
+ * @param {number} start Sentence start.
+ * @param {number} end Sentence end, emphasis extended.
  * @param {Range[]} omit
  * @param {Range[]} tagRanges
  * @returns {string}

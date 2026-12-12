@@ -1,5 +1,7 @@
 // @ts-strict
 
+// Export record types. Actual merged `spans` win over report cuts because report cuts miss seam punctuation.
+// `result` is post-cut text and never exports verbatim. `found` offsets index the original although sentences come from the masked view.
 /** @typedef {import('../core/types.js').Range} Range */
 /** @typedef {import('../core/types.js').WhyHit} WhyHit */
 /** @typedef {import('../core/types.js').ScorchWhy} ScorchWhy */

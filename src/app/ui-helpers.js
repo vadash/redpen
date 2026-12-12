@@ -1,5 +1,5 @@
 // @ts-strict
-// Pure UI helpers: settings merge, cuts body, tic metadata.
+// Pure UI helpers: settings merge, cuts body, and tic list metadata. Host access and saving stay in the entry file; these take plain objects.
 
 /** @typedef {import('../core/types.js').Range} Range */
 /** @typedef {import('../core/types.js').Cut} Cut */
@@ -11,7 +11,8 @@ import { hitCandidateKeys } from '../core/ignore-store.js'
 import { DEFAULT_OPAQUE, splitList } from '../lists/lists.js'
 
 /**
- * Merge stored settings over defaults in place.
+ * Merge stored settings over defaults in place. Drop stored undefined values that would shadow defaults, then assign defaults under stored values.
+ * Migrate legacy fields once, with stored new fields winning. Drop legacy keys afterward so drawer controls govern again.
  * @param {Record<string, any>} current
  * @param {Record<string, any>} initial
  * @returns {Record<string, any>}
@@ -78,6 +79,8 @@ function whyHitText(hit) {
 }
 
 /**
+ * One Ignore button for an entry key, disabled when the entry is already effectively ignored.
+ * Pattern entries carry the full pattern as title because labels stay short. `mesid` pins the popup message for immediate re-cut outside the window.
  * @param {string} key
  * @param {boolean} ignored
  * @param {number} [mesid]
@@ -98,6 +101,7 @@ function ignoreButton(key, ignored, mesid) {
 }
 
 /**
+ * Whether an entry button renders disabled. Use the same candidate keys as the ignore matcher, so any ignore that stops this hit disables it.
  * @param {string} key
  * @param {WhyHit} hit
  * @param {ReadonlySet<string>} ignored
@@ -157,6 +161,8 @@ function cutEntries(record) {
 }
 
 /**
+ * One struck span and its why-list item. The span title and item share the same number and reason.
+ * Lane follows the scorch predicate, so a cut colours scorch if and only if it carries why.
  * @param {string} removed
  * @param {Cut} cut
  * @param {number} number
@@ -176,6 +182,8 @@ function struckSpan(removed, cut, number, ignored, mesid) {
 }
 
 /**
+ * Render Model and Scorch sections before the annotated original. Both sections always render, with None when empty.
+ * Section items and annotated spans share the same global numbers. A record without cuts renders the plain original.
  * @param {{ original: string, spans: Range[], cuts?: Cut[] }} record
  * @param {Iterable<string>} [ignoredKeys]
  * @param {number} [mesid]
@@ -245,6 +253,7 @@ function ticListsOf(metadata) {
 }
 
 /**
+ * Live tic lists on chat metadata, created when absent. Callers mutate the returned lists and save the metadata themselves.
  * @param {{ redpen?: { dismissed?: string[], adopted?: string[] } }} metadata
  * @returns {{ dismissed: string[], adopted: string[] }}
  */

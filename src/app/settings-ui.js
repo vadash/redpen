@@ -1,5 +1,6 @@
 // @ts-strict
-// Settings drawer: panel fetch, bindings, button wiring.
+// Settings drawer: panel fetch, input bindings, and button wiring.
+// Host access and shared state arrive through the deps object the host entry owns.
 
 /** @typedef {import('../core/types.js').RedpenDeps} RedpenDeps */
 
@@ -88,6 +89,7 @@ function bindSettingInputs(panel, options, deps) {
 }
 
 /**
+ * Disable the pack toggles while the built-in list master switch is off.
  * @param {HTMLElement} panel
  * @param {ReturnType<RedpenDeps['settings']>} options
  */
@@ -157,6 +159,7 @@ function bindSettingsTabs(panel, deps) {
     .../** @type {NodeListOf<HTMLButtonElement>} */ (panel.querySelectorAll('[data-rp-tab]')),
   ]
   /**
+   * Toggle active and aria-selected on buttons and panels. Roving tabindex keeps the active tab at 0 and the rest at -1.
    * @param {HTMLButtonElement} tabButton
    */
   const activate = (tabButton) => {
@@ -204,7 +207,11 @@ function bindSettingsTabs(panel, deps) {
   drawerToggle?.addEventListener('click', () => void refreshTics(deps))
 }
 
-/** @param {RedpenDeps} deps */
+/**
+ * Do not refresh tics at mount. The list renders only inside the drawer, and tab binding refreshes it on drawer toggle, so mount avoids loading the tokeniser before any cut.
+ * Settings, chat change, and finalize paths refresh tics while the drawer is in use.
+ * @param {RedpenDeps} deps
+ */
 async function mountSettings(deps) {
   const host =
     document.querySelector('#extensions_settings2') ??

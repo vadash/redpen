@@ -1,5 +1,6 @@
 // @ts-strict
-// Repeated-phrase and ignore-list UI.
+// Repeated-phrase and ignore-list UI. Host access arrives through deps.
+// The busy flag, refresh timer, and refresh sequence stay private to this module.
 
 /** @typedef {import('../core/types.js').RedpenDeps} RedpenDeps */
 
@@ -162,7 +163,10 @@ function ignoreRowEl(key, deps) {
   return row
 }
 
-/** @param {RedpenDeps} deps */
+/**
+ * Render ignore rows from effective keys. Callers sync first and rendering never persists, so read the keys sync just set.
+ * @param {RedpenDeps} deps
+ */
 function renderIgnoreRows(deps) {
   if (!deps.ignoreRowsEl || !deps.ignoreCountEl) return
   const keys = [...(deps.settings().ignoredKeys ?? [])].sort()
@@ -172,7 +176,10 @@ function renderIgnoreRows(deps) {
   for (const key of keys) deps.ignoreRowsEl.append(ignoreRowEl(key, deps))
 }
 
-/** @param {RedpenDeps} deps */
+/**
+ * Store a wrapped pattern only when it compiles. Reject a wrapped entry that fails with feedback instead of storing it as a literal word.
+ * @param {RedpenDeps} deps
+ */
 function addIgnoreFromInput(deps) {
   if (!deps.ignoreInputEl) return
   const typed = deps.ignoreInputEl.value.trim()
@@ -187,7 +194,9 @@ function addIgnoreFromInput(deps) {
   renderIgnoreRows(deps)
 }
 
-/** Debounced tic refresh for textarea settings.
+/**
+ * Debounce tics refresh for textarea settings. Each keystroke would otherwise reparse replies under new opaque tags and recompile listed matchers.
+ * Discrete toggles refresh immediately instead.
  * @param {RedpenDeps} deps
  */
 function scheduleTicRefresh(deps) {
@@ -198,7 +207,10 @@ function scheduleTicRefresh(deps) {
   }, 300)
 }
 
-/** @param {RedpenDeps} deps */
+/**
+ * List only first hit builtins as listed. Repeat gated entries must not suppress suggestions for phrases scorch has not cut.
+ * @param {RedpenDeps} deps
+ */
 async function refreshTics(deps) {
   const epoch = deps.chatEpoch
   const seq = ++ticRefreshSeq

@@ -1,6 +1,6 @@
 // @ts-strict
 
-// Why lines and export tally.
+// Why lines and the export tally: one line per cut in C# order, each with its remainder preview where one survives.
 
 import { regexOf } from '../lists/lists.js'
 import { WORD_CHAR } from './debug-stream.js'
@@ -16,7 +16,8 @@ import { remainderOf } from './debug-remainder.js'
 const ENTRY_PREFIX = /^(?:word|lemma):/u
 
 /**
- * Excerpt of prior around first hit occurrence, tags stripped.
+ * Excerpt around the first hit occurrence, tags stripped. A pattern entry falls back to its regex because the prior may word the pattern differently.
+ * Empty when no prior original or needle is available, so repeat attribution shows its source instead of naming an absent message.
  * @param {string} prior
  * @param {WhyHit} hit
  * @returns {string}
@@ -44,6 +45,7 @@ function priorSnippetOf(prior, hit) {
 }
 
 /**
+ * Word snapped excerpt around the match, ellipsised where truncated.
  * @param {string} plain
  * @param {number} at
  * @param {number} length
@@ -65,6 +67,7 @@ function snippetWindow(plain, at, length) {
 }
 
 /**
+ * Hit label with its source. `priorMessages` maps `repeatFrom` to a message. A repeat hit appends the source excerpt found in the parallel prior originals.
  * @param {WhyHit} hit
  * @param {ReadonlyMap<string, string>} dictionary
  * @param {ReadonlyArray<number>} [priorMessages]
@@ -96,6 +99,7 @@ function hitText(hit, dictionary, priorMessages, priorOriginals) {
 }
 
 /**
+ * Guard label with its values. `fallback` is the resolved threshold for the fraction comparison.
  * @param {string} guard
  * @param {ScorchWhy | undefined} why
  * @param {number} fallback
@@ -112,6 +116,7 @@ function guardText(guard, why, fallback) {
 }
 
 /**
+ * Scorch why line. Priors map repeat hits to their source message and excerpt. HUD tag ranges feed the hud capped guard.
  * @param {NumberedCut} cut
  * @param {ReadonlyMap<string, string>} dictionary
  * @param {number} fallback
@@ -153,7 +158,8 @@ function modelLine(cut) {
 }
 
 /**
- * One why line per cut in C# order, plus remainder lines.
+ * One why line per cut in C# order. A remainder line always follows a partial scorch or head, tail, or both model cut, even when empty.
+ * After a whole or sentence cut it follows only for a word bearing survivor. A lone quote kept for other sentences previews nothing.
  * @param {PreparedReply} reply
  * @param {ReadonlyMap<string, string>} dictionary
  * @param {number} fallback
@@ -213,7 +219,7 @@ function orderedKeys(counts, order) {
 
 /**
  * Counts joined in descending count order, ties by `order` position then
- * name.
+ * name. With `includeAll`, every name in `order` appears even at zero.
  * @param {ReadonlyMap<string, number>} counts
  * @param {ReadonlyArray<string>} order
  * @returns {string}
@@ -271,7 +277,7 @@ function tallyCut(tally, cut, patternCounts) {
 }
 
 /**
- * Summary counts and the pattern dictionary over prepared replies.
+ * Summary counts and the pattern dictionary over prepared replies in global C# order, so dictionary labels follow first use.
  * @param {PreparedReply[]} replies
  * @returns {Tally}
  */

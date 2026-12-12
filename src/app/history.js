@@ -19,6 +19,7 @@ import { fingerprintOf, redpen } from '../cut/cut.js'
 import { hitsIntersect } from '../core/ignore-store.js'
 
 /**
+ * Active swipe index, or -1 when the message carries no swipes.
  * @param {ChatMessage} message
  * @returns {number}
  */
@@ -52,7 +53,8 @@ function sameRecord(a, b) {
 }
 
 /**
- * Active swipe slot record, else top level.
+ * The slot holds the record; a swipe switch replaces the top level from it.
+ * Without a slot record the swipe is unprocessed when another slot carries one, so the mirrored top level must not count. Holding an earlier record while the message differs marks a stale clone.
  * @param {ChatMessage} message
  * @returns {HistoryRecord | null}
  */
@@ -109,7 +111,7 @@ function clearRecord(message) {
 }
 
 /**
- * First message is the greeting.
+ * `index === 0` marks the greeting, which carries no marker field of its own. Position is the only signal.
  * @param {ChatMessage} message
  * @param {number} [index]
  * @returns {boolean}
@@ -126,7 +128,8 @@ const LEADING_BLANKS_AND_SPACES = /^((?:\r?\n[ \t]*){2,})[ \t]+/u
 const LEADING_SPACES = /^[ \t]+/u
 
 /**
- * Nearest eligible priors before `index`.
+ * Nearest eligible priors before `index`, oldest first, at most five.
+ * A prior counts from its recorded original while its record is valid. Diverged, restored, unprocessed, and stale clone messages count from displayed text.
  * @param {ChatMessage[]} chat
  * @param {number} index
  * @returns {string[]}
@@ -148,7 +151,8 @@ function priorTexts(chat, index) {
 }
 
 /**
- * Record state from current text.
+ * Derive record state from current text. A `continue` or `append` receipt that extends the recorded result is `continued`.
+ * Clean under different settings with unchanged text is `clean-rescan`. Callers that pass neither fingerprint nor type see `clean` instead.
  * @param {ChatMessage} message
  * @param {string} [fingerprint]
  * @param {string} [type]
@@ -176,6 +180,7 @@ function stateOf(message, fingerprint, type) {
 }
 
 /**
+ * Record state for every eligible message in chat order, including unrecorded ones with record null and state `none`, so callers can count eligible messages from the same walk.
  * @param {ChatMessage[]} chat
  * @returns {RecordEntry[]}
  */
@@ -190,7 +195,8 @@ function recordsOf(chat) {
 }
 
 /**
- * Recut target at `index`, or null.
+ * One recut target at `index`, or null when the message is ineligible, unrecorded, or hand edited since recording.
+ * Outside a restored pass its recorded hits must also intersect `changed`.
  * @param {ChatMessage[]} chat
  * @param {number} index
  * @param {ReadonlySet<string>} changed
@@ -207,7 +213,9 @@ function recutTargetAt(chat, index, changed, restored) {
 }
 
 /**
- * Newest recorded targets after an ignore edit.
+ * Newest recorded targets after an ignore edit, newest first, from the newest `limit` recorded messages. Hand edits skip.
+ * With `restored`, unchanged recorded messages target because a spared message has no hit for the removed entry.
+ * Pinned indexes follow the same rules outside the window.
  * @param {ChatMessage[]} chat
  * @param {Iterable<string>} changedKeys
  * @param {boolean} [restored]
@@ -242,7 +250,10 @@ function recutTargets(chat, changedKeys, restored = false, limit = 10, pinned = 
 }
 
 /**
- * Eligibility before recorded check.
+ * Eligibility runs first, so ineligible messages never count as recorded.
+ * Continued receipts rebuild from the recorded original plus appended text, trimmed at the join.
+ * Clean records rescan under new settings; cut records never rescan implicitly.
+ * A swipe or edit during scoring discards the result.
  * @param {ChatMessage} message
  * @param {Parameters<typeof redpen>[1]} score
  * @param {Parameters<typeof redpen>[2]} settings
@@ -368,6 +379,7 @@ function revertAll(messages, onRestored) {
 }
 
 /**
+ * Walk every message, not the eligible only records, because revert restores any recorded message, so counts must match it.
  * @param {ChatMessage[]} messages
  * @returns {RestorableCounts}
  */
