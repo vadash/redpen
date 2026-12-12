@@ -34,8 +34,10 @@ function deprelBase(t) {
 }
 
 /**
- * Reason to promote when a kept token hangs from a deleted head and
- * cannot reattach. Null when no token in the slice promotes this way.
+ * Reason to promote when a deleted head leaves a kept token hanging
+ * and it cannot reattach. A reattach dependent (`conj`, `advcl`) with
+ * a surviving head promotes only when a kept `cc` still points at it.
+ * Null when no token in the slice promotes this way.
  * @param {Array<{head: number, text?: string, deprel: string, upos?: string}>} tokens
  * @param {ReadonlySet<number>} deleted
  * @param {number} lo
@@ -272,6 +274,9 @@ function deletedObjectReason(tokens, deleted, lo, hi, excluded) {
 /**
  * Promote a cut when a surviving clause loses the token it hangs from.
  * Only slice tokens count; a head outside the slice counts as root.
+ * `excluded` tokens never judge as dependents and count as outside
+ * heads, while kept tokens either side of an excluded run still judge
+ * arcs between themselves.
  * @param {Array<{head: number, deprel: string, upos?: string}>} tokens
  * @param {ReadonlySet<number>} deleted
  * @param {number} [sliceStart]

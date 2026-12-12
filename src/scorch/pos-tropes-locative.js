@@ -44,8 +44,9 @@ const NON_SPACE = /\S/u
 
 /**
  * Whether the term at `at` is a locative for the indictment: an allowed
- * preposition led by a comma, excluding discourse and indefinite-led
- * phrases.
+ * preposition led by a comma. Discourse phrases (`in fact`, `at least`)
+ * and indefinite or possessive-led phrases (`in my arms`, `on a dare`)
+ * never count.
  * @param {string} text
  * @param {Term[]} terms
  * @param {number} at
@@ -173,7 +174,9 @@ function locativeEnd(text, terms, span) {
 }
 
 /**
- * Comma-joined start of a possessive-led trope span.
+ * Comma-joined start of a possessive-led trope span. A comma before
+ * the possessive, or before a coordinating `and` there, joins the
+ * span. A comma inside a closing quote stays behind.
  * @param {string} text
  * @param {Term[]} terms
  * @param {number} at
@@ -214,9 +217,10 @@ function commaJoin(text, terms, at, possessive) {
 }
 
 /**
- * Extend a goldfish span left over an immediately preceding
- * possessive, including a comma before it when there. A comma-led
- * clause also takes a following prepositional phrase.
+ * Extend a goldfish span left over a preceding possessive and its
+ * comma. A comma-led clause also takes a following prepositional
+ * phrase. Without the extension, the kept possessive heads a deleted
+ * phrase and the dangling check promotes the cut to the whole sentence.
  * @param {string} text
  * @param {Term[]} terms
  * @param {MatchRange} span

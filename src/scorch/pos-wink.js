@@ -1,5 +1,8 @@
 // @ts-strict
 
+// WINK_PATH stays a variable specifier because a literal would pull
+// the vendored build into the type checker program.
+
 import { NEGATION_PART, isNoun } from './pos-tags.js'
 
 /** @typedef {import('../core/types.js').Term} Term */
@@ -13,6 +16,8 @@ const WINK_PATH = '../../3rdparty/wink-nlp-2.4.0.mjs'
 
 /**
  * Sole importer of the vendored wink build. A rejected load stays cached.
+ * Load failures carry the `REDPEN_ASSET` code so callers abort instead
+ * of failing open on a missing parse.
  * @returns {Promise<any>}
  */
 async function nlpFactory() {
@@ -57,6 +62,9 @@ function isVerbHead(raw, at) {
 }
 
 /**
+ * Re-parses the lowercase surface so a sentence-initial proper token
+ * (`Knuckles`) lemmatizes as the common noun (`knuckle`) when wink
+ * reads it as a noun.
  * @param {any} nlp
  * @param {string} value
  * @param {string} fallback
@@ -76,6 +84,8 @@ function lowercaseLemma(nlp, value, fallback) {
 /**
  * Terms of one wink parse with character spans. Wink carries no
  * offsets, so spans accumulate preceding spaces plus each token value.
+ * Punctuation stays out of the term list because validators read the
+ * gaps between terms for commas.
  * @param {any} nlp
  * @param {string} text
  * @returns {Term[]}
@@ -174,8 +184,9 @@ function lemmaInFrame(nlp, frame, target) {
 
 /**
  * Typed lemmas of whole words parsed in three frames: alone, after
- * `to`, and after `the`. Trap entries emit no lemma; the word list is
- * settings, keyed on joined entries and cached so repeats are Map hits.
+ * `to`, and after `the`. Trap entries emit no lemma because
+ * lemmatizing them would reach a base word in the other part of
+ * speech, so they keep exact match only.
  * @param {string[]} words
  * @returns {Promise<Set<string>>}
  */
@@ -200,7 +211,8 @@ const entryLemmaCache = new Map()
 
 /**
  * Cached {@link computeEntryLemmas}. Callers get a copy, so mutating the
- * result cannot poison the cache.
+ * result cannot poison the cache. A rejected parse stays cached, so a
+ * failed entry parse stays failed.
  * @param {string[]} words
  * @returns {Promise<Set<string>>}
  */

@@ -1,5 +1,9 @@
 // @ts-strict
 
+// A single-segment model id lets the loader resolve it against the
+// caller-set local model path. The heads specifier stays a variable
+// so a literal import does not pull the heads file into the type checker.
+
 import { decodeUD, meanPool } from './ud-decode.js'
 
 /** @typedef {import('../core/types.js').UdToken} UdToken */
@@ -24,6 +28,8 @@ const BATCH_SIZE = 8
 
 /**
  * Split text into word and punctuation tokens with character offsets.
+ * Contractions split so each part gets its own arcs; a merged
+ * contraction breaks the parse.
  * @param {string} text
  * @returns {Word[]}
  */
@@ -46,7 +52,8 @@ function splitWords(text) {
 
 /**
  * Load head weights cross-environment: `node:fs` for file URLs (Node
- * tests), fetch otherwise (browsers). No JSON import attributes.
+ * tests), fetch otherwise (browsers). No JSON import attributes, so
+ * hosts without import-attribute support never see them.
  * @returns {Promise<any>}
  */
 async function loadHeads() {
@@ -124,7 +131,8 @@ function chunkEnd(words, pieces, start) {
 /**
  * One encoder pass over `words[start..end)`: piece ids wrapped in
  * cls/sep with per-word spans. A word longer than the remaining room
- * keeps only the pieces that fit.
+ * keeps only the pieces that fit. A word with no pieces gets an
+ * empty span at the current offset, so later spans never shift.
  * @param {number} cls
  * @param {number} sep
  * @param {Word[]} words
@@ -177,7 +185,9 @@ function prepareChunks(tokenizer, cls, sep, words, cache) {
 
 /**
  * Load the UD encoder and heads, then return the parse function. Any load
- * or parse failure throws. There is no fallback parse.
+ * or parse failure throws. There is no fallback parse. Failures carry
+ * the `REDPEN_ASSET` code so callers abort instead of continuing
+ * without a parse.
  * @param {typeof import('@huggingface/transformers')} transformers
  * @returns {Promise<UdParse>}
  */

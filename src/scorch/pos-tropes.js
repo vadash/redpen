@@ -46,7 +46,9 @@ function hasStructuralHint(slice) {
 
 /**
  * Whether a piece can advance a goldfish stage: a verb, an `-ed`
- * participle adjective, or a predicative adjective.
+ * participle adjective, or a predicative adjective. A bare adjective
+ * counts only predicatively, so `a sound close to a sob` never
+ * advances a stage.
  * @param {AnnotatedPiece} piece
  * @param {RegExp} form
  * @param {AnnotatedPiece | undefined} prev
@@ -77,7 +79,8 @@ function nextGoldfishStage(stage, piece, prev) {
 }
 
 /**
- * Whether a term starts a new subject phrase.
+ * Whether a term starts a new subject phrase. The relative `that`
+ * directly after the mouth term does not start a subject.
  * @param {AnnotatedPiece} piece
  * @param {string} word
  * @param {boolean} first
@@ -105,7 +108,9 @@ function ppAdvance(terms, at, ppLeft) {
 
 /**
  * Stage scan after the mouth term within `GOLDFISH_MAX_DISTANCE` terms.
- * Null when a new subject before stage 2 aborts the run.
+ * Null when a new subject before stage 2 aborts the run. A noun
+ * phrase governed by a preposition never aborts the run. `as` counts
+ * as a conjunction, so `opens as the door closes` still aborts at `the`.
  * @param {Term[]} terms
  * @param {number} at
  * @returns {{ stage: number, lastAt: number, closeAt: number } | null}
@@ -190,7 +195,8 @@ function mouthSpans(text, terms, wordOf) {
 
 /**
  * Structural spans of one parsed Intl sentence slice, located by term
- * scans and validated on terms.
+ * scans and validated on terms. `text` and `terms` are slice-relative,
+ * so every span indexes `text` directly.
  * @param {string} text
  * @param {Term[]} terms
  * @returns {MatchRange[]}

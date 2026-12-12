@@ -58,7 +58,9 @@ function storeSlice(key, found) {
 /**
  * One wink parse of a single sentence slice, fanned out to annotations
  * and structural spans. Results are keyed by the slice string in a
- * bounded LRU so repeated sentences parse once.
+ * bounded LRU so repeated sentences parse once. `structural: false`
+ * caches under a separate key, so a later structural caller still
+ * computes the structural spans.
  * @param {any} nlp
  * @param {string} slice
  * @param {boolean} [structural]
@@ -144,6 +146,7 @@ function annotateInRange(annotated, cached, range) {
  * Annotated pieces and structural spans for the given sentence ranges from
  * one wink parse per sentence. Defaults to every Intl sentence in the
  * text. Blank text returns unannotated pieces without loading wink.
+ * Pieces outside the parsed ranges keep empty tags and lemma.
  * @param {string} text
  * @param {{ start: number, end: number }[]} [ranges]
  * @param {{ structural?: boolean, packs?: { legal?: boolean, body?: boolean }, pieces?: Piece[] }} [options]

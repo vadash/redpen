@@ -1,5 +1,8 @@
 // @ts-strict
 
+// Context predicates take word pieces only. Callers must not pass the
+// full piece stream with spaces and punctuation.
+
 /**
  * @typedef {import('../core/types.js').AnnotatedPiece} AnnotatedPiece
  */
@@ -148,7 +151,8 @@ function isPossessive(pieces, at) {
 }
 
 /**
- * Whether the piece at `at` is a proper noun.
+ * Whether the piece at `at` is a proper noun. Sentence-initial pieces
+ * never count, because capitalization alone does not prove a proper noun there.
  * @param {AnnotatedPiece[]} pieces
  * @param {number} at
  * @returns {boolean}
