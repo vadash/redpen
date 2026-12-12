@@ -1,5 +1,7 @@
 // @ts-strict
 // Erotica pack: romance vocabulary. First-hit exceptions cut on first sight.
+// Fire verbs anchor to erotic subjects; bare forms cut literal campfires,
+// volcanoes, torches, and melting metal.
 /** @type {string[]} */
 export const EROTICA_PLAIN_WORDS = [
   'guttural',

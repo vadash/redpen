@@ -1,5 +1,8 @@
 // @ts-strict
-// Body pack: breath, jaw and knuckle tics. First-hit exceptions cut on first sight.
+// Body pack: breath, jaw and knuckle tics. First-hit exceptions carry an
+// optional comma/possessive lead, so a comma clause trims cleanly without
+// stranding its possessive. Pinch-bridge and swallow-lump first entries
+// narrow their repeat-gated patterns to slop forms only.
 /** @type {string[]} */
 export const BODY_PATTERNS = [
   String.raw`/\bhitched breath\b/iu`,

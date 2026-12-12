@@ -32,7 +32,7 @@ Long rationale that did not fit the 300-char function-header or 400-char file-he
 - `cappedRangesFor()` — lines that start with `- `, `•` or `|`, or contain `|`, are HUD rows (a `sola_board` row has no colon label). A whole cut overlapping one caps to the matched words instead.
 - `bareInch()` — no word between the quotes (`10"—"Wait!"`): the next quote opens the following utterance, so the digit quote closes this one.
 - `quoteStep()` — an inch mark after a digit (`6'2" tall`) is not an opening quote; only skip it while no quote is open, so a closing quote after a digit inside dialogue still closes. A feet/inches measure inside dialogue (`5'10"`) ends digit-apostrophe-digit before the mark and is skipped even while a quote is open.
-- `quoteRanges()` — quotes are scanned over the whole text because dialogue routinely spans paragraphs. A paragraph that reopens its quote closes the previous span at the reopening quote instead of carrying it. A blank line whose next paragraph does not reopen the quote closes the span there, so one unclosed quote cannot swallow following narration paragraphs, unless that paragraph carries the quote to a close attached to its last word. A quote left open at EOF names no range: a stray `"` (inch mark, missed close) would otherwise turn the whole narration tail into dialogue.
+- `quoteRanges()` — quotes are scanned over the whole text because dialogue routinely spans paragraphs. A paragraph that reopens its quote closes the previous span at the reopening quote instead of carrying it. A blank line whose next paragraph does not reopen the quote closes the span there, so one unclosed quote cannot swallow following narration paragraphs, unless that paragraph carries the quote to a close attached to its last word. A quote left open at EOF names no range: a stray `"` (inch mark, missed close) would otherwise turn the whole narration tail into dialogue. `@param statuses` — a status line blanked to spaces reads as a space-filled blank line, but a quote spanning it stays open; restored in the `quoteRanges` header `@param` description.
 
 ## src/core/markup-scan.js
 
@@ -49,6 +49,7 @@ Long rationale that did not fit the 300-char function-header or 400-char file-he
 - `WORD_TOKENS` — letter/marks sequences with apostrophes kept inside a token; all other punctuation is dropped.
 - `TROPE_PHRASES` — trope phrases keyed by a distinctive token or variant appearing in hit text or a trope id.
 - `patternIgnoresSurface()` — a user-typed `/…/flags` ignore names no authored entry, so exact candidate keys alone leave it inert. Keys in `skip` (authored pattern keys) are excluded: those stay entry-scoped, so ignoring an authored pattern does not drop a same-span lemma hit on its surface.
+- `mergeIgnore()` — per-key last-write-wins: higher stamp wins and `gone` wins a tie, so concurrent edits converge whatever order replicas merge in; entries are copied, so neither input is mutated or aliased. Shortened form now lives in the `mergeIgnore` header.
 - `singularsOf()` — the pluralizer owns irregular pairs (`knives`/`knife`, `teeth`/`tooth`); singular inputs such as `glass` and `bus` come back unchanged, so they yield no singular candidate instead of a stripped stem.
 - `pluralOf()` — an empty word yields `''`.
 - `verbForms()` — the doubled spellings of an undoubled stem (and vice versa) are harmless extra candidates; irregular pasts are not derived.
@@ -63,13 +64,14 @@ Long rationale that did not fit the 300-char function-header or 400-char file-he
 ## src/lists/lists.js
 
 - `LITERAL_ESCAPE` — `/` is escaped too, so the fragment also survives inside a `/.../` entry.
-- Inline JSDoc inside `tieredBuiltinWords`/`structuralPacks`/`builtinListSections`/`effectiveOpaqueTags` — see the shortened function headers in `src/lists/lists.js`; the master-switch and explicit-false pack-gate rule is stated on `tieredBuiltinWords`, and the unset-switch-counts-as-on rule on `structuralPacks`.
+- Inline JSDoc inside `tieredBuiltinWords`/`structuralPacks`/`builtinListSections`/`effectiveOpaqueTags` — shortened function headers in `src/lists/lists.js` state the rules: master switch `useDefaultWords: false` empties every pack and a pack leaves only on explicit `false` (`tieredBuiltinWords` header), and an unset switch counts as on to match `builtinWords` before the DEFAULTS merge (`structuralPacks` header).
 - PACKS registry — every built-in pack in listing order; the one registry the tier split, structural gates, settings toggles, and export counts derive from. @property descriptions on `Pack` (key/settingKey/title/first/repeat/structural/note) moved to this note.
 
 ## src/lists/list-body.js
 
 - `BODY_PATTERNS` opening comment — person variants (Slice 2 widening): patterns carrying both a subject and a possessive now also admit the coherent I/my and you/your pairs in the same alternations; possessive-only patterns stay as authored. Optional-subject widening: leading pronoun subjects in verb-initial patterns are now optional, so proper-name subjects (Elena bit her lip) and subjectless participle clauses (Running a hand down his face, ...) also match; mid-pattern pronouns stay unchanged.
 - Fold-in comment in `BODY_PATTERNS` — KEEP-PHRASES folded in as person/subject variants (adjudicated preferred fold; not also listed as plain phrases below).
+- `BODY_FIRST_PATTERNS` header — first-hit patterns carry an optional comma/possessive lead, so a comma clause trims cleanly without stranding its possessive; pinch-bridge and swallow-lump first entries narrow their repeat-gated patterns to slop forms only, ordinary rub/swallow forms stay gated. Shortened form now lives in the `list-body.js` file header.
 
 ## src/lists/list-counting.js
 
@@ -79,6 +81,7 @@ Long rationale that did not fit the 300-char function-header or 400-char file-he
 
 - Audit note in `EROTICA_PLAIN_WORDS` — everyday bare words deleted in the Slice 2 audit (creamy, coppery, famished, the drenched and glisten families, sizzling, smoldering, molten, the cascade and climax families, husky, gravelly, the musk family, incandescent, sultry, lust, the bliss family, and peers) because repeated use still reads as ordinary prose, and erotic collocations stay covered by patterns below. Section markers (Part 1 KEEP, Part 2 KEEP-WORDS, Part 2 TRAP-CANDIDATES, converted literals, Part 3 KEEP-PHRASES, Part 1 KEEP-PATTERN, Part 2 PATTERNS, Part 3 KEEP-PATTERNS) and the "Existing Slice A entries (verbatim)" marker were section labels in the data file and were dropped as narration; the underlying wordlist adjudication files in `wordlist-input/` remain the record.
 - `EROTICA_FIRST_PATTERNS` header — the unambiguous purple formulas below cut on first sight; every remaining erotica entry reads once as scene description, so only the repeated habit across replies is slop.
+- Anchored fire verbs in `EROTICA_PATTERNS` — bare fire verbs anchor to erotic subjects (desire/passions/lust/heat/hunger + blaze/ignite/erupt/kindle) because bare forms cut literal campfires, volcanoes, torches, and melting metal. Shortened form now lives in the `list-erotica.js` file header.
 
 ## src/lists/list-melodrama.js
 

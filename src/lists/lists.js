@@ -209,7 +209,9 @@ const PACKS = [
 ]
 
 /**
- * Built-in entries split by tier, each tagged with its pack.
+ * Built-in entries split by tier, each tagged with its pack. Master switch
+ * `useDefaultWords: false` empties every pack; a pack leaves only on
+ * explicit `false`, so stored settings keep carried values.
  * @param {{ useDefaultWords?: boolean, packClerical?: boolean, packLegal?: boolean, packCounting?: boolean, packQuips?: boolean, packMelodrama?: boolean, packBody?: boolean, packErotica?: boolean }} [settings]
  * @returns {{ first: TieredEntry[], repeat: TieredEntry[] }}
  */
@@ -243,7 +245,8 @@ function builtinWords(settings = {}) {
 }
 
 /**
- * Structural trope packs enabled for the settings.
+ * Structural trope packs enabled for the settings. An unset switch counts
+ * as on, to match `builtinWords` before the DEFAULTS merge.
  * @param {{ useDefaultWords?: boolean, packLegal?: boolean, packBody?: boolean }} [settings]
  * @returns {StructuralPacks}
  */

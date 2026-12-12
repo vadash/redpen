@@ -234,7 +234,7 @@ function paragraphCarriesQuote(text, at) {
 /**
  * Quote ranges over the whole text.
  * @param {string} text
- * @param {ReadonlyArray<ReadonlyRange>} [statuses]
+ * @param {ReadonlyArray<ReadonlyRange>} [statuses] A blanked status line reads as a space-filled blank line, but a quote spanning it stays open.
  * @returns {Range[]}
  */
 function quoteRanges(text, statuses = []) {

@@ -92,7 +92,8 @@ function patternIgnoresSurface(keys, surface, skip) {
 }
 
 /**
- * Per-key last-write-wins union.
+ * Per-key last-write-wins union: higher stamp wins, `gone` wins a tie,
+ * so concurrent edits converge. Entries are copied; inputs stay unaliased.
  * @param {IgnoreMap | null | undefined} a
  * @param {IgnoreMap | null | undefined} b
  * @returns {IgnoreMap}
