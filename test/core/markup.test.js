@@ -322,6 +322,25 @@ test('inline code spans guard markup examples without blinding the rest', () => 
   assert.equal(parseMarkup(coded).lane(LANES.scorch).masked.includes('waited there today'), true)
 })
 
+test('stray backticks paragraphs apart do not guard the prose between them', async () => {
+  const text =
+    'She can`t wait there today.\n\nHer breath hitches badly today.\n\nHe said `foo`bar and waited there today now.'
+  const parsed = parseMarkup(text)
+  assert.equal(parsed.lane(LANES.scorch).masked.includes('breath hitches badly'), true)
+  assert.equal(parsed.lane(LANES.model).masked.includes('breath hitches badly'), true)
+  assert.equal(
+    await run(text, ['Her breath hitches']),
+    text.replace('Her breath hitches badly today.\n\n', ''),
+  )
+})
+
+test('a code span across a soft line break within a paragraph still guards its contents', () => {
+  const text = 'She typed `line one\nstill <div> example` and waited there today now.'
+  const { masked } = parseMarkup(text).lane(LANES.scorch)
+  assert.equal(masked.includes('still'), false)
+  assert.equal(masked.includes('and waited there today'), true)
+})
+
 test('an unpaired unknown emote tag does not blind the rest', () => {
   const sigh = 'He paused. <sigh> Her breath hitching badly today.'
   assert.equal(parseMarkup(sigh).lane(LANES.scorch).masked.includes('breath hitching'), true)

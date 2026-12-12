@@ -81,12 +81,17 @@ function subtractRanges(ranges, cuts) {
   return found
 }
 
+const BLANK_LINE = /(?:\r?\n)[ \t]*(?:\r?\n)/gu
+
 /**
  * Inline code span opening at the backtick run starting at `tick`:
  * the ranges to guard (backtick runs as markup, contents as raw) and
  * where scanning resumes. The closer is the next run of the same
- * length (neighbouring backticks make a run longer, never a closer);
- * an unpaired run guards nothing and ends past the run.
+ * length (neighbouring backticks make a run longer, never a closer)
+ * within the same paragraph: a blank line ends the search, as in
+ * Markdown block parsing, so two stray backticks paragraphs apart
+ * cannot guard everything between them. An unpaired run guards
+ * nothing and ends past the run.
  * @param {string} text
  * @param {number} tick
  * @returns {{ end: number, markup: Range[], raw: Range[] }}
@@ -95,9 +100,12 @@ function inlineCodeSpan(text, tick) {
   let openEnd = tick + 1
   while (text[openEnd] === '`') openEnd++
   const ticks = text.slice(tick, openEnd)
-  for (let search = openEnd; search < text.length; ) {
+  BLANK_LINE.lastIndex = openEnd
+  const blank = BLANK_LINE.exec(text)
+  const limit = blank ? blank.index : text.length
+  for (let search = openEnd; search < limit; ) {
     const found = text.indexOf(ticks, search)
-    if (found < 0) return { end: openEnd, markup: [], raw: [] }
+    if (found < 0 || found >= limit) return { end: openEnd, markup: [], raw: [] }
     if (text[found - 1] !== '`' && text[found + ticks.length] !== '`') {
       const closeEnd = found + ticks.length
       return {
