@@ -134,3 +134,11 @@ test('tag metadata exposes name line offset and prose tokens', () => {
   assert.equal(info.tags[1].line, 3)
   assert.equal(info.tags[1].proseTokens, tok(words(20)))
 })
+test('tag hasProse marks a plain line following the tag entry', () => {
+  const plain = infoOf('/** @returns {string}\n * the result\n */')
+  assert.equal(plain.tags[0].tag, 'returns')
+  assert.equal(plain.tags[0].proseTokens, 0)
+  assert.equal(plain.tags[0].hasProse, true)
+  assert.equal(infoOf('/** @returns {string} */').tags[0].hasProse, false)
+  assert.equal(infoOf('/** @returns {string} the result */').tags[0].hasProse, false)
+})

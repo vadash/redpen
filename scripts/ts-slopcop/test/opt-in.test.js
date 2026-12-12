@@ -103,6 +103,10 @@ test('comment-run counts block lines and directive lines', () => {
   assert.ok(hit.message.includes('3'))
   const directive = '// @ts-strict\n// one\n// two\nconst x = 1\n'
   assert.ok(find(directive, 'comment-run', config).message.includes('3'))
+  const blankInside = '/* one\n\nthree */\nconst x = 1\n'
+  const blankHit = find(blankInside, 'comment-run', config)
+  assert.equal(blankHit.line, 1)
+  assert.ok(blankHit.message.includes('3'))
 })
 
 test('empty-jsdoc-tags flags bare tags and names each tag', () => {
@@ -125,6 +129,8 @@ test('empty-jsdoc-tags ignores described tags and line comments', () => {
     find('// @param {string} name\nconst x = 1\n', 'empty-jsdoc-tags', config),
     undefined,
   )
+  const plainBelow = '/** @returns {string}\n * the result\n */\nfunction f() {}\n'
+  assert.equal(find(plainBelow, 'empty-jsdoc-tags', config), undefined)
 })
 
 test('comment-width passes a line comment at cap and fails above cap', () => {
@@ -134,6 +140,8 @@ test('comment-width passes a line comment at cap and fails above cap', () => {
   assert.equal(hit.line, 1)
   assert.ok(hit.message.includes('6'))
   assert.ok(hit.message.includes('5'))
+  assert.equal(find('// 12345\nconst x = 1\n', 'comment-width', config), undefined)
+  assert.ok(find('// 123456\nconst x = 1\n', 'comment-width', config).message.includes('6'))
 })
 
 test('comment-width measures block lines and skips blank content', () => {

@@ -8,8 +8,8 @@ const TAG_FIND_RE = /@([\w-]+)/u
 const TAG_PREFIX_RE = /^@[\w-]+\s*/u
 
 /**
- * @typedef {{ tag: string, line: number, offset: number, proseTokens: number }} TagInfo
- * @typedef {{ depth: number, pure: boolean, billed: number, tags: TagInfo[], entryText: string, entryTag: string | null, entryLine: number, entryOffset: number, minTokens: number, baseLine: number, commentStart: number, namedTags: Set<string> }} BlockState
+ * @typedef {{ tag: string, line: number, offset: number, proseTokens: number, hasProse: boolean }} TagInfo
+ * @typedef {{ depth: number, pure: boolean, billed: number, tags: TagInfo[], entryText: string, entryTag: string | null, entryHasProse: boolean, entryLine: number, entryOffset: number, minTokens: number, baseLine: number, commentStart: number, namedTags: Set<string> }} BlockState
  * @typedef {{ minTokens: number, directiveRes: RegExp[], namedTags: Set<string> }} ClassifySettings
  * @typedef {{ kind: string, proseTokens: number, tags: TagInfo[] }} ClassifyInfo
  */
@@ -150,15 +150,18 @@ function flushEntry(state) {
       line: state.entryLine,
       offset: state.entryOffset,
       proseTokens: tokens,
+      hasProse: state.entryHasProse,
     })
     if (tokens > state.minTokens) state.billed += tokens
   }
   state.entryText = ''
   state.entryTag = null
+  state.entryHasProse = false
 }
 
 /** @param {BlockState} state @param {string} trimmed @returns {void} */
 function billPlain(state, trimmed) {
+  if (state.entryTag !== null) state.entryHasProse = true
   flushEntry(state)
   state.pure = false
   state.billed += countTokens(trimmed)
@@ -237,6 +240,7 @@ function classifyBlock(raw, commentStart, text, settings) {
     tags: [],
     entryText: '',
     entryTag: null,
+    entryHasProse: false,
     entryLine: lineOf(text, commentStart),
     entryOffset: commentStart,
     minTokens: settings.minTokens,

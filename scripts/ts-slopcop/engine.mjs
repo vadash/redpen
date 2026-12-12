@@ -10,7 +10,7 @@ const SPACE_RE = /\s/u
 
 /**
  * @typedef {{ file: string, line: number, column: number, level: string, id: string, message: string, offset: number }} Violation
- * @typedef {{ tag: string, line: number, offset: number, proseTokens: number }} TagInfo
+ * @typedef {{ tag: string, line: number, offset: number, proseTokens: number, hasProse: boolean }} TagInfo
  * @typedef {{ start: number, end: number, headerTokens: number, headerOffset: number, headerLines: number, headerLineOffset: number }} Target
  * @typedef {{ start: number, end: number, info: { kind: string, proseTokens: number, tags: TagInfo[] } }} Classified
  * @typedef {{ rules: Record<string, unknown>, patterns: Record<string, unknown>, limits: Record<string, unknown>, classify: Record<string, unknown> }} ResolvedConfig
@@ -517,7 +517,11 @@ function blockContent(line) {
  */
 function contentLines(text, c) {
   const raw = text.slice(c.start, c.end)
-  if (raw.startsWith('//')) return [{ content: raw.slice(2), offset: c.start }]
+  if (raw.startsWith('//')) {
+    const body = raw.slice(2)
+    const content = body.startsWith(' ') ? body.slice(1) : body
+    return [{ content, offset: c.start }]
+  }
   const bodyStart = c.start + 2
   const body = text.slice(bodyStart, raw.endsWith('*/') ? c.end - 2 : c.end)
   /** @type {Array<{ content: string, offset: number }>} */
@@ -580,6 +584,10 @@ function checkHeaderLines(ctx) {
  * @returns {{ hasComment: boolean, firstOffset: number }}
  */
 function commentOnlyLine(ctx, lineStart, lineEnd, state) {
+  while (state.index < ctx.comments.length && (ctx.comments[state.index]?.end ?? 0) <= lineStart)
+    state.index++
+  const covering = ctx.comments[state.index]
+  const inside = covering !== undefined && covering.start <= lineStart && lineStart < covering.end
   let hasComment = false
   let firstOffset = lineStart
   for (let p = lineStart; p < lineEnd; p++) {
@@ -594,7 +602,7 @@ function commentOnlyLine(ctx, lineStart, lineEnd, state) {
       firstOffset = p
     }
   }
-  return { hasComment, firstOffset }
+  return { hasComment: hasComment || inside, firstOffset }
 }
 
 /** @param {EngineContext} ctx @returns {void} */
@@ -632,7 +640,7 @@ function checkEmptyJsdocTags(ctx) {
   for (const c of ctx.classified) {
     if (!ctx.text.startsWith('/*', c.start)) continue
     for (const tag of c.info.tags) {
-      if (tag.proseTokens !== 0) continue
+      if (tag.proseTokens !== 0 || tag.hasProse) continue
       ctx.violations.push(
         violationAt(
           ctx.file,
