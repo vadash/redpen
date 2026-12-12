@@ -24,8 +24,8 @@ const TRAILING_QUOTED_COMMA = /[,;]+([”’»"])$/u
 const SPACE_OR_MARKER = /[\s*_]/u
 const SENTENCE_START = /[\p{Lu}\d“"«'‘’.\-—–[(…]/u
 const FRAGMENT_TRAILING_QUOTED_COMMA = /[,;]+[ \t]*([”’»"])([ \t\n]*)$/u
-const SEAM_LEADING_NEWLINE = /(\n+)[,;:—–][ \t]*/gu
-const SEAM_LEADING_TERMINAL = /([.!?…][”’»"]?)[ \t]*[,;:—–][ \t]*/gu
+const SEAM_LEADING =
+  /(\n+)(?:[ \t]*(?:[,;:]+|[—–]+))+[ \t]*|([.!?…][”’»"]?)(?:[ \t]*(?:[,;:]+|[—–]+))+[ \t]*/gu
 const TERMINAL_END = /[.!?…—–]["”’»]?$/u
 const OUTSIDE_TERMINAL = /^\s*[.!?…]/u
 const OPEN_PREV = /[\s([{"'“«\-—–]/u
@@ -122,18 +122,56 @@ function sealedQuote(before, quote, after = '') {
 }
 
 /**
+ * Seal a quoted comma left at a cut and report each comma dropped, so seam offsets map back to the source fragment.
+ * @param {string} fragment
+ * @param {number} start
+ * @param {(from: number, to: number) => boolean} atCut
+ * @returns {{ text: string, dropped: number[] }}
+ */
+function sealQuotedCommas(fragment, start, atCut) {
+  /** @type {number[]} */
+  const dropped = []
+  const text = fragment.replace(
+    /,[ \t]*([”’»"])(\s+)(?=[*_]*[\p{Lu}\d“"«'‘’.\-—–[(…])/gu,
+    (whole, quote, spaces, offset) => {
+      if (!atCut(start + offset, start + offset + whole.length)) return whole
+      const sealed = sealedQuote(
+        fragment.slice(0, offset),
+        quote,
+        fragment.slice(offset + whole.length),
+      )
+      if (sealed.length === 1) dropped.push(offset)
+      return `${sealed}${spaces}`
+    },
+  )
+  return { text, dropped }
+}
+
+/**
+ * Map a position in the quote-sealed fragment back to the source fragment.
+ * @param {ReadonlyArray<number>} dropped
+ * @param {number} at
+ * @param {boolean} inclusive
+ * @returns {number}
+ */
+function sourcePosition(dropped, at, inclusive) {
+  let shift = 0
+  for (const point of dropped) {
+    const outAt = point - shift
+    if (outAt < at || (inclusive && outAt === at)) shift++
+  }
+  return at + shift
+}
+
+/**
  * @param {string} out
  * @param {number} start
  * @param {(from: number, to: number) => boolean} atCut
  */
 function scrubSeamPunctuation(out, start, atCut) {
-  return out
-    .replace(SEAM_LEADING_NEWLINE, (whole, newlines, offset) =>
-      atCut(start + offset, start + offset + whole.length) ? newlines : whole,
-    )
-    .replace(SEAM_LEADING_TERMINAL, (whole, terminal, offset) =>
-      atCut(start + offset, start + offset + whole.length) ? `${terminal} ` : whole,
-    )
+  return out.replace(SEAM_LEADING, (whole, newlines, terminal, offset) =>
+    atCut(start + offset, start + offset + whole.length) ? (newlines ?? `${terminal} `) : whole,
+  )
 }
 
 /**
@@ -248,16 +286,15 @@ function clean(text, opaqueTags = [], scorchOpaque = false, cutPoints = []) {
     const atCut = (from, to) => cutPoints.some((point) => point > from && point <= to)
     const rawTrailing = FRAGMENT_TRAILING_QUOTED_COMMA.exec(fragment)
     const orphanAtEnd = rawTrailing !== null && atCut(start + rawTrailing.index, end)
-    let out = fragment.replace(
-      /,[ \t]*([”’»"])(\s+)(?=[*_]*[\p{Lu}\d“"«'‘’.\-—–[(…])/gu,
-      (whole, quote, spaces, offset) =>
-        atCut(start + offset, start + offset + whole.length)
-          ? `${sealedQuote(fragment.slice(0, offset), quote, fragment.slice(offset + whole.length))}${spaces}`
-          : whole,
+    const sealed = sealQuotedCommas(fragment, start, atCut)
+    let out = scrubSeamPunctuation(sealed.text, start, (from, to) =>
+      atCut(
+        start + sourcePosition(sealed.dropped, from - start, true),
+        start + sourcePosition(sealed.dropped, to - start, false),
+      ),
     )
     out = scrubFragmentText(out, closingStraight, start)
     if (start === 0) out = out.replace(LEADING_BLANK, '').replace(LEADING_PUNCTUATION, '')
-    out = scrubSeamPunctuation(out, start, atCut)
     if (end === text.length) {
       out = out.replace(TRAILING_BLANK, '')
       if (orphanAtEnd)
