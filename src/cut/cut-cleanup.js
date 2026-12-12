@@ -6,7 +6,8 @@
 /** @typedef {import('../core/types.js').Range} Range */
 /** @typedef {import('../core/types.js').ReadonlyRange} ReadonlyRange */
 
-import { LANES, parseMarkup, pruneEmptyTagsMapped, quoteRanges } from '../core/markup.js'
+import { LANES, parseMarkup, pruneEmptyTagsMapped } from '../core/markup.js'
+import { quoteRanges } from '../core/markup-labels.js'
 import { blankRanges, subtractRanges } from '../core/text.js'
 import {
   ANY_WHITESPACE,

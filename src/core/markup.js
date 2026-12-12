@@ -285,15 +285,7 @@ function pruneEmptyTagsMapped(text, { opaqueTags = [], cuts } = {}) {
   }
 }
 
-export {
-  BLOCK_TAGS,
-  LANES,
-  parseMarkup,
-  pruneEmptyTagsMapped,
-  quoteRanges,
-  removeRanges,
-  scanMarkup,
-}
+export { LANES, parseMarkup, pruneEmptyTagsMapped, removeRanges }
 // biome-ignore lint/performance/noBarrelFile: this module is the public seam importers use; scanner and label helpers live in their own modules so each export has one home
 export { openTagEnd } from './markup-scan.js'
 export { CLOSING_QUOTES, OPENING_QUOTES } from './markup-labels.js'

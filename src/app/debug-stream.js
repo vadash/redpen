@@ -3,7 +3,7 @@
 // Stream rendering: tag pieces, the segment walker behind both the
 // marked stream and the remainder survivor, and merged-span display.
 
-import { BLOCK_TAGS, scanMarkup } from '../core/markup.js'
+import { BLOCK_TAGS, scanMarkup } from '../core/markup-scan.js'
 import { ANY_WHITESPACE } from '../cut/cut-tidy.js'
 
 /** @typedef {import('../core/types.js').Range} Range */

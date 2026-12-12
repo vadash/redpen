@@ -22,7 +22,7 @@
 import { eligible } from './history.js'
 import { effectiveOpaqueTags, escapeLiteral, regexOf } from '../lists/lists.js'
 import { pieces } from '../core/text.js'
-import { clearTicCache, collectOccurrences } from './tic-skeleton.js'
+import { collectOccurrences } from './tic-skeleton.js'
 
 const WINDOW = 10
 const MIN_REPLIES = 3
@@ -253,4 +253,5 @@ export function adoptionEntry(surfaceForms) {
   return `/(?<![\\p{L}\\p{N}_])${body}(?![\\p{L}\\p{N}_])/iu`
 }
 
-export { clearTicCache }
+// biome-ignore lint/performance/noBarrelFile: `clearTicCache` stays importable from this module per the public seam; its home is tic-skeleton.js
+export { clearTicCache } from './tic-skeleton.js'
