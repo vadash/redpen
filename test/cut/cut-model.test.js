@@ -158,6 +158,32 @@ test('a head cut before a bare subordinator and a maybe opener is cut', async ()
   )
 })
 
+test('a head cut before a clause coordinator takes the coordinator and keeps the clause', async () => {
+  assert.equal(
+    await run('He waits there. Her chest heaves, and she presses harder against you.', [
+      'Her chest heaves',
+    ]),
+    'He waits there. She presses harder against you.',
+  )
+  assert.equal(
+    await run('He waits there. Her chest heaves, but she presses harder against you.', [
+      'Her chest heaves',
+    ]),
+    'He waits there. She presses harder against you.',
+  )
+  assert.equal(
+    await run('He waits there. Her chest heaves, so she presses harder against you.', [
+      'Her chest heaves',
+    ]),
+    'He waits there. She presses harder against you.',
+  )
+})
+
+test('a head cut before a coordinator leading into a subordinator is left alone', async () => {
+  const text = 'He waits there. Her chest heaves, and if she presses harder against you.'
+  assert.equal(await run(text, ['Her chest heaves']), text)
+})
+
 test('a temporal head cut leaving fewer than three words falls whole instead', async () => {
   assert.equal(
     await run('Her jaw clenched as she walked. She waits there now.', ['Her jaw clenched']),

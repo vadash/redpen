@@ -306,17 +306,13 @@ function headOf(scored) {
   if (words.length - last - 1 < MIN_WORDS_KEPT) return null
   const head = words.slice(0, last + 1)
   if (!isHotRun(head)) return null
-  const after = scored[/** @type {number} */ (atWord.get(words[last])) + 1]
-  if (!after || !TAIL_PUNCTUATION.has(after.text)) return null
-  const remainder = words[last + 1]
-  if (!remainder || !opensSentence(remainder)) return null
   const end = headBoundaryEnd(scored, atWord, words, last)
   if (end < 0 || words.filter((word) => word.start >= end).length < MIN_WORDS_KEPT) return null
   return { start: first.start, end }
 }
 
 /**
- * End past a temporal subordinator when the following word opens the remainder, because keeping it leaves a fragment; past clause punctuation otherwise. Always -1 before a non-temporal subordinator or coordinator or when neither boundary holds, because the remainder would be a dependent fragment.
+ * End past a temporal subordinator when the following word opens the remainder; keeping it would leave a fragment. End past a clause coordinator and its punctuation when a clause follows, so the clean clause survives. -1 before a non-temporal subordinator, a coordinator with no clause, or when no boundary holds.
  * @param {ScoredPiece[]} scored
  * @param {Map<ScoredPiece, number>} atWord
  * @param {ScoredPiece[]} words
@@ -327,16 +323,22 @@ function headBoundaryEnd(scored, atWord, words, last) {
   const next = words[last + 1]
   if (!next) return -1
   const nextWord = next.text.toLowerCase()
+  const after = scored[/** @type {number} */ (atWord.get(words[last])) + 1]
+  const punctuated = after !== undefined && TAIL_PUNCTUATION.has(after.text)
   if (TEMPORAL_SUBORDINATORS.has(nextWord)) {
     const following = words[last + 2]
     if (!following || !opensSentence(following)) return -1
     if (nextWord === 'as' && AS_CONTINUATIONS.has(following.text.toLowerCase())) return -1
     return next.end
   }
-  if (CLAUSE_OPENERS.has(nextWord)) return -1
-  const after = scored[/** @type {number} */ (atWord.get(words[last])) + 1]
-  if (after && TAIL_PUNCTUATION.has(after.text)) return after.end
-  return -1
+  if (COORDINATORS.has(nextWord) && nextWord !== 'with') {
+    const following = words[last + 2]
+    if (!punctuated || !following || !opensSentence(following)) return -1
+    if (CLAUSE_OPENERS.has(following.text.toLowerCase())) return -1
+    return next.end
+  }
+  if (!after || !punctuated || CLAUSE_OPENERS.has(nextWord) || !opensSentence(next)) return -1
+  return after.end
 }
 
 /**
@@ -356,8 +358,6 @@ function headCandidates(scored) {
   const seen = new Set(found.map((span) => span.end))
   for (let last = 0; last + 1 + MIN_WORDS_KEPT <= words.length; last++) {
     if (!hot(words[last]) || !isHotRun(words.slice(0, last + 1))) continue
-    const next = words[last + 1]
-    if (!next || !opensSentence(next)) continue
     const end = headBoundaryEnd(scored, atWord, words, last)
     if (
       end < 0 ||
