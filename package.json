@@ -6,7 +6,7 @@
   "scripts": {
     "test": "node --test \"test/**/*.test.js\" \"scripts/ts-slopcop/test/**/*.test.js\"",
     "lab": "node scripts/lab.js",
-    "repomap": "node scripts/aider-repomap.mjs --source-tokens 150000 --test-tokens 50000",
+    "repomap": "node scripts/aider-repomap.mjs --source-tokens 300000 --test-tokens 100000",
     "repomix": "repomix -c repomix/repomix.config.json && repomix -c repomix/repomix.lists.config.json && repomix -c repomix/repomix.tests.config.json",
     "fix": "biome check --write .",
     "check": "node scripts/check.mjs",
