@@ -39,9 +39,6 @@ function emphasisedQuote(text, start, end) {
 }
 
 /**
- * Ranges for one sentence inside a multi-sentence quote: a sentence
- * stopping at a mark shifts inside it, and a sentence crossing a mark
- * out of the quote keeps that mark as a 1-char island between ranges.
  * @param {Range[]} ranges
  * @param {Sentence} sentence
  * @param {number} quoteStart
@@ -81,8 +78,6 @@ function multiQuoteRanges(ranges, sentence, quoteStart, quoteEnd, text, statuses
   if (sentence.start === quoteStart)
     out = out.map(([rangeStart, rangeEnd]) => {
       let end = rangeEnd
-      // A first-sentence cut also takes the separator after it (space,
-      // newline, indent), or the break stays stranded inside the quote.
       while (isSpace(text[end]) && !insideStatus(end)) end++
       return /** @type {Range} */ ([rangeStart <= quoteStart ? quoteStart + 1 : rangeStart, end])
     })
@@ -99,16 +94,6 @@ function multiQuoteRanges(ranges, sentence, quoteStart, quoteEnd, text, statuses
   return out
 }
 /**
- * `span` widened over its quotes, as the ranges a whole cut removes.
- * A multi-sentence quote keeps its marks for the surviving sentences:
- * a sentence stopping at a mark shifts inside it, and a sentence
- * crossing a mark out of the quote keeps that mark as a 1-char island
- * between two ranges instead of truncating the cut at the quote.
- * Expanding here would delete clean neighbouring dialogue over one
- * condemned sentence.
- * When the widening splits across a quote boundary, a sub-range holding
- * no match is clean neighbouring text the segmenter fused into this
- * sentence; only sub-ranges overlapping a match are removed.
  * @param {string} text
  * @param {Sentence} sentence
  * @param {ReadonlyArray<ReadonlyRange>} quotes
@@ -142,10 +127,6 @@ function expandToQuote(text, sentence, quotes, span, matches, statuses = []) {
 }
 
 /**
- * Ranges a fallback (`whole`) cut removes: the shared core range, then
- * the quote when the cut falls inside one (otherwise the kept
- * sentences of that quote inherit a dangling quote mark), then a
- * trailing newline when the cut starts a line.
  * @param {Sentence} sentence
  * @param {ScorchContext} context
  * @param {boolean} whole

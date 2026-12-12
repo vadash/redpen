@@ -10,7 +10,7 @@
 /** @typedef {import('../core/types.js').Settings} Settings */
 /** @typedef {import('../core/types.js').ModelContext} ModelContext */
 /** @typedef {import('../core/types.js').ModelDecision} ModelDecision */
-/** @typedef {{ kind: 'sentence', score: number } | { kind: 'tail' | 'head', score: number, start: number, end: number } | { kind: 'both', score: number, head: { start: number, end: number }, tail: { start: number, end: number } }} SentenceDecision */
+/** @typedef {import('../core/types.js').SentenceDecision} SentenceDecision */
 
 import { LANES, parseMarkup } from '../core/markup.js'
 import { HAS_WORD, mergeRanges, sentences } from '../core/text.js'
@@ -61,9 +61,6 @@ function modelContext(text, settings) {
 }
 
 /**
- * Narration slice a sentence decides on, with its kept-word credit. Null
- * when the slice holds no word: shared by the decision and by the batch
- * pre-score so both enumerate byte-identical bodies.
  * @param {Sentence} sentence
  * @param {ModelContext} context
  * @returns {{ inner: Core, body: string, keptCredit: number } | null}
@@ -72,22 +69,20 @@ function modelBody(sentence, context) {
   const inner = core(context.narration, sentence)
   const body = context.narration.slice(inner.start, inner.end)
   if (!HAS_WORD.test(body)) return null
-  // A quote blanked at the sentence lead still counts as one kept word, so
-  // a short dialogue tag (`"..." she said,`) can carry a tail cut.
   const leadQuote = context.quotes.some(
     ([from, to]) => from < inner.start && to > sentence.start && to <= inner.start,
   )
   return { inner, body, keptCredit: leadQuote ? 1 : 0 }
 }
 /**
- * Candidate narration bodies of a context in sentence order. The batch
- * pre-score enumerates through this instead of re-walking sentences, so body
- * selection lives in `modelBody` alone and cannot drift from the decision.
  * @param {ModelContext} context
  * @returns {{ body: string, keptCredit: number }[]}
  */
 function modelBodies(context) {
-  /** @type {{ body: string, keptCredit: number }[]} */
+  /**
+   * @type {{ body: string, keptCredit: number }[]
+   * }
+   */
   const bodies = []
   for (const sentence of context.sentences) {
     const held = modelBody(sentence, context)
@@ -97,10 +92,6 @@ function modelBodies(context) {
 }
 
 /**
- * Whether `sentence` follows interrupted speech: the previous sentence
- * ends in a dash (optionally closing-quoted), a quote opening in it is
- * still open past its end, or this sentence's own masked prefix (a quote
- * the segmenter fused with the narration body) ends in a dash.
  * @param {Sentence} sentence
  * @param {ModelContext} context
  * @param {Core} inner
@@ -130,9 +121,6 @@ async function modelDecide(sentence, context, settings, score) {
   const held = modelBody(sentence, context)
   if (!held) return null
   const { inner, body } = held
-  // A meta sentence right after interrupted speech (`"I'm, I think —"`) is
-  // the speech's own tail, not a fresh slop sentence: cutting it orphans
-  // the dangling open quote before it.
   if (META_SENTENCE.test(body.trim()) && afterInterruptedSpeech(sentence, context, inner))
     return null
   const decision = await modelSentence(body, score, settings, held.keptCredit)
@@ -176,11 +164,10 @@ async function modelDecide(sentence, context, settings, score) {
 }
 
 /**
- * Pre-score every candidate narration body in one batch call. Bodies enumerate through `modelBody`, the same helper the decision path calls, so the pre-score cannot drift from what the decision scores. Follow-up texts (tail cores, head remainders) go through the lone scorer and the cache. Scorers without `batch` pass through untouched.
  * @param {string} text
  * @param {Score} score
  * @param {Settings} settings
- * @param {ModelContext} [context] Prebuilt context shared with the decision pass, so bodies and decisions segment and mask once.
+ * @param {ModelContext} [context]
  * @returns {Promise<Score>}
  */
 async function batchedScore(text, score, settings, context) {
@@ -210,16 +197,6 @@ async function batchedScore(text, score, settings, context) {
 }
 
 /**
- * Extend a whole-sentence cut over the next sentence when that sentence is
- * a stranded one-word fragment (`Her mouth opens. Closes.`): the fragment
- * is the condemned sentence's other half, and leaving it strands a verb.
- * Tightly constrained: same line, a word-free gap, no guarded or token
- * range between the cut end and the fragment end (never crosses quotes,
- * statuses, or tags), the fragment is a single word ending in `.`, and no
- * other planned cut already covers it (a fragment with its own planned
- * cut is cut separately, so the extension can never charge or report the
- * same characters twice). Mutates the cut range in place, so the caller's
- * budget cost includes the extension.
  * @param {ModelDecision} cut
  * @param {ModelContext} context
  * @param {Sentence[]} allSentences
@@ -249,10 +226,6 @@ function extendSentenceOverFragment(cut, context, allSentences, planned) {
   range[1] = next.end
 }
 
-// On a short reply the proportional budget is smaller than one typical
-// slop sentence and would block every cut; the floor keeps the allowance
-// at 75 counted characters (letters and digits only, as below), about
-// one typical slop sentence. It only binds while the percentage is below it.
 const BUDGET_FLOOR = 75
 /**
  * @param {string} text
@@ -290,8 +263,6 @@ async function modelCuts(text, score, settings) {
       0,
     )
     if (spent + cost > budget) {
-      // A rejected cut must not keep its extension: later cuts judge
-      // fragment coverage against every planned range.
       if (extendedFrom !== undefined && cut.ranges[0]) cut.ranges[0][1] = extendedFrom
       continue
     }

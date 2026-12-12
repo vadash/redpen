@@ -7,7 +7,7 @@
 /** @typedef {import('../core/types.js').ScoredPiece} ScoredPiece */
 /** @typedef {import('../core/types.js').Span} Span */
 /** @typedef {import('../core/types.js').Settings} Settings */
-/** @typedef {{ kind: 'sentence', score: number } | { kind: 'tail' | 'head', score: number, start: number, end: number } | { kind: 'both', score: number, head: { start: number, end: number }, tail: { start: number, end: number } }} SentenceDecision */
+/** @typedef {import('../core/types.js').SentenceDecision} SentenceDecision */
 /** @typedef {import('../core/types.js').UdParse} UdParse */
 /** @typedef {import('../core/types.js').UdToken} UdToken */
 
@@ -22,10 +22,6 @@ import {
 } from './cut-model-candidates.js'
 import { restoreSpan } from './cut-span.js'
 
-/**
- * Base verbs whose surface ends in `ing` without being a gerund
- * (`Bring the cup.`): a bare `-ing` root rejects as a fragment, these accept.
- */
 const ING_BASE_VERBS = new Set([
   'bring',
   'cling',
@@ -40,10 +36,6 @@ const ING_BASE_VERBS = new Set([
   'wring',
 ])
 
-/**
- * Irregular past-only surfaces: a subjectless, aux-less root in one of
- * these forms is a fragment (`finally sat down`), never an imperative.
- */
 const PAST_ONLY_VERBS = new Set([
   'sat',
   'stood',
@@ -64,13 +56,6 @@ const PAST_ONLY_VERBS = new Set([
 ])
 
 /**
- * Whether the root token at `rootAt` opens a clause with a finite verb.
- * A copular predicate root (`legal` in `It is legal`) accepts through its cop
- * child. A verb or auxiliary root accepts when it carries an aux/cop
- * child, its surface is a base `-ing` verb (`Bring …`), or its surface is
- * not otherwise a bare `-ing` form (`dropping …` with no aux rejects).
- * A subjectless past-tense root rejects as a fragment. A noun-phrase
- * root (`her lips right under …`) rejects.
  * @param {UdToken[]} tokens
  * @param {number} rootAt
  * @returns {boolean}
@@ -93,8 +78,6 @@ function rootHasVerb(tokens, rootAt) {
 }
 
 /**
- * Whether any root of a remainder parse opens a clause with a finite verb.
- * The MST may root several tokens; punctuation roots never count.
  * @param {UdToken[]} tokens
  * @returns {boolean}
  */
@@ -103,7 +86,6 @@ function tokensHaveVerb(tokens) {
 }
 
 /**
- * Indices of tokens overlapped by `span`.
  * @param {UdToken[]} tokens
  * @param {Span} span
  * @returns {Set<number>}
@@ -115,8 +97,6 @@ function tokensInSpan(tokens, span) {
 }
 
 /**
- * Whether scored pieces read clean: no word piece reaches the slop floor.
- * A cached score answers without another scorer call.
  * @param {ScoredPiece[]} scored
  * @returns {boolean}
  */
@@ -134,9 +114,8 @@ async function readsClean(text, score) {
 }
 
 /**
- * Both-cut tail behind a hot head remainder: the tail the rescored remainder carries, remapped to body coordinates, plus the core text validating it.
  * @param {string} body
- * @param {{ start: number, end: number }} head
+ * @param {Span} head
  * @param {ScoredPiece[]} rescored
  * @param {number} keptCredit
  * @returns {{ coreText: string, tail: Span, inner: Span } | null}
@@ -152,11 +131,8 @@ function headCore(body, head, rescored, keptCredit) {
 }
 
 /**
- * Head cut plus its fallback: when the head remainder still reads hot, strip
- * a tail off the remainder and keep the core only when both cuts validate
- * together. Slop at both ends defeats either cut alone.
  * @param {string} body
- * @param {{ start: number, end: number }} head
+ * @param {Span} head
  * @param {Score} score
  * @param {number} keptCredit
  * @param {number} top
@@ -177,15 +153,11 @@ async function modelHead(body, head, score, keptCredit, top) {
 }
 
 /**
- * Hot stats of a scored body plus its partial-cut candidates. Spans stay
- * empty unless the body is partially hot at or over threshold with tail
- * cuts on. Each candidate validates against its own isolated remainder.
  * @param {string} body
  * @param {ScoredPiece[]} scored
  * @param {Settings} settings
  * @param {number} keptCredit
- * @param {UdParse} [udParse] UD parser for head-remainder root checks and
- * tail-strand checks; required whenever either candidate kind exists.
+ * @param {UdParse} [udParse]
  * @returns {Promise<{ top: number, wordCount: number, hotCount: number, tails: Span[], heads: Span[] }>}
  */
 async function partialCuts(body, scored, settings, keptCredit, udParse) {

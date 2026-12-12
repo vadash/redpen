@@ -9,8 +9,6 @@
 import { CLOSING_QUOTES, OPENING_QUOTES } from '../core/markup.js'
 
 /**
- * `span` rebased by `offset`: a body-relative span in the coordinates of
- * the text the body was sliced from.
  * @param {Span} span
  * @param {number} offset
  * @returns {Span}
@@ -20,10 +18,6 @@ function offsetSpan(span, offset) {
 }
 
 /**
- * Span in remainder coordinates (a body with `[gapStart, gapEnd)` removed)
- * back in body coordinates, or null when the span straddles the gap joint
- * or starts before the gap ends, because either shape would swallow the
- * gap itself.
  * @param {Span} span
  * @param {number} gapStart
  * @param {number} gapEnd
@@ -56,10 +50,6 @@ function core(text, sentence) {
 }
 
 /**
- * Whether index `at` lies inside a sorted stop range (guarded or markup
- * tokens). Masked text blanks those ranges to spaces, so a whitespace
- * walk that ignores them steps into another lane's territory: one byte
- * into a blanked closing tag, or across a whole blanked quote.
  * @param {ReadonlyArray<readonly [number, number]>} stops
  * @param {number} at
  * @returns {boolean}
@@ -97,11 +87,6 @@ function extendLeft(text, at, stops) {
 }
 
 /**
- * Base range a whole-sentence cut removes: the full sentence when the
- * emphasis trimmed from both edges is balanced, otherwise the core
- * plus the one adjacent space on the unbalanced side. Lane-specific
- * additions build on this range: the model lane eats its space runs
- * around it, and the scorch lane takes the quote and trailing newline.
  * @param {string} text
  * @param {Sentence} sentence
  * @param {Core} inner
@@ -110,10 +95,6 @@ function extendLeft(text, at, stops) {
  */
 function coreSpan(text, sentence, inner, stops = []) {
   const balanced = inner.lead === inner.trail
-  // An edge marker balancing an unmatched marker inside the core
-  // belongs to this cut (`She *let out a breath.*`): eating the core
-  // alone would strand it. An edge marker with no interior partner
-  // closes an emphasis span over neighbouring sentences and stays.
   const interior = text.slice(inner.start, inner.end)
   /** @param {string} edge */
   const balancesInterior = (edge) =>

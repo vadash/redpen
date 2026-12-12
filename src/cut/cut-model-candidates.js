@@ -3,6 +3,7 @@
 // Hot-run vocabulary and the tail/head cut candidates the model
 // lane scores: clause-boundary spans at either end of a sentence.
 /** @typedef {import('../core/types.js').ScoredPiece} ScoredPiece */
+/** @typedef {import('../core/types.js').Span} Span */
 
 import { MIN_WORDS_KEPT } from '../core/text.js'
 
@@ -37,20 +38,9 @@ const CLAUSE_OPENERS = new Set([
   'whereas',
   'once',
 ])
-// `with` bare-opens a tight prepositional modifier (`a house with nobody
-// home`), not an independent clause, so it sits with the coordinators:
-// a tail starting at `with` needs clause punctuation before it.
 const COORDINATORS = new Set(['and', 'but', 'or', 'nor', 'so', 'yet', 'with'])
-// Temporal subordinators may open a head remainder only when the cut
-// passes the subordinator itself: keeping `as`/`while`/`when` leaves a
-// fragment, and dropping causal or conditional subordinators inverts
-// causality and conditions, so those never split.
 const TEMPORAL_SUBORDINATORS = new Set(['as', 'while', 'when', 'whenever'])
 const AS_CONTINUATIONS = new Set(['if', 'though', 'soon', 'long', 'to'])
-// First kept word of a head remainder must be able to open a sentence:
-// pronoun, determiner, preposition, subordinator, or adverb. A bare verb
-// continuation (`…, dropped to a low rasp.`) is a fragment, not a head cut.
-// `don` stands for the `don't` piece split (`don`/`'`/`t`).
 const HEAD_OPENERS = new Set([
   'he',
   'she',
@@ -142,7 +132,6 @@ const HEAD_OPENERS = new Set([
   'always',
 ])
 const UPPER_FIRST = /^\p{Lu}/u
-// Filler words may score cold inside an otherwise hot tail; content words may not.
 const TAIL_FILLER = new Set([
   'a',
   'an',
@@ -171,8 +160,6 @@ const hot = (piece) => piece.prob >= SPAN_FLOOR
 const wordPieces = (scored) => scored.filter((piece) => piece.word)
 
 /**
- * Whether a run reads hot: at least half its words are hot and every
- * word is hot or filler. Shared by tailOf and headOf.
  * @param {ScoredPiece[]} run
  * @returns {boolean}
  */
@@ -183,10 +170,6 @@ function isHotRun(run) {
   )
 }
 /**
- * Start of a clause-opener tail. A coordinator right before the opener
- * belongs to the tail too: cutting at `when` would strand `…, and.`
- * behind it, so the start walks back over the coordinator (and the
- * punctuation before it, when there is one).
  * @param {ScoredPiece[]} scored
  * @param {ScoredPiece[]} words
  * @param {number} w
@@ -202,9 +185,6 @@ function openerTailStart(scored, words, w, first) {
 }
 
 /**
- * Tail span starting at word index `w`, or null when the suffix after `w`
- * is not a hot run behind a clause boundary (punctuation, a clause
- * opener, or an opener right after punctuation).
  * @param {ScoredPiece[]} scored
  * @param {ScoredPiece[]} words
  * @param {number} w
@@ -245,16 +225,12 @@ function tailOf(scored, keptCredit = 0) {
 }
 
 /**
- * Every clause-boundary tail candidate, primary first. A hot word early
- * in a clean action clause can be context bleed from a slop tail; the
- * later clause splits here let `readsClean` judge the isolated prefix
- * instead of losing the whole sentence to the first hot index.
  * @param {ScoredPiece[]} scored
  * @returns {{ start: number, end: number }[]}
  */
 function tailCandidates(scored, keptCredit = 0) {
   const words = wordPieces(scored)
-  /** @type {{ start: number, end: number }[]} */
+  /** @type {Span[]} */
   const found = []
   /** @type {Set<number>} */
   const seen = new Set()
@@ -273,11 +249,6 @@ function tailCandidates(scored, keptCredit = 0) {
 }
 
 /**
- * Whether a clause-boundary mark lies between two adjacent word pieces in
- * the scored stream: the head scan walks bare words and would otherwise
- * jump over a comma into cold filler (`Heart hammering, the cold ...`
- * reaching `the` past `,`). Intra-word marks like the `'` in `didn't`
- * are not boundaries.
  * @param {ScoredPiece[]} scored
  * @param {Map<ScoredPiece, number>} atWord
  * @param {ScoredPiece} prev
@@ -290,9 +261,6 @@ function crossesClause(scored, atWord, prev, next) {
 }
 
 /**
- * Whether a kept first word can open the remainder sentence: a proper
- * noun, a pronoun/determiner/preposition/subordinator opener, or an
- * `-ly` adverb. A bare verb continuation is a fragment.
  * @param {ScoredPiece} piece
  * @returns {boolean}
  */
@@ -302,8 +270,6 @@ function opensSentence(piece) {
 }
 
 /**
- * Index of the last hot-or-filler word of the leading clause, stopping at
- * a clause boundary or the first cold content word.
  * @param {ScoredPiece[]} scored
  * @param {ScoredPiece[]} words
  * @param {Map<ScoredPiece, number>} atWord
@@ -321,9 +287,6 @@ function headEnd(scored, words, atWord) {
 }
 
 /**
- * Mirror of tailOf for a leading clause: hot-or-filler words from the
- * sentence start, cut at the clause punctuation that follows them. The
- * kept remainder still has to pass readsClean in modelSentence.
  * @param {ScoredPiece[]} scored
  * @returns {{ start: number, end: number } | null}
  */
@@ -347,11 +310,6 @@ function headOf(scored) {
 }
 
 /**
- * End offset of the head boundary after word `last`: past a temporal
- * subordinator when the following word can open the remainder, past
- * clause punctuation otherwise. -1 when neither boundary holds, and
- * always -1 before a non-temporal subordinator or coordinator, whose
- * remainder would be a dependent fragment.
  * @param {ScoredPiece[]} scored
  * @param {Map<ScoredPiece, number>} atWord
  * @param {ScoredPiece[]} words
@@ -375,13 +333,6 @@ function headBoundaryEnd(scored, atWord, words, last) {
 }
 
 /**
- * Every leading-clause head candidate, primary first: each clause
- * boundary whose leading words read hot and whose remainder can open a
- * sentence. Boundaries are clause punctuation or a bare temporal
- * subordinator cut past itself (`Her jaw clenched as she walked …`
- * keeps `She walked …`); non-temporal subordinators never split.
- * `modelHead` commits one only when the isolated remainder (or its
- * core after a tail strip) reads clean.
  * @param {ScoredPiece[]} scored
  * @returns {{ start: number, end: number }[]}
  */
@@ -391,7 +342,7 @@ function headCandidates(scored) {
   if (!first || !hot(first)) return []
   const atWord = new Map(scored.map((piece, index) => [piece, index]))
   const primary = headOf(scored)
-  /** @type {{ start: number, end: number }[]} */
+  /** @type {Span[]} */
   const found = primary ? [primary] : []
   /** @type {Set<number>} */
   const seen = new Set(found.map((span) => span.end))

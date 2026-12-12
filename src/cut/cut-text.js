@@ -3,6 +3,7 @@
 // Shared gap scanners for the cut lanes: quote/tag gap scanning,
 // guarded-overlap checks, and lowercase-after-quote lookups.
 /** @typedef {import('../core/types.js').Range} Range */
+/** @typedef {import('../core/types.js').GapOptions} GapOptions */
 
 import { CLOSING_QUOTES, openTagEnd } from '../core/markup.js'
 import { overlaps } from '../core/text.js'
@@ -18,9 +19,6 @@ const LOWERCASE_LETTER = /^\p{Ll}/u
  */
 function tagTokenEnd(text, from) {
   if (text[from] !== '<') return -1
-  // The markup scanner's attribute-aware end: a `>` inside a quoted
-  // attribute value does not close the tag. `openTagEnd` starts just
-  // after the tag name, so measure the name first.
   const name = TAG_NAME.exec(text.slice(from))
   if (!name) return -1
   const end = openTagEnd(text, from + name[0].length)
@@ -29,8 +27,6 @@ function tagTokenEnd(text, from) {
 }
 
 /**
- * Index of the closing quote at the end of `[start, end)`, skipping trailing
- * spaces, emphasis markers and HTML tags, or -1 when there is none.
  * @param {string} text
  * @param {number} start
  * @param {number} end
@@ -51,13 +47,6 @@ function trailingQuote(text, start, end) {
 }
 
 /**
- * Which optional characters count as gap.
- * @typedef {{ newline?: boolean, punctuation?: boolean, carriageReturn?: boolean }} GapOptions
- */
-/**
- * Whether `char` counts as gap only under an option: a line feed
- * under `newline`, a carriage return under `carriageReturn`, or a
- * clause separator punctuation under `punctuation`.
  * @param {string} char
  * @param {GapOptions} [gap]
  * @returns {boolean}
@@ -74,12 +63,6 @@ function optionalGapChar(
 }
 
 /**
- * Advance past spaces, emphasis markers and HTML tags starting at
- * `from`, reporting whether a space or tab occurred in the gap.
- * A line feed counts as gap only when `newline` holds, a carriage
- * return only when `carriageReturn` holds. Separator punctuation
- * (`, `;`, `:`) counts only when `punctuation` holds, for the
- * clause separators a head cut leaves behind.
  * @param {string} text
  * @param {number} from
  * @param {GapOptions} [gap]
@@ -113,14 +96,6 @@ function skipGap(text, from, gap = {}) {
 }
 
 /**
- * Index of the first lowercase letter at or after `from`, skipping
- * spaces, emphasis markers and HTML tags, or -1 when the next kept
- * character is anything else. `spaced` also requires a space or tab
- * somewhere in the gap; `newline` skips line feeds as well;
- * `carriageReturn` skips carriage returns; `punctuation` skips
- * separator punctuation (`, `;`, `:`) in the gap. A letter inside
- * one of `ranges` is removed text, not kept text, so it never
- * counts.
  * @param {string} text
  * @param {number} from
  * @param {{ spaced?: boolean, newline?: boolean, punctuation?: boolean, carriageReturn?: boolean, ranges?: Range[] }} [options]
@@ -144,8 +119,6 @@ function lowercaseAfter(
 }
 
 /**
- * Whether any of `ranges` overlaps a guarded range (markup, quotes, or
- * protected spans a decision must never touch).
  * @param {Range[]} ranges
  * @param {ReadonlyArray<readonly [number, number]>} guarded
  * @returns {boolean}

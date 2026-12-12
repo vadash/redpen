@@ -3,6 +3,7 @@
 // Sentence-window infrastructure and seam-local line tidy: cleanup
 // only ever rewrites inside the windows around a collapse point, so
 // untouched sentences stay byte-identical.
+/** @typedef {import('../core/types.js').TextPart} TextPart */
 
 const LEADING_BLANK = /^[ \t\n]+/u
 const TRAILING_BLANK = /[ \t\n]+$/u
@@ -13,9 +14,6 @@ const CLOSING_QUOTE_CHARS = new Set(['”', '’', '»', '"'])
 const QUOTES_AND_BLANKS = /^[”’»" \t]*$/u
 
 /**
- * Whether `at` ends a sentence inside `[0, end]`: a newline, or a
- * sentence terminator followed (past closing quotes) by whitespace
- * or the range end.
  * @param {string} text
  * @param {number} end
  * @param {number} at
@@ -30,13 +28,6 @@ function isSentenceBoundary(text, end, at) {
 }
 
 /**
- * Bounds of the sentence holding `point` inside `[start, end]`: the
- * previous terminator (kept as left context) through the next one,
- * either bound falling back to the range edge. A terminator only
- * bounds when what follows it (past closing quotes) is whitespace
- * or the range end, so a spaced or decimal dot inside the sentence
- * never splits the seam's window. Cleanup only ever rewrites
- * inside these windows, so untouched sentences stay byte-identical.
  * @param {string} text
  * @param {number} start
  * @param {number} end
@@ -56,13 +47,6 @@ function sentenceWindow(text, start, end, point) {
 }
 
 /**
- * Left edge of `point`'s sentence window: the previous boundary
- * terminator (kept as left context), extended over the sentence
- * before it when the seam lands right after that sentence (only
- * closing quotes and blanks between its end and the point) — such
- * a seam joins the two sentences, and artifacts like the spaced
- * dot in `"hello ."` sit left of it inside the joined sentence.
- * Falls back to `start` when no boundary precedes the point.
  * @param {string} text
  * @param {number} start
  * @param {number} end
@@ -90,7 +74,6 @@ function windowStart(text, start, end, point) {
 }
 
 /**
- * Merged sentence windows around every collapse point in `[start, end]`.
  * @param {string} text
  * @param {number} start
  * @param {number} end
@@ -114,7 +97,6 @@ function mergedWindows(text, start, end, points) {
 }
 
 /**
- * Remap indexes through ordered parts covering the whole input.
  * @param {{ from: number, to: number, out: string }[]} parts
  * @param {number[]} points
  * @returns {number[]}
@@ -136,16 +118,12 @@ function remapPoints(parts, points) {
 }
 
 /**
- * Line-end and blank-run cleanup, seam-local: only lines a collapse
- * point touches lose trailing blanks, only blank runs holding a point
- * collapse, and leading/trailing whitespace trims only when a point
- * lands in it. Untouched text stays byte-identical.
  * @param {string} text
  * @param {number[]} [cutPoints]
  * @returns {{ text: string, cuts: number[] }}
  */
 function tidy(text, cutPoints = []) {
-  /** @type {{ from: number, to: number, out: string }[]} */
+  /** @type {TextPart[]} */
   const lineParts = []
   let lineStart = 0
   const lines = text.split('\n')
@@ -164,7 +142,7 @@ function tidy(text, cutPoints = []) {
   const trimLead = lead > 0 && midPoints.some((point) => point <= lead)
   const trimTrail = trail > 0 && midPoints.some((point) => point >= mid.length - trail)
   const keptEnd = trimTrail ? mid.length - trail : mid.length
-  /** @type {{ from: number, to: number, out: string }[]} */
+  /** @type {TextPart[]} */
   const parts = []
   let cur = 0
   if (trimLead) {

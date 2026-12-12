@@ -4,13 +4,11 @@
 // (attributions, heads, scorch heads) and the slice-text opener the
 // remainder preview capitalises through the same primitives.
 /** @typedef {import('../core/types.js').Range} Range */
+/** @typedef {import('../core/types.js').Removal} Removal */
 
 import { lowercaseAfter, trailingQuote } from './cut-text.js'
 
 /**
- * Index of original position `at` in the text with `dropped` removed.
- * Removal keeps markup bytes inside a range, so only dropped ranges
- * ending at or before `at` shift it.
  * @param {Range[]} dropped
  * @param {number} at
  * @returns {number}
@@ -22,23 +20,17 @@ function shiftedIndex(dropped, at) {
 }
 
 /**
- * `out` with the letter at `at` uppercased when the uppercase is 1:1.
  * @param {string} out
  * @param {number} at
  * @returns {string}
  */
 function uppercaseAt(out, at) {
   const upper = (out[at] ?? '').toUpperCase()
-  // Some letters uppercase to more than one character (ß -> SS, ﬁ -> FI).
-  // Splicing that in would grow `out` by a character and shift every later
-  // offset, breaking the coordinate invariant the span mapping relies on,
-  // so only a 1:1 uppercase is applied and the letter keeps its casing.
   if (upper.length !== 1) return out
   return out.slice(0, at) + upper + out.slice(at + 1)
 }
 
 /**
- * `out` with the letter at original index `letterAt` uppercased. Removal keeps markup bytes inside a range, so only the dropped ranges before the letter shift its index in `out`.
  * @param {string} out
  * @param {Range[]} dropped
  * @param {number} letterAt
@@ -49,9 +41,8 @@ function uppercaseShifted(out, dropped, letterAt) {
 }
 
 /**
- * Uppercase the orphaned lowercase letter each removed range leaves behind, as found by `letterOf`.
  * @param {Range[]} ranges
- * @param {{ text: string, dropped: Range[] }} removal
+ * @param {Removal} removal
  * @param {(start: number, end: number) => number} letterOf
  * @returns {string}
  */
@@ -64,7 +55,6 @@ function capitalise(ranges, removal, letterOf) {
   return out
 }
 
-/** Words that continue a kept clause after a removed quote, never open one. */
 const CONTINUATION_WORDS = new Set([
   'and',
   'but',
@@ -83,9 +73,6 @@ const CONTINUATION_WORDS = new Set([
 ])
 
 /**
- * Whether the bare lowercase word `bare` continues a kept clause after
- * a removed quote (a continuation word or a `-ly` adverb), so it never
- * opens a sentence.
  * @param {string} bare
  * @returns {boolean}
  */
@@ -98,11 +85,6 @@ const WORD_LETTERS = /^\p{L}+/u
 const LOWERCASE_LETTER = /\p{Ll}/u
 
 /**
- * Whether the removed range at `at` opened a sentence (or a HUD label
- * row): walking back over spaces, emphasis, opening quotes, and tags
- * reaches the string start, a sentence terminator, or a label colon.
- * A mid-sentence quote (`She whispered, "...," and bolted.`) reaches a
- * comma instead, and its following word continues the kept clause.
  * @param {string} text
  * @param {number} at
  * @returns {boolean}
@@ -141,16 +123,13 @@ function quoteOpensSentence(text, at) {
 }
 
 /**
- * A removed quote can orphan its lowercase attribution (`"..." she`): capitalise that letter so the kept sentence still reads as a sentence. Emphasis markers and HTML tags may sit between the quote and the attribution, but a space or tab in the gap is still required.
  * @param {string} text
  * @param {Range[]} ranges
- * @param {{ text: string, dropped: Range[] }} removal
+ * @param {Removal} removal
  * @returns {string}
  */
 function capitaliseAttributions(text, ranges, removal) {
   return capitalise(ranges, removal, (start, end) => {
-    // A conjunction or adverb after the quote continues the kept clause
-    // (`She whispered, and bolted.`), never a new sentence opener.
     const quote = trailingQuote(text, start, end)
     if (quote < 0 || !quoteOpensSentence(text, start)) return -1
     const letter = lowercaseAfter(text, quote + 1, { spaced: true, ranges })
@@ -161,23 +140,18 @@ function capitaliseAttributions(text, ranges, removal) {
 }
 
 /**
- * A head cut removes the capitalised opener of its clause, so capitalise the lowercase letter that now starts the kept sentence.
  * @param {string} text
  * @param {Range[]} heads
  * @param {Range[]} ranges
- * @param {{ text: string, dropped: Range[] }} removal
+ * @param {Removal} removal
  * @returns {string}
  */
 function capitaliseHeads(text, heads, ranges, removal) {
   return capitalise(heads, removal, (start, end) =>
-    // A head cut after a quote (`"Wait," her jaw clenched, she walked.`)
-    // leaves a continuation of the opening sentence, not a new one:
-    // capitalising it would fake a sentence break at the seam.
     isSentenceOpening(text, start) ? lowercaseAfter(text, end, { newline: true, ranges }) : -1,
   )
 }
 
-/** Inline formatting tags a sentence opening may sit inside (`"<em>…`). */
 const INLINE_FORMATTING_TAGS = new Set([
   'a',
   'b',
@@ -194,11 +168,6 @@ const INLINE_FORMATTING_TAGS = new Set([
 const INLINE_TAG_NAME = /^<\/?([a-z][\w-]*)/iu
 
 /**
- * Whether `start` opens a sentence or quote: only start-of-string,
- * whitespace, emphasis, an opening quote, or inline formatting tags
- * precede it, ending at a sentence terminator, a line break, or the
- * string start. Other tags never qualify: HUD content after
- * `<sola_hud>` keeps its casing.
  * @param {string} text
  * @param {number} start
  * @returns {boolean}
@@ -244,13 +213,9 @@ function isSentenceOpening(text, start) {
 }
 
 /**
- * A scorch cut at a sentence or quote opening can orphan its lowercase
- * opener (`"No no no, you…"` keeps `"you…"` after cleanup strips the
- * comma): capitalise that letter, as in `capitaliseHeads`.
- * Mid-sentence cuts never qualify.
  * @param {string} text
  * @param {Range[]} ranges
- * @param {{ text: string, dropped: Range[] }} removal
+ * @param {Removal} removal
  * @returns {string}
  */
 function capitaliseScorchHeads(text, ranges, removal) {
@@ -267,11 +232,6 @@ function capitaliseScorchHeads(text, ranges, removal) {
 }
 
 /**
- * Capitalise a survivor slice's opening letter: skip spaces, emphasis
- * markers and opening quotes, then uppercase the first lowercase letter
- * when the uppercase is 1:1. With `attribution`, a word that continues
- * the kept clause stays lowercase. Slice text has markup stripped
- * already, so its coordinates are the slice's own.
  * @param {string} text
  * @param {{ attribution?: boolean }} [options]
  * @returns {string}

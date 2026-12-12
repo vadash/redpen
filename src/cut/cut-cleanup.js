@@ -5,6 +5,8 @@
 // `scrubFragmentText`/`parityClosingQuotes`.
 /** @typedef {import('../core/types.js').Range} Range */
 /** @typedef {import('../core/types.js').ReadonlyRange} ReadonlyRange */
+/** @typedef {import('../core/types.js').TextPart} TextPart */
+/** @typedef {import('../core/types.js').MarkerRun} MarkerRun */
 
 import { LANES, parseMarkup, pruneEmptyTagsMapped } from '../core/markup.js'
 import { quoteRanges } from '../core/markup-labels.js'
@@ -23,8 +25,6 @@ const TRAILING_COMMA_SEMICOLON = /[,;]+$/u
 const TRAILING_QUOTED_COMMA = /[,;]+([”’»"])$/u
 const SPACE_OR_MARKER = /[\s*_]/u
 const SENTENCE_START = /[\p{Lu}\d“"«'‘’.\-—–[(…]/u
-// The space allowance covers a seam-joined pair (`hand, <cut>okay.</cut>"`
-// leaves `hand, "`): the comma and its quote sit apart until spacing cleanup.
 const FRAGMENT_TRAILING_QUOTED_COMMA = /[,;]+[ \t]*([”’»"])([ \t\n]*)$/u
 const OPEN_PREV = /[\s([{"'“«\-—–]/u
 const CLOSE_NEXT = /[\s.,;:!?…)}\]"”»]/u
@@ -36,25 +36,16 @@ const DOUBLE_SPACE_AFTER = /(?<=\S)[ \t]{2,}/gu
  * @returns {string}
  */
 function stripEmptyQuotes(value) {
-  return (
-    value
-      // A spaced pair is a closing quote next to an opening one
-      // (`"I'm fine," "Wait …` after a cut), not an empty quote.
-      .replace(/""/gu, '')
-      .replace(/“[ \t]*”/gu, '')
-      .replace(/«[ \t]*»/gu, '')
-  )
+  return value
+    .replace(/""/gu, '')
+    .replace(/“[ \t]*”/gu, '')
+    .replace(/«[ \t]*»/gu, '')
 }
 
 /**
- * Spaces before a closing straight quote: smart closers always collapse
- * (unless `smartClosers` is off, for the slice scrub that strips empty
- * quotes first); a straight quote collapses only when its index,
- * offset by `start`, is in `closingStraight`, so an opening ` "`
- * keeps its separating space.
  * @param {string} fragment
- * @param {ReadonlySet<number>} closingStraight Indexes of straight closing quotes, in `fragment` coordinates plus `start`.
- * @param {number} [start] Absolute offset of `fragment` in the paired text.
+ * @param {ReadonlySet<number>} closingStraight
+ * @param {number} [start]
  * @param {boolean} [smartClosers]
  * @returns {string}
  */
@@ -72,8 +63,6 @@ function closeQuoteSpaces(fragment, closingStraight, start = 0, smartClosers = t
 }
 
 /**
- * Indexes of straight closing quotes paired over slice text alone: an
- * odd-positioned quote is an opener and keeps its separating space.
  * @param {string} text
  * @returns {Set<number>}
  */
@@ -90,15 +79,9 @@ function parityClosingQuotes(text) {
 }
 
 /**
- * Seam spacing of one fragment: close straight quotes, strip empty
- * quotes and opening-quote punctuation, then collapse comma runs and
- * spaced punctuation. Live fragments collapse double spaces and
- * trailing blanks before line feeds; slice text, already whitespace-
- * collapsed with empty quotes stripped before smart closers collapse,
- * passes both off.
  * @param {string} fragment
- * @param {ReadonlySet<number>} closingStraight Straight closing quote indexes, offset by `start`.
- * @param {number} [start] Absolute offset of `fragment` in the paired text.
+ * @param {ReadonlySet<number>} closingStraight
+ * @param {number} [start]
  * @param {{ collapseSpaces?: boolean, smartClosersFirst?: boolean }} [options]
  * @returns {string}
  */
@@ -110,28 +93,19 @@ function scrubFragmentText(
 ) {
   let out = stripEmptyQuotes(closeQuoteSpaces(fragment, closingStraight, start, smartClosersFirst))
   if (!smartClosersFirst) out = out.replace(/[ \t]+([”’»])/gu, '$1')
-  // A deletion at a quote's start can leave `", ` behind. A dot before
-  // a digit is a decimal (`".50 caliber"`), never that orphan.
   out = out.replace(/(^|\s)(["“«])\s*(?:[,;:]+|\.(?![\d.]))\s*/gu, '$1$2')
-  // Scrubbing a quote down to its punctuation can empty it (`"."` -> `""`).
   out = stripEmptyQuotes(out)
   if (collapseSpaces) out = out.replace(/[ \t]{2,}/gu, ' ')
   out = out
     .replace(/,(\s*,)+/gu, ',')
     .replace(/[ \t]+([,.;:!?…])/gu, '$1')
     .replace(/([,;:])\s*([.!?])/gu, '$2')
-    // A trimmed clause after a quote can leave `,".` behind.
     .replace(/,([”’»"])\s*([.!?])/gu, '$1$2')
   if (collapseSpaces) out = out.replace(/[ \t]+\n/gu, '\n')
   return out
 }
 
 /**
- * Safe spacing inside opaque content: a cut there can leave double
- * spaces and spaced punctuation (`she assumed  from`, `standing, , x`).
- * Callers pass only non-token ranges (tags, raw blocks, and unclosed
- * regions stay verbatim), and the collapse never touches indentation
- * at a line start.
  * @param {string} fragment
  * @returns {string}
  */
@@ -143,9 +117,6 @@ function opaqueScrub(fragment) {
 }
 
 /**
- * Indexes of straight closing quotes, paired on token-masked text so a
- * quote inside a tag attribute, comment, or raw block cannot flip quote
- * parity for the whole reply.
  * @param {string} text
  * @param {ReadonlyArray<ReadonlyRange>} tokenRanges
  * @returns {Set<number>}
@@ -155,8 +126,6 @@ function closingStraightOf(text, tokenRanges) {
 }
 
 /**
- * First index at or after `from` past skip ranges, whitespace, and
- * emphasis markers, or the text end when nothing follows.
  * @param {string} text
  * @param {ReadonlyArray<ReadonlyRange>} skip
  * @param {number} from
@@ -185,20 +154,17 @@ function pastSkip(text, skip, from) {
 }
 
 /**
- * Parts covering `[from, to]`: rendered sentence windows around the
- * collapse points inside, verbatim everywhere else, so untouched
- * sentences keep their bytes (spacing, quotes, comma placement).
  * @param {string} text
  * @param {number} from
  * @param {number} to
  * @param {number[]} cutPoints
  * @param {(fragment: string, start: number, end: number) => string} render
- * @returns {{ from: number, to: number, out: string }[]}
+ * @returns {TextPart[]}
  */
 function windowParts(text, from, to, cutPoints, render) {
   const windows = mergedWindows(text, from, to, cutPoints)
   if (windows.length === 0) return [{ from, to, out: text.slice(from, to) }]
-  /** @type {{ from: number, to: number, out: string }[]} */
+  /** @type {TextPart[]} */
   const out = []
   let cur = from
   for (const [winFrom, winTo] of windows) {
@@ -217,22 +183,16 @@ function windowParts(text, from, to, cutPoints, render) {
 /**
  * @param {string} text
  * @param {string | string[]} [opaqueTags]
- * @param {boolean} [scorchOpaque] Scrub opaque spacing only when the scorch lane may cut inside opaque tags; otherwise HUD text stays verbatim.
- * @param {number[]} [cutPoints] Collapse points to remap into cleaned coordinates.
+ * @param {boolean} [scorchOpaque]
+ * @param {number[]} [cutPoints]
  * @returns {{ text: string, cuts: number[] }}
  */
 function clean(text, opaqueTags = [], scorchOpaque = false, cutPoints = []) {
   const lane = parseMarkup(text, { opaqueTags }).lane(LANES.model)
   const skip = lane.skipRanges
-  // Token ranges stay verbatim: scrubbing them would rewrite nested markup and raw blocks inside an opaque element.
   const opaque = scorchOpaque ? subtractRanges(lane.opaqueRanges, lane.tokenRanges) : []
   const closingStraight = closingStraightOf(text, lane.tokenRanges)
   /**
-   * Whether the text at `from` (a fragment end, just before a skip
-   * range) resumes with a new sentence: past the skip it reaches a
-   * capital, a digit, an opening quote, or the end of the text. A
-   * lowercase letter is an attribution continuing the quote, so its
-   * comma stays.
    * @param {number} from
    * @returns {boolean}
    */
@@ -241,18 +201,12 @@ function clean(text, opaqueTags = [], scorchOpaque = false, cutPoints = []) {
     return at >= text.length || SENTENCE_START.test(text[at])
   }
   /**
-   * Whether nothing but skip ranges, whitespace, and emphasis markers
-   * follows `from`: a quoted comma there ends the reply, so it is
-   * orphaned even when the cut seam landed in an earlier fragment.
    * @param {number} from
    * @returns {boolean}
    */
   const nothingAfter = (from) => pastSkip(text, skip, from) >= text.length
   /** @type {(fragment: string, start: number, end: number) => string} */
   const scrub = (fragment, start, end) => {
-    // A cut seam between a quoted comma and what follows: the collapse
-    // point lands in that gap. Normal dialogue (`"Stop it," Alice
-    // snapped.`) has no seam there, so its comma stays.
     /** @type {(from: number, to: number) => boolean} */
     const atCut = (from, to) => cutPoints.some((point) => point > from && point <= to)
     const rawTrailing = FRAGMENT_TRAILING_QUOTED_COMMA.exec(fragment)
@@ -266,16 +220,9 @@ function clean(text, opaqueTags = [], scorchOpaque = false, cutPoints = []) {
     if (start === 0) out = out.replace(LEADING_BLANK, '').replace(LEADING_PUNCTUATION, '')
     if (end === text.length) {
       out = out.replace(TRAILING_BLANK, '')
-      // Terminal orphaned comma inside the closing quote (`"I'm fine,"`):
-      // the narration it joined was cut at that seam, leaving nothing
-      // after the quote.
       if (orphanAtEnd) out = out.replace(TRAILING_QUOTED_COMMA, '$1')
       out = out.replace(TRAILING_COMMA_SEMICOLON, '').replace(TRAILING_BLANK, '')
     }
-    // A quoted comma at a fragment end (just before a tag) is orphaned
-    // the same way when a cut seam sits there, nothing follows at all,
-    // and what follows the tag starts a sentence
-    // (`<em>"I'm fine,"</em>` at the reply end).
     if (end < text.length && (orphanAtEnd || nothingAfter(end)) && nextIsSentence(end)) {
       const trailing = FRAGMENT_TRAILING_QUOTED_COMMA.exec(out)
       if (trailing) out = out.slice(0, trailing.index) + trailing[1] + trailing[2]
@@ -283,13 +230,9 @@ function clean(text, opaqueTags = [], scorchOpaque = false, cutPoints = []) {
     return out
   }
   /**
-   * Scrub parts for one narration fragment, plus the reply-tail rule:
-   * a quoted comma at a fragment end with nothing after it is an
-   * orphan when any seam exists in the reply, even in an earlier
-   * fragment (`<em>"I'm fine,"</em>` at the end).
    * @param {number} from
    * @param {number} to
-   * @returns {{ from: number, to: number, out: string }[]}
+   * @returns {TextPart[]}
    */
   const scrubFragment = (from, to) => {
     const list = windowParts(text, from, to, cutPoints, scrub)
@@ -301,7 +244,7 @@ function clean(text, opaqueTags = [], scorchOpaque = false, cutPoints = []) {
     return list
   }
 
-  /** @type {{ from: number, to: number, out: string }[]} */
+  /** @type {TextPart[]} */
   const parts = []
   let at = 0
   for (const [start, end] of skip) {
@@ -337,34 +280,15 @@ function clean(text, opaqueTags = [], scorchOpaque = false, cutPoints = []) {
 }
 
 /**
- * Remove emphasis markers (`*`/`_`) a cut orphaned: a run with no
- * partner in the remnant, sitting at a clause or sentence boundary
- * (`She *let out a breath.*` cut whole leaves the closer behind, and
- * the segmenter hands it to the next sentence). Paired markers —
- * including spans over several sentences — survive, as do lone
- * asterisks in ordinary prose (`2 * 3`, a footnote `word*`): only
- * boundary-adjacent orphans go. Tags and raw ranges are masked out
- * of the scan so an attribute marker cannot pair or orphan.
  * @param {string} text
  * @param {string | string[]} [opaqueTags]
- * @param {number[]} [cutPoints] Collapse points in `text` coordinates;
- * only orphans inside a seam's sentence window drop, and the trailing
- * double-space collapse stays inside those windows.
+ * @param {number[]} [cutPoints]
  * @returns {string}
  */
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: one marker scan; splitting it scatters the pairing state
 function stripOrphanEmphasis(text, opaqueTags = [], cutPoints = []) {
   if (cutPoints.length === 0) return text
   const masked = blankRanges(text, parseMarkup(text, { opaqueTags }).lane(LANES.model).tokenRanges)
-  /**
-   * @typedef {Object} MarkerRun
-   * @property {number} start
-   * @property {number} end
-   * @property {string} marker
-   * @property {boolean} canOpen
-   * @property {boolean} canClose
-   * @property {string} before Last non-whitespace char before the run, or ''.
-   */
   /** @type {MarkerRun[]} */
   const runs = []
   for (let at = 0; at < masked.length; at++) {
@@ -389,10 +313,6 @@ function stripOrphanEmphasis(text, opaqueTags = [], cutPoints = []) {
       (ANY_WHITESPACE.test(prev) &&
         SENTENCE_PUNCT.test(before) &&
         (next === '' || ANY_WHITESPACE.test(next)))
-    // A run followed by whitespace at a clause or sentence boundary can
-    // never open emphasis: a head cut left it behind (`**Heart …,** she
-    // walked` leaves `**** she walked`). Single `*` runs stay out so
-    // list bullets (`* item`) survive; `_` has no bullet meaning.
     const stray =
       (marker === '_' || end - at >= 2) &&
       (before === '' || CLAUSE_PUNCT.test(before)) &&
@@ -434,12 +354,6 @@ function stripOrphanEmphasis(text, opaqueTags = [], cutPoints = []) {
 }
 
 /**
- * The one cleanup order every cut remnant passes through: prune the
- * tags the cuts emptied, scrub quotes and spacing, prune again in
- * case scrubbing emptied a tag, then tidy line ends. Both lanes feed
- * this sequence once, so neither lane leaves its own spacing behind.
- * `cutPoints` are collapse points in `text` coordinates; each pass
- * remaps them, so pre-existing empty tags outside the cuts survive.
  * @param {string} text
  * @param {string | string[]} opaqueTags
  * @param {boolean} scorchOpaque

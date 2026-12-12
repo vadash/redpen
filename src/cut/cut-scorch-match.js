@@ -30,17 +30,10 @@ import {
   tierLemmaSets,
 } from './cut-scorch-gates.js'
 
-// Scorch matching: listed-word, lemma, and structural matches assembled
-// into the per-reply context the guard verdicts decide on.
-/**
- * @typedef {{ tier: 'custom' | 'first' | 'repeat', pack: string }} TierInfo
- * @typedef {{ regexByEntry: Map<string, TierInfo>, plainByNormalized: Map<string, TierInfo>, authoredPatterns: Set<string>, customLemmas: Set<string>, firstLemmaPack: Map<string, string>, repeatLemmaPack: Map<string, string> }} TierLookup
- */
+/** @typedef {import('../core/types.js').TierInfo} TierInfo */
+/** @typedef {import('../core/types.js').TierLookup} TierLookup */
 
 /**
- * Parse only sentences that can decide: wordless sentences carry no tags,
- * lemmas, or structural spans, and with no lemma/structural matches in
- * play only sentences holding a regex match decide at all.
  * @param {Sentence[]} allSentences
  * @param {Piece[]} found
  * @param {ReadonlySet<string>} unionLemmas
@@ -58,7 +51,6 @@ function decidingRanges(allSentences, found, unionLemmas, needStructural, matche
 }
 
 /**
- * Lemma and structural candidates join the word/regex matches in place.
  * @param {ReadonlyArray<ReadonlyRange>} labels
  * @param {Match[]} matches
  * @param {ReadonlyArray<{ start: number, end: number, lemma: string }>} tagged
@@ -97,14 +89,9 @@ function addCandidateMatches(
 }
 
 /**
- * One batched UD parse for deciding sentences holding a kept match.
- * Sentences without a match never parse, and with no match anywhere the
- * parser stays optional. A match in a deciding sentence with no parser
- * is fatal: silently skipping the arc guard would leave broken remnants.
- * Token offsets rebase from slice text to full-text offsets.
  * @param {Sentence[]} allSentences
- * @param {Sentence[]} ranges Deciding sentences.
- * @param {Match[]} kept Kept matches.
+ * @param {Sentence[]} ranges
+ * @param {Match[]} kept
  * @param {string} masked
  * @param {UdParse} [udParse]
  * @returns {Promise<UdToken[][]>}
@@ -137,11 +124,6 @@ async function udForSentences(allSentences, ranges, kept, masked, udParse) {
 }
 
 /**
- * Repeat-gate resolution once the current reply's hits are known:
- * appended lemma/structural candidates annotate and take the ignore
- * check (`initialMatches` hits already did), needed gate identities
- * collect from this reply (word hits also alias their tagged lemma),
- * priors scan only for those, and `repeatFrom` lands on survivors.
  * @param {Match[]} matches
  * @param {number} candidatesAt
  * @param {ReadonlyArray<{ start: number, end: number, lemma?: string }>} tagged
@@ -205,8 +187,8 @@ async function resolveGate(
 /**
  * @param {string} text
  * @param {Settings} settings
- * @param {string[]} [priors] Previous replies' texts, source-selected and windowed by the caller; absent means repeat-gated entries never fire.
- * @param {UdParse} [udParse] UD parser for deciding sentences holding a match; required then, never called otherwise.
+ * @param {string[]} [priors]
+ * @param {UdParse} [udParse]
  * @returns {Promise<ScorchContext | null>}
  */
 async function scorchContext(text, settings, priors, udParse) {
@@ -248,10 +230,6 @@ async function scorchContext(text, settings, priors, udParse) {
     lookup,
     ignored,
   )
-  // Structural trope patterns are built-ins like WORD_PATTERNS, so they
-  // follow the structural pack settings; the piece tags guard every partial cut below.
-  // Lemmas, structural spans, and tags share one wink parse per
-  // sentence through the sentence cache.
   if (unionLemmas.size === 0 && !needStructural && matches.length === 0) return null
   const allSentences = sentences(masked)
   const ranges = decidingRanges(allSentences, found, unionLemmas, needStructural, matches)

@@ -35,6 +35,43 @@
 /** @typedef {{ base: 'model' | 'scorch', blankStatuses: boolean, adjacentQuoteBreaks: boolean, guardQuotes: boolean, guardStatuses: boolean, labels: boolean, narration: boolean }} LanePolicy */
 /** @typedef {{ masked: string, narration: string, statuses: ReadonlyArray<readonly [number, number]>, quotes: ReadonlyArray<readonly [number, number]>, labels: ReadonlyArray<readonly [number, number]>, cappedRanges: ReadonlyArray<readonly [number, number]>, guarded: ReadonlyArray<readonly [number, number]>, tokenRanges: ReadonlyArray<readonly [number, number]>, opaqueRanges: ReadonlyArray<readonly [number, number]>, skipRanges: ReadonlyArray<readonly [number, number]> }} Lane */
 /** @typedef {{ text: string, dropped: Range[] }} Removal */
+/**
+ * @typedef {{ from: number, to: number, out: string }
+ * } TextPart
+ */
+/**
+ * @typedef {{ kind: 'sentence', score: number }
+ *   | { kind: 'tail' | 'head', score: number, start: number, end: number }
+ *   | { kind: 'both', score: number, head: { start: number, end: number }, tail: { start: number, end: number } }} SentenceDecision
+ */
+/**
+ * @typedef {{ tier: 'custom' | 'first' | 'repeat', pack: string }
+ * } TierInfo
+ */
+/**
+ * @typedef {{ regexByEntry: Map<string, TierInfo>, plainByNormalized: Map<string, TierInfo>, authoredPatterns: Set<string>, customLemmas: Set<string>, firstLemmaPack: Map<string, string>, repeatLemmaPack: Map<string, string> }
+ * } TierLookup
+ */
+/**
+ * @typedef {{ counts: Remnant, commaTrim: boolean, below: boolean, dangling: boolean, falls: boolean, remainderFails: boolean, whole: boolean }
+ * } PartialVerdict
+ */
+/**
+ * @typedef {{ start: number, end: number, marker: string, canOpen: boolean, canClose: boolean, before: string }
+ * } MarkerRun
+ */
+/**
+ * @typedef {{ origStart: number, interStart: number, interEnd: number }
+ * } KeptSegment
+ */
+/**
+ * @typedef {{ newline?: boolean, punctuation?: boolean, carriageReturn?: boolean }
+ * } GapOptions
+ */
+/**
+ * @typedef {{ code?: string }
+ * } CodedError
+ */
 /** @typedef {{ lane: (policy: LanePolicy) => Lane }} ParsedMarkup */
 /** @typedef {{ opaqueTags?: string | string[], scorchOpaque?: boolean, cuts?: number[] }} MarkupOptions */
 /** @typedef {{ model: LanePolicy, scorch: LanePolicy, tic: LanePolicy }} Lanes */

@@ -3,19 +3,18 @@
 import { pieces } from '../core/text.js'
 import { loadUdParser } from '../scorch/ud.js'
 
+/**
+ * @typedef {{ ids: number[], owner: number[] }
+ * } TokenRow
+ */
+
 const MAX_TOKENS = 128
-// Vendored directory name under `3rdparty/`; q8 copy of upstream `dempfi/redpen-slop-11m`.
-// A single segment keeps transformers.js treating it as a model id resolved
-// against `env.localModelPath` (see `loadScorer`).
 const MODEL = 'redpen-slop-11m-q8'
 const WINDOWS_DRIVE_PREFIX = /^\/([A-Za-z]:)/u
 
 const WINDOW_OVERLAP = 16
 
 /**
- * One window of token ids from piece `start`, filling up to `capacity`
- * subwords between the boundary tokens. A piece longer than the room
- * left contributes its first subwords and closes the window.
  * @param {number[][]} subs
  * @param {number} start
  * @param {number} capacity
@@ -29,8 +28,6 @@ function windowSlice(subs, start, capacity, cls, sep) {
   let end = start
   while (end < subs.length) {
     const sub = subs[end]
-    // Zero-token pieces (emoji etc.) encode to nothing: skip forward
-    // instead of closing an empty window that respawns overlapping rows.
     if (sub.length === 0) {
       end++
       continue
@@ -50,9 +47,6 @@ function windowSlice(subs, start, capacity, cls, sep) {
   return { ids, owner, end }
 }
 /**
- * Token rows for one text. Sentences past `MAX_TOKENS` split into sliding
- * windows with a 16-piece overlap so their tails still score; the caller
- * merges per-piece probabilities with `Math.max` across windows.
  * @param {{ encode: (text: string, options?: object) => number[] }} tokenizer
  * @param {number} cls
  * @param {number} sep
@@ -64,7 +58,7 @@ function windowRows(tokenizer, cls, sep, text) {
   const found = pieces(text)
   const subs = found.map((piece) => tokenizer.encode(piece.text, { add_special_tokens: false }))
   const capacity = MAX_TOKENS - 2
-  /** @type {{ ids: number[], owner: number[] }[]} */
+  /** @type {TokenRow[]} */
   const rows = []
   let start = 0
   while (start < found.length) {
@@ -93,10 +87,6 @@ function accumulateProbs(probs, owner, logits, base) {
 }
 
 /**
- * Network calls over length-bucketed chunks: rows sorted by length, each
- * chunk padded only to its own longest row (`pad` ids with a zero mask),
- * logits sliced back per row. One reply-wide pad would stretch every
- * short sentence to the longest window's length.
  * @param {(input: object) => Promise<{ logits: { data: ArrayLike<number> } }>} network
  * @param {(values: BigInt64Array, shape: number[]) => object} tensor
  * @param {{ encode: (text: string, options?: object) => number[], pad_token_id?: number }} tokenizer
@@ -143,16 +133,7 @@ async function batchRows(network, tensor, tokenizer, cls, sep, texts) {
   )
 }
 
-/**
- * `3rdparty/` root transformers.js resolves `MODEL` against: a file-system
- * path under Node (`file:` URLs are not readable by its file loader), or the
- * URL path in the browser (extension files are served next to `index.js`).
- * The path, not the full URL: its metadata probe treats an http(s) local
- * path as a remote URL, skips the local check, and reports every file
- * missing — the tokenizer file list then comes back empty and
- * `AutoTokenizer` dies reading `tokenizer_class`.
- * @returns {string}
- */
+/** @returns {string} */
 function localModelPath() {
   const root = new URL('../../3rdparty/', import.meta.url)
   if (root.protocol !== 'file:') return root.pathname
@@ -164,20 +145,11 @@ function localModelPath() {
  * @param {{ onProgress?: import('@huggingface/transformers').ProgressCallback }} [options]
  */
 export async function loadScorer(transformers, { onProgress } = {}) {
-  // Vendored weights only: local models are off by default in browsers, and
-  // remote fallback would silently re-download from Hugging Face on a miss.
   transformers.env.allowLocalModels = true
   transformers.env.allowRemoteModels = false
-  // Caches off: a cached load would hide a missing vendored file behind a stale copy.
   transformers.env.useBrowserCache = false
   transformers.env.useWasmCache = false
   transformers.env.localModelPath = localModelPath()
-  // Vendored ONNX Runtime WASM (asyncify pair, the transformers.js default
-  // selection): without this the web build points wasmPaths at jsDelivr
-  // onnxruntime-web. Browser only: under Node the onnxruntime-node backend
-  // ignores it, but setting it there makes transformers.js fetch-preload
-  // file:// URLs and dump stack noise on stderr. A missing WASM backend
-  // in the browser fails the load instead of falling back to CDN defaults.
   const wasmRoot = `${localModelPath()}transformers-4.3.2/`
   const { wasm } = transformers.env.backends.onnx
   if (typeof window !== 'undefined') {
@@ -199,8 +171,6 @@ export async function loadScorer(transformers, { onProgress } = {}) {
   /** @type {import('../core/types.js').Score} */
   const score = async (text) => (await batchRows(network, tensor, tokenizer, cls, sep, [text]))[0]
   score.batch = (texts) => batchRows(network, tensor, tokenizer, cls, sep, texts)
-  // Atomic: the scorer returns only when the UD parser also loads, so a
-  // missing UD model fails here and not later inside a guard.
   score.udParse = await loadUdParser(transformers)
   return score
 }
