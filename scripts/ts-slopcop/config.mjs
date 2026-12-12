@@ -192,34 +192,52 @@ function mergeDeep(target, source) {
   }
 }
 
+/**
+ * @param {unknown} value
+ * @param {string} label
+ * @param {Set<string>} baseIds
+ * @param {Record<string, unknown>} basePatterns
+ * @returns {Record<string, unknown>}
+ */
+function validateOverride(value, label, baseIds, basePatterns) {
+  const override = requireRecord(value, label)
+  rejectUnknownKeys(override, OVERRIDE_KEYS, label)
+  if (!('includes' in override)) throw new ConfigError(`${label}.includes is required`)
+  const includes = requireStringArray(override.includes, `${label}.includes`)
+  if (includes.length === 0)
+    throw new ConfigError(`${label}.includes must be a non-empty array of strings`)
+  if ('reason' in override && typeof override.reason !== 'string')
+    throw new ConfigError(`${label}.reason must be a string`)
+  validateRulesSection(override.rules, `${label}.rules`)
+  validateLimitsSection(override.limits, `${label}.limits`)
+  validateClassifySection(override.classify, `${label}.classify`)
+  if (isRecord(override.patterns)) {
+    for (const id of Object.keys(override.patterns)) {
+      if (!baseIds.has(id))
+        throw new ConfigError(
+          `${label}.patterns: pattern "${id}" does not exist in the base config; add it to the root patterns section`,
+        )
+    }
+  }
+  validatePatternsSection(override.patterns, baseIds)
+  if (isRecord(override.patterns)) {
+    const merged = cloneValue(basePatterns)
+    mergeDeep(merged, override.patterns)
+    normalizePatternFlags(merged)
+    validateMergedPatterns(merged, label)
+  }
+  return cloneValue(override)
+}
+
 /** @param {unknown} overridesIn @param {Record<string, unknown>} basePatterns @returns {unknown[]} */
 function validateOverrides(overridesIn, basePatterns) {
   if (overridesIn === undefined) return []
   if (!Array.isArray(overridesIn)) throw new ConfigError('overrides must be an array')
-  const hypothetical = cloneValue(basePatterns)
+  const baseIds = new Set(Object.keys(basePatterns))
   /** @type {unknown[]} */
   const out = []
-  for (let i = 0; i < overridesIn.length; i++) {
-    const label = `overrides[${i}]`
-    const override = requireRecord(overridesIn[i], label)
-    rejectUnknownKeys(override, OVERRIDE_KEYS, label)
-    if (!('includes' in override)) throw new ConfigError(`${label}.includes is required`)
-    const includes = requireStringArray(override.includes, `${label}.includes`)
-    if (includes.length === 0)
-      throw new ConfigError(`${label}.includes must be a non-empty array of strings`)
-    if ('reason' in override && typeof override.reason !== 'string')
-      throw new ConfigError(`${label}.reason must be a string`)
-    validateRulesSection(override.rules, `${label}.rules`)
-    validateLimitsSection(override.limits, `${label}.limits`)
-    validateClassifySection(override.classify, `${label}.classify`)
-    validatePatternsSection(override.patterns, new Set(Object.keys(hypothetical)))
-    if (isRecord(override.patterns)) {
-      mergeDeep(hypothetical, override.patterns)
-      normalizePatternFlags(hypothetical)
-      validateMergedPatterns(hypothetical, label)
-    }
-    out.push(cloneValue(override))
-  }
+  for (let i = 0; i < overridesIn.length; i++)
+    out.push(validateOverride(overridesIn[i], `overrides[${i}]`, baseIds, basePatterns))
   return out
 }
 
@@ -251,17 +269,6 @@ function buildConfig(parsed, configPath) {
   return config
 }
 
-/** @param {string} relPath @param {string[]} patterns @returns {boolean} */
-function matchesAny(relPath, patterns) {
-  return patterns.some((pattern) => {
-    try {
-      return matchesGlob(relPath, pattern)
-    } catch {
-      throw new ConfigError(`bad glob pattern "${pattern}"`)
-    }
-  })
-}
-
 /** @param {Record<string, unknown>} resolved @param {Record<string, unknown>} override @returns {void} */
 function applyOverride(resolved, override) {
   validateRulesSection(override.rules, 'override.rules')
@@ -280,6 +287,17 @@ function applyOverride(resolved, override) {
     normalizePatternFlags(patterns)
     validateMergedPatterns(patterns, 'patterns')
   }
+}
+
+/** @param {string} relPath @param {string[]} patterns @returns {boolean} */
+export function matchesAny(relPath, patterns) {
+  return patterns.some((pattern) => {
+    try {
+      return matchesGlob(relPath, pattern)
+    } catch {
+      throw new ConfigError(`bad glob pattern "${pattern}"`)
+    }
+  })
 }
 
 export class ConfigError extends Error {

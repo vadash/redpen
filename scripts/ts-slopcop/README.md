@@ -25,7 +25,7 @@ Every top-level key is optional, but a config file is required. Unknown keys, ru
 
 ### files
 
-`includes` and `excludes` are glob arrays matched with `path.matchesGlob`. Includes resolve from the config directory. Excluded paths win. Zero matched files is an error and exits 2. Paths given on the command line override `includes`.
+`includes` and `excludes` are glob arrays matched with `path.matchesGlob`. Includes resolve from the config directory. Excluded paths win, including when an explicit path names one. Zero matched files is an error and exits 2. Paths given on the command line override `includes`.
 
 ### rules
 
@@ -103,7 +103,7 @@ The defaults are `em-dash`, `todo`, and `file-path` at `error`. The example conf
 
 An array applied in array order to each file whose path matches `includes`. Later overrides win. Every override requires a non-empty `includes` glob array. Optional keys are `rules`, `limits`, `classify`, `patterns`, and `reason`. `reason` is a string for maintainers and has no effect. `files` is not allowed.
 
-Objects deep-merge, arrays replace, and later leaves win. A later override may change a pattern created by an earlier one.
+Objects deep-merge, arrays replace, and later leaves win. Overrides may change only pattern IDs that exist in the base config: the defaults plus the root `patterns` section. A new pattern belongs in the root config, and an override that introduces one is a config error.
 
 Use an override for a directory with different needs, for example a test tree with shorter headers and a smaller budget.
 
@@ -113,7 +113,7 @@ Use an override for a directory with different needs, for example a test tree wi
 node scripts/ts-slopcop/cli.mjs [options] [paths...]
 ```
 
-- `paths` limit the run to files or directories. Explicit paths override `includes`; directories are scanned recursively.
+- `paths` limit the run to files or directories. Explicit paths override `includes`, but config `excludes` still skip them; directories are scanned recursively.
 - `--config <path>` reads another config.
 - `--all` prints every violation instead of the first 10 per ID per file.
 - `--error-on-warnings` exits 1 when warnings are present.

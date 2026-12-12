@@ -459,19 +459,13 @@ test('override with non-string includes throws', (t) => {
   )
 })
 
-test('override may partially change a pattern created by an earlier override', (t) => {
+test('override may partially change a base pattern', (t) => {
   const { config } = loadObj(t, {
-    overrides: [
-      {
-        includes: ['src/**'],
-        patterns: { 'my-pat': { pattern: 'zzz', level: 'warn', message: 'no zzz' } },
-      },
-      { includes: ['src/**'], patterns: { 'my-pat': { level: 'off' } } },
-    ],
+    overrides: [{ includes: ['src/**'], patterns: { 'em-dash': { level: 'off' } } }],
   })
   const resolved = configForFile(config, 'src/x.js')
-  assert.equal(resolved.patterns['my-pat'].level, 'off')
-  assert.equal(resolved.patterns['my-pat'].pattern, 'zzz')
+  assert.equal(resolved.patterns['em-dash'].level, 'off')
+  assert.equal(resolved.patterns['em-dash'].pattern, '\\u2014')
 })
 
 test('bad partial pattern in an override fails at load time', (t) => {
@@ -484,13 +478,19 @@ test('bad partial pattern in an override fails at load time', (t) => {
   )
 })
 
-test('override creating a new pattern needs all required fields', (t) => {
+test('override creating a new pattern id is rejected', (t) => {
   assert.throws(
     () =>
       loadObj(t, {
-        overrides: [{ includes: ['src/**'], patterns: { 'new-pat': { level: 'off' } } }],
+        overrides: [
+          {
+            includes: ['src/**'],
+            patterns: { 'new-pat': { pattern: 'x', level: 'warn', message: 'm' } },
+          },
+        ],
       }),
-    (err) => err instanceof ConfigError && err.message.includes('requires pattern'),
+    (err) =>
+      err instanceof ConfigError && err.message.includes('does not exist in the base config'),
   )
 })
 

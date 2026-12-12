@@ -4,10 +4,10 @@
  */
 import { globSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { extname, join, matchesGlob, relative, resolve, sep } from 'node:path'
+import { extname, join, relative, resolve, sep } from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
-import { ConfigError, configForFile, loadConfig } from './config.mjs'
+import { ConfigError, configForFile, loadConfig, matchesAny } from './config.mjs'
 import { checkText } from './engine.mjs'
 
 const SUPPORTED = new Set(['.js', '.mjs', '.cjs', '.jsx', '.ts', '.mts', '.cts', '.tsx'])
@@ -88,17 +88,6 @@ function toRel(root, abs) {
   return relative(root, abs).split(sep).join('/')
 }
 
-/** @param {string} rel @param {string[]} patterns @returns {boolean} */
-function excludedBy(rel, patterns) {
-  return patterns.some((pattern) => {
-    try {
-      return matchesGlob(rel, pattern)
-    } catch {
-      throw new ConfigError(`bad glob pattern "${pattern}"`)
-    }
-  })
-}
-
 /** @param {string} abs @param {string} root @param {string[]} excludes @returns {{ files: string[], error: string | undefined }} */
 function collectDir(abs, root, excludes) {
   let entries
@@ -112,7 +101,7 @@ function collectDir(abs, root, excludes) {
     if (!entry.isFile()) continue
     if (!SUPPORTED.has(extname(entry.name).toLowerCase())) continue
     const full = join(entry.parentPath, entry.name)
-    if (excludedBy(toRel(root, full), excludes)) continue
+    if (matchesAny(toRel(root, full), excludes)) continue
     files.push(full)
   }
   return { files, error: undefined }
@@ -141,6 +130,7 @@ function selectFiles(paths, config, root, cwd) {
       if (!SUPPORTED.has(extname(abs).toLowerCase())) {
         throw new UsageError(`unsupported file: ${given}`)
       }
+      if (matchesAny(toRel(root, abs), config.files.excludes)) continue
       files.push(abs)
       continue
     }

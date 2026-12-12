@@ -20,7 +20,6 @@ const SPACE_RE = /\s/u
 /** @param {unknown} value @param {string} fallback @returns {string} */
 function levelOf(value, fallback) {
   if (value === 'off' || value === 'error' || value === 'warn') return value
-  if (value === 'warning') return 'warn'
   return fallback
 }
 

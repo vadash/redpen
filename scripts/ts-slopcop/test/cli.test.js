@@ -239,6 +239,27 @@ test('explicit directory applies config excludes', (t) => {
   assert.equal(result.stderr, 'ts-slopcop: 1 error(s), 0 warning(s) in 1 file(s)\n')
 })
 
+test('explicit file applies config excludes and stays outside includes', (t) => {
+  const dir = makeDir(t)
+  writeConfig(dir, { files: { includes: ['src/**/*.js'], excludes: ['skip.js'] } })
+  write(dir, 'skip.js', strayNote)
+  write(dir, 'other/out.js', strayNote)
+  const result = run(dir, ['skip.js', 'other/out.js'])
+  assert.equal(result.status, 1)
+  assert.deepEqual(stdoutLines(result), [`other/out.js:2:1 error [placement] ${PLACEMENT_MESSAGE}`])
+  assert.equal(result.stderr, 'ts-slopcop: 1 error(s), 0 warning(s) in 1 file(s)\n')
+})
+
+test('all explicit files excluded exits 2 with no files matched', (t) => {
+  const dir = makeDir(t)
+  writeConfig(dir, { files: { includes: ['src/**/*.js'], excludes: ['skip.js'] } })
+  write(dir, 'skip.js', strayNote)
+  const result = run(dir, ['skip.js'])
+  assert.equal(result.status, 2)
+  assert.deepEqual(stdoutLines(result), [])
+  assert.equal(result.stderr, 'ts-slopcop: no files matched\n')
+})
+
 test('--config accepts a relative path and paths stay root-relative', (t) => {
   const dir = makeDir(t)
   writeConfig(dir, { files: { includes: ['src/**/*.js'] } }, 'cfg/slop.json')

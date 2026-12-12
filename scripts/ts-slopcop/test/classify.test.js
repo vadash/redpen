@@ -142,3 +142,23 @@ test('tag hasProse marks a plain line following the tag entry', () => {
   assert.equal(infoOf('/** @returns {string} */').tags[0].hasProse, false)
   assert.equal(infoOf('/** @returns {string} the result */').tags[0].hasProse, false)
 })
+
+test('mid-line @example mention does not start a tag or empty the real tag', () => {
+  const info = infoOf('/**\n * @param {string} name\n * the result, see @example for usage\n */')
+  assert.equal(info.tags.length, 1)
+  assert.equal(info.tags[0].tag, 'param')
+  assert.equal(info.tags[0].hasProse, true)
+})
+
+test('prose line mentioning @user stays prose', () => {
+  const info = infoOf('/**\n * contact @user\n */')
+  assert.equal(info.kind, 'prose')
+  assert.equal(info.proseTokens, tok('contact @user'))
+})
+
+test('tag at the trimmed line start still parses', () => {
+  const info = infoOf('/**\n * @param {string} name two words\n */')
+  assert.equal(info.tags.length, 1)
+  assert.equal(info.tags[0].tag, 'param')
+  assert.equal(info.tags[0].proseTokens, tok('two words'))
+})

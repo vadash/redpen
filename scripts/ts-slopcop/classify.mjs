@@ -1,10 +1,9 @@
 import { DEFAULT_CONFIG } from './defaults.mjs'
 import { countTokens } from './tokens.mjs'
 
-const TAG_RE = /@[A-Za-z][\w-]*(?:\s|$)/u
+const TAG_RE = /^@([A-Za-z][\w-]*)(?:\s|$)/u
 const LEADING_STAR_RE = /^\s*\*\s?/u
 const NAME_TOKEN_RE = /^(?:\[[^\]]*\]\s*|[A-Za-z_$][\w$-]*(?:\s+|$))/u
-const TAG_FIND_RE = /@([\w-]+)/u
 const TAG_PREFIX_RE = /^@[\w-]+\s*/u
 
 /**
@@ -22,9 +21,6 @@ function minTokensOf(options) {
   if (typeof o.tagProseMinTokens === 'number') return o.tagProseMinTokens
   const limits = /** @type {Record<string, unknown> | undefined} */ (o.limits)
   if (limits && typeof limits.tagProseMinTokens === 'number') return limits.tagProseMinTokens
-  const classifyOpt = /** @type {Record<string, unknown> | undefined} */ (o.classify)
-  if (classifyOpt && typeof classifyOpt.tagProseMinTokens === 'number')
-    return classifyOpt.tagProseMinTokens
   return DEFAULT_CONFIG.limits.tagProseMinTokens
 }
 
@@ -69,11 +65,11 @@ function depthDelta(trimmed) {
   return delta
 }
 
-/** @param {string} line @returns {{ tag: string, rest: string } | null} */
-function parseTag(line) {
-  const match = TAG_FIND_RE.exec(line)
+/** @param {string} trimmed @returns {{ tag: string, rest: string } | null} */
+function parseTag(trimmed) {
+  const match = TAG_RE.exec(trimmed)
   if (!match) return null
-  return { tag: match[1] ?? '', rest: line.slice(match.index) }
+  return { tag: match[1] ?? '', rest: trimmed }
 }
 
 /** @param {string} s @returns {string} */
@@ -208,11 +204,7 @@ function handleLine(state, line, trimmed, lineIndex, currentOffset) {
     applyContinuation(state, line)
     return
   }
-  if (!TAG_RE.test(line)) {
-    billPlain(state, trimmed)
-    return
-  }
-  const parsed = parseTag(line)
+  const parsed = parseTag(trimmed)
   if (!parsed) {
     billPlain(state, trimmed)
     return
