@@ -104,6 +104,13 @@ test('a head cut leaving a verb-phrase fragment is left alone, a quantified subj
   )
 })
 
+test('a head cut leaving a subjectless irregular past fragment is left alone', async () => {
+  const fragment = 'Her voice drops, slowly sank onto him by the door in the dark today.'
+  assert.equal(await run(fragment, ['Her voice drops']), fragment)
+  const caught = 'Her voice drops, slowly caught his wrist by the door in the dark today.'
+  assert.equal(await run(caught, ['Her voice drops']), caught)
+})
+
 test('a head cut leaving a base -ing imperative is cut', async () => {
   assert.equal(
     await run('Her voice drops, Bring the cup here today now.', ['Her voice drops']),
