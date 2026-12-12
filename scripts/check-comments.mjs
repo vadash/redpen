@@ -17,6 +17,14 @@ import {
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
 const DEFAULT_DIRS = ['src']
 const DEFAULT_FILES = ['index.js']
+const STYLE_RULES = [
+  { re: /\u2014/u, message: 'em-dash in comment; use a connective' },
+  { re: /\bTODO\b/u, message: 'TODO in comment; fix it or delete the note' },
+  {
+    re: /(?<![\w./-])(?:\.{1,2}\/|(?:[\w.-]+\/)+[\w.-]+\.(?:js|mjs|ts|md|json|css|html))/u,
+    message: 'file path in comment; restate the rule instead',
+  },
+]
 
 /**
  * @param {unknown} node
@@ -253,6 +261,55 @@ function placeAll(classified, firstStart, starts, targets, text, violations) {
 }
 
 /**
+ * @param {string} text
+ * @returns {string}
+ */
+function maskTypes(text) {
+  let depth = 0
+  let out = ''
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i] ?? ''
+    if (ch === '{') {
+      depth++
+      out += ' '
+    } else if (ch === '}' && depth > 0) {
+      depth--
+      out += ' '
+    } else {
+      out += depth > 0 ? ' ' : ch
+    }
+  }
+  return out
+}
+
+/**
+ * @param {Record<string, unknown>[]} classified
+ * @param {string} text
+ * @param {number[]} starts
+ * @param {Array<Record<string, unknown>>} violations
+ * @returns {void}
+ */
+function checkStyle(classified, text, starts, violations) {
+  for (const c of classified) {
+    const start = /** @type {number} */ (c.start)
+    const raw = maskTypes(text.slice(start, /** @type {number} */ (c.end)))
+    for (const rule of STYLE_RULES) {
+      const match = rule.re.exec(raw)
+      if (!match) continue
+      const offset = start + match.index
+      violations.push({
+        line: lineAt(starts, offset),
+        kind: 'style',
+        measured: match[0].length,
+        cap: 0,
+        message: rule.message,
+        offset,
+      })
+    }
+  }
+}
+
+/**
  * @param {number} total
  * @param {number} codeChars
  * @param {Array<Record<string, unknown>>} violations
@@ -313,6 +370,7 @@ function checkText(text, relPath) {
   const suppressFileLines = fileLinesSuppressed(classified, text)
   /** @type {Array<Record<string, unknown>>} */
   const violations = []
+  checkStyle(classified, text, starts, violations)
   const placedAll = placeAll(classified, firstStart, starts, targets, text, violations)
   const { total, fileHeaderProse, fileHeaderLine } = placedAll
   if (fileHeaderProse > 400) {

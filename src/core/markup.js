@@ -199,7 +199,7 @@ function shiftedPoints(points, merged) {
 
 /**
  * Whether `tag` may prune at all: closed content tag, not inside an
- * ancestor opaque tag, and — when collapse `points` are supplied — its
+ * ancestor opaque tag, and, when collapse `points` are supplied, its
  * interior holds a point, so only a tag a cut emptied qualifies.
  * @param {Tag} tag
  * @param {Tag[]} tags
