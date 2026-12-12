@@ -42,6 +42,7 @@ const MARKUP = new Set(['*', '_', '"', ...OPENING_QUOTES, ...CLOSING_QUOTES])
  * @returns {Core}
  */
 function core(text, sentence) {
+  // True for markup and whitespace at a sentence edge.
   const edge = (char) => MARKUP.has(char) || IS_SPACE.test(char)
   let { start, end } = sentence
   while (start < end && edge(text[start])) start++

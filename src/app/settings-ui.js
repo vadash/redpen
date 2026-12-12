@@ -38,6 +38,7 @@ function readInput(input, percent) {
  * @param {RedpenDeps} deps
  */
 function bindSettingInputs(panel, options, deps) {
+  // Persist settings after a control change.
   const save = () => deps.context().saveSettingsDebounced()
   const ticSettings = new Set([
     'enabled',
@@ -53,6 +54,7 @@ function bindSettingInputs(panel, options, deps) {
     const name = input.dataset.redpen
     if (name === undefined) continue
     const percent = input.dataset.unit === 'percent'
+    // Show the input value in its readout label.
     const show = () => {
       const label = panel.querySelector(`[data-redpen-value="${name}"]`)
       if (label)
@@ -97,6 +99,7 @@ function bindPackToggles(panel, options) {
   const packInputs = PACK_KEYS.map((name) =>
     panel.querySelector(/** @type {string} */ (`[data-redpen="${name}"]`)),
   )
+  // Disable pack inputs when builtin words are off.
   const syncPacks = () => {
     for (const input of packInputs) {
       if (input instanceof HTMLInputElement) input.disabled = !options.useDefaultWords

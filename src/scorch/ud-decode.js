@@ -217,6 +217,7 @@ function bestLabelIndex(H, rdepVec, hv) {
 function decodeUD(wordVecs, H) {
   if (wordVecs.length === 0) return []
   const n = wordVecs.length / 256
+  // Slice one 256-wide word vector.
   const vec = (i) => wordVecs.subarray(i * 256, (i + 1) * 256)
   const arcDim = H.arc_wdep.length
   /** @type {Float32Array[]} */

@@ -181,6 +181,7 @@ export async function loadScorer(transformers, { onProgress } = {}) {
     progress_callback: onProgress,
   })
   const [cls, sep] = tokenizer.encode('')
+  // Build an int64 tensor from values and shape.
   const tensor = (values, shape) => new Tensor('int64', values, shape)
 
   /** @type {import('../core/types.js').Score} */

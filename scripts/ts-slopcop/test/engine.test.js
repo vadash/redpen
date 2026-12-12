@@ -26,6 +26,7 @@ test('defaults carry only the four core rules on', () => {
     placement: 'error',
     'file-header': 'error',
     'function-header': 'error',
+    'missing-function-header': 'off',
     budget: 'error',
     'header-lines': 'off',
     'comment-run': 'off',

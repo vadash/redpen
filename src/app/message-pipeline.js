@@ -205,6 +205,7 @@ async function openCuts(id, deps) {
   const swipeAtOpen = swipeIndex(message)
   const { record, cutCount } = stateOf(message)
   if (!record || cutCount === 0) return
+  // True while the popup target message and swipe stay unchanged.
   const stillOpenTarget = () => {
     const now = deps.context().chat[id]
     return now === message && swipeIndex(now) === swipeAtOpen

@@ -36,6 +36,7 @@ Map of rule ID to `off`, `warn`, or `error`. Every listed ID needs a valid level
 | `placement` | none | `error` | A prose comment must be a file header or an attached function header. |
 | `file-header` | tokens | `error` | File header prose does not exceed `limits.fileHeaderTokens`. |
 | `function-header` | tokens | `error` | Function header prose does not exceed `limits.functionHeaderTokens`. |
+| `missing-function-header` | none | `off` | Every function has an attached comment header; directives do not count. |
 | `budget` | tokens | `error` | Total prose does not exceed `limits.commentBudget`. |
 | `header-lines` | lines | `off` | Non-empty comment lines in a header do not exceed `limits.headerLines`. |
 | `comment-run` | lines | `off` | A run of comment-only lines does not exceed `limits.commentRunLines`. |

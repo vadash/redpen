@@ -295,6 +295,7 @@ async function processMessage(message, score, settings, index, type, priors) {
   return result.cuts.length > 0 ? 'cut' : 'clean'
 }
 
+// Process eligible messages in order with progress and cancellation.
 async function processAll(messages, score, settings, hooks) {
   const indexes = messages.flatMap((message, index) => (eligible(message, index) ? [index] : []))
   /** @type {ProcessCounts} */

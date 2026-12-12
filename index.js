@@ -22,6 +22,7 @@ import { applySettings } from './src/app/ui-helpers.js'
 const KEY = 'redpen'
 const TRANSFORMERS = './3rdparty/transformers-4.3.2/transformers.js'
 const INITIAL = Object.freeze({ enabled: true, ...DEFAULTS })
+// SillyTavern context for the active chat.
 const context = () => globalThis.SillyTavern.getContext()
 
 /**
@@ -98,6 +99,7 @@ function loadedScorer() {
   return scorer
 }
 
+// Show the host error toast.
 function errorToast(text) {
   globalThis.toastr?.error(text, 'Redpen')
 }
@@ -125,10 +127,12 @@ function renderMessage(id, message) {
   if (document.querySelector(`#chat [mesid="${id}"]`)) context().updateMessageBlock(id, message)
 }
 
+// Replace the status line text.
 function setStatus(text) {
   if (deps.statusEl) deps.statusEl.textContent = text
 }
 
+// Append a suffix to the status line.
 function appendStatus(suffix) {
   if (!deps.statusEl) return
   deps.statusEl.textContent = deps.statusEl.textContent
@@ -136,6 +140,7 @@ function appendStatus(suffix) {
     : suffix
 }
 
+// Save the chat and report a failure without dropping the cuts.
 async function trySave() {
   try {
     await context().saveChat()
@@ -151,6 +156,7 @@ async function trySave() {
   }
 }
 
+// Refresh the restore button count and state.
 function refreshCounts() {
   if (!deps.restoreButton) return
   const { restorable } = restorableCounts(context().chat)

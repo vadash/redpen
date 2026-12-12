@@ -385,8 +385,10 @@ function stripOrphanEmphasis(text, opaqueTags = [], cutPoints = []) {
     open.set(run.marker, stack)
   }
   for (const stack of open.values()) orphans.push(...stack)
+  // True when the run starts a clause.
   const boundary = (run) => run.before === '' || CLAUSE_PUNCT.test(run.before)
   const windows = mergedWindows(text, 0, text.length, cutPoints)
+  // True when the offset lies in a cut window.
   const inWindow = (/** @type {number} */ at) => windows.some(([from, to]) => at >= from && at < to)
   const drop = orphans.filter((run) => boundary(run) && inWindow(run.start))
   if (drop.length === 0) return text

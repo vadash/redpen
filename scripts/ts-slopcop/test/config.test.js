@@ -32,6 +32,7 @@ test('empty config fills all defaults', (t) => {
     placement: 'error',
     'file-header': 'error',
     'function-header': 'error',
+    'missing-function-header': 'off',
     budget: 'error',
     'header-lines': 'off',
     'comment-run': 'off',

@@ -22,6 +22,7 @@ const RULE_IDS = new Set([
   'placement',
   'file-header',
   'function-header',
+  'missing-function-header',
   'budget',
   'header-lines',
   'comment-run',

@@ -440,6 +440,7 @@ function guardValuesFrom(contributors) {
   }
 }
 
+// True when the span lies inside any range.
 function insideRanges(ranges, start, end) {
   return ranges.some(([rangeStart, rangeEnd]) => contains(start, end, rangeStart, rangeEnd))
 }

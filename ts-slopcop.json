@@ -7,6 +7,7 @@
     "placement": "error",
     "file-header": "error",
     "function-header": "error",
+    "missing-function-header": "error",
     "budget": "error",
     "header-lines": "off",
     "comment-run": "off",
@@ -70,7 +71,10 @@
   "overrides": [
     {
       "includes": ["test/**"],
-      "reason": "Test files tolerate a shorter function header and a smaller comment budget.",
+      "reason": "Test files tolerate a shorter function header and a smaller comment budget, and fixture functions need no headers.",
+      "rules": {
+        "missing-function-header": "off"
+      },
       "limits": {
         "functionHeaderTokens": 36,
         "commentBudget": {

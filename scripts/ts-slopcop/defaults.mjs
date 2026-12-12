@@ -14,6 +14,7 @@ export const DEFAULT_CONFIG = {
     placement: 'error',
     'file-header': 'error',
     'function-header': 'error',
+    'missing-function-header': 'off',
     budget: 'error',
     'header-lines': 'off',
     'comment-run': 'off',

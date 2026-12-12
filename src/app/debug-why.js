@@ -228,6 +228,7 @@ function rankedCounts(counts, order, includeAll) {
   const names = includeAll
     ? [...order, ...[...counts.keys()].filter((key) => !order.includes(key))]
     : [...counts.keys()]
+  // Rank a key by its position in the preferred order.
   const rank = (/** @type {string} */ key) => {
     const at = order.indexOf(key)
     return at < 0 ? order.length : at

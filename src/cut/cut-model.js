@@ -181,6 +181,7 @@ async function batchedScore(text, score, settings, context) {
   const bodies = modelBodies(context ?? modelContext(text, settings))
   /** @type {Map<string, ScoredPiece[]>} */
   const cache = new Map()
+  // Score uncached texts in one batch and cache the results.
   const fill = async (texts) => {
     const fresh = [...new Set(texts.filter((candidate) => !cache.has(candidate)))]
     if (fresh.length === 0) return
@@ -190,6 +191,7 @@ async function batchedScore(text, score, settings, context) {
     })
   }
   await fill(bodies.map(({ body }) => body))
+  // Cached scorer: serve cache hits and fill misses on demand.
   const wrapped = /** @type {Score} */ (
     async (candidate) => {
       const hit = cache.get(candidate)
@@ -259,6 +261,7 @@ async function modelCuts(text, score, settings) {
   }
   const allSentences = context.sentences
 
+  // Count letters and digits in the value.
   const countChars = (/** @type {string} */ value) => (value.match(/[\p{L}\p{N}]/gu) ?? []).length
   const size = countChars(context.narration)
   const budget = Math.max(size * settings.maxCutFraction, BUDGET_FLOOR)

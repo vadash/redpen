@@ -198,6 +198,7 @@ export async function loadUdParser(transformers) {
   const heads = await loadHeads()
   const [cls, sep] = tokenizer.encode('')
   const pad = tokenizer.pad_token_id ?? 0
+  // Build an int64 tensor from values and shape.
   const tensor = (values, shape) => new Tensor('int64', values, shape)
 
   /** @type {Map<string, number[]>} */

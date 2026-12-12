@@ -11,7 +11,7 @@ const SPACE_RE = /\s/u
 /**
  * @typedef {{ file: string, line: number, column: number, level: string, id: string, message: string, offset: number }} Violation
  * @typedef {{ tag: string, line: number, offset: number, proseTokens: number, hasProse: boolean }} TagInfo
- * @typedef {{ start: number, end: number, headerTokens: number, headerOffset: number, headerLines: number, headerLineOffset: number }} Target
+ * @typedef {{ start: number, end: number, declared: boolean, attachedOffset: number, headerTokens: number, headerOffset: number, headerLines: number, headerLineOffset: number }} Target
  * @typedef {{ start: number, end: number, info: { kind: string, proseTokens: number, tags: TagInfo[] } }} Classified
  * @typedef {{ rules: Record<string, unknown>, patterns: Record<string, unknown>, limits: Record<string, unknown>, classify: Record<string, unknown> }} ResolvedConfig
  * @typedef {{ file: string, starts: number[], resolved: ResolvedConfig, text: string, classified: Classified[], targets: Target[], comments: Array<{ start: number, end: number }>, firstStart: number, violations: Violation[] }} EngineContext
@@ -140,11 +140,13 @@ function nodeType(node) {
   return typeof node.type === 'string' ? node.type : ''
 }
 
-/** @param {Target[]} targets @param {number} start @param {number} end @returns {void} */
-function pushTarget(targets, start, end) {
+/** @param {Target[]} targets @param {number} start @param {number} end @param {boolean} declared @returns {void} */
+function pushTarget(targets, start, end, declared) {
   targets.push({
     start,
     end,
+    declared,
+    attachedOffset: -1,
     headerTokens: 0,
     headerOffset: -1,
     headerLines: 0,
@@ -163,7 +165,7 @@ function collectFromFunction(fnNode, targets) {
 /** @param {Record<string, unknown>} holder @param {number} start @param {number} end @param {Target[]} targets @returns {void} */
 function collectVarDecl(holder, start, end, targets) {
   const decls = /** @type {Array<Record<string, unknown>>} */ (holder.declarations ?? [])
-  if (decls.some((dec) => isFunctionNode(dec.init))) pushTarget(targets, start, end)
+  if (decls.some((dec) => isFunctionNode(dec.init))) pushTarget(targets, start, end, true)
   for (const dec of decls) {
     if (dec.id) collect(dec.id, targets)
     if (dec.init) collect(dec.init, targets)
@@ -182,7 +184,7 @@ function collectMethod(node, targets) {
   const start = /** @type {number} */ (node.start ?? 0)
   const valueNode = /** @type {Record<string, unknown> | undefined} */ (node.value)
   const rawEnd = node.end ?? valueNode?.end
-  pushTarget(targets, start, /** @type {number} */ (rawEnd ?? start))
+  pushTarget(targets, start, /** @type {number} */ (rawEnd ?? start), true)
   const fn = nodeType(node) === 'MethodDefinition' ? node.value : node
   collectFromFunction(fn, targets)
 }
@@ -190,10 +192,12 @@ function collectMethod(node, targets) {
 /** @param {Record<string, unknown>} node @param {Target[]} targets @returns {void} */
 function collectProperty(node, targets) {
   if (isFunctionNode(node.value)) {
+    const declared = nodeType(node) === 'ClassProperty' || nodeType(node) === 'PropertyDefinition'
     pushTarget(
       targets,
       /** @type {number} */ (node.start ?? 0),
       /** @type {number} */ (node.end ?? 0),
+      declared,
     )
   }
   if (node.key) collect(node.key, targets)
@@ -208,7 +212,7 @@ function collectExport(node, targets) {
   const start = /** @type {number} */ (node.start ?? decl.start ?? 0)
   const end = /** @type {number} */ (node.end ?? decl.end ?? start)
   if (type === 'FunctionDeclaration' || isFunctionNode(decl)) {
-    pushTarget(targets, start, end)
+    pushTarget(targets, start, end, true)
     collectFromFunction(decl, targets)
   } else if (type === 'VariableDeclaration') {
     collectVarDecl(decl, start, end, targets)
@@ -254,6 +258,7 @@ function collect(node, targets) {
       targets,
       /** @type {number} */ (anyNode.start ?? 0),
       /** @type {number} */ (anyNode.end ?? 0),
+      true,
     )
     collectFromFunction(anyNode, targets)
     return
@@ -409,6 +414,12 @@ function checkPatterns(ctx) {
   }
 }
 
+/** @param {EngineContext} ctx @param {Classified} c @returns {Target | undefined} */
+function attachedTarget(ctx, c) {
+  const next = ctx.targets.find((t) => t.start > c.end)
+  return next !== undefined && isAttached(ctx.text, c, next) ? next : undefined
+}
+
 /** @param {EngineContext} ctx @returns {{ total: number, fileHeaderTokens: number, fileHeaderOffset: number }} */
 function placeComments(ctx) {
   let total = 0
@@ -416,6 +427,8 @@ function placeComments(ctx) {
   let fileHeaderOffset = -1
   const placementLevel = levelOf(ctx.resolved.rules.placement, 'error')
   for (const c of ctx.classified) {
+    const target = attachedTarget(ctx, c)
+    if (target && c.info.kind !== 'directive') target.attachedOffset = c.start
     if (c.info.kind !== 'prose') continue
     total += c.info.proseTokens
     if (c.start < ctx.firstStart) {
@@ -423,10 +436,9 @@ function placeComments(ctx) {
       fileHeaderTokens += c.info.proseTokens
       continue
     }
-    const next = ctx.targets.find((t) => t.start > c.end)
-    if (next && isAttached(ctx.text, c, next)) {
-      if (next.headerOffset < 0) next.headerOffset = c.start
-      next.headerTokens += c.info.proseTokens
+    if (target) {
+      if (target.headerOffset < 0) target.headerOffset = c.start
+      target.headerTokens += c.info.proseTokens
       continue
     }
     if (placementLevel !== 'off') {
@@ -482,7 +494,28 @@ function checkFunctionHeaders(ctx) {
   }
 }
 
-/** @param {EngineContext} ctx @param {number} total @returns {void} */
+/** @param {EngineContext} ctx @returns {void} */
+function checkMissingFunctionHeaders(ctx) {
+  const level = levelOf(ctx.resolved.rules['missing-function-header'], 'off')
+  if (level === 'off') return
+  for (const t of ctx.targets) {
+    if (!t.declared || t.attachedOffset >= 0) continue
+    ctx.violations.push(
+      violationAt(
+        ctx.file,
+        ctx.starts,
+        t.start,
+        level,
+        'missing-function-header',
+        'function has no header; add a comment above it',
+      ),
+    )
+  }
+}
+
+/**
+ * @param {EngineContext} ctx @param {number} total @returns {void}
+ */
 function checkBudget(ctx, total) {
   const level = levelOf(ctx.resolved.rules.budget, 'error')
   if (level === 'off') return
@@ -612,6 +645,7 @@ function checkCommentRun(ctx) {
   let runLines = 0
   let runOffset = 0
   const state = { index: 0 }
+  // Emit the current run when it exceeds the cap.
   const flush = () => {
     const message = `comment run lines ${runLines} exceeds cap ${cap}; break up the run`
     emitOverCap(ctx, level, 'comment-run', runLines, cap, runOffset, message)
@@ -714,6 +748,7 @@ export function checkText(text, relPath, config) {
   const placed = placeComments(ctx)
   checkFileHeader(ctx, placed.fileHeaderTokens, placed.fileHeaderOffset)
   checkFunctionHeaders(ctx)
+  checkMissingFunctionHeaders(ctx)
   checkBudget(ctx, placed.total)
   checkHeaderLines(ctx)
   checkCommentRun(ctx)

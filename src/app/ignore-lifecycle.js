@@ -208,6 +208,7 @@ async function recutRecent() {
   }
 }
 
+// Run queued recut requests against the current chat.
 async function drainRecutQueue() {
   if (recutQueued.size === 0) return
   const current = host?.context()

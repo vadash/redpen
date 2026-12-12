@@ -21,6 +21,7 @@ test('opt-in rules default to off and carry numeric limits', () => {
   assert.equal(DEFAULT_CONFIG.rules['comment-run'], 'off')
   assert.equal(DEFAULT_CONFIG.rules['empty-jsdoc-tags'], 'off')
   assert.equal(DEFAULT_CONFIG.rules['comment-width'], 'off')
+  assert.equal(DEFAULT_CONFIG.rules['missing-function-header'], 'off')
   assert.equal(typeof DEFAULT_CONFIG.limits.headerLines, 'number')
   assert.equal(typeof DEFAULT_CONFIG.limits.commentRunLines, 'number')
   assert.equal(typeof DEFAULT_CONFIG.limits.commentWidth, 'number')
@@ -39,6 +40,7 @@ test('opt-in rules stay silent by default even over a tight cap', () => {
     find('/** @param {string} name */\nconst x = 1\n', 'empty-jsdoc-tags', low),
     undefined,
   )
+  assert.equal(find('function f() {}\n', 'missing-function-header', low), undefined)
 })
 
 test('header-lines passes a file header at cap and fails above cap', () => {
@@ -131,6 +133,74 @@ test('empty-jsdoc-tags ignores described tags and line comments', () => {
   )
   const plainBelow = '/** @returns {string}\n * the result\n */\nfunction f() {}\n'
   assert.equal(find(plainBelow, 'empty-jsdoc-tags', config), undefined)
+})
+
+test('missing-function-header flags a function without a prose header', () => {
+  const config = on('missing-function-header', {})
+  const hit = find('function f() {}\n', 'missing-function-header', config)
+  assert.equal(hit.line, 1)
+  assert.equal(hit.column, 1)
+  assert.ok(hit.message.includes('header'))
+})
+
+test('missing-function-header passes a function with an attached prose header', () => {
+  const config = on('missing-function-header', {})
+  assert.equal(
+    find('const x = 1\n// Does a thing.\nfunction f() {}\n', 'missing-function-header', config),
+    undefined,
+  )
+})
+
+test('missing-function-header accepts a file header above the first function', () => {
+  const config = on('missing-function-header', {})
+  const text = '// File overview.\nfunction first() {}\nfunction second() {}\n'
+  const hits = findAll(text, 'missing-function-header', config)
+  assert.equal(hits.length, 1)
+  assert.equal(hits[0].line, 3)
+})
+
+test('missing-function-header accepts a JSDoc signature-only header', () => {
+  const config = on('missing-function-header', {})
+  const text = 'const x = 1\n/** @param {string} s */\nfunction f(s) {}\n'
+  assert.equal(find(text, 'missing-function-header', config), undefined)
+})
+
+test('missing-function-header covers arrow consts and methods', () => {
+  const config = on('missing-function-header', {})
+  const text = [
+    'const f = () => {}',
+    'const obj = {',
+    '  m() {},',
+    '  n: () => {},',
+    '}',
+    'class C {',
+    '  m() {}',
+    '}',
+    '',
+  ].join('\n')
+  const lines = findAll(text, 'missing-function-header', config).map((v) => v.line)
+  assert.deepEqual(lines, [1, 3, 7])
+})
+
+test('missing-function-header ignores inline callbacks and object properties', () => {
+  const config = on('missing-function-header', {})
+  const text = [
+    'const xs = [1].map((x) => x)',
+    'const ys = [1].map(function double(x) { return x })',
+    'const opts = { onProgress: async () => {}, render: function () {} }',
+    '',
+  ].join('\n')
+  assert.equal(find(text, 'missing-function-header', config), undefined)
+})
+
+test('missing-function-header does not accept a directive as a header', () => {
+  const config = on('missing-function-header', {})
+  const hit = find(
+    'const x = 1\n// biome-ignore lint: reason\nfunction f() {}\n',
+    'missing-function-header',
+    config,
+  )
+  assert.equal(hit.line, 3)
 })
 
 test('comment-width passes a line comment at cap and fails above cap', () => {
