@@ -1,4 +1,4 @@
-const DIRECTIVE_RE = /^\s*\*?\s*(?:@ts-[a-z-]+|biome-ignore(?:-all)?\b)/u
+const DIRECTIVE_RE = /^[\s*]*(?:@ts-[a-z-]+|biome-ignore(?:-all)?\b)/u
 const TAG_RE = /@[A-Za-z][\w-]*(?:\s|$)/u
 const LEADING_STAR_RE = /^\s*\*\s?/u
 const NAMED_TAGS = new Set(['param', 'property', 'arg', 'argument', 'typedef'])
@@ -58,9 +58,6 @@ function tagProse(rest, tag) {
   let s = stripped.trimStart()
   if (NAMED_TAGS.has(tag)) {
     s = s.replace(NAME_TOKEN_RE, '')
-  } else if (s.startsWith('[')) {
-    const close = s.indexOf(']')
-    if (close >= 0) s = s.slice(close + 1)
   }
   return s.trim().length
 }

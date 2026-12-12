@@ -159,6 +159,19 @@ test('biome-ignore-all above a function suppresses its line rule', () => {
   assert.equal(find(text, 'src/x.js', 'lines-per-function'), undefined)
 })
 
+test('multiline block biome-ignore-all suppresses the function line rule', () => {
+  const text = `const x = 1\n/**\n * biome-ignore-all lint/x: reason\n */\nfunction f() {\n${body(101)}\n}\n`
+  assert.equal(find(text, 'src/x.js', 'lines-per-function'), undefined)
+})
+
+test('bracketed nameless-tag description counts as prose', () => {
+  const bracket = `[${'a'.repeat(308)}]`
+  const text = `const x = 1\n/**\n * @type {string} ${bracket}\n */\nfunction f() {\nreturn 1\n}\n`
+  const v = find(text, 'src/x.js', 'function-header')
+  assert.equal(v?.measured, 310)
+  assert.equal(v?.cap, 300)
+})
+
 test('directive naming another rule does not suppress the line rule', () => {
   const text = `const x = 1\n// biome-ignore lint/other/rule: reason\nfunction f() {\n${body(101)}\n}\n`
   assert.equal(find(text, 'src/x.js', 'lines-per-function')?.measured, 101)
