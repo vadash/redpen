@@ -605,6 +605,26 @@ test('a UD asset failure in a head remainder aborts instead of failing open', as
   )
 })
 
+test('a tail candidate without a UD parser aborts instead of cutting unguarded', async () => {
+  const logged = []
+  const original = console.error
+  console.error = (...args) => logged.push(args)
+  try {
+    const score = scorer(['and stays there, chest heaving'], 0.999, /** @type {never} */ (null))
+    const text = 'She crosses the room, and stays there, chest heaving.'
+    const result = await redpen(text, score, {
+      ...DEFAULTS,
+      useDefaultWords: false,
+      customWords: '',
+      maxCutFraction: 1,
+    })
+    assert.deepEqual(result, { text, cuts: [], spans: [], failed: true })
+    assert.equal(logged.length, 1)
+  } finally {
+    console.error = original
+  }
+})
+
 test('a head remainder accepts a verb root behind a punct root', async () => {
   const udParse = async (/** @type {string[]} */ texts) =>
     texts.map((text) =>

@@ -773,8 +773,8 @@ async function modelHead(body, head, score, keptCredit, top) {
  * @param {ScoredPiece[]} scored
  * @param {Settings} settings
  * @param {number} keptCredit
- * @param {UdParse} [udParse] UD parser for head-remainder root checks (required
- * there) and tail-strand checks (applied when present).
+ * @param {UdParse} [udParse] UD parser for head-remainder root checks and
+ * tail-strand checks; required whenever either candidate kind exists.
  * @returns {Promise<{ top: number, wordCount: number, hotCount: number, tails: Span[], heads: Span[] }>}
  */
 async function partialCuts(body, scored, settings, keptCredit, udParse) {
@@ -787,6 +787,8 @@ async function partialCuts(body, scored, settings, keptCredit, udParse) {
     top >= settings.threshold &&
     settings.cutTails
   const tails = partiallyHot ? tailCandidates(scored, keptCredit) : []
+  if (tails.length > 0 && !udParse)
+    throw new Error('redpen: score.udParse is required for a tail strand check')
   const headSpans = partiallyHot ? headCandidates(scored) : []
   const remainders = headSpans.map((span) => words.filter((w) => w.start >= span.end))
   const texts = remainders.map((remainder) => {
@@ -796,7 +798,7 @@ async function partialCuts(body, scored, settings, keptCredit, udParse) {
   /** @type {Map<number, UdToken[]>} */
   const parses = new Map()
   const live = texts.flatMap((text, at) => (text === null ? [] : [{ text, at }]))
-  if (tails.length > 0 && udParse) live.push({ text: body, at: -1 })
+  if (tails.length > 0) live.push({ text: body, at: -1 })
   /** @type {UdToken[]} */
   let bodyTokens = []
   if (live.length > 0) {
