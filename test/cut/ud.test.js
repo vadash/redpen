@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-// biome-ignore lint/performance/noNamespaceImport: loadScorer takes the transformers namespace object
+// biome-ignore lint/performance/noNamespaceImport: loadUdParser takes the transformers namespace object
 import * as transformers from '@huggingface/transformers'
-import { loadScorer } from '../../src/cut/model.js'
+import { configureTransformers } from '../../src/cut/model.js'
 import { arcRule } from '../../src/scorch/ud-arcs.js'
 import { decodeUD } from '../../src/scorch/ud-decode.js'
-import { prepareChunks, splitWords } from '../../src/scorch/ud.js'
+import { loadUdParser, prepareChunks, splitWords } from '../../src/scorch/ud.js'
 
-const score = await loadScorer(transformers)
+configureTransformers(transformers)
+const udParse = await loadUdParser(transformers)
 test('arcRule promotes a kept token whose head was deleted', () => {
   const tokens = [
     { head: 2, deprel: 'nsubj' },
@@ -252,7 +253,6 @@ test('arcRule and decodeUD handle empty tokens', () => {
 })
 
 test('udParse reads the copula parse of a simple sentence', async () => {
-  const { udParse } = score
   assert.ok(udParse)
   const [tokens] = await udParse(['It is legal.'])
   const legalAt = tokens.findIndex((token) => token.text === 'legal')
@@ -265,7 +265,6 @@ test('udParse reads the copula parse of a simple sentence', async () => {
 })
 
 test('udParse keeps offsets that round-trip on a quote-shaped sentence', async () => {
-  const { udParse } = score
   assert.ok(udParse)
   const text = "She types you TEXTED FIRST, that's my bit, infringement."
   const [tokens] = await udParse([text])
@@ -275,27 +274,27 @@ test('udParse keeps offsets that round-trip on a quote-shaped sentence', async (
 })
 
 test('arcRule keeps the Kennedi C22 partial cut at infringement', async () => {
-  assert.ok(score.udParse)
+  assert.ok(udParse)
   const text = "She types *you TEXTED FIRST, that's my bit, infringement.* Deletes it."
-  const [tokens] = await score.udParse([text])
+  const [tokens] = await udParse([text])
   const hit = tokens.findIndex((token) => token.text === 'infringement')
   assert.ok(hit >= 0)
   assert.deepEqual(arcRule(tokens, new Set([hit])), { promote: false, reason: '' })
 })
 
 test('arcRule promotes the Kennedi C32 cut at redeem', async () => {
-  assert.ok(score.udParse)
+  assert.ok(udParse)
   const text = 'You have until the second stop sign to redeem yourself.'
-  const [tokens] = await score.udParse([text])
+  const [tokens] = await udParse([text])
   const hit = tokens.findIndex((token) => token.text === 'redeem')
   assert.ok(hit >= 0)
   assert.equal(arcRule(tokens, new Set([hit])).promote, true)
 })
 
 test('udParse keeps accented words as single tokens', async () => {
-  assert.ok(score.udParse)
+  assert.ok(udParse)
   const text = 'José drank café au lait today.'
-  const [tokens] = await score.udParse([text])
+  const [tokens] = await udParse([text])
   assert.ok(tokens.some((token) => token.text === 'José'))
   const cafe = tokens.find((token) => token.text === 'café')
   assert.ok(cafe)
@@ -305,8 +304,8 @@ test('udParse keeps accented words as single tokens', async () => {
 test('real UD emits case/obl/compound:prt', async () => {
   // Guard the shipped Electra labels the arc rule branches on.
   // fakeUdTokens mirrors this topology, but only the real model proves it.
-  assert.ok(score.udParse)
-  const [tokens] = await score.udParse(['She picked up the cup from the table.'])
+  assert.ok(udParse)
+  const [tokens] = await udParse(['She picked up the cup from the table.'])
   const byText = (/** @type {string} */ word) => tokens.find((token) => token.text === word)
   const table = byText('table')
   assert.ok(table)
@@ -317,7 +316,7 @@ test('real UD emits case/obl/compound:prt', async () => {
 })
 
 test('real UD labels drive the stranding branches of arcRule', async () => {
-  assert.ok(score.udParse)
+  assert.ok(udParse)
   /** @type {Array<[string, string[], string]>} */
   const cases = [
     ['She picked up the cup.', ['the', 'cup'], 'particle stranded by deleted object'],
@@ -325,7 +324,7 @@ test('real UD labels drive the stranding branches of arcRule', async () => {
     ['She bites her lip with a giggle.', ['giggle'], 'kept case head deleted'],
     ['He filed without looking up.', ['looking'], 'kept mark head deleted'],
   ]
-  const parses = await score.udParse(cases.map(([text]) => text))
+  const parses = await udParse(cases.map(([text]) => text))
   cases.forEach(([text, deleteWords, reason], at) => {
     const tokens = parses[at]
     const deleted = new Set(
@@ -338,9 +337,9 @@ test('real UD labels drive the stranding branches of arcRule', async () => {
 })
 
 test('real UD context wraps deployed under read, so receipt deletion leaves a remnant', async () => {
-  assert.ok(score.udParse)
+  assert.ok(udParse)
   const isolated = 'mod_deedee: read receipt deployed.'
-  const [alone] = await score.udParse([isolated])
+  const [alone] = await udParse([isolated])
   const aloneReceipt = alone.findIndex((token) => token.text === 'receipt')
   assert.ok(aloneReceipt >= 0)
   assert.deepEqual(arcRule(alone, new Set([aloneReceipt])), {
@@ -350,26 +349,24 @@ test('real UD context wraps deployed under read, so receipt deletion leaves a re
   // In reply context Electra reads `deployed` as an xcomp of `read`, so
   // deletedObjectReason sees a surviving complement and keeps
   // `read deployed.` (the Kennedi C45 remnant).
-  const [inContext] = await score.udParse([
-    "mod_deedee: read receipt deployed. she's lethal today.",
-  ])
+  const [inContext] = await udParse(["mod_deedee: read receipt deployed. she's lethal today."])
   const contextReceipt = inContext.findIndex((token) => token.text === 'receipt')
   assert.ok(contextReceipt >= 0)
   assert.deepEqual(arcRule(inContext, new Set([contextReceipt])), { promote: false, reason: '' })
 })
 
 test('udParse round-trips offsets past an emoji variation selector', async () => {
-  assert.ok(score.udParse)
+  assert.ok(udParse)
   const text = 'She waited \u2764\uFE0F there today.'
-  const [tokens] = await score.udParse([text])
+  const [tokens] = await udParse([text])
   for (const token of tokens) assert.equal(text.slice(token.start, token.end), token.text)
   assert.ok(tokens.some((token) => token.text === 'there'))
 })
 
 test('udParse returns tokens past the 512-piece encoder limit', async () => {
-  assert.ok(score.udParse)
+  assert.ok(udParse)
   const text = `${Array(60).fill('she walks to the market and buys warm bread near the river').join(', ')} today.`
-  const [tokens] = await score.udParse([text])
+  const [tokens] = await udParse([text])
   assert.equal(tokens.length, splitWords(text).length)
   for (const token of tokens) {
     assert.equal(text.slice(token.start, token.end), token.text)

@@ -141,10 +141,10 @@ function localModelPath() {
 }
 
 /**
+ * Point transformers at the vendored models and WASM; no CDN.
  * @param {typeof import('@huggingface/transformers')} transformers
- * @param {{ onProgress?: import('@huggingface/transformers').ProgressCallback }} [options]
  */
-export async function loadScorer(transformers, { onProgress } = {}) {
+export function configureTransformers(transformers) {
   transformers.env.allowLocalModels = true
   transformers.env.allowRemoteModels = false
   transformers.env.useBrowserCache = false
@@ -159,6 +159,14 @@ export async function loadScorer(transformers, { onProgress } = {}) {
       wasm: `${wasmRoot}ort-wasm-simd-threaded.asyncify.wasm`,
     }
   }
+}
+
+/**
+ * @param {typeof import('@huggingface/transformers')} transformers
+ * @param {{ onProgress?: import('@huggingface/transformers').ProgressCallback }} [options]
+ */
+export async function loadScorer(transformers, { onProgress } = {}) {
+  configureTransformers(transformers)
   const { AutoTokenizer, AutoModelForTokenClassification, Tensor } = transformers
   const tokenizer = await AutoTokenizer.from_pretrained(MODEL)
   const network = await AutoModelForTokenClassification.from_pretrained(MODEL, {
