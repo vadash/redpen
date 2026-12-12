@@ -213,7 +213,7 @@ function orderedKeys(counts, order) {
 
 /**
  * Counts joined in descending count order, ties by `order` position then
- * name. With `includeAll`, every name in `order` appears even at zero.
+ * name.
  * @param {ReadonlyMap<string, number>} counts
  * @param {ReadonlyArray<string>} order
  * @returns {string}
@@ -271,8 +271,7 @@ function tallyCut(tally, cut, patternCounts) {
 }
 
 /**
- * Summary counts and the pattern dictionary over prepared replies, in
- * global C# order so dictionary labels follow first use.
+ * Summary counts and the pattern dictionary over prepared replies.
  * @param {PreparedReply[]} replies
  * @returns {Tally}
  */

@@ -53,6 +53,8 @@ function commentMaskOf(text, comments) {
 }
 
 const SPACE_RE = /\s/u
+const GAP_COMMENT_RE = /\/\*[\s\S]*?\*\//gu
+const GAP_LINE_RE = /\/\/[^\n]*/gu
 
 /**
  * @param {string} text
@@ -85,4 +87,20 @@ function codeOfLine(ln, starts, text, mask) {
   return out
 }
 
-export { codeCharCount, codeOfLine, commentMaskOf, lineAt, lineStarts, textLines }
+/**
+ * @param {string} text
+ * @param {Record<string, unknown>} a
+ * @param {Record<string, unknown>} b
+ * @returns {boolean}
+ */
+function isAttached(text, a, b) {
+  if (!a || !b) return false
+  const gap = text.slice(
+    /** @type {number} */ (a.end),
+    /** @type {number} */ (/** @type {{ start?: unknown }} */ (b).start),
+  )
+  const rest = gap.replace(GAP_COMMENT_RE, '').replace(GAP_LINE_RE, '')
+  return rest.trim() === ''
+}
+
+export { codeCharCount, codeOfLine, commentMaskOf, isAttached, lineAt, lineStarts, textLines }

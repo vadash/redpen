@@ -5,6 +5,8 @@
 /** @typedef {import('../core/types.js').MatchSource} MatchSource */
 /** @typedef {import('../core/types.js').Matcher} Matcher */
 /** @typedef {import('../core/types.js').TierInfo} TierInfo */
+/** @typedef {import('../core/types.js').TierMaps} TierMaps */
+/** @typedef {import('../core/types.js').PackEntry} PackEntry */
 
 import {
   hitCandidateKeys,
@@ -107,9 +109,9 @@ function singleWordEntries(entries) {
 
 /**
  * @param {string[]} custom
- * @param {Array<{ entry: string, pack: string }>} first
- * @param {Array<{ entry: string, pack: string }>} repeat
- * @returns {{ regexByEntry: Map<string, TierInfo>, plainByNormalized: Map<string, TierInfo>, authoredPatterns: Set<string> }}
+ * @param {PackEntry[]} first
+ * @param {PackEntry[]} repeat
+ * @returns {TierMaps}
  */
 function tierMaps(custom, first, repeat) {
   /** @type {Map<string, TierInfo>} */
@@ -137,13 +139,6 @@ function tierMaps(custom, first, repeat) {
   for (const { entry, pack } of repeat) register('repeat', pack, entry)
   return { regexByEntry, plainByNormalized, authoredPatterns }
 }
-/**
- * @param {ReadonlyArray<ReadonlyRange>} labels
- * @param {Match[]} matches
- * @param {ReadonlyArray<{ start: number, end: number, lemma?: string, entry?: string }>} candidates
- * @param {MatchSource} source
- * @returns {void}
- */
 function addMatches(labels, matches, candidates, source) {
   const seenSpans = new Set(matches.map((match) => `${match.start}:${match.end}`))
   const seenEntries = new Set(

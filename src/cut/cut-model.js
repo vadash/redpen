@@ -1,7 +1,6 @@
 // @ts-strict
 
-// The model lane: scored-piece spans (tail, head, whole sentence), the
-// per-sentence decision, and the batched pre-score behind `modelCuts`.
+// Model lane.
 /** @typedef {import('../core/types.js').Range} Range */
 /** @typedef {import('../core/types.js').Score} Score */
 /** @typedef {import('../core/types.js').ScoredPiece} ScoredPiece */

@@ -135,12 +135,7 @@ function closingQuoteComma(sentence, context, match) {
       ALL_BLANK.test(context.masked.slice(quoteEnd, match.start)),
   )
 }
-/**
- * @param {Sentence} sentence
- * @param {ScorchContext} context
- * @param {Match[]} inSentence
- * @returns {boolean}
- */
+
 function trimsCommaClause(sentence, context, inSentence) {
   for (const match of inSentence) {
     if (!isCommaLed(context, match, inSentence) && !closingQuoteComma(sentence, context, match))
@@ -155,13 +150,7 @@ function trimsCommaClause(sentence, context, inSentence) {
   }
   return false
 }
-/**
- * @param {Sentence} range
- * @param {ScorchContext} context
- * @param {Match[]} removed
- * @param {ReadonlyArray<ReadonlyRange>} [sliceExcludes]
- * @returns {boolean}
- */
+
 function arcPromotes(range, context, removed, sliceExcludes = []) {
   const at = context.sentences.findIndex(
     (candidate) => range.start >= candidate.start && range.end <= candidate.end,
@@ -209,18 +198,6 @@ function arcPromotes(range, context, removed, sliceExcludes = []) {
   )
 }
 
-/**
- * @param {ScorchContext} context
- * @param {Sentence} range
- * @param {Sentence} sentence
- * @param {Match[]} removed
- * @param {UdToken[]} tokens
- * @param {number[]} slice
- * @param {ReadonlySet<number>} deleted
- * @param {ReadonlySet<number>} excluded
- * @param {number} to
- * @returns {boolean}
- */
 function trailingArcPromotes(
   context,
   range,
@@ -254,13 +231,6 @@ function trailingArcPromotes(
   return false
 }
 
-/**
- * @param {Sentence} range
- * @param {ScorchContext} context
- * @param {Match[]} removed
- * @param {ReadonlyArray<ReadonlyRange>} [sliceExcludes]
- * @returns {PartialVerdict}
- */
 function partialVerdict(range, context, removed, sliceExcludes = []) {
   const counts = remnant(range, context, removed)
   const commaTrim = trimsCommaClause(range, context, removed)
@@ -304,10 +274,7 @@ function guardValues(counts) {
     keptContent: counts.keptContent,
   }
 }
-/**
- * @param {ScorchDecision[]} contributors
- * @returns {{ fraction?: number, keptPieces?: number, keptContent?: number }}
- */
+
 function guardValuesFrom(contributors) {
   const counted =
     contributors.find((entry) => entry.whole && entry.fraction !== undefined) ??
@@ -326,12 +293,6 @@ function guardValuesFrom(contributors) {
   }
 }
 
-/**
- * @param {ReadonlyArray<ReadonlyRange>} ranges
- * @param {number} start
- * @param {number} end
- * @returns {boolean}
- */
 function insideRanges(ranges, start, end) {
   return ranges.some(([rangeStart, rangeEnd]) => contains(start, end, rangeStart, rangeEnd))
 }
@@ -363,13 +324,6 @@ function emptiesOpaque(context, ranges) {
   })
 }
 
-/**
- * @param {ScorchContext} context
- * @param {Range[]} wholeRanges
- * @param {number} wholeStart
- * @param {number} wholeEnd
- * @returns {Range[]}
- */
 function wholeCutRanges(context, wholeRanges, wholeStart, wholeEnd) {
   const keptLabels = context.labels.filter(
     ([labelStart, labelEnd]) =>

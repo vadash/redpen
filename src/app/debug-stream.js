@@ -169,11 +169,10 @@ function overlapsSentence(sentence, span) {
 }
 
 /**
- * Runs of sentence indexes to emit: touched sentences plus one neighbour
- * each side, deduped into consecutive runs.
+ * Runs of sentence indexes to emit.
  * @param {Sentence[]} found
  * @param {NumberedCut[]} numbered
- * @returns {Array<readonly [number, number]>} First and last index per run.
+ * @returns {Array<readonly [number, number]>}
  */
 function emittedRuns(found, numbered) {
   /** @type {Set<number>} */
@@ -264,7 +263,7 @@ function joinTrailingGap(original, pieces, last, spanEnd) {
 }
 
 /**
- * Report spans extended over wordless gaps inside merged spans.
+ * Report spans extended over wordless gaps.
  * @param {PreparedReply} reply
  * @returns {NumberedCut[]}
  */
@@ -290,7 +289,7 @@ function displayCutsOf(reply) {
 }
 
 /**
- * Touched sentences plus one neighbour each side, joined by gap lines.
+ * Touched sentences plus neighbours, joined by gap lines.
  * @param {PreparedReply} reply
  * @returns {string}
  */

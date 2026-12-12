@@ -8,6 +8,7 @@ import { checkLineRules } from './check-comments-lines.mjs'
 import {
   codeCharCount,
   commentMaskOf,
+  isAttached,
   lineAt,
   lineStarts,
   textLines,
@@ -17,8 +18,6 @@ const ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
 const DEFAULT_DIRS = ['src']
 const DEFAULT_FILES = ['index.js']
 const TOTAL_EXEMPT = new Set(['src/core/types.js', 'src/app/debug-export-types.js'])
-const GAP_COMMENT_RE = /\/\*[\s\S]*?\*\//gu
-const GAP_LINE_RE = /\/\/[^\n]*/gu
 
 /**
  * @param {unknown} node
@@ -44,11 +43,11 @@ function collectExport(anyNode, targets) {
   if (!decl || typeof decl !== 'object') return
   const d = /** @type {Record<string, unknown>} */ (decl)
   const dType = typeof d.type === 'string' ? d.type : ''
-  if (dType === 'FunctionDeclaration' || dType === 'ClassDeclaration') {
+  if (dType === 'FunctionDeclaration') {
     targets.push({
       start: anyNode.start,
       end: anyNode.end,
-      fn: dType === 'FunctionDeclaration' ? d : null,
+      fn: d,
     })
   } else if (dType === 'VariableDeclaration') {
     collectVarDecl(d, anyNode.start, anyNode.end, targets)
@@ -139,22 +138,6 @@ function collectTargets(node, targets) {
       collectTargets(/** @type {Record<string, unknown>} */ (value), targets)
     }
   }
-}
-
-/**
- * @param {string} text
- * @param {Record<string, unknown>} a
- * @param {Record<string, unknown>} b
- * @returns {boolean}
- */
-function isAttached(text, a, b) {
-  if (!a || !b) return false
-  const gap = text.slice(
-    /** @type {number} */ (a.end),
-    /** @type {number} */ (/** @type {{ start?: unknown }} */ (b).start),
-  )
-  const rest = gap.replace(GAP_COMMENT_RE, '').replace(GAP_LINE_RE, '')
-  return rest.trim() === ''
 }
 
 /**

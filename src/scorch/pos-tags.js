@@ -47,9 +47,8 @@ const UNSPLIT_PRONOUN_CONTRACTION = /^(?:i|we|you|he|she|it|they)['’](?:m|ve|l
 
 /**
  * Universal POS label of a piece, or '' when the piece carries none.
- * Pieces carry the UPOS label only, so these predicates are the sole
- * translators to the older consumer vocabulary; context predicates take
- * word pieces, not the full piece stream.
+ * These predicates are the sole translators to the older consumer
+ * vocabulary.
  * @param {AnnotatedPiece} piece
  * @returns {string}
  */
@@ -149,9 +148,7 @@ function isPossessive(pieces, at) {
 }
 
 /**
- * Whether the piece at `at` is a proper noun. A sentence-initial proper
- * reading counts as a plain noun, so `at` must be past the first piece
- * of its sentence pieces.
+ * Whether the piece at `at` is a proper noun.
  * @param {AnnotatedPiece[]} pieces
  * @param {number} at
  * @returns {boolean}

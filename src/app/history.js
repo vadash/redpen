@@ -5,22 +5,22 @@
 /** @typedef {import('../core/types.js').SwipeInfo} SwipeInfo */
 /** @typedef {import('../core/types.js').ChatMessage} ChatMessage */
 /** @typedef {import('../core/types.js').CodedError} CodedError */
-/** @typedef {{ original: string, result: string, cuts: Cut[], spans: Range[], fingerprint?: string }} HistoryRecord */
-/** @typedef {{ cancelled?: () => boolean, onProgress?: (done: number, total: number) => void }} ProcessHooks */
-/** @typedef {{ cut: number, clean: number, failed: number, recorded: number, stopped: boolean, error?: Error & { code?: string }, total: number }} ProcessCounts */
-/** @typedef {{ restored: number, skippedChanged: number, clearedClean: number }} RevertCounts */
-/** @typedef {{ restorable: number, diverged: number, clean: number }} RestorableCounts */
-/** @typedef {'none' | 'clean' | 'clean-rescan' | 'continued' | 'restorable' | 'diverged'} RecordStateName */
-/** @typedef {{ record: HistoryRecord | null, swipeIndex: number, cutCount: number, appended: string, state: RecordStateName }} RecordState */
-/** @typedef {{ messageIndex: number, swipeIndex: number, record: HistoryRecord | null, cutCount: number, appended: string, state: RecordStateName }} RecordEntry */
-/** @typedef {{ index: number, message: ChatMessage, record: HistoryRecord }} RecutTarget */
+/** @typedef {import('../core/types.js').HistoryRecord} HistoryRecord */
+/** @typedef {import('../core/types.js').ProcessHooks} ProcessHooks */
+/** @typedef {import('../core/types.js').ProcessCounts} ProcessCounts */
+/** @typedef {import('../core/types.js').RevertCounts} RevertCounts */
+/** @typedef {import('../core/types.js').RestorableCounts} RestorableCounts */
+/** @typedef {import('../core/types.js').RecordStateName} RecordStateName */
+/** @typedef {import('../core/types.js').RecordState} RecordState */
+/** @typedef {import('../core/types.js').RecordEntry} RecordEntry */
+/** @typedef {import('../core/types.js').RecutTarget} RecutTarget */
 
 import { fingerprintOf, redpen } from '../cut/cut.js'
 import { hitsIntersect } from '../core/ignore-store.js'
 
 /**
  * @param {ChatMessage} message
- * @returns {number} active swipe index, or -1 when the message carries no swipes
+ * @returns {number}
  */
 function swipeIndex(message) {
   if (!(Array.isArray(message.swipes) && message.swipes.length > 0)) return -1
@@ -52,8 +52,7 @@ function sameRecord(a, b) {
 }
 
 /**
- * Active swipe slot record, else top level. A slot holding another
- * swipe's record while `mes` differs from `result` is a stale clone.
+ * Active swipe slot record, else top level.
  * @param {ChatMessage} message
  * @returns {HistoryRecord | null}
  */
@@ -110,7 +109,7 @@ function clearRecord(message) {
 }
 
 /**
- * First message is the greeting (no marker field in chat data).
+ * First message is the greeting.
  * @param {ChatMessage} message
  * @param {number} [index]
  * @returns {boolean}
@@ -127,8 +126,7 @@ const LEADING_BLANKS_AND_SPACES = /^((?:\r?\n[ \t]*){2,})[ \t]+/u
 const LEADING_SPACES = /^[ \t]+/u
 
 /**
- * Nearest eligible priors before `index`, oldest first, at most five.
- * Recorded original while valid, else displayed text.
+ * Nearest eligible priors before `index`.
  * @param {ChatMessage[]} chat
  * @param {number} index
  * @returns {string[]}
@@ -150,8 +148,7 @@ function priorTexts(chat, index) {
 }
 
 /**
- * Record state from current text. Without fingerprint/type, a clean
- * record under new settings reads `clean`, not `clean-rescan`.
+ * Record state from current text.
  * @param {ChatMessage} message
  * @param {string} [fingerprint]
  * @param {string} [type]
@@ -193,8 +190,7 @@ function recordsOf(chat) {
 }
 
 /**
- * Recut target at `index`, or null when ineligible, unrecorded,
- * hand-edited, or (outside restored) hits miss `changed`.
+ * Recut target at `index`, or null.
  * @param {ChatMessage[]} chat
  * @param {number} index
  * @param {ReadonlySet<string>} changed
@@ -211,10 +207,7 @@ function recutTargetAt(chat, index, changed, restored) {
 }
 
 /**
- * Newest recorded targets after an ignore edit, newest first.
- * Window counts recorded eligible only. `restored` targets every
- * unchanged recorded message (a spared message has no hit).
- * `pinned` indexes target even outside the window.
+ * Newest recorded targets after an ignore edit.
  * @param {ChatMessage[]} chat
  * @param {Iterable<string>} changedKeys
  * @param {boolean} [restored]
@@ -249,10 +242,7 @@ function recutTargets(chat, changedKeys, restored = false, limit = 10, pinned = 
 }
 
 /**
- * Eligibility before recorded check. Continued messages rebuild
- * from recorded original plus append. Clean records re-scan
- * under new settings; cut records never re-scan implicitly.
- * A swipe/edit during scoring discards the result.
+ * Eligibility before recorded check.
  * @param {ChatMessage} message
  * @param {Parameters<typeof redpen>[1]} score
  * @param {Parameters<typeof redpen>[2]} settings
@@ -293,13 +283,6 @@ async function processMessage(message, score, settings, index, type, priors) {
   return result.cuts.length > 0 ? 'cut' : 'clean'
 }
 
-/**
- * @param {ChatMessage[]} messages
- * @param {Parameters<typeof redpen>[1]} score
- * @param {Parameters<typeof redpen>[2]} settings
- * @param {ProcessHooks} [hooks]
- * @returns {Promise<ProcessCounts>}
- */
 async function processAll(messages, score, settings, hooks) {
   const indexes = messages.flatMap((message, index) => (eligible(message, index) ? [index] : []))
   /** @type {ProcessCounts} */

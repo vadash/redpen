@@ -1,4 +1,4 @@
-# Comment rationale moved out of src/core, src/lists, index.js
+# Comment rationale moved out of src/core, src/lists, src/cut, src/scorch, src/app, and index.js
 
 Long rationale that did not fit the 300-char function-header or 400-char file-header caps after the comment gate. Code references are to the function or constant that carried the note before the move.
 

@@ -1,8 +1,6 @@
 // @ts-strict
 
-// The one cleanup order every cut remnant passes through, plus the
-// slice-text scrub the remainder preview shares through
-// `scrubFragmentText`/`parityClosingQuotes`.
+// The one cleanup order every cut remnant passes through.
 /** @typedef {import('../core/types.js').Range} Range */
 /** @typedef {import('../core/types.js').ReadonlyRange} ReadonlyRange */
 /** @typedef {import('../core/types.js').TextPart} TextPart */

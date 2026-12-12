@@ -1,7 +1,6 @@
 // @ts-strict
 
-// Span geometry for the cut lanes: spans rebased between body and
-// remainder coordinates, and the range a whole-sentence cut removes.
+// Span geometry for the cut lanes.
 /** @typedef {import('../core/types.js').Sentence} Sentence */
 /** @typedef {import('../core/types.js').Span} Span */
 /** @typedef {import('../core/types.js').Core} Core */

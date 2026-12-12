@@ -262,7 +262,7 @@ function structuralPacks(settings = {}) {
 }
 
 /**
- * Built-in words and patterns grouped by pack.
+ * Built-in words grouped by pack.
  * @returns {{ title: string, lines: string[] }[]}
  */
 function builtinListSections() {

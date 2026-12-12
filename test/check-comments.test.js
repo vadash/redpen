@@ -236,6 +236,58 @@ test('CLI exits 1 for a missing listed file', () => {
   assert.match(result.stdout + result.stderr, MISSING_FILE_RE)
 })
 
+test('@type with trailing word is prose not pure-type', () => {
+  const text = `const x = 1\n/** @type {string} ${'a'.repeat(310)} */\nconst y = 2\n`
+  assert.equal(has(text, 'src/x.js', 'placement'), true)
+  assert.equal(find(text, 'src/x.js', 'function-header'), undefined)
+})
+
+test('multiline param closing line trailing description trips header cap', () => {
+  const text = `const x = 1\n/**\n * @param {string} {\n *   a: string,\n * } o ${'a'.repeat(310)}\n */\nfunction f() {\nreturn 1\n}\n`
+  const v = find(text, 'src/x.js', 'function-header')
+  assert.equal(v?.measured, 311)
+  assert.equal(v?.cap, 300)
+})
+
+test('directive mention mid-comment does not exempt placement', () => {
+  const text = 'function f() {\n// note: the @ts-strict directive\nreturn 1\n}\n'
+  assert.equal(has(text, 'src/x.js', 'placement'), true)
+})
+
+test('directive mention does not suppress line rule', () => {
+  const text = `// we removed the biome-ignore-all suppression\nfunction f() {\n${body(101)}\n}\n`
+  assert.equal(find(text, 'src/x.js', 'lines-per-function')?.measured, 101)
+})
+
+test('template expression lines count toward function limit', () => {
+  const items = Array.from({ length: 105 }, (_, i) => `f(${i})`).join(',\n')
+  const text = `function f() {\nconst t = \`a\${[\n${items}\n]}b\`\n}\n`
+  const v = find(text, 'src/x.js', 'lines-per-function')
+  assert.notEqual(v, undefined)
+  assert.equal(/** @type {number} */ (v?.measured) > 100, true)
+})
+
+test('plain template text lines are free in function', () => {
+  const textLines2 = Array.from({ length: 120 }, (_, i) => `text${i}`).join('\n')
+  const text = `function f() {\nconst t = \`a\n${textLines2}\n\`\n}\n`
+  assert.equal(find(text, 'src/x.js', 'lines-per-function'), undefined)
+})
+
+test('prose above exported class is placement violation', () => {
+  const text = 'const x = 1\n// explains class\nexport class C {\nm() {\nreturn 1\n}\n}\n'
+  assert.equal(has(text, 'src/x.js', 'placement'), true)
+})
+
+test('prose above plain class is placement violation', () => {
+  const text = 'const x = 1\n// explains class\nclass C {\nm() {\nreturn 1\n}\n}\n'
+  assert.equal(has(text, 'src/x.js', 'placement'), true)
+})
+
+test('prose above method inside class attaches', () => {
+  const text = 'class C {\n// explains m\nm() {\nreturn 1\n}\n}\n'
+  assert.equal(has(text, 'src/x.js', 'placement'), false)
+})
+
 test('lists files are exempt from the file line rule only', () => {
   const big = `${Array.from({ length: 1501 }, (_, i) => `const a${i} = ${i}`).join('\n')}\n`
   assert.equal(find(big, 'src/lists/big.js', 'lines-per-file'), undefined)

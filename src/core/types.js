@@ -115,5 +115,26 @@
  * @typedef {{ head: number, deprel: string, upos?: string }
  * } DecodedToken
  */
+/** @typedef {{ text: string, cuts: Cut[], spans: Range[], failed: boolean }} ApplyResult */
+/** @typedef {{ regexByEntry: Map<string, TierInfo>, plainByNormalized: Map<string, TierInfo>, authoredPatterns: Set<string> }} TierMaps */
+/** @typedef {{ entry: string, pack: string }} PackEntry */
+
+/** @typedef {{ original: string, result: string, cuts: Cut[], spans: Range[], fingerprint?: string }} HistoryRecord */
+
+/** @typedef {{ cancelled?: () => boolean, onProgress?: (done: number, total: number) => void }} ProcessHooks */
+
+/** @typedef {{ cut: number, clean: number, failed: number, recorded: number, stopped: boolean, error?: Error & { code?: string }, total: number }} ProcessCounts */
+
+/** @typedef {{ restored: number, skippedChanged: number, clearedClean: number }} RevertCounts */
+
+/** @typedef {{ restorable: number, diverged: number, clean: number }} RestorableCounts */
+
+/** @typedef {'none' | 'clean' | 'clean-rescan' | 'continued' | 'restorable' | 'diverged'} RecordStateName */
+
+/** @typedef {{ record: HistoryRecord | null, swipeIndex: number, cutCount: number, appended: string, state: RecordStateName }} RecordState */
+
+/** @typedef {{ messageIndex: number, swipeIndex: number, record: HistoryRecord | null, cutCount: number, appended: string, state: RecordStateName }} RecordEntry */
+
+/** @typedef {{ index: number, message: ChatMessage, record: HistoryRecord }} RecutTarget */
 
 export {}

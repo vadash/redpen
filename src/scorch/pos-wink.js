@@ -12,8 +12,7 @@ let loading = null
 const WINK_PATH = '../../3rdparty/wink-nlp-2.4.0.mjs'
 
 /**
- * Sole importer of the vendored wink build. A rejected load stays
- * cached, so a failed load stays failed.
+ * Sole importer of the vendored wink build. A rejected load stays cached.
  * @returns {Promise<any>}
  */
 async function nlpFactory() {

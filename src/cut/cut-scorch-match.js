@@ -123,18 +123,6 @@ async function udForSentences(allSentences, ranges, kept, masked, udParse) {
   return ud
 }
 
-/**
- * @param {Match[]} matches
- * @param {number} candidatesAt
- * @param {ReadonlyArray<{ start: number, end: number, lemma?: string }>} tagged
- * @param {string} masked
- * @param {ReadonlySet<string>} ignored
- * @param {TierLookup} lookup
- * @param {string[]} priorTexts
- * @param {Settings} settings
- * @param {Matcher[]} repeatMatchers
- * @returns {Promise<Match[]>}
- */
 async function resolveGate(
   matches,
   candidatesAt,

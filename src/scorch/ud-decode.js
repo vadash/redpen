@@ -81,8 +81,7 @@ function findCycle(p) {
 /**
  * Contract one cycle into a supernode. Outside nodes keep their best
  * arc into the cycle (`outgoing`) and best replacement arc from a
- * cycle member (`incoming`), the replaced cycle-internal score removed
- * so the contraction gains the cycle total once.
+ * cycle member (`incoming`).
  * @param {number[][]} scores
  * @param {number[]} p
  * @param {number[]} cycle
@@ -122,10 +121,7 @@ function contractCycle(scores, p, cycle, outside) {
 }
 
 /**
- * Expand contracted parents back into `p` in place. An outside node
- * whose contracted parent is the supernode takes its outgoing cycle
- * member; the cycle member whose incoming arc the supernode took
- * points back at the outside head.
+ * Expand contracted parents back into `p` in place.
  * @param {number[]} p
  * @param {number[]} outside
  * @param {number[]} contracted

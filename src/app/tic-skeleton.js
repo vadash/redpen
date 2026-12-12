@@ -75,7 +75,7 @@ function splitAtQuotes(analyzed, quotes) {
 }
 
 /**
- * Whether `piece` opens a quote. Dialogue casing is not a name.
+ * Whether `piece` opens a quote.
  * @param {string} masked
  * @param {AnnotatedPiece} piece
  * @returns {boolean}
@@ -212,7 +212,7 @@ function cachedAnalysis(mes, opaqueTags) {
 }
 
 /**
- * Contiguous 1- to 4-token grams. Whole-sentence grams mark `whole`.
+ * Contiguous 1- to 4-token grams.
  * @param {AnalyzedSentence} sentence
  * @returns {Gram[]}
  */

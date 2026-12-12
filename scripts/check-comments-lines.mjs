@@ -1,4 +1,4 @@
-import { codeOfLine } from './check-comments-text.mjs'
+import { codeOfLine, isAttached } from './check-comments-text.mjs'
 
 const BRACE_TYPES = new Set(['BlockStatement', 'ObjectExpression', 'ClassBody', 'SwitchStatement'])
 
@@ -24,17 +24,43 @@ function walkBracesInto(node, starts, text, mask, firstBraceOnly, lastBraceStart
   const loc = /** @type {{ start: { line: number }, end: { line: number } } | undefined} */ (
     anyNode.loc
   )
-  if (loc && BRACE_TYPES.has(type)) {
-    if (codeOfLine(loc.start.line, starts, text, mask).trim() === '{')
-      firstBraceOnly.add(loc.start.line)
-    if (codeOfLine(loc.end.line, starts, text, mask).trim().startsWith('}'))
-      lastBraceStart.add(loc.end.line)
-  }
-  if (loc && type === 'TemplateLiteral') {
-    for (let ln = loc.start.line + 1; ln <= loc.end.line; ln++) templateCont.add(ln)
-  }
+  if (loc && BRACE_TYPES.has(type))
+    markBraceLines(loc, starts, text, mask, firstBraceOnly, lastBraceStart)
+  if (loc && type === 'TemplateLiteral') markTemplateLines(anyNode, templateCont)
   for (const value of Object.values(anyNode)) {
     walkBracesInto(value, starts, text, mask, firstBraceOnly, lastBraceStart, templateCont)
+  }
+}
+
+/**
+ * @param {{ start: { line: number }, end: { line: number } }} loc
+ * @param {number[]} starts
+ * @param {string} text
+ * @param {Uint8Array} mask
+ * @param {Set<number>} firstBraceOnly
+ * @param {Set<number>} lastBraceStart
+ * @returns {void}
+ */
+function markBraceLines(loc, starts, text, mask, firstBraceOnly, lastBraceStart) {
+  if (codeOfLine(loc.start.line, starts, text, mask).trim() === '{')
+    firstBraceOnly.add(loc.start.line)
+  if (codeOfLine(loc.end.line, starts, text, mask).trim().startsWith('}'))
+    lastBraceStart.add(loc.end.line)
+}
+
+/**
+ * @param {Record<string, unknown>} anyNode
+ * @param {Set<number>} templateCont
+ * @returns {void}
+ */
+function markTemplateLines(anyNode, templateCont) {
+  const quasis = /** @type {Array<Record<string, unknown>>} */ (anyNode.quasis ?? [])
+  for (const q of quasis) {
+    const qloc = /** @type {{ start: { line: number }, end: { line: number } } | undefined} */ (
+      q.loc
+    )
+    if (!qloc) continue
+    for (let ln = qloc.start.line + 1; ln <= qloc.end.line; ln++) templateCont.add(ln)
   }
 }
 
@@ -224,22 +250,6 @@ function fnSuppressed(fn, classified, text, targets) {
     if (suppressionHits(hit, fn)) return true
   }
   return false
-}
-
-const GAP_COMMENT_RE = /\/\*[\s\S]*?\*\//gu
-const GAP_LINE_RE = /\/\/[^\n]*/gu
-
-/**
- * @param {string} text
- * @param {Record<string, unknown>} a
- * @param {Record<string, unknown>} b
- * @returns {boolean}
- */
-function isAttached(text, a, b) {
-  if (!a || !b) return false
-  const gap = text.slice(/** @type {number} */ (a.end), /** @type {number} */ (b.start))
-  const rest = gap.replace(GAP_COMMENT_RE, '').replace(GAP_LINE_RE, '')
-  return rest.trim() === ''
 }
 
 /**

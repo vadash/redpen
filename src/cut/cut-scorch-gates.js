@@ -203,16 +203,6 @@ async function tierLemmaSets(custom, tiers, wantLemmas) {
   return { customLemmas, firstLemmaPack, repeatLemmaPack, unionLemmas }
 }
 
-/**
- * @param {string} masked
- * @param {ReadonlyArray<ReadonlyRange>} labels
- * @param {Matcher[]} customMatchers
- * @param {Matcher[]} firstMatchers
- * @param {Matcher[]} repeatMatchers
- * @param {TierLookup} lookup
- * @param {ReadonlySet<string>} ignored
- * @returns {Match[]}
- */
 function initialMatches(
   masked,
   labels,

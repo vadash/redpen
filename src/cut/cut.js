@@ -147,14 +147,6 @@ function reportCuts(text, model, scorchCuts, dropped) {
   ]
 }
 
-/**
- * @param {string} text
- * @param {ModelDecision[]} model
- * @param {Settings} settings
- * @param {string[]} [priors]
- * @param {import('../core/types.js').UdParse} [udParse]
- * @returns {Promise<{ text: string, cuts: Cut[], spans: Range[], failed: boolean }>}
- */
 async function applyCuts(text, model, settings, priors, udParse) {
   const modelRanges = model.flatMap((cut) => cut.ranges)
   const heads = model.flatMap((cut) =>
