@@ -1,0 +1,77 @@
+{
+  "files": {
+    "includes": ["src/**/*.js", "test/**/*.js", "index.js", "scripts/ts-slopcop/**/*.mjs"],
+    "excludes": ["node_modules/**", "3rdparty/**", "dist/**", "**/*.d.ts"]
+  },
+  "rules": {
+    "placement": "error",
+    "file-header": "error",
+    "function-header": "error",
+    "budget": "error",
+    "header-lines": "off",
+    "comment-run": "off",
+    "empty-jsdoc-tags": "off",
+    "comment-width": "off"
+  },
+  "limits": {
+    "fileHeaderTokens": 100,
+    "functionHeaderTokens": 75,
+    "commentBudget": { "base": 200, "ratio": 0.27 },
+    "tagProseMinTokens": 8,
+    "headerLines": 20,
+    "commentRunLines": 10,
+    "commentWidth": 80
+  },
+  "classify": {
+    "directives": ["^[\\s*]*(?:@ts-[a-z-]+|biome-ignore(?:-all)?)\\b"],
+    "namedTags": ["param", "property", "arg", "argument", "typedef"]
+  },
+  "patterns": {
+    "em-dash": {
+      "pattern": "\\u2014",
+      "flags": "u",
+      "level": "error",
+      "message": "em-dash in comment; use a connective (because, so, which)"
+    },
+    "todo": {
+      "pattern": "\\b(?:TODO|FIXME|XXX|HACK)\\b",
+      "flags": "u",
+      "level": "error",
+      "message": "{match} in comment; fix it or delete the note"
+    },
+    "file-path": {
+      "pattern": "(?<![\\w./-])(?:\\.{1,2}\\/|(?:[\\w.-]+\\/)+[\\w.-]+\\.(?:jsx|tsx|js|mjs|cjs|ts|mts|cts|md|json|css|html))",
+      "flags": "u",
+      "level": "error",
+      "message": "file path \"{match}\" in comment; restate the rule instead"
+    },
+    "slop-phrases": {
+      "pattern": "\\b(?:in today's fast-paced|delve into|it'?s worth noting|needless to say|leverage the power|seamlessly integrate|robust and scalable)\\b",
+      "flags": "iu",
+      "level": "off",
+      "message": "slop phrase \"{match}\"; say the fact directly"
+    },
+    "banner": {
+      "pattern": "^[ \\t]*(?://[ \\t]*|/\\*+[ \\t]*|\\*[ \\t]*)[=\\-#*]{4,}",
+      "flags": "mu",
+      "level": "off",
+      "message": "decorative banner; use a plain heading instead"
+    },
+    "commented-out-code": {
+      "pattern": "^[ \\t]*(?://[ \\t]*|/\\*+[ \\t]*|\\*[ \\t]*)(?:const|let|var|function|class|return|if|for|while|switch|import|export)\\b[^\\n]*[;{=]",
+      "flags": "mu",
+      "level": "off",
+      "message": "commented-out code \"{match}\"; delete it and rely on version history"
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["test/**"],
+      "reason": "Tests use shorter headers and a smaller comment budget than source files.",
+      "limits": {
+        "functionHeaderTokens": 38,
+        "commentBudget": { "base": 100, "ratio": 0.1 }
+      }
+    }
+  ]
+}
