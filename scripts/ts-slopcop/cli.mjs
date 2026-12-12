@@ -27,6 +27,11 @@ function messageOf(err) {
   return err instanceof Error ? err.message : String(err)
 }
 
+/** @param {unknown} err @returns {string} */
+function stackOf(err) {
+  return err instanceof Error ? (err.stack ?? String(err)) : String(err)
+}
+
 class UsageError extends Error {
   /** @param {string} message */
   constructor(message) {
@@ -152,11 +157,17 @@ function selectFiles(paths, config, root, cwd) {
 function reportInternal(err) {
   const logPath = join(tmpdir(), `ts-slopcop-${process.pid}.log`)
   try {
-    writeFileSync(logPath, err instanceof Error ? (err.stack ?? String(err)) : String(err))
+    writeFileSync(logPath, stackOf(err))
   } catch {
+    console.error(stackOf(err))
     return
   }
   console.error(`  full log: ${logPath}`)
+}
+
+/** @param {string} rel @param {string} id @param {string} message @returns {Diagnostic} */
+function fileDiagnostic(rel, id, message) {
+  return { file: rel, line: 1, column: 1, level: 'error', id, message, offset: 0 }
 }
 
 /** @param {string} abs @param {string} rel @param {object} config @returns {Diagnostic[]} */
@@ -165,34 +176,14 @@ function diagnoseFile(abs, rel, config) {
   try {
     text = readFileSync(abs, 'utf8')
   } catch (err) {
-    return [
-      {
-        file: rel,
-        line: 1,
-        column: 1,
-        level: 'error',
-        id: 'read',
-        message: messageOf(err),
-        offset: 0,
-      },
-    ]
+    return [fileDiagnostic(rel, 'read', messageOf(err))]
   }
   try {
     return checkText(text, rel, configForFile(config, rel))
   } catch (err) {
     if (err instanceof ConfigError) throw err
     reportInternal(err)
-    return [
-      {
-        file: rel,
-        line: 1,
-        column: 1,
-        level: 'error',
-        id: 'internal',
-        message: messageOf(err),
-        offset: 0,
-      },
-    ]
+    return [fileDiagnostic(rel, 'internal', messageOf(err))]
   }
 }
 
@@ -262,26 +253,19 @@ function main(argv) {
     return 2
   }
   const files = [...new Set(selected.files)].sort()
-  if (files.length === 0) {
+  const diagnostics = selected.dirErrors.map((failed) =>
+    fileDiagnostic(failed.rel, 'read', failed.message),
+  )
+  if (files.length === 0 && diagnostics.length === 0) {
     console.error('ts-slopcop: no files matched')
     return 2
-  }
-  const diagnostics = []
-  for (const failed of selected.dirErrors) {
-    diagnostics.push({
-      file: failed.rel,
-      line: 1,
-      column: 1,
-      level: 'error',
-      id: 'read',
-      message: failed.message,
-      offset: 0,
-    })
   }
   for (const abs of files) {
     try {
       diagnostics.push(...diagnoseFile(abs, toRel(root, abs), config))
     } catch (err) {
+      diagnostics.sort(compareDiagnostics)
+      printDiagnostics(diagnostics, opts.all)
       console.error(`ts-slopcop: ${messageOf(err)}`)
       return 2
     }

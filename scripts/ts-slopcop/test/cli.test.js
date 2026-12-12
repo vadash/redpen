@@ -165,6 +165,16 @@ test('zero matched files exits 2', (t) => {
   assert.equal(result.stderr, 'ts-slopcop: no files matched\n')
 })
 
+test('explicit empty directory exits 2 with no files matched', (t) => {
+  const dir = makeDir(t)
+  writeConfig(dir, { files: { includes: ['**/*.js'] } })
+  mkdirSync(join(dir, 'empty'))
+  const result = run(dir, ['empty'])
+  assert.equal(result.status, 2)
+  assert.equal(result.stdout, '')
+  assert.equal(result.stderr, 'ts-slopcop: no files matched\n')
+})
+
 test('missing explicit path exits 2', (t) => {
   const dir = makeDir(t)
   writeConfig(dir, { files: { includes: ['**/*.js'] } })
