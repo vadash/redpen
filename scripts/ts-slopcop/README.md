@@ -29,7 +29,7 @@ Every top-level key is optional, but a config file is required. Unknown keys, ru
 
 ### rules
 
-Map of rule ID to `off`, `warn`, or `error`. Every rule ID must appear with a valid level. Defaults:
+Map of rule ID to `off`, `warn`, or `error`. Every listed ID needs a valid level; omitted IDs use the defaults below.
 
 | ID | Unit | Default | Checks |
 | --- | --- | --- | --- |
