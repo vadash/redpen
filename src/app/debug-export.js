@@ -24,6 +24,7 @@ import {
   QUIPS_PLAIN_WORDS,
   QUIPS_PATTERNS,
   effectiveOpaqueTags,
+  regexOf,
   splitList,
 } from '../lists/lists.js'
 import { BLOCK_TAGS, LANES, parseMarkup, scanMarkup } from '../core/markup.js'
@@ -132,6 +133,21 @@ const ANY_WHITESPACE = /\s/u
 const SPACE_OR_TAB = /[ \t]/u
 const WORD_CHAR = /[\p{L}\p{N}]/u
 const OPENING_RUN = /^[ \t*_"“«]*$/u
+/** Inline formatting tags a sentence opening may sit inside (`"<em>…`). Mirrors `INLINE_FORMATTING_TAGS` in src/cut/cut.js; keep in sync. */
+const INLINE_FORMATTING_TAGS = new Set([
+  'a',
+  'b',
+  'em',
+  'i',
+  'mark',
+  's',
+  'small',
+  'strong',
+  'sub',
+  'sup',
+  'u',
+])
+const INLINE_TAG_NAME = /^<\/?([a-z][\w-]*)/iu
 const EMPHASIS_BOUNDARY_BEFORE = /[.!?…[,;:]/u
 const LEADING_EDGE_PUNCT = /^[,;:][ \t]*/u
 const QUOTED_COMMA_END = /[,;]+([”’»"])[ \t]*$/u
@@ -425,6 +441,14 @@ function isSentenceOpening(text, start) {
       i--
       continue
     }
+    if (char === '>') {
+      const open = text.lastIndexOf('<', i)
+      const name =
+        open >= 0 ? INLINE_TAG_NAME.exec(text.slice(open, i + 1))?.[1]?.toLowerCase() : undefined
+      if (!name || !INLINE_FORMATTING_TAGS.has(name)) break
+      i = open - 1
+      continue
+    }
     break
   }
   if (i < 0) return true
@@ -497,7 +521,11 @@ function capitaliseRemainder(original, text, sentenceStart, omit) {
     return (
       start > sentenceStart &&
       isSentenceOpening(original, start) &&
-      OPENING_RUN.test(original.slice(sentenceStart, start))
+      OPENING_RUN.test(
+        original
+          .slice(sentenceStart, start)
+          .replace(/<\/?(?:a|b|em|i|mark|s|small|strong|sub|sup|u)(?:\s[^>]*)?>/giu, ''),
+      )
     )
   })
   if (!head || !isSentenceOpening(original, head[0])) return text
@@ -732,13 +760,25 @@ function applyRemainderEdges(cleaned, original, start, end, omit, tagRanges) {
   const lastVisible = visibleBefore(end - 1)
   const lastChar = original[lastVisible] ?? ''
   if (lastVisible >= start && '”’»"'.includes(lastChar)) {
-    const prevChar = original[visibleBefore(lastVisible - 1)] ?? ''
-    if (
-      (prevChar === ',' || prevChar === ';') &&
-      omit.some(([rangeStart]) => rangeStart > lastVisible)
+    const commaAt = visibleBefore(lastVisible - 1)
+    const prevChar = original[commaAt] ?? ''
+    // Orphaned when the removal sits after the quote (attribution cut) or
+    // between the comma and the quote (cut sealing the quote, `hand, <cut>…</cut>"`).
+    const orphaned = omit.some(
+      ([rangeStart, rangeEnd]) =>
+        rangeStart > lastVisible || (rangeStart > commaAt && rangeEnd <= lastVisible),
     )
+    if ((prevChar === ',' || prevChar === ';') && orphaned)
       out = out.replace(QUOTED_COMMA_END, '$1')
   }
+  // The segmenter can split at the removed span's own terminator, leaving
+  // the survivor ending at the comma (`…hand, <cut>okay.</cut>`) where live
+  // cleanup drops it against the closing quote in the next sentence.
+  if (
+    (lastChar === ',' || lastChar === ';') &&
+    omit.some(([rangeStart]) => rangeStart > lastVisible && rangeStart < end)
+  )
+    out = out.replace(TRAILING_COMMAS, '')
   if (omit.length > 0 && original.slice(end).trim() === '') out = out.replace(TRAILING_COMMAS, '')
   return out
 }
@@ -913,7 +953,9 @@ function streamOf(reply) {
 
 /**
  * Short excerpt of a prior reply around the first occurrence of the hit
- * (`hit.text`, then the bare word/lemma entry), tags stripped. Empty
+ * (`hit.text`, then the bare word/lemma entry; a `pattern:` entry falls
+ * back to its compiled regex, since the prior may word the same pattern
+ * differently), tags stripped. Empty
  * when no prior original is available or neither needle appears, so a
  * repeat attribution can be checked against its source instead of
  * naming a message the document may not contain.
@@ -934,6 +976,11 @@ function priorSnippetOf(prior, hit) {
     const at = plain.toLowerCase().indexOf(needle.toLowerCase())
     if (at < 0) continue
     return snippetWindow(plain, at, needle.length)
+  }
+  if (hit.entry?.startsWith('pattern:')) {
+    const pattern = regexOf(hit.entry.slice('pattern:'.length), false)
+    const match = pattern?.exec(plain)
+    if (match) return snippetWindow(plain, match.index, match[0].length)
   }
   return ''
 }
@@ -1053,9 +1100,10 @@ function modelLine(cut) {
  * One why line per cut in C# order, with the remainder line directly after
  * a partial scorch or a head/tail/both model cut (always, even when the
  * survivor is empty), and after a whole scorch or model sentence cut
- * only when a non-empty survivor remains — a cleaned fragment the
+ * only when a word-bearing survivor remains — a cleaned fragment the
  * stream still shows in pre-cleanup form (orphaned quote comma, capitalised
- * attribution).
+ * attribution). A lone quote a multi-sentence quote keeps for its
+ * surviving sentences is not prose and previews nothing.
  * @param {PreparedReply} reply
  * @param {ReadonlyMap<string, string>} dictionary
  * @param {number} fallback Resolved scorch fallback for guard rendering.
@@ -1095,7 +1143,10 @@ function whyLinesOf(reply, dictionary, fallback) {
       cut.kind === 'scorch',
     )
     if (remainder === null) continue
-    if (!alwaysRemainder && remainder.trim() === '') continue
+    // A whole/sentence survivor with no word is quote punctuation a
+    // multi-sentence quote keeps for its other sentences (`→ """`),
+    // not surviving prose.
+    if (!alwaysRemainder && !WORD_CHAR.test(remainder)) continue
     lines.push(`→ "${remainder}"`)
   }
   return lines

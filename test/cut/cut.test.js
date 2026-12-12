@@ -59,6 +59,45 @@ test('orphaned comma before an emphasised, quoted, digit-led, or tagged sentence
   }
 })
 
+test('a cut sealing a quote strips its seam-joined trailing comma mid-reply, an attribution keeps it', async () => {
+  const opts = { customWords: ['/okay\\. Okay okay\\./iu'] }
+  const cut = 'okay. Okay okay.'
+  assert.equal(
+    (
+      await scorch(
+        `"I'll talk, don't take the hand, ${cut}"\n\nShe waits there quietly today.`,
+        opts,
+      )
+    ).text,
+    `"I'll talk, don't take the hand"\n\nShe waits there quietly today.`,
+  )
+  assert.equal(
+    (await scorch(`"I'll talk, don't take the hand, ${cut}" She waits there quietly today.`, opts))
+      .text,
+    `"I'll talk, don't take the hand" She waits there quietly today.`,
+  )
+  assert.equal(
+    (await scorch(`"I'll talk, don't take the hand, ${cut}" she whispered quietly today.`, opts))
+      .text,
+    `"I'll talk, don't take the hand," she whispered quietly today.`,
+  )
+  assert.equal(
+    (await scorch(`"I'll talk, don't take the hand, ${cut}"`, opts)).text,
+    `"I'll talk, don't take the hand"`,
+  )
+})
+
+test('a cut at an inline-tagged sentence opening capitalises the survivor', async () => {
+  const long = 'put it back right now and keep walking all the way to the corner store today'
+  const opts = { customWords: ['no no no'] }
+  for (const tag of ['em', 'i']) {
+    assert.equal(
+      (await scorch(`"<${tag}>No no no</${tag}>, ${long}. She waits there quietly.`, opts)).text,
+      `"Put it back right now and keep walking all the way to the corner store today. She waits there quietly.`,
+    )
+  }
+})
+
 test('orphaned comma inside a closing tag at the reply end is dropped, a tagged attribution keeps it', async () => {
   const hot = ['heart hammering wildly in her chest']
   const lead = 'She filed the paper, heart hammering wildly in her chest. '

@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { DEFAULTS, redpen } from '../../src/cut/cut.js'
 import { pieces } from '../../src/core/text.js'
 import { trailingQuote } from '../../src/cut/cut-text.js'
+import { guardValuesFrom } from '../../src/cut/cut-scorch-remnant.js'
 import { patternKey } from '../../src/core/ignore-store.js'
 import { BODY_FIRST_PATTERNS, BODY_PATTERNS } from '../../src/lists/list-body.js'
 import { assertSpanInvariant, run, scorer, scorch } from '../scorer.js'
@@ -2127,6 +2128,45 @@ test('repeat gate counts lemma variants across singular and plural surfaces', as
     (await gatedRun(plural, [singularPrior], erotica)).text.includes('ministrations'),
     false,
   )
+})
+
+test('guard values prefer the promoting whole contributor over an earlier partial', () => {
+  // A pattern bridging two sentences merges their decisions into one cut:
+  // the unioned guard names come from the promoting sentence, so the
+  // stored fraction/kept counts must come from that same scope, not from
+  // whichever contributor is first.
+  const contributors = [
+    {
+      whole: false,
+      ranges: [],
+      matches: [],
+      guards: [],
+      fraction: 0.33,
+      keptPieces: 11,
+      keptContent: 3,
+    },
+    {
+      whole: true,
+      ranges: [],
+      matches: [],
+      guards: [],
+      fraction: 0.9,
+      keptPieces: 1,
+      keptContent: 0,
+    },
+  ]
+  assert.deepEqual(guardValuesFrom(contributors), {
+    fraction: 0.9,
+    keptPieces: 1,
+    keptContent: 0,
+  })
+  assert.deepEqual(guardValuesFrom([...contributors].reverse()), {
+    fraction: 0.9,
+    keptPieces: 1,
+    keptContent: 0,
+  })
+  const partials = contributors.map(({ whole: _whole, ...rest }) => ({ whole: false, ...rest }))
+  assert.deepEqual(guardValuesFrom(partials), { fraction: 0.33, keptPieces: 11, keptContent: 3 })
 })
 
 test('repeat gate boundary: noun ravishes produces no hit, so it cannot count as a prior', async () => {

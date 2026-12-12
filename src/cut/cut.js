@@ -312,11 +312,29 @@ function capitaliseHeads(text, heads, ranges, removal) {
   )
 }
 
+/** Inline formatting tags a sentence opening may sit inside (`"<em>…`). */
+/** Mirrored in src/app/debug-export.js; keep in sync. */
+const INLINE_FORMATTING_TAGS = new Set([
+  'a',
+  'b',
+  'em',
+  'i',
+  'mark',
+  's',
+  'small',
+  'strong',
+  'sub',
+  'sup',
+  'u',
+])
+const INLINE_TAG_NAME = /^<\/?([a-z][\w-]*)/iu
+
 /**
  * Whether `start` opens a sentence or quote: only start-of-string,
- * whitespace, emphasis or an opening quote precede it, ending at a
- * sentence terminator, a line break, or the string start. A tag never
- * qualifies: HUD content after `<sola_hud>` keeps its casing.
+ * whitespace, emphasis, an opening quote, or inline formatting tags
+ * precede it, ending at a sentence terminator, a line break, or the
+ * string start. Other tags never qualify: HUD content after
+ * `<sola_hud>` keeps its casing.
  * @param {string} text
  * @param {number} start
  * @returns {boolean}
@@ -335,6 +353,14 @@ function isSentenceOpening(text, start) {
       char === '«'
     ) {
       i--
+      continue
+    }
+    if (char === '>') {
+      const open = text.lastIndexOf('<', i)
+      const name =
+        open >= 0 ? INLINE_TAG_NAME.exec(text.slice(open, i + 1))?.[1]?.toLowerCase() : undefined
+      if (!name || !INLINE_FORMATTING_TAGS.has(name)) break
+      i = open - 1
       continue
     }
     break
@@ -383,7 +409,9 @@ const TRAILING_COMMA_SEMICOLON = /[,;]+$/u
 const TRAILING_QUOTED_COMMA = /[,;]+([”’»"])$/u
 const SPACE_OR_MARKER = /[\s*_]/u
 const SENTENCE_START = /[\p{Lu}\d“"«'‘’.\-—–[(…]/u
-const FRAGMENT_TRAILING_QUOTED_COMMA = /[,;]+([”’»"])([ \t\n]*)$/u
+// The space allowance covers a seam-joined pair (`hand, <cut>okay.</cut>"`
+// leaves `hand, "`): the comma and its quote sit apart until spacing cleanup.
+const FRAGMENT_TRAILING_QUOTED_COMMA = /[,;]+[ \t]*([”’»"])([ \t\n]*)$/u
 const ANY_WHITESPACE = /\s/u
 const OPEN_PREV = /[\s([{"'“«\-—–]/u
 const CLOSE_NEXT = /[\s.,;:!?…)}\]"”»]/u
@@ -733,7 +761,7 @@ function clean(text, opaqueTags = [], scorchOpaque = false, cutPoints = []) {
     const rawTrailing = FRAGMENT_TRAILING_QUOTED_COMMA.exec(fragment)
     const orphanAtEnd = rawTrailing !== null && atCut(start + rawTrailing.index, end)
     let out = fragment.replace(
-      /,([”’»"])(\s+)(?=[*_]*[\p{Lu}\d“"«'‘’.\-—–[(…])/gu,
+      /,[ \t]*([”’»"])(\s+)(?=[*_]*[\p{Lu}\d“"«'‘’.\-—–[(…])/gu,
       (whole, quote, spaces, offset) =>
         atCut(start + offset, start + offset + whole.length) ? `${quote}${spaces}` : whole,
     )

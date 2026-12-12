@@ -313,14 +313,18 @@ function guardValues(counts) {
   }
 }
 /**
- * Stored guard values for one merged range: the first contributing
- * decision carrying counts, so the triple stays in one verdict scope
- * instead of mixing scopes that cannot combine.
+ * Stored guard values for one merged range: the promoting (whole)
+ * contributor's counts when one exists, else the first contributing
+ * decision carrying counts. The triple stays in one verdict scope
+ * instead of mixing scopes that cannot combine, and guard names unioned
+ * by `whyFor` read against the counts that actually promoted.
  * @param {ScorchDecision[]} contributors
  * @returns {{ fraction?: number, keptPieces?: number, keptContent?: number }}
  */
 function guardValuesFrom(contributors) {
-  const counted = contributors.find((entry) => entry.fraction !== undefined)
+  const counted =
+    contributors.find((entry) => entry.whole && entry.fraction !== undefined) ??
+    contributors.find((entry) => entry.fraction !== undefined)
   if (
     !counted ||
     counted.fraction === undefined ||

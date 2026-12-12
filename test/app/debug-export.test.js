@@ -507,6 +507,83 @@ test('remainder: lone orphaned emphasis closer previews nothing', () => {
   assert.equal(doc.includes('→'), false)
 })
 
+test('remainder: whole cut in a multi-sentence quote omits a lone surviving quote', () => {
+  const original = '"Stay exactly here. The ledger sentence falls now." She waits there still.'
+  const removed = 'The ledger sentence falls now.'
+  const doc = exportWith([
+    item(0, 0, {
+      original,
+      result: '',
+      spans: [sentenceSpan(original, removed)],
+      cuts: [
+        {
+          kind: 'scorch',
+          removed,
+          span: sentenceSpan(original, removed),
+          why: {
+            hits: [{ text: 'ledger', source: 'word', entry: 'word:ledger', pack: 'legal' }],
+            verdict: 'whole',
+            guards: ['dangling'],
+          },
+        },
+      ],
+    }),
+  ])
+  assert.equal(doc.includes('→'), false)
+})
+
+test('remainder: a cut sealing a quote previews no dangling quoted comma', () => {
+  const original = `"I'll talk, don't take the hand, okay. Okay okay." She waits there quietly.`
+  const removed = 'okay. Okay okay.'
+  const doc = exportWith([
+    item(0, 0, {
+      original,
+      result: '',
+      spans: [sentenceSpan(original, removed)],
+      cuts: [
+        {
+          kind: 'scorch',
+          removed,
+          span: sentenceSpan(original, removed),
+          why: {
+            hits: [{ text: removed, source: 'regex', pack: 'melodrama' }],
+            verdict: 'whole',
+            guards: [],
+          },
+        },
+      ],
+    }),
+  ])
+  assert.ok(doc.includes('→ ""I\'ll talk, don\'t take the hand"\n'), doc)
+  assert.equal(doc.includes('hand,"'), false)
+})
+
+test('remainder: a cut at an inline-tagged opening previews the capitalised survivor', () => {
+  const original =
+    '"<em>No no no</em>, put it back right now and keep walking today. She waits there.'
+  const removed = 'No no no'
+  const doc = exportWith([
+    item(0, 0, {
+      original,
+      result: '',
+      spans: [sentenceSpan(original, removed)],
+      cuts: [
+        {
+          kind: 'scorch',
+          removed,
+          span: sentenceSpan(original, removed),
+          why: {
+            hits: [{ text: removed, source: 'word', pack: 'custom' }],
+            verdict: 'partial',
+            guards: [],
+          },
+        },
+      ],
+    }),
+  ])
+  assert.ok(doc.includes('→ ""Put it back right now and keep walking today.'), doc)
+})
+
 test('remainder: whole quote cut previews the capitalised attribution', () => {
   const original = `He nods first. "That's illegal!" she snapped at him loudly. She waits there.`
   const span = [15, 32]
@@ -655,6 +732,43 @@ test('why: repeat-gated hit excerpts its source prior', () => {
   )
   assert.ok(doc.includes('legal/repeat@msg10 word:flag ← "'))
   assert.ok(doc.includes('flagged word'))
+})
+
+test('why: repeat-gated pattern hit excerpts its source prior by pattern', () => {
+  const prior = 'Her chest tightens under the lamp light tonight in the quiet room.'
+  const original = 'His chest rises and falls under the lamp tonight. She waits there.'
+  const doc = exportWith(
+    [
+      item(10, 0, record(prior, [])),
+      item(
+        12,
+        0,
+        record(original, [
+          {
+            kind: 'scorch',
+            removed: 'His chest rises and falls under the lamp tonight.',
+            span: sentenceSpan(original, 'His chest rises and falls under the lamp tonight.'),
+            why: {
+              hits: [
+                {
+                  text: 'His chest rises',
+                  source: 'regex',
+                  entry: 'pattern:/\\b(?:his|her) chest\\s+(?:tightens|rises)\\b/iu',
+                  pack: 'body',
+                  repeatFrom: 0,
+                },
+              ],
+              verdict: 'whole',
+              guards: [],
+            },
+          },
+        ]),
+      ),
+    ],
+    2,
+  )
+  assert.ok(doc.includes('body/repeat@msg10 pattern:'))
+  assert.ok(doc.includes('Her chest tightens'), doc)
 })
 
 test('why: repeat-gated hit names the prior message from the priors window', () => {
