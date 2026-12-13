@@ -11,6 +11,49 @@ import {
 import { DEFAULTS } from '../../src/cut/cut.js'
 import { scorer } from '../scorer.js'
 
+test('repeat-source export finds an inflected typed lemma in the prior', () => {
+  const prior = 'She invoices the visitor before the door closes.'
+  const current = 'She invoiced the visitor before the door closed.'
+  const doc = buildDebugExport({
+    items: [
+      { messageIndex: 1, swipeIndex: 0, priorText: prior, record: null },
+      {
+        messageIndex: 2,
+        swipeIndex: 0,
+        priorText: current,
+        record: {
+          original: current,
+          result: 'She waits.',
+          spans: [[0, current.length]],
+          cuts: [
+            {
+              kind: 'scorch',
+              removed: current,
+              span: [0, current.length],
+              why: {
+                hits: [
+                  {
+                    text: 'invoiced',
+                    source: 'lemma',
+                    entry: 'lemma:V:invoice',
+                    lemma: 'V:invoice',
+                    repeatFrom: 0,
+                  },
+                ],
+                verdict: 'whole',
+                guards: [],
+              },
+            },
+          ],
+        },
+      },
+    ],
+    settings: DEFAULTS,
+    messages: 2,
+  })
+  assert.ok(doc.includes('← "She invoices the visitor'), doc)
+})
+
 const original = 'He nods there. She met his eyes across the room.'
 const settings = {
   ...DEFAULTS,

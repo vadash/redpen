@@ -13,7 +13,7 @@ import { remainderOf } from './debug-remainder.js'
 /** @typedef {import('./debug-export-types.js').PreparedReply} PreparedReply */
 /** @typedef {import('./debug-export-types.js').Tally} Tally */
 
-const ENTRY_PREFIX = /^(?:word|lemma):/u
+const ENTRY_PREFIX = /^(?:word:|lemma:(?:[NV]:)?)/u
 
 /**
  * Excerpt around the first hit occurrence, tags stripped. A pattern entry falls back to its regex because the prior may word the pattern differently.
