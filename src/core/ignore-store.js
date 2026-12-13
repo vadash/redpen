@@ -5,7 +5,7 @@
 /** @typedef {import('./types.js').IgnoreMap} IgnoreMap */
 /** @typedef {import('./types.js').WhyHit} WhyHit */
 
-import { regexOf } from '../lists/lists.js'
+import { regexOf, TROPE_IGNORE_ALIASES } from '../lists/lists.js'
 
 const TYPED_LEMMA = /^([NV]):(.*)$/iu
 
@@ -135,7 +135,6 @@ function stampEntry(map, key, gone, ts = Date.now()) {
 }
 
 const WORD_TOKENS = /[\p{L}\p{M}\p{N}]+(?:['’][\p{L}\p{M}\p{N}]+)*/gu
-const TROPE_PHRASES = { knuckle: 'white knuckles', knuckles: 'white knuckles' }
 
 /**
  * Tokenize text into normalized words.
@@ -264,16 +263,15 @@ function hitMatchesIgnore(hit, keys) {
 }
 
 /**
- * Existing trope aliases let a knuckle word ignore name the `white knuckles` trope.
+ * List metadata connects surface tokens to legacy trope and phrase ignore keys.
  * @param {ReadonlySet<string>} keys
  * @param {string} text
  * @returns {boolean}
  */
 function tropePhraseMatches(keys, text) {
   for (const token of tokenizeWords(text)) {
-    const phrase = Object.hasOwn(TROPE_PHRASES, token) ? TROPE_PHRASES[token] : ''
-    if (phrase && (keys.has(wordKey(phrase)) || keys.has(phrase) || keys.has('trope:knuckles')))
-      return true
+    const aliases = Object.hasOwn(TROPE_IGNORE_ALIASES, token) ? TROPE_IGNORE_ALIASES[token] : []
+    if (aliases.some((key) => keys.has(key))) return true
   }
   return false
 }

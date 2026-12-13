@@ -5,6 +5,12 @@
 // narrow their repeat-gated patterns to slop forms only. One beat reads as
 // real, so other tells stay repeat-gated. Include I/my and you/your forms,
 // and make lead subjects optional.
+const KNUCKLE_IGNORE_KEYS = ['word:white knuckles', 'white knuckles', 'trope:knuckles']
+export const BODY_IGNORE_ALIASES = {
+  knuckle: KNUCKLE_IGNORE_KEYS,
+  knuckles: KNUCKLE_IGNORE_KEYS,
+}
+
 /** @type {string[]} */
 export const BODY_PATTERNS = [
   String.raw`/\bhitched breath\b/iu`,
