@@ -4,6 +4,8 @@
 
 **Model scores narration only.** Measured false positives at 0.99–0.995 deleted valid character voice in dialogue, so the neural pass stays out of dialogue and Scorch handles deterministic dialogue/prose slop.
 
+**Guarded ranges split model runs.** Quotes, opaque content, and status lines separate narration before scoring and candidate selection. Words on opposite sides never form one head or tail, and a rejected crossing candidate cannot suppress a safe whole-run fallback.
+
 **Model whole cuts need sentence-level evidence.** A grammar-rejected partial cut does not justify deleting the clean clause it would break: whole fallback then needs at least two-thirds hot words. Sentences longer than 14 words need at least three-fifths hot words, so one hot simile cannot condemn a long action beat. Short sentences retain the aggressive fallback.
 
 **Model partial cuts keep coordinated finite clauses.** Tail cuts and combined head-and-tail cuts apply the same clause guard. Copular predicates count through their copula child, including adjective and noun predicates; bare participial modifiers remain cuttable.

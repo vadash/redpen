@@ -14,7 +14,7 @@
 /** @typedef {import('../core/types.js').UdToken} UdToken */
 
 import { LANES, parseMarkup } from '../core/markup.js'
-import { HAS_WORD, mergeRanges, sentences } from '../core/text.js'
+import { HAS_WORD, mergeRanges, sentences, subtractRanges } from '../core/text.js'
 import { FRAGMENT_SENTENCE } from './cut-model-candidates.js'
 import {
   headCore,
@@ -66,7 +66,13 @@ import { overlapsGuarded } from './cut-text.js'
  */
 function modelContext(text, settings) {
   const lane = parseMarkup(text, { opaqueTags: settings.opaqueTags }).lane(LANES.model)
-  return { ...lane, sentences: sentences(lane.masked) }
+  const runs = sentences(lane.masked).flatMap((sentence) =>
+    subtractRanges([[sentence.start, sentence.end]], lane.guarded).map(([start, end]) => ({
+      start,
+      end,
+    })),
+  )
+  return { ...lane, sentences: runs }
 }
 
 /**
@@ -80,7 +86,7 @@ function modelBody(sentence, context) {
   const body = context.narration.slice(inner.start, inner.end)
   if (!HAS_WORD.test(body)) return null
   const leadQuote = context.quotes.some(
-    ([from, to]) => from < inner.start && to > sentence.start && to <= inner.start,
+    ([from, to]) => from < inner.start && to >= sentence.start && to <= inner.start,
   )
   return { inner, body, keptCredit: leadQuote ? 1 : 0 }
 }
