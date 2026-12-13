@@ -9,7 +9,7 @@
 /** @typedef {import('../core/types.js').PackEntry} PackEntry */
 
 import {
-  hitCandidateKeys,
+  hitMatchesIgnore,
   lemmaKey,
   normalizeWordKey,
   patternKey,
@@ -222,11 +222,9 @@ function structuralEntry(span, surface) {
 }
 
 /**
- * Drop when ignored holds a candidate key from hitCandidateKeys, so a
- * typed word or phrase stops any source. A multi-word word key or a
- * pattern key names words around the hit, so only its own occurrence
- * overlapping the match span decides it; a pattern may cross sentence
- * boundaries. Authored patterns stay entry-scoped.
+ * Match typed ignores against the hit's entry, source lemma, or normalized
+ * token spans. A phrase or pattern may also overlap the hit in surrounding
+ * text; authored patterns stay entry-scoped.
  * @param {Match} match
  * @param {string} surface
  * @param {ReadonlySet<string>} ignored
@@ -237,12 +235,15 @@ function structuralEntry(span, surface) {
 function matchIgnored(match, surface, ignored, authoredPatterns, context) {
   if (ignored.size === 0) return false
   if (
-    hitCandidateKeys({
-      text: surface,
-      source: match.source ?? '',
-      entry: match.entry,
-      lemma: match.lemma,
-    }).some((key) => ignored.has(key))
+    hitMatchesIgnore(
+      {
+        text: surface,
+        source: match.source,
+        entry: match.entry,
+        lemma: match.lemma,
+      },
+      ignored,
+    )
   )
     return true
   if (

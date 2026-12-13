@@ -7,7 +7,7 @@
 /** @typedef {{ scorch: boolean, item: string }} CutListItem */
 /** @typedef {{ dismissed: string[], adopted: string[] }} TicLists */
 
-import { hitCandidateKeys } from '../core/ignore-store.js'
+import { hitMatchesIgnore } from '../core/ignore-store.js'
 import { DEFAULT_OPAQUE, splitList } from '../lists/lists.js'
 
 /**
@@ -101,14 +101,13 @@ function ignoreButton(key, ignored, mesid) {
 }
 
 /**
- * Whether an entry button renders disabled. Use the same candidate keys as the ignore matcher, so any ignore that stops this hit disables it.
- * @param {string} key
+ * Whether an entry button renders disabled when any ignore key matches its hit.
  * @param {WhyHit} hit
  * @param {ReadonlySet<string>} ignored
  * @returns {boolean}
  */
-function entryIgnored(key, hit, ignored) {
-  return ignored.has(key) || hitCandidateKeys(hit).some((candidate) => ignored.has(candidate))
+function entryIgnored(hit, ignored) {
+  return hitMatchesIgnore(hit, ignored)
 }
 
 /**
@@ -127,7 +126,7 @@ function ignoreButtons(cut, ignored, mesid) {
     const key = hit.entry
     if (!key || seen.has(key)) continue
     seen.add(key)
-    buttons.push(ignoreButton(key, entryIgnored(key, hit, ignored), mesid))
+    buttons.push(ignoreButton(key, entryIgnored(hit, ignored), mesid))
   }
   return buttons.length > 0 ? ` ${buttons.join(' ')}` : ''
 }

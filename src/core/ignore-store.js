@@ -5,10 +5,9 @@
 /** @typedef {import('./types.js').IgnoreMap} IgnoreMap */
 /** @typedef {import('./types.js').WhyHit} WhyHit */
 
-import pluralize from '../../3rdparty/pluralize-esm-9.0.5.mjs'
 import { regexOf } from '../lists/lists.js'
+
 const TYPED_LEMMA = /^([NV]):(.*)$/iu
-const CONSONANT_Y = /[^aeiou]y$/u
 
 /**
  * @param {string} text
@@ -136,107 +135,7 @@ function stampEntry(map, key, gone, ts = Date.now()) {
 }
 
 const WORD_TOKENS = /[\p{L}\p{M}\p{N}]+(?:['’][\p{L}\p{M}\p{N}]+)*/gu
-
-const TROPE_PHRASES = {
-  knuckle: 'white knuckles',
-  knuckles: 'white knuckles',
-}
-
-/**
- * Singular form of a plural word.
- * The pluralizer owns irregular pairs (`knives`/`knife`, `teeth`/`tooth`). Singular inputs such as `glass` and `bus` come back unchanged and yield no candidate, never a stripped stem.
- * @param {string} normalized
- * @returns {string[]}
- */
-function singularsOf(normalized) {
-  if (!normalized) return []
-  const singular = pluralize.singular(normalized)
-  return singular && singular !== normalized ? [singular] : []
-}
-
-/**
- * Plural form of a singular word.
- * @param {string} singular
- * @returns {string}
- */
-function pluralOf(singular) {
-  return singular ? pluralize.plural(singular) : ''
-}
-
-/**
- * Verb-family forms of one stem: base, third-person, past, and gerund spellings.
- * Doubled and undoubled variants are both emitted as harmless extra candidates. Irregular pasts are not derived.
- * @param {string} stem
- * @returns {string[]}
- */
-function verbForms(stem) {
-  /** @type {Set<string>} */
-  const forms = new Set([stem])
-  if (stem.length < 3) return [...forms]
-  const endsE = stem.endsWith('e') && !stem.endsWith('ee')
-  const last = stem.charAt(stem.length - 1)
-  forms.add(pluralOf(stem))
-  forms.add(endsE ? `${stem}d` : `${stem}ed`)
-  forms.add(`${stem}${last}ed`)
-  if (CONSONANT_Y.test(stem)) forms.add(`${stem.slice(0, -1)}ied`)
-  forms.add(endsE ? `${stem.slice(0, -1)}ing` : `${stem}ing`)
-  forms.add(`${stem}${last}ing`)
-  return [...forms]
-}
-
-/**
- * Stems a suffixed verb form may have come from.
- * @param {string} word
- * @returns {Set<string>}
- */
-function verbStems(word) {
-  /** @type {Set<string>} */
-  const stems = new Set([word])
-  /** @param {string} stem */
-  const addStem = (stem) => {
-    stems.add(stem)
-    if (stem.length > 2) stems.add(`${stem}e`)
-    if (stem.length > 2 && stem.charAt(stem.length - 1) === stem.charAt(stem.length - 2))
-      stems.add(stem.slice(0, -1))
-  }
-  if (word.length > 3 && word.endsWith('ied')) addStem(`${word.slice(0, -3)}y`)
-  else if (word.length > 4 && word.endsWith('ing')) addStem(word.slice(0, -3))
-  else if (word.length > 3 && word.endsWith('ed')) addStem(word.slice(0, -2))
-  return stems
-}
-
-const WORD_VARIANT_CACHE_LIMIT = 1024
-/** @type {Map<string, string[]>} */
-const wordVariantCache = new Map()
-
-/**
- * Singular and plural forms of a word, plus its verb family.
- * @param {string} word
- * @returns {string[]}
- */
-function wordVariants(word) {
-  const normalized = normalizeWordKey(word)
-  if (!normalized) return []
-  const cached = wordVariantCache.get(normalized)
-  if (cached) return cached
-  /** @type {Set<string>} */
-  const variants = new Set([normalized])
-  const singulars = singularsOf(normalized)
-  for (const singular of singulars) variants.add(singular)
-  for (const singular of [normalized, ...singulars]) {
-    const plural = pluralOf(singular)
-    if (plural) variants.add(plural)
-    for (const stem of verbStems(singular)) for (const form of verbForms(stem)) variants.add(form)
-  }
-  const result = [...variants]
-  while (wordVariantCache.size >= WORD_VARIANT_CACHE_LIMIT) {
-    const oldest = wordVariantCache.keys().next().value
-    if (oldest === undefined) break
-    wordVariantCache.delete(oldest)
-  }
-  wordVariantCache.set(normalized, result)
-  return result
-}
+const TROPE_PHRASES = { knuckle: 'white knuckles', knuckles: 'white knuckles' }
 
 /**
  * Tokenize text into normalized words.
@@ -244,143 +143,8 @@ function wordVariants(word) {
  * @returns {string[]}
  */
 function tokenizeWords(text) {
-  if (!text) return []
   WORD_TOKENS.lastIndex = 0
-  return [...text.matchAll(WORD_TOKENS)].map((match) => normalizeWordKey(match[0]))
-}
-
-/**
- * Hyphen-preserved chunk keys for a surface.
- * Tokenizing splits `non-negotiable terms`, so a saved `word:non-negotiable` key would never name the regex hit. Chunks also contribute contiguous 2-8 grams.
- * @param {string} surface
- * @returns {string[]}
- */
-function chunkKeys(surface) {
-  const chunks = surface
-    .split(/\s+/gu)
-    .map((chunk) => normalizeWordKey(chunk).replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''))
-    .filter(Boolean)
-  /** @type {string[]} */
-  const keys = []
-  for (const chunk of chunks) if (chunk.includes('-')) keys.push(chunk, `word:${chunk}`)
-  for (let start = 0; start < chunks.length; start++) {
-    for (let length = 2; length <= 8 && start + length <= chunks.length; length++) {
-      const gram = chunks.slice(start, start + length).join(' ')
-      keys.push(gram, `word:${gram}`)
-    }
-  }
-  return keys
-}
-
-/**
- * Candidate ignore keys for one recorded hit.
- * Expands the entry, its bare word, and its typed-lemma forms across word and lemma kinds, singular and plural variants, trope phrases, and contiguous 2-8-word grams of multiword text. A hit without an entry yields no keys.
- * @param {WhyHit} hit
- * @returns {string[]}
- */
-function hitCandidateKeys(hit) {
-  if (!hit.entry) return []
-  /** @type {string[]} */
-  const keys = []
-  /** @type {Set<string>} */
-  const seen = new Set()
-  /** @param {string[]} add */
-  const push = (...add) => {
-    for (const key of add) {
-      if (!key || seen.has(key)) continue
-      seen.add(key)
-      keys.push(key)
-    }
-  }
-  /**
-   * Cross-kind candidates.
-   * @param {string} variant
-   */
-  const pushCrossKind = (variant) => {
-    if (!variant) return
-    push(`word:${variant}`, variant, `lemma:${variant}`, `lemma:N:${variant}`, `lemma:V:${variant}`)
-  }
-  /**
-   * Add trope-phrase candidates.
-   * Also emit `trope:knuckles` so a stored trope ignore spares hits on the regex entry that now carries the phrase.
-   * @param {string[]} tokens
-   */
-  const pushTropePhrases = (tokens) => {
-    for (const token of tokens) {
-      for (const form of [token, ...wordVariants(token)]) {
-        const phrase = TROPE_PHRASES[form]
-        if (!phrase) continue
-        pushCrossKind(phrase)
-        if (phrase === 'white knuckles') push('trope:knuckles')
-      }
-    }
-  }
-  /**
-   * Add contiguous grams.
-   * @param {string[]} tokens
-   */
-  const pushGrams = (tokens) => {
-    for (let start = 0; start < tokens.length; start++) {
-      for (let length = 2; length <= 8 && start + length <= tokens.length; length++) {
-        const gram = tokens.slice(start, start + length).join(' ')
-        push(gram, `word:${gram}`)
-      }
-    }
-  }
-  /**
-   * Cross-kind candidates for every variant.
-   * @param {string[]} tokens
-   */
-  const pushTokenVariants = (tokens) => {
-    for (const token of tokens) for (const variant of wordVariants(token)) pushCrossKind(variant)
-  }
-  /**
-   * Candidates for a surface.
-   * A multiword surface also contributes each of its tokens, so ignoring one word (`word:ledger`) spares a phrase hit containing it (`the ledger`).
-   * @param {string} surface
-   */
-  const pushSurface = (surface) => {
-    const tokens = tokenizeWords(surface)
-    if (tokens.length === 1) {
-      for (const variant of wordVariants(tokens[0])) pushCrossKind(variant)
-    } else if (tokens.length > 1) {
-      pushGrams(tokens)
-      push(...chunkKeys(surface))
-      pushTokenVariants(tokens)
-    }
-    pushTropePhrases(tokens)
-  }
-
-  push(hit.entry)
-  if (hit.source === 'lemma' && hit.lemma) {
-    const bare = TYPED_LEMMA.exec(hit.lemma)?.[2] ?? hit.lemma
-    push(hit.lemma)
-    pushSurface(bare)
-    push(wordKey(bare), normalizeWordKey(bare))
-    pushSurface(hit.text)
-    push(wordKey(hit.text), normalizeWordKey(hit.text))
-  } else {
-    if (hit.entry?.startsWith('pattern:')) {
-      push(hit.entry.slice('pattern:'.length))
-    } else if (hit.entry?.startsWith('trope:')) {
-      const tropeId = hit.entry.slice('trope:'.length)
-      push(tropeId)
-      push(`word:${normalizeWordKey(tropeId)}`)
-      const tropeTokens = tokenizeWords(tropeId)
-      if (tropeTokens.length > 1) {
-        push(tropeTokens.join(' '), `word:${tropeTokens.join(' ')}`)
-        pushGrams(tropeTokens)
-      } else if (tropeTokens.length === 1) {
-        push(wordKey(tropeTokens[0]), tropeTokens[0])
-      }
-      pushTropePhrases(tropeTokens)
-    }
-    pushSurface(hit.text)
-    push(wordKey(hit.text), normalizeWordKey(hit.text))
-  }
-  const textTokens = tokenizeWords(hit.text)
-  if (textTokens.length > 1) push(textTokens.join(' '), `word:${textTokens.join(' ')}`)
-  return keys
+  return Array.from(text.matchAll(WORD_TOKENS), (match) => normalizeWordKey(match[0]))
 }
 
 /**
@@ -390,7 +154,7 @@ function hitCandidateKeys(hit) {
  */
 function tokenSpans(text) {
   WORD_TOKENS.lastIndex = 0
-  return [...text.matchAll(WORD_TOKENS)].map((match) => {
+  return Array.from(text.matchAll(WORD_TOKENS), (match) => {
     const start = match.index
     return { text: normalizeWordKey(match[0]), start, end: start + match[0].length }
   })
@@ -418,10 +182,18 @@ function phraseOverlaps(spans, phrase, start, end) {
 }
 
 /**
- * Whether a multi-word `word:` key names a contiguous token phrase whose
- * character interval overlaps `[start, end)`. A single-word key already
- * reaches its hit through hitCandidateKeys; a phrase key names words
- * around the hit, and only its own occurrence may spare that hit.
+ * Token phrase named by a typed word key or a legacy bare word. Other key kinds are not surface text.
+ * @param {string} key
+ * @returns {string[]}
+ */
+function phraseOfKey(key) {
+  if (key.startsWith('word:')) return tokenizeWords(key.slice('word:'.length))
+  if (key.includes(':') || key.startsWith('/')) return []
+  return tokenizeWords(key)
+}
+
+/**
+ * Whether a single- or multi-word ignore key occurs at a span overlapping `[start, end)`.
  * @param {Iterable<string>} keys
  * @param {string} text
  * @param {number} start
@@ -433,9 +205,8 @@ function wordIgnoreOverlaps(keys, text, start, end) {
   /** @type {{ text: string, start: number, end: number }[] | undefined} */
   let spans
   for (const key of keys) {
-    if (!key.startsWith('word:')) continue
-    const phrase = tokenizeWords(key.slice('word:'.length))
-    if (phrase.length < 2) continue
+    const phrase = phraseOfKey(key)
+    if (phrase.length === 0) continue
     spans ??= tokenSpans(text)
     if (phraseOverlaps(spans, phrase, start, end)) return true
   }
@@ -469,6 +240,45 @@ function patternIgnoreOverlaps(keys, text, start, end, skip) {
 }
 
 /**
+ * Match ignore keys directly against a hit's entry, surface tokens, or source lemma.
+ * @param {{ text: string, source?: string, entry?: string, lemma?: string }} hit
+ * @param {ReadonlySet<string>} keys
+ * @returns {boolean}
+ */
+function hitMatchesIgnore(hit, keys) {
+  if (hit.entry && keys.has(hit.entry)) return true
+  if (hit.entry?.startsWith('pattern:') && keys.has(hit.entry.slice('pattern:'.length))) return true
+  if (hit.entry?.startsWith('trope:')) {
+    const id = hit.entry.slice('trope:'.length)
+    if (keys.has(id) || keys.has(wordKey(id))) return true
+  }
+  if (hit.source === 'lemma' && hit.lemma) {
+    if (keys.has(hit.lemma) || keys.has(lemmaKey(hit.lemma))) return true
+    const bare = TYPED_LEMMA.exec(hit.lemma)?.[2] ?? hit.lemma
+    if (wordIgnoreOverlaps(keys, bare, 0, bare.length) || tropePhraseMatches(keys, bare))
+      return true
+  }
+  return (
+    wordIgnoreOverlaps(keys, hit.text, 0, hit.text.length) || tropePhraseMatches(keys, hit.text)
+  )
+}
+
+/**
+ * Existing trope aliases let a knuckle word ignore name the `white knuckles` trope.
+ * @param {ReadonlySet<string>} keys
+ * @param {string} text
+ * @returns {boolean}
+ */
+function tropePhraseMatches(keys, text) {
+  for (const token of tokenizeWords(text)) {
+    const phrase = Object.hasOwn(TROPE_PHRASES, token) ? TROPE_PHRASES[token] : ''
+    if (phrase && (keys.has(wordKey(phrase)) || keys.has(phrase) || keys.has('trope:knuckles')))
+      return true
+  }
+  return false
+}
+
+/**
  * Whether any hit used an entry behind `changedKeys`, or a changed phrase
  * or pattern overlaps a recorded hit occurrence in `original`. The original
  * locates hits whose text only partly covers a surrounding phrase or regex.
@@ -481,11 +291,7 @@ function hitsIntersect(hits, changedKeys, original) {
   const changed = new Set(changedKeys)
   if (changed.size === 0) return false
   return hits.some((hit) => {
-    if (
-      hitCandidateKeys(hit).some((key) => changed.has(key)) ||
-      patternIgnoresSurface(changed, hit.text)
-    )
-      return true
+    if (hitMatchesIgnore(hit, changed) || patternIgnoresSurface(changed, hit.text)) return true
     if (!original || !hit.text) return false
     for (let at = original.indexOf(hit.text); at >= 0; at = original.indexOf(hit.text, at + 1)) {
       const end = at + hit.text.length
@@ -501,7 +307,7 @@ function hitsIntersect(hits, changedKeys, original) {
 
 export {
   effectiveKeys,
-  hitCandidateKeys,
+  hitMatchesIgnore,
   hitsIntersect,
   lemmaKey,
   mergeIgnore,
