@@ -20,6 +20,19 @@ import { extendParentheticals } from './cut-scorch-parenthetical.js'
 const ALL_BLANK = /^\s*$/u
 
 /**
+ * Quote verdicts use a subrange of the parsed sentence.
+ * @param {ScorchContext} context
+ * @param {Sentence} sentence
+ * @returns {import('../core/types.js').UdToken[]}
+ */
+function sentenceTokens(context, sentence) {
+  const at = context.sentences.findIndex(
+    (candidate) => sentence.start >= candidate.start && sentence.end <= candidate.end,
+  )
+  return context.ud[at] ?? []
+}
+
+/**
  * Base deprel before any `:` subtype.
  * @param {{ deprel: string }} token
  * @returns {string}
@@ -59,10 +72,7 @@ function trailingClauseEnd(context, sentence, match) {
  * @returns {Match[]}
  */
 function extendCommaClauses(matches, sentence, context) {
-  const at = context.sentences.findIndex(
-    (candidate) => sentence.start >= candidate.start && sentence.end <= candidate.end,
-  )
-  const tokens = context.ud[at] ?? []
+  const tokens = sentenceTokens(context, sentence)
   return matches.map((match) => {
     if (context.masked[match.start] !== ',') return match
     const end = Math.max(match.end, trailingClauseEnd(context, sentence, match))
@@ -79,10 +89,7 @@ function extendCommaClauses(matches, sentence, context) {
  * @returns {Match[]}
  */
 function extendCoordinators(matches, sentence, context) {
-  const at = context.sentences.findIndex(
-    (candidate) => sentence.start >= candidate.start && sentence.end <= candidate.end,
-  )
-  const tokens = context.ud[at] ?? []
+  const tokens = sentenceTokens(context, sentence)
   return matches.map((match) => {
     const conjunct = tokens.findIndex(
       (token) =>
@@ -111,11 +118,7 @@ const POST_COMMA = /,[ \t]*(?:and[ \t]+)?$/u
  * @returns {boolean}
  */
 function tailArcPromotes(context, sentence, match) {
-  const at = context.sentences.findIndex(
-    (candidate) => sentence.start >= candidate.start && sentence.end <= candidate.end,
-  )
-  if (at < 0) return false
-  const tokens = context.ud?.[at] ?? []
+  const tokens = sentenceTokens(context, sentence)
   if (tokens.length === 0) return false
   const before = context.masked.slice(sentence.start, match.start)
   const tailStart = POST_COMMA.test(before) ? sentence.start + before.lastIndexOf(',') : match.start
