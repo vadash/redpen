@@ -54,27 +54,29 @@ function tropeKey(trope) {
 }
 
 const PATTERN_IGNORE_CACHE_LIMIT = 64
-/** @type {Map<string, RegExp | null>} */
+/** @type {Map<string, { single: RegExp | null, global: RegExp | null }>} */
 const patternIgnoreCache = new Map()
 
 /**
  * Compiled regex behind one `pattern:` key, or null when the key is not a pattern or its entry does not compile.
- * The cache stays bounded. `global` stays off so `.test()` stays stateless.
+ * The cache stays bounded. Surface checks use a stateless regex; overlap checks use its global companion.
  * @param {string} key
+ * @param {boolean} [global]
  * @returns {RegExp | null}
  */
-function patternIgnoreOf(key) {
+function patternIgnoreOf(key, global = false) {
   if (!key.startsWith('pattern:')) return null
   const entry = key.slice('pattern:'.length)
   const cached = patternIgnoreCache.get(entry)
-  if (cached !== undefined) return cached
+  if (cached !== undefined) return global ? cached.global : cached.single
   const compiled = regexOf(entry, false)
   if (patternIgnoreCache.size >= PATTERN_IGNORE_CACHE_LIMIT) {
     const oldest = patternIgnoreCache.keys().next().value
     if (oldest !== undefined) patternIgnoreCache.delete(oldest)
   }
-  patternIgnoreCache.set(entry, compiled)
-  return compiled
+  const patterns = { single: compiled, global: regexOf(entry) }
+  patternIgnoreCache.set(entry, patterns)
+  return global ? patterns.global : patterns.single
 }
 
 /**
@@ -455,10 +457,9 @@ function patternIgnoreOverlaps(keys, text, start, end, skip) {
   if (end <= start) return false
   for (const key of keys) {
     if (skip?.has(key)) continue
-    const pattern = patternIgnoreOf(key)
+    const pattern = patternIgnoreOf(key, true)
     if (!pattern) continue
-    const flags = pattern.flags.includes('g') ? pattern.flags : `${pattern.flags}g`
-    for (const match of text.matchAll(new RegExp(pattern.source, flags))) {
+    for (const match of text.matchAll(pattern)) {
       const from = match.index
       const to = from + match[0].length
       if (from < end && start < to) return true

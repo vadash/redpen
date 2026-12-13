@@ -88,21 +88,26 @@ function wholeBody(forms) {
  * Regex entries match a surface form directly. Plain entries suppress by whole word match because scorch already cuts them, so a containing phrase is not new.
  * Carry the plain entries too, so an inflected candidate suppresses against the listed base that scorch cuts by lemma.
  * @param {Iterable<string>} listed
- * @returns {{ listedPatterns: RegExp[], plainPattern: RegExp | null, plainListed: Set<string> }}
+ * @returns {Promise<{ listedPatterns: RegExp[], plainPattern: RegExp | null, plainListed: Set<string> }>}
  */
-function listedMatchers(listed) {
+async function listedMatchers(listed) {
   /** @type {RegExp[]} */
   const listedPatterns = []
   /** @type {string[]} */
   const plainLiterals = []
   /** @type {Set<string>} */
   const plainListed = new Set()
-  for (const entry of listed) {
+  const entries = await Promise.all(
+    [...listed].map(async (entry) => ({ entry, lemmas: await entryLemmas([entry.trim()]) })),
+  )
+  for (const { entry, lemmas } of entries) {
     const pattern = regexOf(entry, false)
     if (pattern) listedPatterns.push(pattern)
     else if (entry.trim()) {
-      plainLiterals.push(escapeLiteral(entry.trim()))
-      plainListed.add(entry.trim().toLowerCase())
+      const literal = entry.trim()
+      if (pieces(literal).length > 1 || lemmas.size === 0)
+        plainLiterals.push(escapeLiteral(literal))
+      plainListed.add(literal.toLowerCase())
     }
   }
   const plainPattern =
@@ -122,7 +127,7 @@ async function rowsFrom(candidates, options) {
   const dismissed = new Set(options.dismissed ?? [])
   const adopted = new Set(options.adopted ?? [])
   const listed = new Set([...(options.listed ?? [])].map((entry) => entry.toLowerCase()))
-  const { listedPatterns, plainPattern, plainListed } = listedMatchers(options.listed ?? [])
+  const { listedPatterns, plainPattern, plainListed } = await listedMatchers(options.listed ?? [])
   const listedLemmas = await entryLemmas([...plainListed])
   const survivors = candidates.filter(
     (occurrence) =>
