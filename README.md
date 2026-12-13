@@ -30,6 +30,8 @@ Scorch runs after the model, on narration and dialogue. It matches the built-in 
 
 Deleting one matched word in prose or dialogue can leave junk behind, such as "It's ." or "that's a  I just invented". When that happens, or when matched words pass 25% of the sentence (the Scorch fallback setting), Scorch cuts the whole sentence or quote instead
 
+A comma-led cut takes trailing modifiers up to the next comma or semicolon. A coordinated clause with its own finite verb blocks this widening, so Scorch does not absorb a separate action into the matched clause
+
 HUD rows work differently, and only with Scorch inside opaque tags on. A field, list item, or pipe-delimited row keeps everything except the matched words, even if the leftover text looks rough. Keys and rows survive; the wording inside them may not read well
 
 | Input | Pass | Result |

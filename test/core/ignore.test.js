@@ -38,6 +38,7 @@ test('ignore replicas merge by stamp, retain tombstones, and leave inputs unchan
   }
   const stamped = stampEntry(merged, 'word:file', false, 9)
   assert.deepEqual(stamped['word:file'], { gone: false, ts: 9 })
+  assert.deepEqual(merged['word:file'], { gone: true, ts: 2 })
   assert.deepEqual(effectiveKeys(stamped), ['word:file'])
   assert.deepEqual(effectiveKeys({}), [])
   const now = stampEntry(a, 'word:new', false)
