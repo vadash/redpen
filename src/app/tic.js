@@ -106,14 +106,13 @@ async function compileListedMatchers(listed) {
     else if (entry.trim()) {
       const literal = entry.trim()
       if (pieces(literal).length > 1) plainLiterals.push(escapeLiteral(literal))
-      else singleWords.push(literal)
+      else {
+        plainLiterals.push(escapeLiteral(literal))
+        singleWords.push(literal)
+      }
     }
   }
-  const entries = await Promise.all(singleWords.map((word) => entryLemmas([word])))
-  entries.forEach((lemmas, at) => {
-    if (lemmas.size === 0) plainLiterals.push(escapeLiteral(singleWords[at]))
-    for (const lemma of lemmas) listedLemmas.add(lemma)
-  })
+  for (const lemma of await entryLemmas(singleWords)) listedLemmas.add(lemma)
   const plainPattern =
     plainLiterals.length > 0
       ? new RegExp(`(?<![\\p{L}\\p{N}])(?:${plainLiterals.join('|')})(?![\\p{L}\\p{N}])`, 'iu')
