@@ -52,14 +52,13 @@ function clauseVerdict(sentence, context, matches) {
       match.end !== widened[at]?.end ? [[match.start, match.end]] : [],
     ),
   ]
-  const trimmed = trimRanges.length > 0
-  const verdict = partialVerdict(sentence, context, leading, trimRanges, trimmed)
+  const verdict = partialVerdict(sentence, context, leading, trimRanges)
   if (!verdict.whole || !verdict.dangling || !verdict.commaTrim)
     return { removed: leading, verdict }
   const extended = extendCommaClauses(leading, sentence, context)
   if (!extended.some((match, at) => match.end !== leading[at]?.end))
     return { removed: leading, verdict }
-  const retried = partialVerdict(sentence, context, extended, trimRanges, trimmed)
+  const retried = partialVerdict(sentence, context, extended, trimRanges)
   return retried.whole ? { removed: leading, verdict } : { removed: extended, verdict: retried }
 }
 

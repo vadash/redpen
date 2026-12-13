@@ -69,6 +69,77 @@ test('unspaced em-dash asides leave a separator between surrounding words', asyn
   }
 })
 
+test('an aside never exempts unrelated matches from the fallback fraction', async () => {
+  for (const body of [
+    'She (for the record) slowly carefully quietly carries the cup upstairs.',
+    'She — for the record — slowly carefully quietly carries the cup upstairs.',
+  ]) {
+    const original = `He waits there. ${body} She leaves now.`
+    const result = await scorch(original, {
+      customWords: 'for the record|slowly|carefully|quietly',
+      scorchFallback: 0.25,
+    })
+    assert.equal(result.text, 'He waits there. She leaves now.')
+    assertSpanInvariant(original, result.cuts)
+  }
+})
+
+test('an aside never exempts unrelated dialogue matches before quote promotion', async () => {
+  const original =
+    'He waits there. "I (for the record) slowly carefully quietly carry the cup upstairs," she says from the doorway. She leaves now.'
+  const result = await scorch(original, {
+    customWords: 'for the record|slowly|carefully|quietly',
+    scorchFallback: 0.25,
+  })
+  assert.equal(result.text, 'He waits there. She says from the doorway. She leaves now.')
+  assertSpanInvariant(original, result.cuts)
+})
+
+test('an aside does not count toward unrelated matches below the fallback fraction', async () => {
+  for (const body of [
+    'She (for the record) quietly carries the cup upstairs.',
+    '"I (for the record) quietly carry the cup upstairs," she says from the doorway.',
+  ]) {
+    const original = `He waits there. ${body} She leaves now.`
+    const result = await scorch(original, {
+      customWords: 'for the record|quietly',
+      scorchFallback: 0.25,
+    })
+    const expected = body.startsWith('"')
+      ? 'He waits there. "I carry the cup upstairs," she says from the doorway. She leaves now.'
+      : 'He waits there. She carries the cup upstairs. She leaves now.'
+    assert.equal(result.text, expected)
+    assertSpanInvariant(original, result.cuts)
+  }
+})
+
+test('a comma trim never exempts unrelated matches from the fallback fraction', async () => {
+  const original =
+    'He waits there. She slowly carefully quietly carries the cup upstairs, breathless. She leaves now.'
+  const result = await scorch(original, {
+    customWords: 'slowly|carefully|quietly|breathless',
+    scorchFallback: 0.25,
+  })
+  assert.equal(result.text, 'He waits there. She leaves now.')
+  assertSpanInvariant(original, result.cuts)
+})
+
+test('a leading trim never exempts unrelated matches in the surviving clause', async () => {
+  const original =
+    'He waits there. Her chest rises under the light, and she slowly carefully quietly carries the cup upstairs. She leaves now.'
+  const result = await scorch(
+    original,
+    {
+      useDefaultWords: true,
+      customWords: 'slowly|carefully|quietly',
+      scorchFallback: 0.25,
+    },
+    ['Her chest rises.'],
+  )
+  assert.equal(result.text, 'He waits there. She leaves now.')
+  assertSpanInvariant(original, result.cuts)
+})
+
 test('terminal comma clauses trim without deleting their viable prefix', async () => {
   for (const [body, expected] of [
     [

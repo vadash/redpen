@@ -51,13 +51,7 @@ function fallenQuoteRange(context, quoteStart, quoteEnd, matches) {
   const range = { start: quoteStart, end: quoteEnd }
   const parenthetical = extendParentheticals(quoteMatches, range, context.masked, context.quotes)
   const widened = extendPostCommaTails(parenthetical.matches, range, context)
-  const verdict = partialVerdict(
-    range,
-    context,
-    widened,
-    parenthetical.ranges,
-    parenthetical.ranges.length > 0,
-  )
+  const verdict = partialVerdict(range, context, widened, parenthetical.ranges)
   if (!verdict.whole) return null
   const ranges = expandToQuote(
     context.masked,

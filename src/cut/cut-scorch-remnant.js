@@ -234,11 +234,14 @@ function nonOpaqueLabel(context, start, end) {
  * @param {Sentence} range
  * @param {ScorchContext} context
  * @param {Match[]} removed
+ * @param {ReadonlyArray<ReadonlyRange>} [excludes]
  * @returns {Remnant}
  */
-function remnant(range, context, removed) {
+function remnant(range, context, removed, excludes = []) {
   const segments = segmentsIn(context, range.start, range.end).filter(
-    (segment) => !nonOpaqueLabel(context, segment.start, segment.end),
+    (segment) =>
+      !nonOpaqueLabel(context, segment.start, segment.end) &&
+      !insideRanges(excludes, segment.start, segment.end),
   )
   const removedSet = new Set(segments.filter((segment) => removedBy(segment, removed)))
   const fraction = segments.length > 0 ? removedSet.size / segments.length : 0
@@ -285,23 +288,19 @@ function closingQuoteComma(sentence, context, match) {
  * Whether a match trims a comma-led clause (starts at the comma or
  * after a closing quote following a comma) with surviving words
  * before the comma viable on their own. A first clause gutted by
- * earlier cuts is not viable. Trim stays partial despite share;
- * floors and dangling still apply.
+ * earlier cuts is not viable. Floors and dangling still apply.
  */
-function trimsCommaClause(sentence, context, inSentence) {
-  for (const match of inSentence) {
-    if (!isCommaLed(context, match, inSentence) && !closingQuoteComma(sentence, context, match))
-      continue
-    const before = segmentsIn(context, sentence.start, match.start).filter(
-      (segment) =>
-        !removedBy(segment, inSentence) && !nonOpaqueLabel(context, segment.start, segment.end),
-    )
-    if (before.length < MIN_WORDS_KEPT) continue
-    if (before.filter((segment) => !isStopWord(segment.text)).length < MIN_CONTENT_WORDS_KEPT)
-      continue
-    return true
-  }
-  return false
+function trimsCommaClause(sentence, context, match, inSentence) {
+  if (!isCommaLed(context, match, inSentence) && !closingQuoteComma(sentence, context, match))
+    return false
+  const before = segmentsIn(context, sentence.start, match.start).filter(
+    (segment) =>
+      !removedBy(segment, inSentence) && !nonOpaqueLabel(context, segment.start, segment.end),
+  )
+  return (
+    before.length >= MIN_WORDS_KEPT &&
+    before.filter((segment) => !isStopWord(segment.text)).length >= MIN_CONTENT_WORDS_KEPT
+  )
 }
 
 /**
@@ -500,16 +499,22 @@ function trailingArcPromotes(context, sentence, removed, tokens, slice, deleted,
 }
 
 /**
- * One count serves sentence, quote, and remainder verdicts, so nothing
- * rescores. Scopes UD tokens to their span: quotes judge quote
- * tokens, the remainder skips sliceExcludes tokens, the sentence judges
- * all tokens. Derived verdicts: `falls` judges a quote,
- * `remainderFails` the remainder after fallen quotes, `whole` the
- * sentence share and floors.
+ * Counts and floors cover the full scope. The fallback fraction excludes
+ * complete trims so an aside cannot exempt unrelated hits. UD skips
+ * sliceExcludes tokens; comma-led dependencies keep their own arc checks.
  */
-function partialVerdict(range, context, removed, sliceExcludes = [], trimmed = false) {
+function partialVerdict(range, context, removed, sliceExcludes = []) {
   const counts = remnant(range, context, removed)
-  const commaTrim = trimmed || trimsCommaClause(range, context, removed)
+  const trimRanges = [
+    ...sliceExcludes,
+    ...removed
+      .filter((match) => trimsCommaClause(range, context, match, removed))
+      .map((match) => /** @type {Range} */ ([match.start, match.end])),
+  ]
+  const commaTrim = trimRanges.length > 0
+  const fractionHit = commaTrim
+    ? remnant(range, context, removed, trimRanges).fractionHit
+    : counts.fractionHit
   const below = belowFloors(counts)
   const dangling = arcPromotes(range, context, removed, sliceExcludes)
   return {
@@ -519,7 +524,7 @@ function partialVerdict(range, context, removed, sliceExcludes = [], trimmed = f
     dangling,
     falls: counts.removedPieces > 0 && (counts.fractionHit || below || dangling),
     remainderFails: below || dangling,
-    whole: (counts.fractionHit && !commaTrim) || below || dangling,
+    whole: fractionHit || below || dangling,
   }
 }
 
