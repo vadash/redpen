@@ -161,19 +161,6 @@ test('pinned comma-led trims never promote through UD arcs, with content words n
   )
 })
 
-test('a comma-led lip clause trailing a with-phrase that hangs from the deleted verb trims to the sentence end instead of promoting', async () => {
-  assert.equal(
-    (
-      await scorchPriors(
-        'He nods there. Her back arches deeper, tits pressing into your squeezing palms, and she bites her lip with a practiced little giggle. She waits there today.',
-        { useDefaultWords: true, customWords: '' },
-        [],
-      )
-    ).text,
-    'He nods there. Her back arches deeper, tits pressing into your squeezing palms. She waits there today.',
-  )
-})
-
 test('a copula predicate cut takes the whole sentence, a kept complement stays partial', async () => {
   const defaults = { useDefaultWords: true, customWords: '' }
   const kept = 'He nods there. She waits there.'

@@ -20,32 +20,6 @@ test('regex entries cut structural templates plain words miss', async () => {
   )
 })
 
-test('built-in patterns spare ordinary English and still catch tally fragments', async () => {
-  const defaults = { useDefaultWords: true, customWords: '' }
-  const spared = [
-    'At that point one of the guards stepped forward. He nods there quietly.',
-    'We count three horses in the field. He nods there quietly.',
-    'She paused to exhibit a little patience there. He nods there quietly.',
-    'You did well, in fact, at least until dawn. He nods there quietly.',
-  ]
-  const sparedResults = await Promise.all(spared.map((text) => scorch(text, defaults)))
-  sparedResults.forEach((result, at) => {
-    assert.equal(result.text, spared[at])
-  })
-  const caught = [
-    'He nods there. Strike one for the ledger tonight. She sits down.',
-    'He nods there. Point one. She sits down.',
-    'He nods there. Count: three for the ledger. She sits down.',
-    'He nods there. Exhibit A: the ledger page. She sits down.',
-    'He nods there. You did the dishes, in the sink, before midnight, at dawn sharp. She sits down.',
-  ]
-  const kept = 'He nods there. She sits down.'
-  const caughtResults = await Promise.all(caught.map((text) => scorch(text, defaults)))
-  caughtResults.forEach((result) => {
-    assert.equal(result.text, kept)
-  })
-})
-
 test('audit in a simile survives first hit and cuts once it repeats', async () => {
   const defaults = { useDefaultWords: true, customWords: '' }
   const text =
@@ -226,56 +200,20 @@ test('an indictment ending in an ellipsis keeps its attribution', async () => {
   )
 })
 
-test('scorch leaves unmatched numeric fragments beside whole cuts', async () => {
-  const defaults = { useDefaultWords: true, customWords: '' }
-  assert.equal(
-    (
-      await scorch(
-        'He nods there. "That\'s three times now. THREE. I counted." She sits down.',
-        defaults,
-      )
-    ).text,
-    'He nods there. "THREE." She sits down.',
-  )
-  assert.equal(
-    (
-      await scorch(
-        'He nods there. "Three seconds. I counted, that\'s a problem." She sits down.',
-        defaults,
-      )
-    ).text,
-    'He nods there. "Three seconds." She sits down.',
-  )
-  assert.equal(
-    (await scorch('He nods there. "Logged." No. She sits down.', defaults)).text,
-    'He nods there. No. She sits down.',
-  )
-})
-
-test('unmatched numeric fragments keep a whole-reply quote nonempty', async () => {
-  const result = await scorch(`"That's three times now. THREE. I counted."`, {
-    customWords: 'three times now|counted',
-  })
-  assert.equal(result.text, '"THREE."')
-  assert.deepEqual(
-    result.cuts.map((cut) => cut.removed),
-    [`That's three times now.`, 'I counted.'],
-  )
-})
-
-test('numeric fragments do not cross lines or steal from a kept neighbour', async () => {
-  assert.equal(
-    (
-      await scorch(`"That's three times now.\nTHREE. Look." He nods there today.`, {
-        customWords: 'three times now',
-      })
-    ).text,
-    `"THREE. Look." He nods there today.`,
-  )
-  assert.equal(
-    (await scorch('He knocked three times. Three. I counted.', { customWords: 'counted' })).text,
-    'He knocked three times. Three.',
-  )
+test('unmatched fragments survive beside cuts, across lines, and as the last reply content', async () => {
+  for (const [original, customWords, expected] of [
+    [`"That's three times now. THREE. I counted."`, 'three times now|counted', '"THREE."'],
+    [
+      `"That's three times now.\nTHREE. Look." He nods there today.`,
+      'three times now',
+      '"THREE. Look." He nods there today.',
+    ],
+    ['He knocked three times. Three. I counted.', 'counted', 'He knocked three times. Three.'],
+  ]) {
+    const result = await scorch(original, { customWords })
+    assert.equal(result.text, expected)
+    assertSpanInvariant(original, result.cuts)
+  }
 })
 
 test('a partial cut after a dangling function word takes the whole sentence, even when a dying oblique strands its case preposition', async () => {

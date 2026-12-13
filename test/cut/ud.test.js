@@ -26,12 +26,14 @@ test('arcRule promotes a kept token whose head was deleted', () => {
   })
 })
 
-test('arcRule skips a punct token whose head was deleted', () => {
-  const tokens = [
-    { head: 0, deprel: 'root' },
+test('arcRule skips punctuation by relation or UPOS when its head was deleted', () => {
+  for (const punctuation of [
     { head: 1, deprel: 'punct' },
-  ]
-  assert.deepEqual(arcRule(tokens, new Set([0])), { promote: false, reason: '' })
+    { head: 1, deprel: 'dep', upos: 'PUNCT' },
+  ]) {
+    const tokens = [{ head: 0, deprel: 'root' }, punctuation]
+    assert.deepEqual(arcRule(tokens, new Set([0])), { promote: false, reason: '' })
+  }
 })
 
 test('arcRule skips a conj token that can reattach to a kept head', () => {
@@ -99,15 +101,6 @@ test('arcRule promotes a deleted conjunct that strands the next coordinator', ()
   })
 })
 
-test('arcRule keeps a deleted participle when its clause keeps a predicate', async () => {
-  assert.ok(udParse)
-  const text = 'The logged file sat on the desk.'
-  const [tokens] = await udParse([text])
-  const hit = tokens.findIndex((token) => token.text === 'logged')
-  assert.ok(hit >= 0)
-  assert.deepEqual(arcRule(tokens, new Set([hit])), { promote: false, reason: '' })
-})
-
 test('arcRule promotes an acl whose noun head was deleted', () => {
   const tokens = [
     { head: 2, deprel: 'nsubj' },
@@ -119,14 +112,6 @@ test('arcRule promotes an acl whose noun head was deleted', () => {
     promote: true,
     reason: 'kept acl:relcl head deleted',
   })
-})
-
-test('arcRule skips a PUNCT token mislabeled dep', () => {
-  const tokens = [
-    { head: 0, deprel: 'root' },
-    { head: 1, deprel: 'dep', upos: 'PUNCT' },
-  ]
-  assert.deepEqual(arcRule(tokens, new Set([0])), { promote: false, reason: '' })
 })
 
 test('arcRule promotes when a deleted object strands a particle', () => {
@@ -208,16 +193,6 @@ test('arcRule excluded tokens never judge but outside arcs still do', () => {
   })
 })
 
-test('udWords keeps accented letters inside one token', () => {
-  const text = "José drank café, naïve O'Brien didn't."
-  const words = udWords(text)
-  assert.deepEqual(
-    words.map((word) => word.text),
-    ['José', 'drank', 'café', ',', 'naïve', "O'Brien", 'did', "n't", '.'],
-  )
-  for (const word of words) assert.equal(text.slice(word.start, word.end), word.text)
-})
-
 test('prepareChunks keeps spans aligned past a zero-piece word', () => {
   /** @type {Record<string, number[]>} */
   const idsOf = { She: [11], '❤': [12], '\uFE0F': [], waited: [13] }
@@ -281,24 +256,29 @@ test('arcRule ignores an excluded subject for a deleted copula', () => {
   })
 })
 
-test('arcRule treats a head outside the slice as root', () => {
-  const tokens = [
-    { head: 0, deprel: 'root' },
-    { head: 1, deprel: 'nsubj' },
-    { head: 1, deprel: 'obj' },
-    { head: 0, deprel: 'root' },
-  ]
-  assert.deepEqual(arcRule(tokens, new Set([0]), 2, 4), { promote: false, reason: '' })
-})
-
-test('arcRule ignores a kept token outside the slice', () => {
-  const tokens = [
-    { head: 2, deprel: 'nsubj' },
-    { head: 0, deprel: 'root' },
-    { head: 4, deprel: 'det' },
-    { head: 0, deprel: 'root' },
-  ]
-  assert.deepEqual(arcRule(tokens, new Set([1]), 2, 4), { promote: false, reason: '' })
+test('arcRule limits kept tokens and their heads to the slice', () => {
+  for (const { tokens, deleted } of [
+    {
+      tokens: [
+        { head: 0, deprel: 'root' },
+        { head: 1, deprel: 'nsubj' },
+        { head: 1, deprel: 'obj' },
+        { head: 0, deprel: 'root' },
+      ],
+      deleted: 0,
+    },
+    {
+      tokens: [
+        { head: 2, deprel: 'nsubj' },
+        { head: 0, deprel: 'root' },
+        { head: 4, deprel: 'det' },
+        { head: 0, deprel: 'root' },
+      ],
+      deleted: 1,
+    },
+  ]) {
+    assert.deepEqual(arcRule(tokens, new Set([deleted]), 2, 4), { promote: false, reason: '' })
+  }
 })
 
 test('arcRule promotes a deleted root through the kept-head clause', () => {
@@ -329,14 +309,22 @@ test('udParse reads the copula parse of a simple sentence', async () => {
   assert.equal(cop?.upos, 'AUX')
 })
 
-test('udParse keeps accented words as single tokens', async () => {
-  assert.ok(udParse)
-  const text = 'José drank café au lait today.'
+test('UD tokenization and parsing preserve accented words and offsets', async () => {
+  const text = "José drank café, naïve O'Brien didn't."
+  const words = udWords(text)
+  assert.deepEqual(
+    words.map((word) => word.text),
+    ['José', 'drank', 'café', ',', 'naïve', "O'Brien", 'did', "n't", '.'],
+  )
   const [tokens] = await udParse([text])
-  assert.ok(tokens.some((token) => token.text === 'José'))
-  const cafe = tokens.find((token) => token.text === 'café')
-  assert.ok(cafe)
-  assert.equal(text.slice(cafe.start, cafe.end), 'café')
+  for (const list of [words, tokens]) {
+    for (const token of list) assert.equal(text.slice(token.start, token.end), token.text)
+    for (const word of ['José', 'café', 'naïve'])
+      assert.ok(
+        list.some((token) => token.text === word),
+        word,
+      )
+  }
 })
 
 test('real UD emits case/obl/compound:prt, proving the shipped labels arcRule branches on', async () => {

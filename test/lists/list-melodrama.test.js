@@ -29,34 +29,18 @@ const runMelodrama = (text) => redpen(text, scorer([]), MELODRAMA_ONLY, [text, t
 
 const rows = readCaseRows('melodrama', { patterns: 3, extra: 3, plain: 2 })
 
-test('melodrama repeat bare-space triple cuts', async () => {
-  const text = `${CARRIER} Okay okay okay, listen to me.`
-  const result = await runMelodrama(text)
-  assert.notEqual(result.text, text)
-  assert.ok(
-    result.cuts.some((cut) =>
-      (cut.why?.hits ?? []).some(
-        (hit) => hit.source === 'regex' && hit.text.toLowerCase().includes('okay okay okay'),
-      ),
-    ),
-    'no regex hit for bare-space triple',
-  )
-  assertSpanInvariant(text, result.cuts)
-})
-
-test('melodrama repeat spaced-dash triple cuts', async () => {
-  const text = `${CARRIER} Okay - okay - okay, listen to me.`
-  const result = await runMelodrama(text)
-  assert.notEqual(result.text, text)
-  assert.ok(
-    result.cuts.some((cut) =>
-      (cut.why?.hits ?? []).some(
-        (hit) => hit.source === 'regex' && hit.text.toLowerCase().includes('okay - okay - okay'),
-      ),
-    ),
-    'no regex hit for spaced-dash triple',
-  )
-  assertSpanInvariant(text, result.cuts)
+test('interjection repeats cut across spaces, dashes, mixed punctuation, and longer runs', async () => {
+  for (const repeat of [
+    'Okay okay okay, listen to me.',
+    'Okay - okay - okay, listen to me.',
+    'Okay. Okay, okay.',
+    'Cool. Cool cool cool cool.',
+  ]) {
+    const text = `${CARRIER} ${repeat}`
+    const result = await runMelodrama(text)
+    assert.equal(result.text, CARRIER, repeat)
+    assertSpanInvariant(text, result.cuts)
+  }
 })
 
 test('moth to a flame cuts on first hit without priors', async () => {
@@ -93,18 +77,6 @@ test('double single-word repeat does not cut (triple only)', async () => {
   const text = `${CARRIER} Okay, okay, I hear you.`
   const result = await runMelodrama(text)
   assert.deepEqual(result, { text, cuts: [], spans: [], failed: false })
-})
-
-test('melodrama repeat mixed-punctuation triple cuts', async () => {
-  const text = `${CARRIER} Okay. Okay, okay.`
-  const result = await runMelodrama(text)
-  assert.notEqual(result.text, text)
-  assert.ok(result.text.startsWith(CARRIER), result.text)
-  assert.ok(
-    !result.text.toLowerCase().includes('okay. okay, okay'),
-    'slop span survived: okay. okay, okay',
-  )
-  assertSpanInvariant(text, result.cuts)
 })
 
 test('a same-word interjection triple reports one pattern hit', async () => {
@@ -155,14 +127,6 @@ test('affirmation trios require three distinct words, not an escalating double',
   }
   const text = `${CARRIER} "Ok wow alright."`
   assert.equal((await redpen(text, scorer([]), MELODRAMA_ONLY)).text, CARRIER)
-})
-
-test('melodrama repeat quadruple cuts', async () => {
-  const text = `${CARRIER} Cool. Cool cool cool cool.`
-  const result = await runMelodrama(text)
-  assert.notEqual(result.text, text)
-  assert.equal(result.text, CARRIER)
-  assertSpanInvariant(text, result.cuts)
 })
 
 packCases('melodrama', rows)

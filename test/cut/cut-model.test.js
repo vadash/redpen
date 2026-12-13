@@ -527,24 +527,6 @@ test('a head remainder accepts a verb root behind a punct root', async () => {
   assert.equal(result.text, 'Take the cup here today now.')
 })
 
-test('head remainder UD checks batch into one parse call', async () => {
-  /** @type {string[][]} */
-  const calls = []
-  const counting = (/** @type {string[]} */ texts) => {
-    calls.push([...texts])
-    return realUdParse(texts)
-  }
-  const score = scorer(['Her breath hitches, she drops badly'], 0.999, counting)
-  const result = await redpen(
-    'Her breath hitches, she drops badly, it is legal here today now.',
-    score,
-    { ...DEFAULTS, useDefaultWords: false, customWords: '', maxCutFraction: 1 },
-  )
-  assert.equal(result.text, 'She drops badly, it is legal here today now.')
-  assert.equal(calls.length, 1)
-  assert.equal(calls[0]?.length, 3)
-})
-
 test('head remainder UD checks batch across sentences into one parse call', async () => {
   /** @type {string[][]} */
   const calls = []

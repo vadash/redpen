@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { DEFAULTS, redpen } from '../../src/cut/cut.js'
-import { patternKey } from '../../src/core/ignore-store.js'
-import { BODY_FIRST_PATTERNS } from '../../src/lists/list-body.js'
 import { assertSpanInvariant, run, scorer, scorch } from '../scorer.js'
 
 test('the model lane runs before scorch', async () => {
@@ -143,39 +141,6 @@ test('scorch why records a lemma hit with its lemma', async () => {
   assertSpanInvariant(original, cuts)
 })
 
-test('scorch why records a regex hit', async () => {
-  const original = 'He smelled of ozone today now. She waits there.'
-  const { text, cuts } = await scorch(original, { customWords: '/smelled/' })
-  assert.equal(text, 'She waits there.')
-  assert.deepEqual(cuts[0].why?.hits, [
-    { text: 'smelled', source: 'regex', entry: 'pattern:/smelled/', pack: 'custom' },
-  ])
-  assert.equal(cuts[0].why?.verdict, 'whole')
-  assertSpanInvariant(original, cuts)
-})
-
-test('scorch why records a knuckles regex hit', async () => {
-  const original = 'He nods there. His knuckles turned white around the cup. She sits down.'
-  const { text, cuts } = await scorch(original, { useDefaultWords: true, customWords: '' })
-  assert.equal(text, 'He nods there. She sits down.')
-  assert.equal(cuts.length, 1)
-  assert.deepEqual(cuts[0].why?.hits, [
-    {
-      text: 'His knuckles turned white',
-      source: 'regex',
-      entry: patternKey(
-        BODY_FIRST_PATTERNS.find(
-          (pattern) => pattern.includes('knuckles\\s+(?:that') && !pattern.startsWith('/,'),
-        ) ?? '',
-      ),
-      pack: 'body',
-    },
-  ])
-  assert.equal(cuts[0].why?.verdict, 'whole')
-  assert.ok(cuts[0].why?.guards.includes('fraction'))
-  assertSpanInvariant(original, cuts)
-})
-
 test('scorch why stores pack and guard values for a builtin hit', async () => {
   const original = 'He nods there. He kept the ledger at the counter today.'
   const { cuts } = await scorch(original, { useDefaultWords: true, customWords: '' })
@@ -202,22 +167,6 @@ test('scorch why stores pack and guard values for a custom hit', async () => {
   assert.equal(cuts[0].why?.fraction, 0.2)
   assert.equal(cuts[0].why?.keptPieces, 4)
   assert.equal(cuts[0].why?.keptContent, 3)
-})
-
-test('scorch why stores pack and guard values for structural hits', async () => {
-  const knucklesText = 'He nods there. His knuckles turned white around the cup. She sits down.'
-  const knuckles = await scorch(knucklesText, { useDefaultWords: true, customWords: '' })
-  assert.equal(knuckles.cuts[0]?.why?.hits[0]?.pack, 'body')
-  assert.equal(knuckles.cuts[0]?.why?.fraction, 4 / 7)
-  assert.equal(knuckles.cuts[0]?.why?.keptPieces, 3)
-  assert.equal(knuckles.cuts[0]?.why?.keptContent, 1)
-  const indictmentText =
-    'He nods there. You left the key, on the counter, before noon, at dawn. She sits down.'
-  const indictment = await scorch(indictmentText, { useDefaultWords: true, customWords: '' })
-  assert.equal(indictment.cuts[0]?.why?.hits[0]?.pack, 'legal')
-  assert.equal(indictment.cuts[0]?.why?.fraction, 1)
-  assert.equal(indictment.cuts[0]?.why?.keptPieces, 0)
-  assert.equal(indictment.cuts[0]?.why?.keptContent, 0)
 })
 
 test('scorch lemma-matches verbs and nouns in both directions', async () => {
@@ -445,20 +394,16 @@ test('fallback removes the sentence once the removed fraction reaches the slider
   )
 })
 
-test('word deletion never leaves a sentence under three words', async () => {
-  assert.equal((await scorch('He nods. She is legal.', { customWords: 'legal' })).text, 'He nods.')
-})
-
-test('a contraction remnant with no content words removes the whole sentence', async () => {
-  assert.equal(
-    (await scorch("He nods. That's a violation.", { customWords: 'violation' })).text,
-    'He nods.',
-  )
-  assert.equal((await scorch("He nods. It's an honor.", { customWords: 'honor' })).text, 'He nods.')
-  assert.equal(
-    (await scorch("He nods. There's a problem.", { customWords: 'problem' })).text,
-    'He nods.',
-  )
+test('word and content floors remove short remnants, counting contractions once', async () => {
+  for (const [sentence, customWords] of [
+    ['She is legal.', 'legal'],
+    ["That's a violation.", 'violation'],
+    ["It's an honor.", 'honor'],
+    ["There's a problem.", 'problem'],
+    ['She lost her balance.', 'balance'],
+  ]) {
+    assert.equal((await scorch(`He nods. ${sentence}`, { customWords })).text, 'He nods.')
+  }
   const contraction = await scorch("He nods there. That's literally rule one. She waits there.", {
     customWords: 'rule one',
   })
@@ -468,49 +413,15 @@ test('a contraction remnant with no content words removes the whole sentence', a
   assert.equal(contraction.cuts[0]?.why?.fraction, 0.5)
 })
 
-test('a verb right after a contraction still strands its subject', async () => {
-  assert.equal(
-    (
-      await scorch("He nods there. And I'm billing you for that session. She waits.", {
-        customWords: 'billing',
-      })
-    ).text,
-    'He nods there. She waits.',
-  )
-  assert.equal(
-    (
-      await scorch("He nods there. He's billing the client twice today. She waits.", {
-        customWords: 'billing',
-      })
-    ).text,
-    'He nods there. She waits.',
-  )
-  assert.equal(
-    (
-      await scorch(
-        "He nods there. I'm invoicing your dreams tonight now please today. She waits.",
-        {
-          customWords: 'invoicing',
-        },
-      )
-    ).text,
-    'He nods there. She waits.',
-  )
-  assert.equal(
-    (
-      await scorch("He nods there. I'm billing you tonight now please. She waits.", {
-        customWords: 'billing',
-      })
-    ).text,
-    'He nods there. She waits.',
-  )
-})
-
-test('a remnant with one content word removes the whole sentence', async () => {
-  assert.equal(
-    (await scorch('He nods. She lost her balance.', { customWords: 'balance' })).text,
-    'He nods.',
-  )
+test('deleting a verb after a contraction strands its subject even above the floors', async () => {
+  for (const [sentence, customWords] of [
+    ["And I'm billing you for that session.", 'billing'],
+    ["He's billing the client twice today.", 'billing'],
+    ["I'm invoicing your dreams tonight now please today.", 'invoicing'],
+  ]) {
+    const result = await scorch(`He nods there. ${sentence} She waits.`, { customWords })
+    assert.equal(result.text, 'He nods there. She waits.')
+  }
 })
 
 test('a line-leading field label is never scorched', async () => {

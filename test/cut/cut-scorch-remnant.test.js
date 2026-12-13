@@ -5,7 +5,7 @@ import { guardValuesFrom, partialVerdict } from '../../src/cut/cut-scorch-remnan
 import { extendParentheticals } from '../../src/cut/cut-scorch-parenthetical.js'
 import { assertSpanInvariant, scorch, stubUd } from '../scorer.js'
 
-test('distant leading matches remain active regardless of list order', async () => {
+test('leading matches stay active regardless of distance and list order', async () => {
   const original =
     'He waits there. She walks slowly quietly carefully softly gently lightly calmly brightly warmly swiftly neatly, and he smiles at her today. She leaves now.'
   const parse = stubUd({
@@ -16,12 +16,22 @@ test('distant leading matches remain active regardless of list order', async () 
     her: ['obj', 'PRON', 'smiles'],
     today: ['obl', 'NOUN', 'smiles'],
   })
-  for (const customWords of ['She walks|slowly quietly', 'slowly quietly|She walks']) {
+  for (const [customWords, kept] of [
+    [
+      'She walks|slowly quietly',
+      'carefully softly gently lightly calmly brightly warmly swiftly neatly, and he smiles at her today.',
+    ],
+    [
+      'slowly quietly|She walks',
+      'carefully softly gently lightly calmly brightly warmly swiftly neatly, and he smiles at her today.',
+    ],
+    [
+      'She walks|slowly quietly carefully softly gently lightly calmly brightly warmly swiftly neatly',
+      'and he smiles at her today.',
+    ],
+  ]) {
     const result = await scorch(original, { customWords, scorchFallback: 1 }, [], parse)
-    assert.equal(
-      result.text,
-      'He waits there. carefully softly gently lightly calmly brightly warmly swiftly neatly, and he smiles at her today. She leaves now.',
-    )
+    assert.equal(result.text, `He waits there. ${kept} She leaves now.`)
     assertSpanInvariant(original, result.cuts)
   }
 })
@@ -308,53 +318,18 @@ test('removed and kept counts use the same word segments', () => {
   assert.equal(verdict.counts.fraction, 0.5)
 })
 
-test('adjacent leading matches both remain active', async () => {
-  const original =
-    'He waits there. She walks slowly quietly carefully softly gently lightly calmly, and he smiles at her today. She leaves now.'
-  const parse = stubUd({
-    she: ['nsubj', 'PRON', 'walks'],
-    walks: ['root', 'VERB', null],
-    he: ['nsubj', 'PRON', 'smiles'],
-    smiles: ['root', 'VERB', null],
-    her: ['obj', 'PRON', 'smiles'],
-    today: ['obl', 'NOUN', 'smiles'],
-  })
-  const result = await scorch(
-    original,
-    {
-      customWords: 'She walks|slowly quietly carefully softly gently lightly calmly',
-      scorchFallback: 1,
-    },
-    [],
-    parse,
-  )
-  assert.equal(result.text, 'He waits there. and he smiles at her today. She leaves now.')
-  assertSpanInvariant(original, result.cuts)
-})
-
-test('a leading match uses ordinary whole-sentence guards instead of a join heuristic', async () => {
-  const text =
-    'He nods there. Her chest rises under you, and she smiles at him today. She waits there.'
-  const { text: out } = await scorch(text, { useDefaultWords: true, customWords: '' }, [
-    'Her chest rises under you.',
-  ])
-  assert.equal(out, 'He nods there. She waits there.')
-})
-
-test('a distant leading join does not suppress a matched phrase', async () => {
-  const cases = [
+test('leading body matches use ordinary whole-sentence guards regardless of join distance', async () => {
+  for (const [body, prior] of [
+    ['Her chest rises under you, and she smiles at him today.', 'Her chest rises under you.'],
     [
       'Her chest heaves as she waits, light moving across the room, the window rattling in the wind, and she watches the doorway.',
       'Her chest heaves as she waits.',
     ],
-  ]
-  for (const [body, prior] of cases) {
+  ]) {
     const text = `He nods there. ${body} She waits there.`
-    const { text: out, cuts } = await scorch(text, { useDefaultWords: true, customWords: '' }, [
-      prior,
-    ])
-    assert.equal(out, 'He nods there. She waits there.')
-    assertSpanInvariant(text, cuts)
+    const result = await scorch(text, { useDefaultWords: true, customWords: '' }, [prior])
+    assert.equal(result.text, 'He nods there. She waits there.')
+    assertSpanInvariant(text, result.cuts)
   }
 })
 
