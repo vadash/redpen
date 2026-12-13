@@ -30,6 +30,21 @@ function recordedMessage(result, hits, original) {
 const preCut = 'At the food court, she logged it for the record.'
 const court = { text: 'court', source: 'word', entry: 'word:court' }
 
+test('phrase ignores target recorded hits across inline tag boundaries', () => {
+  for (const original of [
+    'At the food <em>court</em>, she waits.',
+    'At the <em title="food court">food</em> court, she waits.',
+  ]) {
+    const chat = [{ mes: 'Greeting.' }, recordedMessage('result', [court], original)]
+    assert.deepEqual(
+      recutTargets(chat, ['word:food court']).map(({ index }) => index),
+      [1],
+    )
+    assert.deepEqual(recutTargets(chat, ['word:em court']), [])
+    assert.deepEqual(recutTargets(chat, ['word:she waits']), [])
+  }
+})
+
 test('authored pattern ignores recut only their own entries, including pinned targets', () => {
   const entry = 'pattern:/court/iu'
   const chat = [

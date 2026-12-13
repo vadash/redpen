@@ -6,6 +6,8 @@
 /** @typedef {import('./types.js').WhyHit} WhyHit */
 
 import { regexOf, TROPE_IGNORE_ALIASES } from '../lists/lists.js'
+import { LANES, parseMarkup } from './markup.js'
+import { blankRanges } from './text.js'
 
 const TYPED_LEMMA = /^([NV]):(.*)$/iu
 
@@ -289,6 +291,7 @@ function tropePhraseMatches(keys, text) {
 function hitsIntersect(hits, changedKeys, original, authoredPatterns) {
   const changed = new Set(changedKeys)
   if (changed.size === 0) return false
+  let masked
   return hits.some((hit) => {
     if (
       hitMatchesIgnore(hit, changed) ||
@@ -298,8 +301,9 @@ function hitsIntersect(hits, changedKeys, original, authoredPatterns) {
     if (!original || !hit.text) return false
     for (let at = original.indexOf(hit.text); at >= 0; at = original.indexOf(hit.text, at + 1)) {
       const end = at + hit.text.length
+      masked ??= blankRanges(original, parseMarkup(original).lane(LANES.scorch).tokenRanges)
       if (
-        wordIgnoreOverlaps(changed, original, at, end) ||
+        wordIgnoreOverlaps(changed, masked, at, end) ||
         patternIgnoreOverlaps(changed, original, at, end, authoredPatterns)
       )
         return true
