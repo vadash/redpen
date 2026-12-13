@@ -3,6 +3,35 @@ import { test } from 'node:test'
 import { createTicUi } from '../../src/app/tic-ui.js'
 import { DEFAULTS } from '../../src/cut/cut.js'
 
+test('ignore input rejects punctuation-only words but accepts punctuation patterns', () => {
+  const input = { value: '---' }
+  const edits = []
+  const errors = []
+  const deps = /** @type {import('../../src/core/types.js').RedpenDeps} */ (
+    /** @type {unknown} */ ({
+      ignoreInputEl: input,
+      errorToast: (message) => errors.push(message),
+    })
+  )
+  const ui = createTicUi(deps, (...args) => edits.push(args))
+  for (const value of ['---', '…', '?!', '—']) {
+    input.value = value
+    ui.addIgnoreFromInput()
+    assert.deepEqual(edits, [], value)
+    assert.equal(input.value, value)
+  }
+  assert.equal(errors.length, 4)
+  for (const value of ['café', 'file-d', '/---/u']) {
+    input.value = value
+    ui.addIgnoreFromInput()
+  }
+  assert.deepEqual(edits, [
+    ['word:café', false],
+    ['word:file-d', false],
+    ['pattern:/---/u', false],
+  ])
+})
+
 class TicElement {
   constructor() {
     this.hidden = true

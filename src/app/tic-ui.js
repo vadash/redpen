@@ -4,7 +4,7 @@
 
 /** @typedef {import('../core/types.js').RedpenDeps} RedpenDeps */
 
-import { patternKey, wordKey } from '../core/ignore-store.js'
+import { patternKey, tokenizeWords, wordKey } from '../core/ignore-store.js'
 import { effectiveOpaqueTags, regexOf, splitList, tieredBuiltinWords } from '../lists/lists.js'
 import { adoptionEntry, findTics } from './tic.js'
 import { ensureTicListsOf, ticListsOf } from './ui-helpers.js'
@@ -194,6 +194,10 @@ function addIgnoreFromInput(deps, editIgnore) {
   const pattern = regexOf(typed)
   if (!pattern && WRAPPED_PATTERN.test(typed)) {
     deps.errorToast(`Redpen: invalid pattern ${typed} — check the regex and try again.`)
+    return
+  }
+  if (!pattern && tokenizeWords(typed).length === 0) {
+    deps.errorToast('Redpen: enter a word, phrase, or wrapped regex pattern.')
     return
   }
   editIgnore(pattern ? patternKey(typed) : wordKey(typed), false)

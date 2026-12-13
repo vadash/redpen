@@ -314,6 +314,7 @@ export {
   patternIgnoreOverlaps,
   patternKey,
   stampEntry,
+  tokenizeWords,
   tropeKey,
   wordIgnoreOverlaps,
   wordKey,
