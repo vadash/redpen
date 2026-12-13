@@ -10,6 +10,8 @@
 
 **Model partial cuts keep coordinated finite clauses.** Tail cuts and combined head-and-tail cuts apply the same clause guard. Copular predicates count through their copula child, including adjective and noun predicates; bare participial modifiers remain cuttable.
 
+**Model budgets prefer validated partial cuts.** Head and tail cuts preserve a checked remainder, so they consume the budget before whole sentences. Within each group, confidence wins, then source order.
+
 **Two-tier Scorch gating.** `audit` stays repeat-gated because narration uses it figuratively in similes. Unambiguous slop (bookkeeping, legal, counting, structural tropes, explicit AI tics) cuts on first hit. Ordinary physical beats and comparatives are repeat-gated over a 5-reply window (read from pre-cut originals when valid) because gating everything leaves obvious slop in history, while cutting habit phrases unconditionally guts legitimate prose.
 
 **UD dependency arcs over CoLA or tag heuristics.** Tag-walking strand rules broke on zero-derivation noun/verb homographs. A CoLA acceptability classifier was rejected because a whole-sentence score cannot identify which kept token a deletion strands and penalizes terse RP fragments. Scorch promotes partial prose cuts via UD arcs (`kept` hanging from `deleted`, deleted subject/copula/object, stranded particle) plus kept-word floors.

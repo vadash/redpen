@@ -585,7 +585,12 @@ async function modelCuts(text, score, settings) {
   /** @type {ModelDecision[]} */
   const accepted = []
   let spent = 0
-  for (const cut of planned.sort((a, b) => b.score - a.score || a.ranges[0][0] - b.ranges[0][0])) {
+  for (const cut of planned.sort(
+    (a, b) =>
+      Number(a.kind === 'sentence') - Number(b.kind === 'sentence') ||
+      b.score - a.score ||
+      a.ranges[0][0] - b.ranges[0][0],
+  )) {
     const extendedFrom = cut.ranges[0]?.[1]
     extendSentenceOverFragment(cut, context, allSentences, planned)
     const cost = cut.ranges.reduce(

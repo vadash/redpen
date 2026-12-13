@@ -268,6 +268,24 @@ test('sentence cuts and tail cuts can be switched off independently', async () =
   )
 })
 
+test('a tight budget funds validated partial cuts before whole sentences', async () => {
+  const whole =
+    'Her breath hitches and her heart pounds loudly against her ribs while her jaw clenches.'
+  const tail = 'He sets the cup down on the table, jaw tight.'
+  const head = 'Jaw tightening, she walked out.'
+  for (const partial of [tail, head]) {
+    const text = `${whole} ${partial}`
+    const result = await modelRun(text, [whole, 'jaw tight', 'Jaw tightening'], {
+      maxCutFraction: 0.25,
+    })
+    assert.equal(
+      result.text,
+      `${whole} ${partial === tail ? 'He sets the cup down on the table.' : 'She walked out.'}`,
+    )
+    assertSpanInvariant(text, result.cuts)
+  }
+})
+
 test('the cut budget counts narration letters and digits only', async () => {
   const hot =
     'Her breath hitches and she catches at the air with both hands while the whole room seems to tilt sideways around her suddenly now.'
@@ -375,10 +393,7 @@ test('spans slice the original for model sentence and tail cuts', async () => {
   const result = await modelRun(text, ['Her breath hitches', 'jaw tight'])
   assert.equal(result.text, 'She crosses the room. He sets the cup down.')
   assert.equal(result.failed, false)
-  assert.deepEqual(
-    result.cuts.map((cut) => cut.kind),
-    ['sentence', 'tail'],
-  )
+  assert.deepEqual(result.cuts.map((cut) => cut.kind).sort(), ['sentence', 'tail'])
   for (const cut of result.cuts) assert.equal('why' in cut, false)
   assertSpanInvariant(text, result.cuts)
   assert.deepEqual(
