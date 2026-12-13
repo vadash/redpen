@@ -224,48 +224,89 @@ test('cutsBody puts model then scorch sections before the annotated original, on
   assert.ok(body.includes('title="#3 Model whole sentence (99%)"'))
 })
 
-test('cutsBody stamps the popup message index on Ignore buttons when given', () => {
-  const record = {
-    original: 'legal words stay here today',
-    spans: /** @type {[number, number][]} */ ([[0, 5]]),
-    cuts: /** @type {import('../../src/core/types.js').Cut[]} */ ([
-      {
-        kind: 'scorch',
-        span: [0, 5],
-        removed: 'legal',
-        why: {
-          hits: [{ text: 'legal', source: 'word', entry: 'word:legal' }],
-          verdict: 'partial',
-          guards: [],
+test('cutsBody preserves ignore targets, empty sections, legacy hits, and Unicode previews', () => {
+  {
+    const record = {
+      original: 'legal words stay here today',
+      spans: /** @type {[number, number][]} */ ([[0, 5]]),
+      cuts: /** @type {import('../../src/core/types.js').Cut[]} */ ([
+        {
+          kind: 'scorch',
+          span: [0, 5],
+          removed: 'legal',
+          why: {
+            hits: [{ text: 'legal', source: 'word', entry: 'word:legal' }],
+            verdict: 'partial',
+            guards: [],
+          },
         },
-      },
-    ]),
+      ]),
+    }
+    assert.ok(cutsBody(record, [], 7).includes('data-redpen-ignore-mesid="7"'))
+    assert.equal(cutsBody(record).includes('data-redpen-ignore-mesid'), false)
   }
-  assert.ok(cutsBody(record, [], 7).includes('data-redpen-ignore-mesid="7"'))
-  assert.equal(cutsBody(record).includes('data-redpen-ignore-mesid'), false)
-})
-
-test('cutsBody always renders both section headers, None when a section is empty', () => {
-  const scorchOnly = {
-    original: 'legal words stay here today',
-    spans: /** @type {[number, number][]} */ ([[0, 5]]),
-    cuts: /** @type {import('../../src/core/types.js').Cut[]} */ ([
-      {
-        kind: 'scorch',
-        removed: 'legal',
-        span: /** @type {[number, number]} */ ([0, 5]),
-        why: {
-          hits: [{ text: 'legal', source: 'word', entry: 'word:legal' }],
-          verdict: 'partial',
-          guards: [],
+  {
+    const scorchOnly = {
+      original: 'legal words stay here today',
+      spans: /** @type {[number, number][]} */ ([[0, 5]]),
+      cuts: /** @type {import('../../src/core/types.js').Cut[]} */ ([
+        {
+          kind: 'scorch',
+          removed: 'legal',
+          span: /** @type {[number, number]} */ ([0, 5]),
+          why: {
+            hits: [{ text: 'legal', source: 'word', entry: 'word:legal' }],
+            verdict: 'partial',
+            guards: [],
+          },
         },
-      },
-    ]),
+      ]),
+    }
+    const body = cutsBody(scorchOnly)
+    assert.ok(body.includes('Model cuts (0)'))
+    assert.ok(body.includes('Scorch cuts (1)'))
+    assert.ok(body.includes('<p class="redpen-cuts-none">None</p>'))
   }
-  const body = cutsBody(scorchOnly)
-  assert.ok(body.includes('Model cuts (0)'))
-  assert.ok(body.includes('Scorch cuts (1)'))
-  assert.ok(body.includes('<p class="redpen-cuts-none">None</p>'))
+  {
+    const record = {
+      original: 'legal words stay here today',
+      spans: /** @type {[number, number][]} */ ([[0, 5]]),
+      cuts: /** @type {import('../../src/core/types.js').Cut[]} */ ([
+        {
+          kind: 'scorch',
+          removed: 'legal',
+          span: /** @type {[number, number]} */ ([0, 5]),
+          why: {
+            hits: [
+              { text: 'legal', source: 'regex' },
+              { text: 'legal', source: 'structural' },
+            ],
+            verdict: 'partial',
+            guards: [],
+          },
+        },
+      ]),
+    }
+    assert.equal(cutsBody(record).includes('data-redpen-ignore-entry'), false)
+  }
+  {
+    const original = `${'a'.repeat(47)}😀 tail`
+    const record = {
+      original,
+      spans: /** @type {[number, number][]} */ ([[0, original.length]]),
+      cuts: /** @type {import('../../src/core/types.js').Cut[]} */ ([
+        {
+          kind: 'sentence',
+          score: 0.99,
+          removed: original,
+          span: /** @type {[number, number]} */ ([0, original.length]),
+        },
+      ]),
+    }
+    const body = cutsBody(record)
+    assert.ok(body.includes(`${'a'.repeat(47)}😀…`))
+    assert.equal(body.includes('\uD83D…'), false)
+  }
 })
 
 test('cutsBody renders an already ignored entry as a disabled Ignored button', () => {
@@ -290,29 +331,6 @@ test('cutsBody renders an already ignored entry as a disabled Ignored button', (
     assert.ok(body.includes('data-redpen-ignore-entry="lemma:V:file" disabled>Ignored</button>'))
   }
   assert.ok(cutsBody(record, ['word:other']).includes('>Ignore &quot;file&quot;</button>'))
-})
-
-test('cutsBody gives entry-less hits no button', () => {
-  const record = {
-    original: 'legal words stay here today',
-    spans: /** @type {[number, number][]} */ ([[0, 5]]),
-    cuts: /** @type {import('../../src/core/types.js').Cut[]} */ ([
-      {
-        kind: 'scorch',
-        removed: 'legal',
-        span: /** @type {[number, number]} */ ([0, 5]),
-        why: {
-          hits: [
-            { text: 'legal', source: 'regex' },
-            { text: 'legal', source: 'structural' },
-          ],
-          verdict: 'partial',
-          guards: [],
-        },
-      },
-    ]),
-  }
-  assert.equal(cutsBody(record).includes('data-redpen-ignore-entry'), false)
 })
 
 test('a word key on the surface disables pattern and trope buttons like matchIgnored', () => {
@@ -352,23 +370,4 @@ test('a word key on the surface disables pattern and trope buttons like matchIgn
   for (const ignoredKeys of [['pattern:/smelled/'], ['/smelled/'], ['trope:goldfish'], ['mouth']]) {
     assert.ok(cutsBody(record, ignoredKeys).includes('disabled>Ignored</button>'))
   }
-})
-
-test('cutsBody truncates the preview without splitting an emoji', () => {
-  const original = `${'a'.repeat(47)}😀 tail`
-  const record = {
-    original,
-    spans: /** @type {[number, number][]} */ ([[0, original.length]]),
-    cuts: /** @type {import('../../src/core/types.js').Cut[]} */ ([
-      {
-        kind: 'sentence',
-        score: 0.99,
-        removed: original,
-        span: /** @type {[number, number]} */ ([0, original.length]),
-      },
-    ]),
-  }
-  const body = cutsBody(record)
-  assert.ok(body.includes(`${'a'.repeat(47)}😀…`))
-  assert.equal(body.includes('\uD83D…'), false)
 })
