@@ -130,17 +130,6 @@ test('scorch why keeps fallen quote guards off a surviving outside match', async
   assertSpanInvariant(original, cuts)
 })
 
-test('scorch why records a lemma hit with its lemma', async () => {
-  const original = 'He smelled of ozone today now. She waits there.'
-  const { text, cuts } = await scorch(original, { customWords: 'smell' })
-  assert.equal(text, 'She waits there.')
-  assert.deepEqual(cuts[0].why?.hits, [
-    { text: 'smelled', source: 'lemma', lemma: 'V:smell', entry: 'lemma:V:smell', pack: 'custom' },
-  ])
-  assert.equal(cuts[0].why?.verdict, 'whole')
-  assertSpanInvariant(original, cuts)
-})
-
 test('scorch why stores pack and guard values for a builtin hit', async () => {
   const original = 'He nods there. He kept the ledger at the counter today.'
   const { cuts } = await scorch(original, { useDefaultWords: true, customWords: '' })

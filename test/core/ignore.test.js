@@ -81,12 +81,14 @@ test('hits carry their entry for word, lemma, and regex sources', async () => {
     { text: 'legal', source: 'word', entry: 'word:legal', pack: 'custom' },
   ])
 
-  const lemma = await scorch('He smelled of ozone today now. She waits there.', {
-    customWords: 'smell',
-  })
+  const original = 'He smelled of ozone today now. She waits there.'
+  const lemma = await scorch(original, { customWords: 'smell' })
+  assert.equal(lemma.text, 'She waits there.')
   assert.deepEqual(lemma.cuts[0]?.why?.hits, [
     { text: 'smelled', source: 'lemma', lemma: 'V:smell', entry: 'lemma:V:smell', pack: 'custom' },
   ])
+  assert.equal(lemma.cuts[0]?.why?.verdict, 'whole')
+  assertSpanInvariant(original, lemma.cuts)
 
   const regex = await scorch('He smelled of ozone today now. She waits there.', {
     customWords: '/smelled/',

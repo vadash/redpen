@@ -296,16 +296,19 @@ test('the result never goes empty', async () => {
 
 test('the result reports tail, head, and both-ends cuts', async () => {
   const tail = await modelRun('He sets the cup down, jaw tight.', ['jaw tight'])
+  assertSpanInvariant('He sets the cup down, jaw tight.', tail.cuts)
   assert.deepEqual(
     tail.cuts.map((c) => [c.kind, c.removed]),
     [['tail', ', jaw tight']],
   )
   const head = await modelRun('Jaw tightening, she walked out.', ['Jaw tightening'])
+  assertSpanInvariant('Jaw tightening, she walked out.', head.cuts)
   assert.deepEqual(
     head.cuts.map((c) => [c.kind, c.removed]),
     [['head', 'Jaw tightening,']],
   )
   const both = await modelRun(bothText, bothHot)
+  assertSpanInvariant(bothText, both.cuts)
   assert.equal(both.text, 'She locked the door.')
   assert.deepEqual(
     both.cuts.map((c) => [c.kind, c.removed]),
@@ -414,15 +417,6 @@ test('a scorch whole promotion over a model remainder keeps the model entry', as
   )
   assert.equal(result.cuts[1]?.why?.hits[0]?.text, 'filed')
   assert.deepEqual(result.spans, [[0, 44]])
-})
-
-test('cut spans slice the original for each part of a both cut', async () => {
-  const { cuts } = await modelRun(bothText, bothHot)
-  assert.deepEqual(
-    cuts.map((cut) => cut.kind),
-    ['head', 'tail'],
-  )
-  assertSpanInvariant(bothText, cuts)
 })
 
 test('a scorch cut on a capitalised head remainder slices the original', async () => {
