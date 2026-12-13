@@ -17,6 +17,7 @@
  */
 
 import {
+  extendPostCommaTails,
   guardNames,
   guardValues,
   guardsOf,
@@ -46,8 +47,10 @@ import { mergeRanges, subtractRanges } from '../core/text.js'
 function fallenQuoteRange(context, quoteStart, quoteEnd, matches) {
   const quoteMatches = matches.filter((match) => match.start >= quoteStart && match.end <= quoteEnd)
   if (quoteMatches.length === 0) return null
-  const verdict = partialVerdict({ start: quoteStart, end: quoteEnd }, context, quoteMatches)
-  if (!verdict.falls) return null
+  const range = { start: quoteStart, end: quoteEnd }
+  const widened = extendPostCommaTails(quoteMatches, range, context)
+  const verdict = partialVerdict(range, context, widened)
+  if (!verdict.whole) return null
   const ranges = expandToQuote(
     context.masked,
     { start: quoteStart, end: quoteEnd },

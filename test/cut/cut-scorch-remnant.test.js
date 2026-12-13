@@ -4,6 +4,35 @@ import { pieces } from '../../src/core/text.js'
 import { guardValuesFrom, partialVerdict } from '../../src/cut/cut-scorch-remnant.js'
 import { scorch } from '../scorer.js'
 
+test('terminal comma clauses trim without deleting their viable prefix', async () => {
+  for (const [body, expected] of [
+    [
+      "Pookie, that's the SWEATIEST part of me, you can't just.",
+      "Pookie, that's the SWEATIEST part of me.",
+    ],
+    ['Fingerprint, passcode, the works, non-negotiable.', 'Fingerprint, passcode, the works.'],
+    [
+      'Fingerprint, passcode, the works, non-negotiable, then we leave.',
+      'Fingerprint, passcode, the works, then we leave.',
+    ],
+  ]) {
+    const result = await scorch(
+      `He waits there. "${body}" She opens the door.`,
+      { useDefaultWords: true, customWords: '', scorchFallback: 0.25 },
+      ["You can't just leave."],
+    )
+    assert.equal(result.text, `He waits there. "${expected}" She opens the door.`)
+  }
+})
+
+test('terminal comma trimming still rejects prefixes below the kept-word floors', async () => {
+  const result = await scorch('He waits there. She looked, breathless. She opens the door.', {
+    customWords: 'breathless',
+    scorchFallback: 0.25,
+  })
+  assert.equal(result.text, 'He waits there. She opens the door.')
+})
+
 test('unioned guards read counts from a contributor that raised the guard', async () => {
   const text =
     "He nods there. \"No no no, I'll talk, I'm TALKING, don't take the hand, okay. Okay okay.\" She waits there."
@@ -12,10 +41,11 @@ test('unioned guards read counts from a contributor that raised the guard', asyn
     customWords: '',
     scorchFallback: 0.25,
   })
-  assert.deepEqual(cuts[0]?.why?.guards, ['fraction', 'below'])
-  assert.equal(cuts[0]?.why?.fraction, 1)
-  assert.equal(cuts[0]?.why?.keptPieces, 0)
-  assert.equal(cuts[0]?.why?.keptContent, 0)
+  const whole = cuts.find((cut) => cut.why?.verdict === 'whole')
+  assert.deepEqual(whole?.why?.guards, ['fraction', 'below', 'comma-trim'])
+  assert.equal(whole?.why?.fraction, 1)
+  assert.equal(whole?.why?.keptPieces, 0)
+  assert.equal(whole?.why?.keptContent, 0)
 })
 
 test('guard values cover each unioned numeric guard from its own verdict scope', () => {

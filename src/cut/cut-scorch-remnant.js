@@ -177,17 +177,14 @@ function tailArcPromotes(context, sentence, match) {
 function extendPostCommaTails(matches, sentence, context) {
   return matches.map((match) => {
     const before = context.masked.slice(sentence.start, match.start)
-    if (
-      context.masked[match.start] === ',' ||
-      !POST_COMMA.test(before) ||
-      !tailArcPromotes(context, sentence, match)
-    )
-      return match
-    return {
-      ...match,
-      start: sentence.start + before.lastIndexOf(','),
-      end: Math.max(match.end, trailingClauseEnd(context, sentence, match)),
-    }
+    if (context.masked[match.start] === ',' || !POST_COMMA.test(before)) return match
+    const start = sentence.start + before.lastIndexOf(',')
+    const end = Math.max(match.end, trailingClauseEnd(context, sentence, match))
+    const terminal =
+      piecesIn(context, match.end, end).every((piece) => removedBy(piece, matches)) &&
+      !belowFloors(remnant({ start: sentence.start, end: start }, context, matches))
+    if (!terminal && !tailArcPromotes(context, sentence, match)) return match
+    return { ...match, start, end }
   })
 }
 
