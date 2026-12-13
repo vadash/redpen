@@ -269,6 +269,23 @@ test('a word key on the surface stops a regex hit', async () => {
   assert.deepEqual(stopped.cuts, [])
 })
 
+test('single-word ignores and recuts cover regex hits of any token count', async () => {
+  for (const count of [12, 13, 25]) {
+    const surface = ['aftercare', ...Array(count - 1).fill('continues')].join(' ')
+    const original = `She waits there. ${surface}. He sits down.`
+    const customWords = ['/aftercare[^.!?]*/iu']
+    const plain = await scorch(original, { customWords })
+    const hits = plain.cuts.flatMap((cut) => cut.why?.hits ?? [])
+    assert.ok(hits.some((hit) => hit.text === surface))
+    for (const key of ['word:aftercare', 'lemma:N:aftercare', 'aftercare', 'word:continue']) {
+      assert.equal(hitsIntersect(hits, [key], original), true, `${count}: ${key}`)
+      const ignored = await scorch(original, { customWords, ignoredKeys: [key] })
+      assert.equal(ignored.text, original, `${count}: ${key}`)
+      assert.deepEqual(ignored.cuts, [])
+    }
+  }
+})
+
 test('a hyphenated word key stops a regex hit on its compound', async () => {
   const original = 'That part is non-negotiable terms today now, she said slowly.'
   const { text, cuts } = await scorch(original, {

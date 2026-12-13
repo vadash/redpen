@@ -346,7 +346,7 @@ function hitCandidateKeys(hit) {
     } else if (tokens.length > 1) {
       pushGrams(tokens)
       push(...chunkKeys(surface))
-      if (tokens.length <= 12) pushTokenVariants(tokens)
+      pushTokenVariants(tokens)
     }
     pushTropePhrases(tokens)
   }
