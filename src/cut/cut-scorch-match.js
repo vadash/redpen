@@ -5,93 +5,22 @@
 /** @typedef {import('../core/types.js').Sentence} Sentence */
 /** @typedef {import('../core/types.js').Settings} Settings */
 /** @typedef {import('../core/types.js').Match} Match */
-/** @typedef {import('../core/types.js').Piece} Piece */
 /** @typedef {import('../core/types.js').ScorchContext} ScorchContext */
 /** @typedef {import('../core/types.js').UdToken} UdToken */
 /** @typedef {import('../core/types.js').UdParse} UdParse */
-/** @typedef {import('../core/types.js').ReadonlyRange} ReadonlyRange */
-/** @typedef {import('../core/types.js').Matcher} Matcher */
 
 import { splitList, structuralPacks, tieredBuiltinWords } from '../lists/lists.js'
 import { LANES, parseMarkup } from '../core/markup.js'
-import { analyzeSentences } from '../scorch/pos.js'
-import { pieces as textPieces, sentences } from '../core/text.js'
+import { pieces as textPieces } from '../core/text.js'
+import { matchersFor, tierMaps } from './cut-scorch-matchers.js'
 import {
-  addMatches,
-  matchIgnored,
-  matchersFor,
-  structuralEntry,
-  tierMaps,
-} from './cut-scorch-matchers.js'
-import {
-  NO_GATE,
-  annotateTier,
   bareLemmaOf,
-  initialMatches,
+  scanScorchCandidates,
   repeatGateKeys,
   tierLemmaSets,
 } from './cut-scorch-gates.js'
 
-/** @typedef {import('../core/types.js').TierInfo} TierInfo */
 /** @typedef {import('../core/types.js').TierLookup} TierLookup */
-
-/**
- * Parse only sentences that can decide: wordless sentences carry no
- * tags, lemmas, or structural spans, and with no lemma or structural
- * matches in play only sentences holding a regex match decide.
- * @param {Sentence[]} allSentences
- * @param {Piece[]} found
- * @param {ReadonlySet<string>} unionLemmas
- * @param {boolean} needStructural
- * @param {Match[]} matches
- * @returns {Sentence[]}
- */
-function decidingRanges(allSentences, found, unionLemmas, needStructural, matches) {
-  return allSentences.filter((range) => {
-    if (!found.some((piece) => piece.start >= range.start && piece.start < range.end)) return false
-    if (unionLemmas.size === 0 && !needStructural)
-      return matches.some((match) => match.start < range.end && range.start < match.end)
-    return true
-  })
-}
-
-/**
- * @param {ReadonlyArray<ReadonlyRange>} labels
- * @param {Match[]} matches
- * @param {ReadonlyArray<{ start: number, end: number, lemma: string }>} tagged
- * @param {ReadonlyArray<{ start: number, end: number, trope?: string }>} structural
- * @param {string} masked
- * @param {ReadonlySet<string>} unionLemmas
- * @param {boolean} needStructural
- * @returns {void}
- */
-function addCandidateMatches(
-  labels,
-  matches,
-  tagged,
-  structural,
-  masked,
-  unionLemmas,
-  needStructural,
-) {
-  if (unionLemmas.size > 0)
-    addMatches(
-      labels,
-      matches,
-      tagged.filter((piece) => unionLemmas.has(piece.lemma)),
-      'lemma',
-    )
-  if (needStructural)
-    addMatches(
-      labels,
-      matches,
-      structural.map((span) => ({
-        ...span,
-        entry: structuralEntry(span, masked.slice(span.start, span.end)),
-      })),
-      'structural',
-    )
-}
 
 /**
  * One batched UD parse for deciding sentences holding a kept match.
@@ -133,26 +62,12 @@ async function udForSentences(allSentences, ranges, kept, masked, udParse) {
 }
 
 /**
- * Repeat-gate resolution once current hits are known: appended
- * candidates annotate and take the ignore check (initial hits already
- * did), needed gate identities collect from this reply (word hits
+ * Repeat-gate resolution after candidate detection and ignores.
+ * Needed gate identities collect from this reply (word hits
  * also alias their tagged lemma), priors scan only for those, and
  * repeatFrom lands on survivors.
  */
-async function resolveGate(
-  matches,
-  candidatesAt,
-  tagged,
-  masked,
-  sentenceRanges,
-  ignored,
-  lookup,
-  priorTexts,
-  settings,
-  repeatMatchers,
-) {
-  for (const match of matches.slice(candidatesAt))
-    annotateTier(match, masked.slice(match.start, match.end), lookup, NO_GATE)
+async function resolveGate({ matches, tagged, lookup, priorTexts, settings, repeatMatchers }) {
   /** @type {Set<string>} */
   const neededGateKeys = new Set()
   /** @type {Map<Match, string>} */
@@ -173,15 +88,7 @@ async function resolveGate(
     priorTexts.length > 0 && neededGateKeys.size > 0
       ? await repeatGateKeys(priorTexts, settings, repeatMatchers, lookup, neededGateKeys)
       : new Map()
-  return matches.filter((match, at) => {
-    if (
-      at >= candidatesAt &&
-      matchIgnored(match, masked.slice(match.start, match.end), ignored, lookup.authoredPatterns, {
-        text: masked,
-        sentences: sentenceRanges,
-      })
-    )
-      return false
+  return matches.filter((match) => {
     if (match.tier !== 'repeat') return true
     const alias = gateAliases.get(match)
     const from =
@@ -220,7 +127,7 @@ async function scorchContext(text, settings, priors, udParse) {
     opaqueTags: settings.opaqueTags,
     scorchOpaque: settings.scorchOpaque,
   }).lane(LANES.scorch)
-  const { masked, labels } = lane
+  const { masked } = lane
   const found = textPieces(masked).filter((piece) => piece.word)
   const wantLemmas = found.length > 0
   const { customLemmas, firstLemmaPack, repeatLemmaPack, unionLemmas } = await tierLemmaSets(
@@ -231,45 +138,30 @@ async function scorchContext(text, settings, priors, udParse) {
   /** @type {TierLookup} */
   const lookup = { ...maps, customLemmas, firstLemmaPack, repeatLemmaPack }
   const ignored = new Set(settings.ignoredKeys ?? [])
-  const sentenceRanges = ignored.size > 0 ? sentences(masked) : []
-  const matches = initialMatches(
-    masked,
-    labels,
-    customMatchers,
-    firstMatchers,
-    repeatMatchers,
+  const scanned = await scanScorchCandidates(lane, found, {
+    matchers: [...customMatchers, ...firstMatchers, ...repeatMatchers],
     lookup,
-    ignored,
-    sentenceRanges,
-  )
-  if (unionLemmas.size === 0 && !needStructural && matches.length === 0) return null
-  const allSentences = sentenceRanges.length > 0 ? sentenceRanges : sentences(masked)
-  const ranges = decidingRanges(allSentences, found, unionLemmas, needStructural, matches)
-  const { pieces: tagged, structural } = await analyzeSentences(masked, ranges, {
+    unionLemmas,
     packs,
-    pieces: found,
-  })
-  const candidatesAt = matches.length
-  addCandidateMatches(labels, matches, tagged, structural, masked, unionLemmas, needStructural)
-  const kept = await resolveGate(
-    matches,
-    candidatesAt,
-    tagged,
-    masked,
-    allSentences,
     ignored,
+  })
+  if (!scanned) return null
+  const { matches, tagged, allSentences, ranges } = scanned
+  const kept = await resolveGate({
+    matches,
+    tagged,
     lookup,
     priorTexts,
     settings,
     repeatMatchers,
-  )
+  })
   if (kept.length === 0) return null
   const ud = await udForSentences(allSentences, ranges, kept, masked, udParse)
 
   return {
     masked,
     sentences: allSentences,
-    labels,
+    labels: lane.labels,
     ud,
     opaqueRanges: lane.opaqueRanges,
     cappedRanges: lane.cappedRanges,

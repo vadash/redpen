@@ -20,6 +20,7 @@ import {
   matchIgnored,
   matcherHit,
   singleWordEntries,
+  structuralEntry,
 } from './cut-scorch-matchers.js'
 
 /**
@@ -126,7 +127,6 @@ async function gateKeysOfPrior(priorText, settings, repeatMatchers, lookup, at, 
     opaqueTags: settings.opaqueTags,
     scorchOpaque: settings.scorchOpaque,
   }).lane(LANES.scorch)
-  const { masked, labels } = lane
   const needsWord = [...needed].some((key) => key.includes('|word:'))
   const active = repeatMatchers.filter((matcher) => {
     if (matcher.source === 'word' && !needsWord) return false
@@ -134,45 +134,20 @@ async function gateKeysOfPrior(priorText, settings, repeatMatchers, lookup, at, 
     const info = lookup.regexByEntry.get(matcher.entry)
     return info !== undefined && needed.has(`${info.pack}|${patternKey(matcher.entry)}`)
   })
-  for (const matcher of active) {
-    for (const matched of masked.matchAll(matcher.pattern)) {
-      const start = matched.index
-      const end = start + matched[0].length
-      if (end <= start || insideLabel(labels, start, end)) continue
-      const match = matcherHit(start, end, matcher.source, matcher.entry, masked.slice(start, end))
-      annotateTier(match, masked.slice(start, end), lookup, gate)
-      noteGateKey(gate, match, at, masked.slice(start, end), needed)
-    }
-  }
-  if (lookup.repeatLemmaPack.size === 0) return gate
-  /** @type {Set<string>} */
   const neededLemmas = new Set(
     [...lookup.repeatLemmaPack]
       .filter(([lemma, pack]) => needed.has(`${pack}|word:${bareLemmaOf(lemma)}`))
       .map(([lemma]) => lemma),
   )
-  if (neededLemmas.size === 0) return gate
-  const found = textPieces(masked).filter((piece) => piece.word)
-  if (found.length === 0) return gate
-  const ranges = sentences(masked).filter((range) =>
-    found.some((piece) => piece.start >= range.start && piece.start < range.end),
-  )
-  const { pieces: tagged } = await analyzeSentences(masked, ranges, {
-    structural: false,
-    pieces: found,
+  const found = neededLemmas.size > 0 ? textPieces(lane.masked).filter((piece) => piece.word) : []
+  const scanned = await scanScorchCandidates(lane, found, {
+    matchers: active,
+    lookup,
+    unionLemmas: neededLemmas,
+    prior: true,
   })
-  /** @type {Match[]} */
-  const priorHits = []
-  addMatches(
-    labels,
-    priorHits,
-    tagged.filter((piece) => neededLemmas.has(piece.lemma)),
-    'lemma',
-  )
-  for (const match of priorHits) {
-    annotateTier(match, masked.slice(match.start, match.end), lookup, gate)
-    noteGateKey(gate, match, at, masked.slice(match.start, match.end), needed)
-  }
+  for (const match of scanned?.matches ?? [])
+    noteGateKey(gate, match, at, lane.masked.slice(match.start, match.end), needed)
   return gate
 }
 
@@ -230,19 +205,9 @@ async function tierLemmaSets(custom, tiers, wantLemmas) {
  * custom, first, repeat so higher tier wins shared span/entry.
  * Ignored drop here so they cannot swallow unignored lemma. Repeat
  * matches stay unfiltered until current identities are known.
- * `sentenceRanges` lets a phrase ignore judge its containing sentence.
  */
-function initialMatches(
-  masked,
-  labels,
-  customMatchers,
-  firstMatchers,
-  repeatMatchers,
-  lookup,
-  ignored,
-  sentenceRanges,
-) {
-  const foundMatches = [...customMatchers, ...firstMatchers, ...repeatMatchers]
+function initialMatches(masked, labels, matchers, lookup, ignored) {
+  const foundMatches = matchers
     .flatMap((matcher) =>
       [...masked.matchAll(matcher.pattern)].map((match) => {
         const start = match.index
@@ -264,7 +229,6 @@ function initialMatches(
       lookup.authoredPatterns,
       {
         text: masked,
-        sentences: sentenceRanges,
       },
     )
   })
@@ -300,4 +264,66 @@ async function repeatGateKeys(priors, settings, repeatMatchers, lookup, needed) 
   return gate
 }
 
-export { NO_GATE, annotateTier, bareLemmaOf, initialMatches, repeatGateKeys, tierLemmaSets }
+/**
+ * Current replies and priors share detection; priors omit ignores and structural spans.
+ * @param {import('../core/types.js').Lane} lane
+ * @param {import('../core/types.js').Piece[]} found
+ * @param {{ matchers: Matcher[], lookup: TierLookup, unionLemmas: ReadonlySet<string>, packs?: import('../core/types.js').StructuralPacks, ignored?: ReadonlySet<string>, prior?: boolean }} options
+ */
+async function scanScorchCandidates(
+  lane,
+  found,
+  { matchers, lookup, unionLemmas, packs, ignored = new Set(), prior = false },
+) {
+  const { masked, labels } = lane
+  const matches = initialMatches(masked, labels, matchers, lookup, ignored)
+  const needStructural = Boolean(packs?.legal || packs?.body)
+  if (unionLemmas.size === 0 && !needStructural && matches.length === 0) return null
+  const allSentences = sentences(masked)
+  const ranges = allSentences.filter((range) => {
+    if (!found.some((piece) => piece.start >= range.start && piece.start < range.end)) return false
+    if (unionLemmas.size === 0 && !needStructural)
+      return matches.some((match) => match.start < range.end && range.start < match.end)
+    return true
+  })
+  const { pieces: tagged, structural } = await analyzeSentences(masked, ranges, {
+    packs,
+    structural: needStructural,
+    pieces: found,
+  })
+  const candidatesAt = matches.length
+  /** @type {Match[]} */
+  const candidates = prior ? [] : matches
+  if (unionLemmas.size > 0)
+    addMatches(
+      labels,
+      candidates,
+      tagged.filter((piece) => unionLemmas.has(piece.lemma)),
+      'lemma',
+    )
+  if (needStructural)
+    addMatches(
+      labels,
+      matches,
+      structural.map((span) => ({
+        ...span,
+        entry: structuralEntry(span, masked.slice(span.start, span.end)),
+      })),
+      'structural',
+    )
+  if (prior) matches.push(...candidates)
+  const kept = matches.filter((match, index) => {
+    if (index < candidatesAt) return true
+    annotateTier(match, masked.slice(match.start, match.end), lookup, NO_GATE)
+    return !matchIgnored(
+      match,
+      masked.slice(match.start, match.end),
+      ignored,
+      lookup.authoredPatterns,
+      { text: masked },
+    )
+  })
+  return { matches: kept, tagged, allSentences, ranges }
+}
+
+export { bareLemmaOf, repeatGateKeys, scanScorchCandidates, tierLemmaSets }

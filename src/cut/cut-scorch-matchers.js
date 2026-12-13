@@ -229,7 +229,7 @@ function structuralEntry(span, surface) {
  * @param {string} surface
  * @param {ReadonlySet<string>} ignored
  * @param {ReadonlySet<string>} authoredPatterns
- * @param {{ text: string, sentences: ReadonlyArray<{ start: number, end: number }> }} [context]
+ * @param {{ text: string }} [context]
  * @returns {boolean}
  */
 function matchIgnored(match, surface, ignored, authoredPatterns, context) {
