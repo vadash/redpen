@@ -245,179 +245,195 @@ function innermostTagIndex(stack, name) {
   return -1
 }
 
+/** @typedef {{ tags: Tag[], markupRanges: Range[], opaqueRanges: Range[], rawRanges: Range[], stack: Tag[], opaqueNames: Set<string>, fences: import('./types.js').FenceLine[], fenceAt: number, at: number, strayCloses: number }} ScanState */
+
 /**
- * Scan markup tags and ranges.
- * Inline code spans guard their contents like fences, so a markup example inside one never opens a tag over the rest of the reply. An ancestor close implicitly closes descendants here, not at EOF. A tag without its close stays opaque, so no lane cuts or prunes it.
+ * @param {string} text
+ * @param {import('./types.js').FenceLine} fence
+ * @param {ScanState} state
+ */
+function scanFence(text, fence, state) {
+  const openEnd = Math.min(text.length, fence.lineEnd + 1)
+  const closing = state.fences[state.fenceAt + 1]
+  const closeStart = closing ? closing.start : text.length
+  const closeEnd = closing ? closing.lineEnd : text.length
+  state.markupRanges.push([fence.start, openEnd])
+  if (closeStart > openEnd) state.rawRanges.push([openEnd, closeStart])
+  if (closeEnd > closeStart) state.markupRanges.push([closeStart, closeEnd])
+  state.at = closing ? Math.min(text.length, closeEnd + 1) : text.length
+  state.fenceAt += closing ? 2 : 1
+}
+
+/**
+ * @param {string} text
+ * @param {number} start
+ * @param {ScanState} state
+ * @returns {boolean}
+ */
+function scanFenceOrCode(text, start, state) {
+  const { at, fences, markupRanges, rawRanges } = state
+  while (state.fenceAt < fences.length && fences[state.fenceAt].start < at) state.fenceAt++
+  const fence = fences[state.fenceAt]
+  if (fence && (start < 0 || start >= fence.start)) {
+    scanFence(text, fence, state)
+    return true
+  }
+  const tick = text.indexOf('`', at)
+  if (tick < 0 || (start >= 0 && tick >= start)) return false
+  const span = inlineCodeSpan(text, tick)
+  markupRanges.push(...span.markup)
+  rawRanges.push(...span.raw)
+  state.at = span.end
+  return true
+}
+
+/**
+ * @param {string} text
+ * @param {number} start
+ * @param {ScanState} state
+ * @returns {boolean}
+ */
+function handleCloseTag(text, start, state) {
+  CLOSE_TAG.lastIndex = start
+  const close = CLOSE_TAG.exec(text)
+  if (!close) return false
+  const { stack, markupRanges, opaqueRanges } = state
+  const end = start + close[0].length
+  const name = close[1].toLowerCase()
+  markupRanges.push([start, end])
+  state.at = end
+  const index = innermostTagIndex(stack, name)
+  if (index < 0) {
+    state.strayCloses++
+    return true
+  }
+  for (let above = stack.length - 1; above > index; above--) {
+    stack[above].unclosed = true
+    stack[above].opaque = true
+    stack[above].closeStart = start
+    stack[above].end = start
+  }
+  const tag = stack[index]
+  stack.length = index
+  tag.closeStart = start
+  tag.closeEnd = end
+  tag.end = end
+  tag.unclosed = false
+  if (tag.opaque) opaqueRanges.push([tag.openEnd, tag.closeStart])
+  return true
+}
+
+/**
+ * @param {string} text
+ * @param {number} start
+ * @param {ScanState} state
+ */
+function handleOpenTag(text, start, state) {
+  state.at = start + 1
+  OPEN_TAG.lastIndex = start
+  const open = OPEN_TAG.exec(text)
+  if (!open) return
+  const openEnd = openTagEnd(text, start + open[0].length)
+  if (openEnd < 0) return
+  const { opaqueNames, markupRanges, rawRanges } = state
+  const [, rawName] = open
+  const name = rawName.toLowerCase()
+  const selfClosing =
+    VOID_TAGS.has(name) ||
+    text
+      .slice(start, openEnd - 1)
+      .trimEnd()
+      .endsWith('/')
+  const raw = RAW_TAGS.has(name)
+  /** @type {Tag} */
+  const tag = {
+    name,
+    rawName,
+    start,
+    openEnd,
+    closeStart: null,
+    closeEnd: null,
+    end: openEnd,
+    selfClosing,
+    unclosed: false,
+    opaque: raw || opaqueNames.has(name),
+    raw,
+  }
+  markupRanges.push([start, openEnd])
+  state.tags.push(tag)
+  state.at = openEnd
+  if (selfClosing) return
+  if (raw) {
+    const pair = rawClose(name, text, openEnd)
+    if (pair) {
+      tag.closeStart = pair.closeStart
+      tag.closeEnd = pair.closeEnd
+      tag.end = pair.closeEnd
+      markupRanges.push([pair.closeStart, pair.closeEnd])
+      rawRanges.push([openEnd, pair.closeStart])
+      state.at = pair.closeEnd
+    } else {
+      tag.unclosed = true
+      tag.opaque = true
+      tag.end = text.length
+      rawRanges.push([openEnd, text.length])
+      state.at = text.length
+    }
+    return
+  }
+  const unknownUnpaired =
+    !KNOWN_TAGS.has(name) &&
+    !opaqueNames.has(name) &&
+    (openEnd >= text.length || UNPAIRED_BOUNDARY.test(text[openEnd] ?? '')) &&
+    !rawClose(name, text, openEnd) &&
+    !(name.includes(':') && rawClose(name.split(':')[0], text, openEnd))
+  if (unknownUnpaired) {
+    tag.selfClosing = true
+    return
+  }
+  state.stack.push(tag)
+}
+
+/**
+ * Inline code guards markup examples. Ancestor closes end descendants at that position;
+ * unclosed tags stay opaque through EOF.
  * @param {string} text
  * @param {MarkupOptions} [options]
  * @returns {ScanResult}
  */
-// biome-ignore lint/complexity/noExcessiveCognitiveComplexity lint/complexity/noExcessiveLinesPerFunction: scanMarkup is one scanner over coupled tag and stack state; splitting it scatters that state across helpers
 function scanMarkup(text, { opaqueTags = [] } = {}) {
-  const opaqueNames = tagNames(opaqueTags)
-  /** @type {Tag[]} */
-  const tags = []
-  /** @type {Range[]} */
-  const markupRanges = []
-  /** @type {Range[]} */
-  const opaqueRanges = []
-  /** @type {Range[]} */
-  const rawRanges = []
-  /** @type {Tag[]} */
-  const stack = []
-  let at = 0
-  let strayCloses = 0
-  const fences = fenceLines(text)
-  let fenceAt = 0
-
-  while (at < text.length) {
-    const start = text.indexOf('<', at)
-
-    while (fenceAt < fences.length && fences[fenceAt].start < at) fenceAt++
-    const fence = fences[fenceAt]
-    if (fence && fence.start >= at && (start < 0 || start >= fence.start)) {
-      const openEnd = Math.min(text.length, fence.lineEnd + 1)
-      const closing = fences[fenceAt + 1]
-      const closeStart = closing ? closing.start : text.length
-      const closeEnd = closing ? closing.lineEnd : text.length
-      markupRanges.push([fence.start, openEnd])
-      if (closeStart > openEnd) rawRanges.push([openEnd, closeStart])
-      if (closeEnd > closeStart) markupRanges.push([closeStart, closeEnd])
-      at = closing ? Math.min(text.length, closeEnd + 1) : text.length
-      fenceAt += closing ? 2 : 1
-      continue
-    }
-    const tick = text.indexOf('`', at)
-    if (tick >= 0 && (start < 0 || tick < start)) {
-      const span = inlineCodeSpan(text, tick)
-      markupRanges.push(...span.markup)
-      rawRanges.push(...span.raw)
-      at = span.end
-      continue
-    }
+  /** @type {ScanState} */
+  const state = {
+    tags: [],
+    markupRanges: [],
+    opaqueRanges: [],
+    rawRanges: [],
+    stack: [],
+    opaqueNames: tagNames(opaqueTags),
+    fences: fenceLines(text),
+    fenceAt: 0,
+    at: 0,
+    strayCloses: 0,
+  }
+  while (state.at < text.length) {
+    const start = text.indexOf('<', state.at)
+    if (scanFenceOrCode(text, start, state)) continue
     if (start < 0) break
-
     if (text.startsWith('<!--', start)) {
       const close = text.indexOf('-->', start + 4)
       const end = close < 0 ? text.length : close + 3
-      markupRanges.push([start, end])
-      at = end
+      state.markupRanges.push([start, end])
+      state.at = end
       continue
     }
-
-    CLOSE_TAG.lastIndex = start
-    const close = CLOSE_TAG.exec(text)
-    if (close) {
-      const end = start + close[0].length
-      const name = close[1].toLowerCase()
-      markupRanges.push([start, end])
-      const index = innermostTagIndex(stack, name)
-      if (index < 0) {
-        strayCloses++
-        at = end
-        continue
-      }
-      for (let above = stack.length - 1; above > index; above--) {
-        stack[above].unclosed = true
-        stack[above].opaque = true
-        stack[above].closeStart = start
-        stack[above].end = start
-      }
-      const tag = stack[index]
-      stack.length = index
-      tag.closeStart = start
-      tag.closeEnd = end
-      tag.end = end
-      tag.unclosed = false
-      if (tag.opaque) opaqueRanges.push([tag.openEnd, tag.closeStart])
-      at = end
-      continue
-    }
-
-    OPEN_TAG.lastIndex = start
-    const open = OPEN_TAG.exec(text)
-    if (!open) {
-      at = start + 1
-      continue
-    }
-
-    const openEnd = openTagEnd(text, start + open[0].length)
-    if (openEnd < 0) {
-      at = start + 1
-      continue
-    }
-
-    const [, rawName] = open
-    const name = rawName.toLowerCase()
-    const selfClosing =
-      VOID_TAGS.has(name) ||
-      text
-        .slice(start, openEnd - 1)
-        .trimEnd()
-        .endsWith('/')
-    const raw = RAW_TAGS.has(name)
-    /** @type {Tag} */
-    const tag = {
-      name,
-      rawName,
-      start,
-      openEnd,
-      closeStart: null,
-      closeEnd: null,
-      end: openEnd,
-      selfClosing,
-      unclosed: false,
-      opaque: raw || opaqueNames.has(name),
-      raw,
-    }
-
-    markupRanges.push([start, openEnd])
-    tags.push(tag)
-    at = openEnd
-
-    if (selfClosing) continue
-
-    if (raw) {
-      const pair = rawClose(name, text, openEnd)
-      if (pair) {
-        tag.closeStart = pair.closeStart
-        tag.closeEnd = pair.closeEnd
-        tag.end = pair.closeEnd
-        markupRanges.push([pair.closeStart, pair.closeEnd])
-        rawRanges.push([openEnd, pair.closeStart])
-        at = pair.closeEnd
-      } else {
-        tag.unclosed = true
-        tag.opaque = true
-        tag.end = text.length
-        rawRanges.push([openEnd, text.length])
-        at = text.length
-      }
-      continue
-    }
-
-    const unknownUnpaired =
-      !tag.selfClosing &&
-      !tag.raw &&
-      !KNOWN_TAGS.has(name) &&
-      !opaqueNames.has(name) &&
-      (openEnd >= text.length || UNPAIRED_BOUNDARY.test(text[openEnd] ?? '')) &&
-      !rawClose(name, text, openEnd) &&
-      !(name.includes(':') && rawClose(name.split(':')[0], text, openEnd))
-    if (unknownUnpaired) {
-      tag.selfClosing = true
-      continue
-    }
-
-    stack.push(tag)
+    if (!handleCloseTag(text, start, state)) handleOpenTag(text, start, state)
   }
-
-  for (const tag of stack) {
+  for (const tag of state.stack) {
     tag.unclosed = true
     tag.opaque = true
     tag.end = text.length
   }
-
+  const { tags, markupRanges, opaqueRanges, rawRanges, strayCloses } = state
   const excluded = mergeRanges([...markupRanges, ...opaqueRanges, ...rawRanges])
   return {
     tags,
