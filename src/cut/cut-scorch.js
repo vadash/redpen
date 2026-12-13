@@ -17,12 +17,15 @@ import { extendParentheticals } from './cut-scorch-parenthetical.js'
 import { HAS_WORD, mergeRanges, subtractRanges } from '../core/text.js'
 import { scorchContext } from './cut-scorch-match.js'
 import {
-  emptiesOpaque,
   extendCommaClauses,
   extendCoordinators,
   extendLeadingTrims,
   extendPostCommaTails,
-  fallenQuoteDecision,
+} from './cut-scorch-clauses.js'
+import { fallenQuoteDecision } from './cut-scorch-fallen.js'
+import { wholeSpan } from './cut-scorch-quote.js'
+import {
+  emptiesOpaque,
   guardNames,
   guardValues,
   guardValuesFrom,
@@ -32,7 +35,6 @@ import {
   piecesIn,
   removedBy,
   wholeCutRanges,
-  wholeSpan,
 } from './cut-scorch-remnant.js'
 
 /**

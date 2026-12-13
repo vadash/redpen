@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { extendCommaClauses } from '../../src/cut/cut-scorch-remnant.js'
+import { extendCommaClauses } from '../../src/cut/cut-scorch-clauses.js'
 import { pieces } from '../../src/core/text.js'
 import { scorch, stubUd } from '../scorer.js'
 

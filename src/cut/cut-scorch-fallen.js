@@ -16,9 +16,8 @@
  * } FallenQuote
  */
 
+import { extendCoordinators, extendPostCommaTails } from './cut-scorch-clauses.js'
 import {
-  extendCoordinators,
-  extendPostCommaTails,
   guardNames,
   guardValues,
   guardsOf,
