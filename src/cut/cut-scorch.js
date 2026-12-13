@@ -19,6 +19,7 @@ import { scorchContext } from './cut-scorch-match.js'
 import {
   emptiesOpaque,
   extendCommaClauses,
+  extendCoordinators,
   extendLeadingTrims,
   extendPostCommaTails,
   fallenQuoteDecision,
@@ -43,7 +44,8 @@ import {
  * @returns {{ removed: Match[], verdict: PartialVerdict }}
  */
 function clauseVerdict(sentence, context, matches) {
-  const parenthetical = extendParentheticals(matches, sentence, context.masked, context.quotes)
+  const coordinated = extendCoordinators(matches, sentence, context)
+  const parenthetical = extendParentheticals(coordinated, sentence, context.masked, context.quotes)
   const widened = extendPostCommaTails(parenthetical.matches, sentence, context)
   const leading = extendLeadingTrims(widened, sentence, context)
   const trimRanges = [

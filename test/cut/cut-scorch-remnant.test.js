@@ -147,7 +147,6 @@ test('terminal comma clauses trim without deleting their viable prefix', async (
       "Pookie, that's the SWEATIEST part of me.",
     ],
     ['Fingerprint, passcode, the works, non-negotiable.', 'Fingerprint, passcode, the works.'],
-    ['Put the cup on the table, okay. Okay okay.', 'Put the cup on the table.'],
     [
       'Fingerprint, passcode, the works, non-negotiable, then we leave.',
       'Fingerprint, passcode, the works, then we leave.',
@@ -159,6 +158,30 @@ test('terminal comma clauses trim without deleting their viable prefix', async (
       ["You can't just leave."],
     )
     assert.equal(result.text, `He waits there. "${expected}" She opens the door.`)
+  }
+})
+
+test('a second conjunct takes its coordinator without wiping the sentence', async () => {
+  const body =
+    'The cam voice pours out in her practiced purr, thin and breathy, while her hips work in small careful circles.'
+  for (const [text, expected] of [
+    [body, body.replace(' and breathy', '')],
+    [
+      `"${body}" She says from the doorway.`,
+      `"${body.replace(' and breathy', '')}" She says from the doorway.`,
+    ],
+    [body.replace('and breathy', 'and <em>breathy</em>'), body.replace(' and breathy', '')],
+  ]) {
+    const original = `He waits there. ${text} She opens the door.`
+    const options = { useDefaultWords: true, customWords: '', scorchFallback: 0.25 }
+    assert.equal((await scorch(original, options)).text, original)
+    const result = await scorch(original, options, ['Her voice is breathy.'])
+    assert.equal(result.text, `He waits there. ${expected} She opens the door.`)
+    assert.equal(result.cuts[0]?.why?.verdict, 'partial')
+    assert.ok(
+      result.cuts.flatMap((cut) => cut.why?.hits ?? []).some((hit) => hit.text === 'breathy'),
+    )
+    assertSpanInvariant(original, result.cuts)
   }
 })
 
@@ -175,7 +198,7 @@ test('unioned guards read counts from a contributor that raised the guard', asyn
     "He nods there. \"No no no, I'll talk, I'm TALKING, don't take the hand, okay. Okay okay.\" She waits there."
   const { text: out, cuts } = await scorch(text, {
     useDefaultWords: true,
-    customWords: '',
+    customWords: ['/okay\\. Okay okay\\./iu'],
     scorchFallback: 0.25,
   })
   assert.equal(

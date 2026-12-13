@@ -134,6 +134,36 @@ function extendCommaClauses(matches, sentence, context) {
   )
 }
 
+/**
+ * A deleted conjunct takes its adjacent coordinator, so the kept conjunct does not end in `and`.
+ * @param {Match[]} matches
+ * @param {Sentence} sentence
+ * @param {ScorchContext} context
+ * @returns {Match[]}
+ */
+function extendCoordinators(matches, sentence, context) {
+  const at = context.sentences.findIndex(
+    (candidate) => sentence.start >= candidate.start && sentence.end <= candidate.end,
+  )
+  const tokens = context.ud[at] ?? []
+  return matches.map((match) => {
+    const conjunct = tokens.findIndex(
+      (token) =>
+        token.start >= match.start && token.end <= match.end && deprelBase(token) === 'conj',
+    )
+    if (conjunct < 0) return match
+    const coordinator = tokens.find(
+      (token) =>
+        token.head === conjunct + 1 &&
+        deprelBase(token) === 'cc' &&
+        token.start >= sentence.start &&
+        token.end <= match.start &&
+        ALL_BLANK.test(context.masked.slice(token.end, match.start)),
+    )
+    return coordinator ? { ...match, start: coordinator.start } : match
+  })
+}
+
 const POST_COMMA = /,[ \t]*(?:and[ \t]+)?$/u
 const NEXT_COMMA = /^[ \t]*,/u
 
@@ -690,6 +720,7 @@ export {
   hudCapped,
   insideRanges,
   extendCommaClauses,
+  extendCoordinators,
   extendLeadingTrims,
   extendPostCommaTails,
   partialVerdict,

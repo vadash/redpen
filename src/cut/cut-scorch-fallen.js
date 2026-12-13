@@ -17,6 +17,7 @@
  */
 
 import {
+  extendCoordinators,
   extendPostCommaTails,
   guardNames,
   guardValues,
@@ -49,7 +50,8 @@ function fallenQuoteRange(context, quoteStart, quoteEnd, matches) {
   const quoteMatches = matches.filter((match) => match.start >= quoteStart && match.end <= quoteEnd)
   if (quoteMatches.length === 0) return null
   const range = { start: quoteStart, end: quoteEnd }
-  const parenthetical = extendParentheticals(quoteMatches, range, context.masked, context.quotes)
+  const coordinated = extendCoordinators(quoteMatches, range, context)
+  const parenthetical = extendParentheticals(coordinated, range, context.masked, context.quotes)
   const widened = extendPostCommaTails(parenthetical.matches, range, context)
   const verdict = partialVerdict(range, context, widened, parenthetical.ranges)
   if (!verdict.whole) return null
