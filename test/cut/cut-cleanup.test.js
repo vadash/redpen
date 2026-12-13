@@ -2,6 +2,30 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { cleanup } from '../../src/cut/cut-cleanup.js'
 
+test('reply edges inside surviving tags lose cut-orphaned commas', () => {
+  assert.equal(
+    cleanup('<p>, She ran away quickly.</p>', [], false, [3]),
+    '<p>She ran away quickly.</p>',
+  )
+  assert.equal(cleanup('<em>She ran away, </em>', [], false, [17]), '<em>She ran away</em>')
+  assert.equal(
+    cleanup(' <p><em>, She ran away quickly.</em></p> ', [], false, [8]),
+    ' <p><em>She ran away quickly.</em></p>',
+  )
+})
+
+test('inline tag windows and untouched tag edges keep their punctuation', () => {
+  for (const text of [
+    'He waited <em>, she ran away, </em> then stopped.',
+    '<p>, She ran away quickly.</p>',
+    '<em>She ran away,</em>',
+  ]) {
+    assert.equal(cleanup(text, [], false, []), text)
+  }
+  const inline = 'He waited <em>, she ran away, </em> then stopped.'
+  assert.equal(cleanup(inline, [], false, [20]), inline)
+})
+
 test('window edges seal comma and semicolon debris without doubling terminal punctuation', () => {
   for (const [opening, quote] of [
     ['"', '"'],

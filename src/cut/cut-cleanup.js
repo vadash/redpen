@@ -309,6 +309,7 @@ function clean(text, opaqueTags = [], scorchOpaque = false, cutPoints = []) {
    * @returns {boolean}
    */
   const nothingAfter = (from) => pastSkip(text, skip, from) >= text.length
+  const firstContent = pastSkip(text, skip, 0)
   /** @type {(fragment: string, start: number, end: number) => string} */
   const scrub = (fragment, start, end) => {
     /** @type {(from: number, to: number, atOrAfter?: boolean) => boolean} */
@@ -330,8 +331,11 @@ function clean(text, opaqueTags = [], scorchOpaque = false, cutPoints = []) {
     )
     out = scrubFragmentText(out, closingStraight, start)
     return cleanWindowEdges(out, {
-      leading: start === 0,
-      trailing: end === text.length,
+      leading:
+        start === 0 ||
+        (start <= firstContent && LEADING_PUNCTUATION.test(out.replace(LEADING_BLANK, ''))),
+      trailing:
+        end === text.length || (nothingAfter(end) && TRAILING_COMMA_SEMICOLON.test(out.trimEnd())),
       sealQuotedComma:
         end === text.length
           ? orphanAtEnd
