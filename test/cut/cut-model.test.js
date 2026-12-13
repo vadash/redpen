@@ -251,23 +251,6 @@ test('a tail is kept when cutting it would leave fewer than three words', async 
   assert.equal(await run(text, ['jaw tight']), text)
 })
 
-test('sentence cuts and tail cuts can be switched off independently', async () => {
-  const sentencesOnly = 'Her breath hitches.'
-  assert.equal(
-    await run(sentencesOnly, ['Her breath hitches'], { cutSentences: false }),
-    sentencesOnly,
-  )
-  const tailOnly = 'He sets the cup down, jaw tight.'
-  assert.equal(await run(tailOnly, ['jaw tight'], { cutTails: false }), tailOnly)
-  const headOnly = 'Jaw tightening, she walked out.'
-  assert.equal(await run(headOnly, ['Jaw tightening'], { cutTails: false }), headOnly)
-  const text = 'He sets the cup down, jaw tight. Her breath hitches.'
-  assert.equal(
-    await run(text, ['jaw tight', 'Her breath hitches'], { cutTails: false, cutSentences: false }),
-    text,
-  )
-})
-
 test('a tight budget funds validated partial cuts before whole sentences', async () => {
   const whole =
     'Her breath hitches and her heart pounds loudly against her ribs while her jaw clenches.'

@@ -9,8 +9,6 @@ const SETTINGS = {
   enabled: true,
   threshold: 0.5,
   maxCutFraction: 0.4,
-  cutSentences: true,
-  cutTails: false,
   scorchFallback: 0.35,
   useDefaultWords: true,
   customWords: 'zebraquilt',
@@ -91,7 +89,7 @@ test('worked example: prompt, summary, settings line, marked stream and why line
   )
   assert.ok(
     doc.includes(
-      'settings (export-time): thr=0.50 maxFrac=0.40 fallback=0.35 cutTails=false opaque=div|span ignoredKeys=1',
+      'settings (export-time): thr=0.50 maxFrac=0.40 fallback=0.35 opaque=div|span ignoredKeys=1',
     ),
   )
   assert.equal(doc.includes('zebraquilt'), false)
@@ -1246,7 +1244,6 @@ test('settings: non-default exceptions render in fixed order', () => {
   const doc = exportWith([], 0, {
     packLegal: false,
     packErotica: false,
-    cutSentences: false,
     useDefaultWords: false,
     scorchOpaque: true,
     useDefaultOpaqueTags: false,
@@ -1254,7 +1251,7 @@ test('settings: non-default exceptions render in fixed order', () => {
   })
   assert.ok(
     doc.includes(
-      'settings (export-time): thr=0.95 maxFrac=0.25 fallback=0.25 packsOff:legal,erotica cutSentences=false useDefaultWords=false scorchOpaque=true defaultOpaque=false customOpaque=bond|hud',
+      'settings (export-time): thr=0.95 maxFrac=0.25 fallback=0.25 packsOff:legal,erotica useDefaultWords=false scorchOpaque=true defaultOpaque=false customOpaque=bond|hud',
     ),
   )
 })

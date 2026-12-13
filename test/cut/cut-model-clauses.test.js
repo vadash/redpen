@@ -17,7 +17,7 @@ test('a flagged tail after a comma is cut, keeps its full stop, and cleanup tidi
 
 test('a coordinated finite-clause tail is kept even when every word scores hot', async () => {
   const text = 'She crosses the room, and stays there.'
-  assert.equal(await run(text, ['and stays there'], { cutSentences: false }), text)
+  assert.equal(await run(text, ['and stays there']), text)
 })
 
 test('coordinated copular tails keep their adjective and noun predicates', async () => {
@@ -40,7 +40,6 @@ test('coordinated copular tails keep their adjective and noun predicates', async
     const result = await redpen(text, scorer([`and the room is ${predicate}`], 0.999, parse), {
       ...DEFAULTS,
       useDefaultWords: false,
-      cutSentences: false,
     })
     assert.equal(result.text, text)
   }
@@ -63,15 +62,14 @@ test('a both cut cannot remove a coordinated finite payload rejected by the tail
   const result = await redpen(text, scorer(['Her chest heaves', 'and stays there'], 0.999, parse), {
     ...DEFAULTS,
     useDefaultWords: false,
-    cutSentences: false,
   })
   assert.equal(result.text, text)
 })
 
 test('a coordinated clause behind a subordinator is kept', async () => {
   const text = 'The beer part takes a second longer to land, and when it does, her nose wrinkles.'
-  assert.equal(await run(text, ['when it does, her nose wrinkles'], { cutSentences: false }), text)
-  assert.equal(await run(text, ['it does, her nose wrinkles'], { cutSentences: false }), text)
+  assert.equal(await run(text, ['when it does, her nose wrinkles']), text)
+  assert.equal(await run(text, ['it does, her nose wrinkles']), text)
 })
 
 test('the payload tails from the debug export are kept', async () => {
@@ -93,8 +91,7 @@ test('the payload tails from the debug export are kept', async () => {
       'and she freezes mid-thrash',
     ],
   ]
-  for (const [text, hot] of cases)
-    assert.equal(await run(text, [hot], { cutSentences: false }), text)
+  for (const [text, hot] of cases) assert.equal(await run(text, [hot]), text)
 })
 
 test('a rejected coordinated tail cannot turn moderate slop into a sentence cut', async () => {
@@ -105,10 +102,7 @@ test('a rejected coordinated tail cannot turn moderate slop into a sentence cut'
 
 test('a modifier before a coordinated finite tail does not hide its clause', async () => {
   const text = 'The sound cuts through the room, unmistakable, and she freezes mid-thrash.'
-  assert.equal(
-    await run(text, ['unmistakable, and she freezes mid-thrash'], { cutSentences: false }),
-    text,
-  )
+  assert.equal(await run(text, ['unmistakable, and she freezes mid-thrash']), text)
 })
 
 test('a bare -ed base imperative survives a model head cut', async () => {

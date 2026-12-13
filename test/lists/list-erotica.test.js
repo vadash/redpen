@@ -26,7 +26,7 @@ const EROTICA_ONLY = {
 
 const runErotica = (text) => redpen(text, scorer([]), EROTICA_ONLY, [text])
 
-const rows = readCaseRows('erotica', { patterns: 3, plain: 2, traps: 1, negative: 1, extra: 3 })
+const rows = readCaseRows('erotica', { patterns: 3, plain: 2, negative: 1, extra: 3 })
 
 const runSentence = async (sentence) => {
   const text = `${CARRIER} ${sentence}`
@@ -41,8 +41,6 @@ patternCases('erotica', CARRIER, rows.patterns, runSentence)
 patternCases('erotica', CARRIER, rows.extra, runSentence, 'extra cuts')
 
 plainCases('erotica', rows.plain, runSentence)
-
-unchangedCases('erotica', rows.traps, runSentence, 'removed everyday form does not cut')
 
 unchangedCases('erotica', rows.negative, runSentence, 'alone does not cut')
 

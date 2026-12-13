@@ -28,21 +28,29 @@ test('an immediate ignore refresh disables pattern and trope buttons on the igno
     /** @type {unknown} */ ({ querySelector: () => root })
   )
   const record = {
-    original: 'His knuckles turned white today.',
+    original: 'Her mouth opens, closes, opens again today.',
     result: 'Today.',
-    spans: [[0, 25]],
+    spans: [[0, 35]],
     cuts: [
       {
         kind: 'scorch',
-        removed: 'His knuckles turned white',
-        span: [0, 25],
+        removed: 'Her mouth opens, closes, opens again',
+        span: [0, 35],
         why: {
           verdict: 'partial',
           guards: [],
           hits: [
-            { text: 'knuckles', source: 'word', entry: 'word:knuckles' },
-            { text: 'His knuckles turned white', source: 'regex', entry: 'pattern:/knuckles/' },
-            { text: 'His knuckles turned white', source: 'structural', entry: 'trope:knuckles' },
+            { text: 'mouth', source: 'word', entry: 'word:mouth' },
+            {
+              text: 'Her mouth opens, closes, opens again',
+              source: 'regex',
+              entry: 'pattern:/mouth/',
+            },
+            {
+              text: 'Her mouth opens, closes, opens again',
+              source: 'structural',
+              entry: 'trope:goldfish',
+            },
           ],
         },
       },
@@ -56,7 +64,7 @@ test('an immediate ignore refresh disables pattern and trope buttons on the igno
       status.hidden = true
       refreshCutsPopup(
         /** @type {Parameters<typeof refreshCutsPopup>[0]} */ (/** @type {unknown} */ (context)),
-        ['word:knuckles'],
+        ['word:mouth'],
         updating,
       )
       assert.equal(root.innerHTML.match(/disabled>Ignored/gu)?.length, 3)

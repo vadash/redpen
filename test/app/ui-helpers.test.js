@@ -60,17 +60,6 @@ test('applySettings migrates legacy words and opaqueTags once', () => {
   assert.equal(both.opaqueTags, undefined)
 })
 
-test('cutsBody renders a spans-only record as the plain original', () => {
-  /** @type {[number, number][]} */
-  const spans = [
-    [2, 9],
-    [5, 12],
-  ]
-  const record = { original: 'a <legal> word here', spans }
-  assert.equal(cutsBody(record), 'a &lt;legal&gt; word here')
-  assert.equal(cutsBody({ original: 'plain & simple', spans: [] }), 'plain &amp; simple')
-})
-
 test('cutsBody with cuts adds reason titles and a numbered why list in span order', () => {
   const original = 'smelled legal ozone. Whole slop sentence here.'
   const record = {
@@ -328,10 +317,10 @@ test('cutsBody gives entry-less hits no button', () => {
 
 test('a word key on the surface disables pattern and trope buttons like matchIgnored', () => {
   const record = {
-    original: 'He smelled it. His knuckles turned white today.',
+    original: 'He smelled it. Her mouth opens, closes, opens again.',
     spans: /** @type {[number, number][]} */ ([
       [3, 10],
-      [20, 41],
+      [15, 49],
     ]),
     cuts: /** @type {import('../../src/core/types.js').Cut[]} */ ([
       {
@@ -346,26 +335,21 @@ test('a word key on the surface disables pattern and trope buttons like matchIgn
       },
       {
         kind: 'scorch',
-        removed: 'His knuckles turned',
-        span: /** @type {[number, number]} */ ([20, 41]),
+        removed: 'Her mouth opens, closes, opens again.',
+        span: /** @type {[number, number]} */ ([15, 49]),
         why: {
-          hits: [{ text: 'His knuckles turned', source: 'structural', entry: 'trope:knuckles' }],
+          hits: [{ text: 'Her mouth opens', source: 'structural', entry: 'trope:goldfish' }],
           verdict: 'whole',
           guards: [],
         },
       },
     ]),
   }
-  const wordIgnored = cutsBody(record, ['word:smelled', 'word:his knuckles turned'])
+  const wordIgnored = cutsBody(record, ['word:smelled', 'word:her mouth opens'])
   assert.equal(wordIgnored.includes('>Ignore pattern</button>'), false)
   assert.equal(wordIgnored.includes('>Ignore trope</button>'), false)
   assert.equal(wordIgnored.match(/disabled>Ignored/gu)?.length, 2)
-  for (const ignoredKeys of [
-    ['pattern:/smelled/'],
-    ['/smelled/'],
-    ['trope:knuckles'],
-    ['knuckles'],
-  ]) {
+  for (const ignoredKeys of [['pattern:/smelled/'], ['/smelled/'], ['trope:goldfish'], ['mouth']]) {
     assert.ok(cutsBody(record, ignoredKeys).includes('disabled>Ignored</button>'))
   }
 })

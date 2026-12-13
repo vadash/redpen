@@ -216,11 +216,11 @@ test('a cut record re-scans from its original when settings change', async () =>
   const score = scorer(['Her breath hitches', 'jaw tight'])
   assert.equal(await processMessage(message, score, settings, 1), 'cut')
   assert.equal(message.mes, workedResult)
-  const tailOff = { ...settings, cutTails: false }
-  assert.equal(await processMessage(message, score, tailOff, 1), 'cut')
-  assert.equal(message.mes, 'She crosses the room. He sets the cup down, jaw tight.')
+  const strict = { ...settings, threshold: 1 }
+  assert.equal(await processMessage(message, score, strict, 1), 'clean')
+  assert.equal(message.mes, worked)
   assert.equal(recordOf(message)?.original, worked)
-  assert.equal(await processMessage(message, score, tailOff, 1), 'recorded')
+  assert.equal(await processMessage(message, score, strict, 1), 'recorded')
 })
 
 test('a clean record re-scans when customWords gains a phrase', async () => {
