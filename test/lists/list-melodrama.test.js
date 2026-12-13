@@ -139,15 +139,17 @@ test('a same-word interjection triple reports one pattern hit', async () => {
   assertSpanInvariant(text, result.cuts)
 })
 
-test('punctuated repeat runs consume every word before a comma', () => {
-  for (const [at, repeat] of [
-    [0, 'NO. No no no'],
-    [3, 'Okay. Fine good great'],
-  ]) {
-    const pattern = regexOf(MELODRAMA_FIRST_PATTERNS[at])
-    assert.ok(pattern)
-    assert.equal(pattern.exec(`${repeat}, I was there.`)?.[0], repeat)
-  }
+test('repeats before a comma stay within the final sentence', () => {
+  const repeat = regexOf(MELODRAMA_FIRST_PATTERNS[0])
+  assert.ok(repeat)
+  assert.equal(repeat.exec('NO. No no no, I was there.')?.[0], 'No no no')
+  assert.equal(repeat.exec('Okay. Okay okay, hear yourself.'), null)
+  const affirmation = regexOf(MELODRAMA_FIRST_PATTERNS[3])
+  assert.ok(affirmation)
+  assert.equal(
+    affirmation.exec('Okay. Fine good great, I was there.')?.[0],
+    'Okay. Fine good great',
+  )
 })
 
 test('a trailing comma tag never joins the next sentence into a triple', async () => {
