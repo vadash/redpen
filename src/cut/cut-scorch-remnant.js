@@ -74,6 +74,24 @@ function isCommaLed(context, match, inSentence = []) {
 }
 
 /**
+ * Clause ceiling and punctuation for `match`. A match inside a quote
+ * stops at the closing mark, so a fused attribution after it never
+ * joins the cut.
+ * @param {ScorchContext} context
+ * @param {Sentence} sentence
+ * @param {Match} match
+ * @returns {{ end: number, boundary: RegExp }}
+ */
+function clauseCeiling(context, sentence, match) {
+  const quote = context.quotes.find(
+    ([quoteStart, quoteEnd]) => quoteStart <= match.start && match.end <= quoteEnd,
+  )
+  return quote
+    ? { end: quote[1] - 1, boundary: QUOTE_CLAUSE_BOUNDARY }
+    : { end: sentence.end, boundary: SEGMENT_BOUNDARY }
+}
+
+/**
  * End of the comma clause at `match`: next `,`/`;`, else the last word.
  * A match inside a quote stops at the quote's own sentence punctuation,
  * so a fused attribution after the closing mark never joins the cut.
@@ -85,13 +103,8 @@ function isCommaLed(context, match, inSentence = []) {
 function trailingClauseEnd(context, sentence, match) {
   const { masked, found } = context
   const { end: matchEnd } = match
-  const quote = context.quotes.find(
-    ([quoteStart, quoteEnd]) => quoteStart <= match.start && match.end <= quoteEnd,
-  )
-  const ceiling = quote ? quote[1] - 1 : sentence.end
-  const boundary = masked
-    .slice(matchEnd, ceiling)
-    .search(quote ? QUOTE_CLAUSE_BOUNDARY : SEGMENT_BOUNDARY)
+  const { end: ceiling, boundary: boundaryPattern } = clauseCeiling(context, sentence, match)
+  const boundary = masked.slice(matchEnd, ceiling).search(boundaryPattern)
   if (boundary >= 0) return matchEnd + boundary
   let end = matchEnd
   for (const piece of found) {
@@ -132,9 +145,12 @@ function tailArcPromotes(context, sentence, match) {
   if (at < 0) return false
   const tokens = context.ud?.[at] ?? []
   if (tokens.length === 0) return false
-  const boundary = context.masked.slice(match.end, sentence.end).search(SEGMENT_BOUNDARY)
-  const boundaryAt = boundary < 0 ? sentence.end : match.end + boundary
-  const lo = tokens.findIndex((token) => token.end > match.start)
+  const before = context.masked.slice(sentence.start, match.start)
+  const tailStart = POST_COMMA.test(before) ? sentence.start + before.lastIndexOf(',') : match.start
+  const { end: ceiling, boundary: boundaryPattern } = clauseCeiling(context, sentence, match)
+  const boundary = context.masked.slice(match.end, ceiling).search(boundaryPattern)
+  const boundaryAt = boundary < 0 ? ceiling : match.end + boundary
+  const lo = tokens.findIndex((token) => token.end > tailStart)
   const hiAt = tokens.findIndex((token) => token.start >= boundaryAt)
   const hi = hiAt < 0 ? tokens.length : hiAt
   if (lo < 0 || hi <= lo) return false
@@ -330,23 +346,12 @@ function arcPromotes(range, context, removed, sliceExcludes = []) {
   const from = slice[0] ?? 0
   const to = (slice.at(-1) ?? 0) + 1
   if (arcRule(tokens, deleted, from, to, excluded).promote) return true
-  return trailingArcPromotes(
-    context,
-    range,
-    sentence,
-    removed,
-    tokens,
-    slice,
-    deleted,
-    excluded,
-    to,
-  )
+  return trailingArcPromotes(context, sentence, removed, tokens, slice, deleted, excluded, to)
 }
 
 /**
  * Second arc pass over a removed clause's own segment: the clause's tokens count deleted here, so a kept trailing token cannot hide behind the comma exemption in `arcPromotes`.
  * @param {ScorchContext} context
- * @param {Sentence} range
  * @param {Sentence} sentence
  * @param {Match[]} removed
  * @param {UdToken[]} tokens
@@ -356,23 +361,14 @@ function arcPromotes(range, context, removed, sliceExcludes = []) {
  * @param {number} to
  * @returns {boolean}
  */
-function trailingArcPromotes(
-  context,
-  range,
-  sentence,
-  removed,
-  tokens,
-  slice,
-  deleted,
-  excluded,
-  to,
-) {
+function trailingArcPromotes(context, sentence, removed, tokens, slice, deleted, excluded, to) {
   const sliceSet = new Set(slice)
   for (const match of removed) {
     if (!isCommaLed(context, match, removed) && !closingQuoteComma(sentence, context, match))
       continue
-    const boundary = context.masked.slice(match.end, range.end).search(SEGMENT_BOUNDARY)
-    const boundaryAt = boundary < 0 ? range.end : match.end + boundary
+    const { end: ceiling, boundary: boundaryPattern } = clauseCeiling(context, sentence, match)
+    const boundary = context.masked.slice(match.end, ceiling).search(boundaryPattern)
+    const boundaryAt = boundary < 0 ? ceiling : match.end + boundary
     const hi =
       slice.find((idx) => (tokens[idx]?.start ?? Number.POSITIVE_INFINITY) >= boundaryAt) ?? to
     const lo = slice.find((idx) => (tokens[idx]?.end ?? 0) > match.start) ?? to

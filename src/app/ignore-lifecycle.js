@@ -229,7 +229,8 @@ async function drainRecutQueue() {
       'Redpen could not re-cut recent messages.',
     )
   }
-  if (current) refreshCutsPopup(current, host?.settings()?.ignoredKeys ?? [])
+  if (epoch === (host?.epoch.chatEpoch ?? epoch))
+    refreshCutsPopup(current, host?.settings()?.ignoredKeys ?? [])
   return drainRecutQueue()
 }
 

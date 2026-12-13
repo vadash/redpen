@@ -431,4 +431,13 @@ function scanMarkup(text, { opaqueTags = [] } = {}) {
   }
 }
 
-export { BLOCK_TAGS, HAS_CONTENT, TECHNICAL_TAGS, WS_CHAR, dropRanges, openTagEnd, scanMarkup }
+export {
+  BLOCK_TAGS,
+  DIV_STYLE_ATTR,
+  HAS_CONTENT,
+  TECHNICAL_TAGS,
+  WS_CHAR,
+  dropRanges,
+  openTagEnd,
+  scanMarkup,
+}

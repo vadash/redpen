@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { isSentenceOpening } from '../../src/cut/cut-capitalise.js'
 import { DEFAULTS, fingerprintOf } from '../../src/cut/cut.js'
+import { effectiveOpaqueTags } from '../../src/lists/lists.js'
 import { modelRun, scorch } from '../scorer.js'
 
 test('settings fingerprint covers every default and normalizes list spellings', () => {
@@ -107,19 +108,25 @@ test('a cut at an inline-tagged sentence opening capitalises the survivor', asyn
 })
 
 test('a block, inline, or paired custom tag before the cut reads as a sentence opening', () => {
+  const opaque = effectiveOpaqueTags()
   /** @type {Array<[string, boolean]>} */
   const cases = [
     ['<p>No', true],
     ['<div class="wide">No', true],
+    ['<div style="height:2em">No', false],
     ['She froze.<br>No', true],
     ['"<span>No</span>', true],
     ['"<pink>No</pink>', true],
+    ['"<pink:whisper>No</pink:whisper>', true],
+    ['"<pink:whisper>No</pink>', true],
     ['She said <span>No</span>', false],
     ['She said <pink>No</pink>', false],
     ['<sola_hud>No', false],
   ]
   for (const [text, expected] of cases)
-    assert.equal(isSentenceOpening(text, text.lastIndexOf('No')), expected, text)
+    assert.equal(isSentenceOpening(text, text.lastIndexOf('No'), opaque), expected, text)
+  const prose = 'He said. <a and b> no'
+  assert.equal(isSentenceOpening(prose, prose.lastIndexOf('no'), opaque), false)
 })
 
 test('orphaned comma inside a closing tag at the reply end is dropped, a tagged attribution keeps it', async () => {

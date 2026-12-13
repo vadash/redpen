@@ -274,6 +274,23 @@ function deletedObjectReason(tokens, deleted, lo, hi, excluded) {
 }
 
 /**
+ * Nearest token before `at` that survives the cut.
+ * @param {Array<{head: number, text?: string, deprel: string, upos?: string}>} tokens
+ * @param {ReadonlySet<number>} deleted
+ * @param {ReadonlySet<number>} excluded
+ * @param {number} lo
+ * @param {number} at
+ * @returns {{head: number, text?: string, deprel: string, upos?: string} | undefined}
+ */
+function survivingBefore(tokens, deleted, excluded, lo, at) {
+  for (let k = at - 1; k >= lo; k--) {
+    if (deleted.has(k) || excluded.has(k)) continue
+    return tokens[k]
+  }
+  return undefined
+}
+
+/**
  * Reason to promote when a deleted conjunct strands the coordinator of
  * the conjunct after it (`, breathless and high` minus `breathless`
  * leaves `, and high`). A kept word before it, with no punctuation
@@ -296,7 +313,8 @@ function strandedCoordinatorReason(tokens, deleted, lo, hi, excluded) {
     const keptBefore = tokens.some(
       (t, k) => k >= lo && k < i && !deleted.has(k) && !excluded.has(k) && !isPunct(t),
     )
-    if (keptBefore && !isPunct(tokens[i - 1])) continue
+    const prev = survivingBefore(tokens, deleted, excluded, lo, i)
+    if (keptBefore && prev !== undefined && !isPunct(prev)) continue
     return 'stranded coordinator after deleted conjunct'
   }
   return null

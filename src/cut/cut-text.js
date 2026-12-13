@@ -132,4 +132,4 @@ function overlapsGuarded(ranges, guarded) {
   return ranges.some(([start, end]) => guarded.some(([from, to]) => overlaps(start, end, from, to)))
 }
 
-export { lowercaseAfter, overlapsGuarded, trailingQuote }
+export { lowercaseAfter, overlapsGuarded, tagTokenEnd, trailingQuote }

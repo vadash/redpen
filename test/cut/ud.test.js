@@ -7,7 +7,7 @@ import { configureTransformers } from '../../src/cut/model.js'
 import { arcRule } from '../../src/scorch/ud-arcs.js'
 import { decodeUD } from '../../src/scorch/ud-decode.js'
 import { loadUdParser, prepareChunks, splitWords } from '../../src/scorch/ud.js'
-import { scorch, scorer } from '../scorer.js'
+import { scorch, scorer, stubUd } from '../scorer.js'
 
 configureTransformers(transformers)
 const udParse = await loadUdParser(transformers)
@@ -79,6 +79,19 @@ test('arcRule promotes a deleted conjunct that strands the next coordinator', ()
     { head: 2, deprel: 'conj' },
   ]
   assert.deepEqual(arcRule(afterComma, new Set([3])), {
+    promote: true,
+    reason: 'stranded coordinator after deleted conjunct',
+  })
+  const afterDeletedWord = [
+    { head: 2, deprel: 'nsubj' },
+    { head: 0, deprel: 'root' },
+    { head: 2, deprel: 'punct' },
+    { head: 2, deprel: 'advmod' },
+    { head: 2, deprel: 'conj' },
+    { head: 6, deprel: 'cc' },
+    { head: 2, deprel: 'conj' },
+  ]
+  assert.deepEqual(arcRule(afterDeletedWord, new Set([3, 4])), {
     promote: true,
     reason: 'stranded coordinator after deleted conjunct',
   })
@@ -442,6 +455,46 @@ test('a deleted conjunct takes its stranded coordinator with it', async () => {
   assert.deepEqual(
     result.cuts.map((cut) => cut.removed),
     [', breathless and high'],
+  )
+})
+
+test('a post-comma coordinator joins the widened tail', async () => {
+  assert.ok(udParse)
+  const result = await scorch('She works late, and filed, then left. The room stays quiet.', {
+    customWords: 'filed',
+    scorchFallback: 0.35,
+    maxCutFraction: 0.35,
+  })
+  assert.equal(result.text, 'She works late, then left. The room stays quiet.')
+  assert.deepEqual(
+    result.cuts.map((cut) => cut.removed),
+    [', and filed'],
+  )
+})
+
+test('a quote-fused attribution does not widen a comma clause past the quote', async () => {
+  const parse = stubUd({
+    she: ['nsubj', 'PRON', 'works'],
+    works: ['root', 'VERB', null],
+    late: ['advmod', 'ADV', 'works'],
+    on: ['case', 'ADP', 'report'],
+    the: ['det', 'DET', 'report'],
+    report: ['obl', 'NOUN', 'works'],
+    filed: ['parataxis', 'VERB', 'works'],
+    it: ['obj', 'PRON', 'filed'],
+    he: ['nsubj', 'PRON', 'filed'],
+    muttered: ['root', 'VERB', null],
+  })
+  const result = await scorch(
+    '"She works late on the report, filed it" he muttered. The room stays quiet.',
+    { customWords: 'filed', scorchFallback: 0.35, maxCutFraction: 0.35 },
+    [],
+    parse,
+  )
+  assert.equal(result.text, '"She works late on the report" he muttered. The room stays quiet.')
+  assert.deepEqual(
+    result.cuts.map((cut) => cut.removed),
+    [', filed it'],
   )
 })
 

@@ -6,8 +6,8 @@
 /** @typedef {import('../core/types.js').Range} Range */
 /** @typedef {import('../core/types.js').Removal} Removal */
 
-import { BLOCK_TAGS } from '../core/markup-scan.js'
-import { lowercaseAfter, trailingQuote } from './cut-text.js'
+import { BLOCK_TAGS, DIV_STYLE_ATTR } from '../core/markup-scan.js'
+import { lowercaseAfter, tagTokenEnd, trailingQuote } from './cut-text.js'
 
 /**
  * Removal holds markup bytes in place inside a dropped range, so only ranges ending at or before `at` shift it.
@@ -207,7 +207,7 @@ const INLINE_FORMATTING_TAGS = new Set([
   'tt',
   'u',
 ])
-const INLINE_TAG_NAME = /^<\/?([a-z][\w-]*)/iu
+const INLINE_TAG_NAME = /^<\/?([a-z][\w:-]*)/iu
 
 /**
  * A paired unknown tag wraps inline content like a colour or font tag, so the sentence can continue through it. An unpaired unknown tag stays opaque, so HUD content keeps its casing.
@@ -217,7 +217,10 @@ const INLINE_TAG_NAME = /^<\/?([a-z][\w-]*)/iu
  * @returns {boolean}
  */
 function hasMatchingClose(text, name, from) {
-  return new RegExp(`</${name}\\s*>`, 'iu').test(text.slice(from))
+  const rest = text.slice(from)
+  if (new RegExp(`</${name}\\s*>`, 'iu').test(rest)) return true
+  const [base] = name.split(':')
+  return base !== name && new RegExp(`</${base}\\s*>`, 'iu').test(rest)
 }
 
 /**
@@ -240,9 +243,13 @@ function isOpaqueName(name, opaqueTags) {
  * @returns {'skip' | 'opening' | 'stop'}
  */
 function tagStep(text, open, close, opaqueTags) {
-  const name = INLINE_TAG_NAME.exec(text.slice(open, close + 1))?.[1]?.toLowerCase()
+  if (tagTokenEnd(text, open) !== close + 1) return 'stop'
+  const tag = text.slice(open, close + 1)
+  const name = INLINE_TAG_NAME.exec(tag)?.[1]?.toLowerCase()
   if (!name) return 'stop'
-  if (isOpaqueName(name, opaqueTags)) return 'stop'
+  const [base] = name.split(':')
+  const opaque = isOpaqueName(name, opaqueTags) || isOpaqueName(base, opaqueTags)
+  if (opaque && !(name === 'div' && !DIV_STYLE_ATTR.test(tag))) return 'stop'
   if (BLOCK_TAGS.has(name)) return 'opening'
   if (
     INLINE_FORMATTING_TAGS.has(name) ||
