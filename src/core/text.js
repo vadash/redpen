@@ -4,6 +4,7 @@
 /** @typedef {import('./types.js').Range} Range */
 /** @typedef {import('./types.js').ReadonlyRange} ReadonlyRange */
 /** @typedef {import('./types.js').Piece} Piece */
+/** @typedef {import('./types.js').Word} Word */
 /** @typedef {import('./types.js').Sentence} Sentence */
 /** @typedef {import('./types.js').FenceLine} FenceLine */
 
@@ -239,6 +240,31 @@ function segmentWords(text) {
   return found
 }
 
+const UD_TOKEN_RE = /[\p{L}\p{M}\p{N}_]+(?:['’][\p{L}\p{M}\p{N}_]+)*|[^\s\p{L}\p{M}\p{N}_]/gu
+const UD_CONTRACTION_RE = /(n['’]t|['’](?:s|re|ve|ll|m|d))$/iu
+
+/**
+ * UD word and punctuation tokens with character offsets. Contractions split because the encoder expects one span per CoNLL-U word; a merged contraction breaks the parse.
+ * @param {string} text
+ * @returns {Word[]}
+ */
+function udWords(text) {
+  /** @type {Word[]} */
+  const out = []
+  for (const match of text.matchAll(UD_TOKEN_RE)) {
+    const [word] = match
+    const at = match.index
+    const cut = word.search(UD_CONTRACTION_RE)
+    if (cut > 0) {
+      out.push({ text: word.slice(0, cut), start: at, end: at + cut })
+      out.push({ text: word.slice(cut), start: at + cut, end: at + word.length })
+    } else {
+      out.push({ text: word, start: at, end: at + word.length })
+    }
+  }
+  return out
+}
+
 const HAS_WORD = /[\p{L}\p{N}]/u
 const MIN_WORDS_KEPT = 3
 const MIN_CONTENT_WORDS_KEPT = 2
@@ -284,4 +310,5 @@ export {
   segmentWords,
   sentences,
   subtractRanges,
+  udWords,
 }

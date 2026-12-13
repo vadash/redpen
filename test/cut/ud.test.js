@@ -2,15 +2,17 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 // biome-ignore lint/performance/noNamespaceImport: loadUdParser takes the transformers namespace object
 import * as transformers from '@huggingface/transformers'
+import { udWords } from '../../src/core/text.js'
 import { DEFAULTS, redpen } from '../../src/cut/cut.js'
-import { configureTransformers } from '../../src/cut/model.js'
+import { configureTransformers, loadTokenizer } from '../../src/cut/model.js'
 import { arcRule } from '../../src/scorch/ud-arcs.js'
 import { decodeUD } from '../../src/scorch/ud-decode.js'
-import { loadUdParser, prepareChunks, splitWords } from '../../src/scorch/ud.js'
+import { loadUdParser, prepareChunks } from '../../src/scorch/ud.js'
 import { scorch, scorer, stubUd } from '../scorer.js'
 
 configureTransformers(transformers)
-const udParse = await loadUdParser(transformers)
+const sharedTokenizer = await loadTokenizer(transformers)
+const udParse = await loadUdParser(transformers, sharedTokenizer)
 test('arcRule promotes a kept token whose head was deleted', () => {
   const tokens = [
     { head: 2, deprel: 'nsubj' },
@@ -231,9 +233,9 @@ test('arcRule excluded tokens never judge but outside arcs still do', () => {
   })
 })
 
-test('splitWords keeps accented letters inside one token', () => {
+test('udWords keeps accented letters inside one token', () => {
   const text = "José drank café, naïve O'Brien didn't."
-  const words = splitWords(text)
+  const words = udWords(text)
   assert.deepEqual(
     words.map((word) => word.text),
     ['José', 'drank', 'café', ',', 'naïve', "O'Brien", 'did', "n't", '.'],
@@ -251,7 +253,7 @@ test('prepareChunks keeps spans aligned past a zero-piece word', () => {
     tokenizer,
     101,
     102,
-    splitWords('She \u2764\uFE0F waited.'),
+    udWords('She \u2764\uFE0F waited.'),
     cache,
   )
   assert.deepEqual(prepared.ids, [101, 11, 12, 13, 99, 102])
@@ -531,7 +533,7 @@ test('udParse returns tokens past the 512-piece encoder limit', async () => {
   assert.ok(udParse)
   const text = `${Array(60).fill('she walks to the market and buys warm bread near the river').join(', ')} today.`
   const [tokens] = await udParse([text])
-  assert.equal(tokens.length, splitWords(text).length)
+  assert.equal(tokens.length, udWords(text).length)
   for (const token of tokens) {
     assert.equal(text.slice(token.start, token.end), token.text)
     assert.ok(

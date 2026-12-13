@@ -4,6 +4,7 @@
 // caller-set local model path. The heads specifier stays a variable
 // so a literal import does not pull the heads file into the type checker.
 
+import { udWords } from '../core/text.js'
 import { decodeUD, meanPool } from './ud-decode.js'
 
 /** @typedef {import('../core/types.js').UdToken} UdToken */
@@ -20,35 +21,9 @@ const HEADS_SPEC = new URL(
   import.meta.url,
 ).href
 
-const TOKEN_RE = /[\p{L}\p{M}\p{N}_]+(?:['’][\p{L}\p{M}\p{N}_]+)*|[^\s\p{L}\p{M}\p{N}_]/gu
-const CONTRACTION = /(n['’]t|['’](?:s|re|ve|ll|m|d))$/iu
 const MAX_PIECES = 512
 const WORD_CACHE_LIMIT = 4096
 const BATCH_SIZE = 8
-
-/**
- * Split text into word and punctuation tokens with character offsets.
- * Contractions split so each part gets its own arcs; a merged
- * contraction breaks the parse.
- * @param {string} text
- * @returns {Word[]}
- */
-function splitWords(text) {
-  /** @type {Word[]} */
-  const out = []
-  for (const match of text.matchAll(TOKEN_RE)) {
-    const [word] = match
-    const at = match.index
-    const cut = word.search(CONTRACTION)
-    if (cut > 0) {
-      out.push({ text: word.slice(0, cut), start: at, end: at + cut })
-      out.push({ text: word.slice(cut), start: at + cut, end: at + word.length })
-    } else {
-      out.push({ text: word, start: at, end: at + word.length })
-    }
-  }
-  return out
-}
 
 /**
  * Load head weights cross-environment: `node:fs` for file URLs (Node
@@ -85,7 +60,7 @@ const CLAUSE_BREAK = new Set([',', ';', ':', '.', '!', '?', '—', '–', '…']
 
 /**
  * Piece ids per word, each word encoding alone (cached per surface) so
- * pieces align with `splitWords` on contractions.
+ * pieces align with `udWords` on contractions.
  * @param {{ encode: (text: string, options?: object) => number[] }} tokenizer
  * @param {Word[]} words
  * @param {Map<string, number[]>} cache
@@ -184,16 +159,16 @@ function prepareChunks(tokenizer, cls, sep, words, cache) {
 }
 
 /**
- * Load the UD encoder and heads, then return the parse function. Any load
- * or parse failure throws. There is no fallback parse. Failures carry
- * the `REDPEN_ASSET` code so callers abort instead of continuing
- * without a parse.
+ * Load the UD encoder and heads with the caller's shared tokenizer, then
+ * return the parse function. Any load or parse failure throws. There is
+ * no fallback parse. Failures carry the `REDPEN_ASSET` code so callers
+ * abort instead of continuing without a parse.
  * @param {typeof import('@huggingface/transformers')} transformers
+ * @param {import('@huggingface/transformers').PreTrainedTokenizer} tokenizer
  * @returns {Promise<UdParse>}
  */
-export async function loadUdParser(transformers) {
-  const { AutoModel, AutoTokenizer, Tensor } = transformers
-  const tokenizer = await AutoTokenizer.from_pretrained(MODEL)
+export async function loadUdParser(transformers, tokenizer) {
+  const { AutoModel, Tensor } = transformers
   const network = await AutoModel.from_pretrained(MODEL, { dtype: 'q8' })
   const heads = await loadHeads()
   const [cls, sep] = tokenizer.encode('')
@@ -210,7 +185,7 @@ export async function loadUdParser(transformers) {
       const results = texts.map(() => [])
       const active = []
       texts.forEach((text, at) => {
-        const words = splitWords(text)
+        const words = udWords(text)
         if (words.length === 0) return
         let offset = 0
         for (const chunk of prepareChunks(tokenizer, cls, sep, words, wordCache)) {
@@ -267,4 +242,4 @@ export async function loadUdParser(transformers) {
   }
   return udParse
 }
-export { prepareChunks, splitWords }
+export { prepareChunks }

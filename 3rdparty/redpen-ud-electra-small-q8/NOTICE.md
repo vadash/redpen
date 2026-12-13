@@ -16,6 +16,8 @@ English UD parser (arcs, deprels, UPOS) for redpen's strand guards.
   validated on the RP A/B: kept-head-deleted promotion with punct,
   modifier-pair, and conj/advcl/acl reattach exemptions, plus the
   deleted-root, deleted-subject, and deleted-copula clauses.
+- Runtime uses the shared BERT WordPiece tokenizer loaded from the slop
+  scorer; this model directory ships no tokenizer files.
 
 ## Measured quality
 

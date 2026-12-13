@@ -168,14 +168,29 @@ export function configureTransformers(transformers) {
 }
 
 /**
- * Load the UD parser before returning, so a missing UD model fails here rather than later inside a guard.
+ * Load the one BERT WordPiece vocabulary both encoders use. The slop
+ * config reports 128, but the shared vocabulary also serves the UD
+ * parser's 512-piece chunks, and `model_max_length` is a getter over
+ * the underlying config. Caller configures transformers first.
+ * @param {typeof import('@huggingface/transformers')} transformers
+ * @returns {Promise<import('@huggingface/transformers').PreTrainedTokenizer>}
+ */
+export async function loadTokenizer(transformers) {
+  const { AutoTokenizer } = transformers
+  const tokenizer = await AutoTokenizer.from_pretrained(MODEL)
+  tokenizer._tokenizerConfig.model_max_length = 512
+  return tokenizer
+}
+
+/**
+ * Load the shared tokenizer, the slop model, and the UD parser before returning, so a missing asset fails here rather than later inside a guard.
  * @param {typeof import('@huggingface/transformers')} transformers
  * @param {{ onProgress?: import('@huggingface/transformers').ProgressCallback }} [options]
  */
 export async function loadScorer(transformers, { onProgress } = {}) {
   configureTransformers(transformers)
-  const { AutoTokenizer, AutoModelForTokenClassification, Tensor } = transformers
-  const tokenizer = await AutoTokenizer.from_pretrained(MODEL)
+  const { AutoModelForTokenClassification, Tensor } = transformers
+  const tokenizer = await loadTokenizer(transformers)
   const network = await AutoModelForTokenClassification.from_pretrained(MODEL, {
     dtype: 'q8',
     progress_callback: onProgress,
@@ -187,6 +202,6 @@ export async function loadScorer(transformers, { onProgress } = {}) {
   /** @type {import('../core/types.js').Score} */
   const score = async (text) => (await batchRows(network, tensor, tokenizer, cls, sep, [text]))[0]
   score.batch = (texts) => batchRows(network, tensor, tokenizer, cls, sep, texts)
-  score.udParse = await loadUdParser(transformers)
+  score.udParse = await loadUdParser(transformers, tokenizer)
   return score
 }

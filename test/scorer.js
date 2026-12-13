@@ -1,7 +1,7 @@
 // Shared test scorers backed by the real local UD parser, loaded once per test process.
 import assert from 'node:assert/strict'
 import { DEFAULTS, redpen } from '../src/cut/cut.js'
-import { configureTransformers } from '../src/cut/model.js'
+import { configureTransformers, loadTokenizer } from '../src/cut/model.js'
 import { pieces } from '../src/core/text.js'
 import { loadUdParser } from '../src/scorch/ud.js'
 
@@ -15,9 +15,10 @@ let cachedUd
  * @type {UdParse}
  */
 const udParse = (texts) => {
-  cachedUd ??= import('@huggingface/transformers').then((transformers) => {
+  cachedUd ??= import('@huggingface/transformers').then(async (transformers) => {
     configureTransformers(transformers)
-    return loadUdParser(transformers)
+    const tokenizer = await loadTokenizer(transformers)
+    return loadUdParser(transformers, tokenizer)
   })
   return cachedUd.then((parse) => parse(texts))
 }
