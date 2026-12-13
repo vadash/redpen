@@ -47,13 +47,12 @@ function clauseVerdict(sentence, context, matches) {
   const coordinated = extendCoordinators(matches, sentence, context)
   const parenthetical = extendParentheticals(coordinated, sentence, context.masked, context.quotes)
   const widened = extendPostCommaTails(parenthetical.matches, sentence, context)
-  const leading = extendLeadingTrims(widened, sentence, context)
-  const trimRanges = [
-    ...parenthetical.ranges,
-    ...leading.flatMap((match, at) =>
-      match.end !== widened[at]?.end ? [[match.start, match.end]] : [],
-    ),
-  ]
+  const { matches: leading, trimRanges: leadingTrimRanges } = extendLeadingTrims(
+    widened,
+    sentence,
+    context,
+  )
+  const trimRanges = [...parenthetical.ranges, ...leadingTrimRanges]
   const verdict = partialVerdict(sentence, context, leading, trimRanges)
   if (!verdict.whole || !verdict.dangling || !verdict.commaTrim)
     return { removed: leading, verdict }

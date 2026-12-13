@@ -155,7 +155,7 @@ test('terminal comma clauses trim without deleting their viable prefix', async (
     const result = await scorch(
       `He waits there. "${body}" She opens the door.`,
       { useDefaultWords: true, customWords: '', scorchFallback: 0.25 },
-      ["You can't just leave."],
+      ["You can't just."],
     )
     assert.equal(result.text, `He waits there. "${expected}" She opens the door.`)
   }
@@ -265,17 +265,34 @@ test('removed and kept counts use the same word segments', () => {
   assert.equal(verdict.counts.fraction, 0.5)
 })
 
-test('a leading slop clause trims before a comma-and finite clause instead of taking the sentence', async () => {
+test('a nearby leading trim keeps its comma-and clause', async () => {
   const text =
-    'He nods there. Her chest rises and falls under you, freckles blazing down to her collarbone, and there are four pink ovals blooming on her throat where your fingertips held. She waits there.'
-  const { text: out, cuts } = await scorch(text, { useDefaultWords: true, customWords: '' }, [
-    'Her chest heaving against you.',
+    'He nods there. Her chest rises under you, and she smiles at him today. She waits there.'
+  const { text: out } = await scorch(text, { useDefaultWords: true, customWords: '' }, [
+    'Her chest rises under you.',
   ])
-  assert.equal(
-    out,
-    'He nods there. There are four pink ovals blooming on her throat where your fingertips held. She waits there.',
-  )
-  assert.deepEqual(cuts[0]?.why?.guards, ['fraction', 'comma-trim'])
+  assert.equal(out, 'He nods there. She smiles at him today. She waits there.')
+})
+
+test('a distant leading join leaves long scene clauses untouched', async () => {
+  const cases = [
+    [
+      'Her chest rises and falls under you, freckles blazing down to her collarbone, and there are four pink ovals blooming on her throat where your fingertips held.',
+      'Her chest rises and falls under you.',
+    ],
+    [
+      'Her chest heaves under your hands, light moving across the room, the window rattling in the wind, and she watches the doorway.',
+      'Her chest heaves against you.',
+    ],
+  ]
+  for (const [body, prior] of cases) {
+    const text = `He nods there. ${body} She waits there.`
+    const { text: out, cuts } = await scorch(text, { useDefaultWords: true, customWords: '' }, [
+      prior,
+    ])
+    assert.equal(out, text)
+    assert.deepEqual(cuts, [])
+  }
 })
 
 test('a comma-led clause takes a trailing degree result instead of stranding it on the kept verb', async () => {

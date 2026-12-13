@@ -38,6 +38,7 @@ const STRAIGHT_CLOSING_QUOTE_COMMA = /[,;:]\s*"\s*$/u
 const GUARD_ORDER = Object.freeze(['fraction', 'below', 'dangling', 'hud-capped', 'comma-trim'])
 const SUBJECT_DEPRELS = new Set(['nsubj', 'csubj', 'expl'])
 const LEADING_JOIN = /,[ \t]+and\b/giu
+const LEADING_JOIN_WORD_LIMIT = 6
 
 /**
  * Guard names in why-report order; this ordering is the encoding
@@ -409,14 +410,14 @@ function leadingJoinEnd(context, sentence, match, matches, ccEnd, ceiling) {
 }
 
 /**
- * End of a leading match's trim: the coordinator of a comma-and clause
- * that can stand alone, or -1 when the match is not leading, no such
- * clause follows, or the clause cannot survive on its own.
+ * End of a leading match's trim: the coordinator of a nearby comma-and
+ * clause that can stand alone. Return null when a valid clause sits too
+ * far away; -1 means no independent comma-and clause follows.
  * @param {ScorchContext} context
  * @param {Sentence} sentence
  * @param {Match} match
  * @param {Match[]} matches
- * @returns {number}
+ * @returns {number | null}
  */
 function leadingTrimEnd(context, sentence, match, matches) {
   if (context.masked[match.start] === ',') return -1
@@ -429,25 +430,34 @@ function leadingTrimEnd(context, sentence, match, matches) {
   for (const join of tail.matchAll(LEADING_JOIN)) {
     const comma = match.end + (join.index ?? 0)
     const ccEnd = comma + join[0].length
-    if (leadingJoinEnd(context, sentence, match, matches, ccEnd, ceiling) >= 0) return ccEnd
+    if (leadingJoinEnd(context, sentence, match, matches, ccEnd, ceiling) < 0) continue
+    return segmentsIn(context, match.end, comma).length <= LEADING_JOIN_WORD_LIMIT ? ccEnd : null
   }
   return -1
 }
 
 /**
- * Widen a sentence-leading match over its clause and the comma-and
- * coordinator when a finite independent clause survives, so a leading
- * slop clause trims instead of taking the whole sentence.
+ * Extend a leading match across a nearby comma-and clause. Distant
+ * joins stay untouched so long scene clauses do not get swept away.
  * @param {Match[]} matches
  * @param {Sentence} sentence
  * @param {ScorchContext} context
- * @returns {Match[]}
+ * @returns {{ matches: Match[], trimRanges: Range[] }}
  */
 function extendLeadingTrims(matches, sentence, context) {
-  return matches.map((match) => {
+  /** @type {Match[]} */
+  const extended = []
+  /** @type {Range[]} */
+  const trimRanges = []
+  for (const match of matches) {
     const end = leadingTrimEnd(context, sentence, match, matches)
-    return end > match.end ? { ...match, end } : match
-  })
+    if (end === null) continue
+    if (end > match.end) {
+      extended.push({ ...match, end })
+      trimRanges.push([match.start, end])
+    } else extended.push(match)
+  }
+  return { matches: extended, trimRanges }
 }
 
 /**
