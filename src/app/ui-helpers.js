@@ -174,7 +174,8 @@ function struckSpan(removed, cut, number, ignored, mesid) {
   const lane = cut.why ? 'scorch' : 'model'
   const reason = cutWhy(cut)
   const excerpt = cut.removed?.trim() ? cut.removed.trim() : removed.trim()
-  const shown = excerpt.length > 48 ? `${excerpt.slice(0, 48).trimEnd()}…` : excerpt
+  const shown =
+    [...excerpt].length > 48 ? `${[...excerpt].slice(0, 48).join('').trimEnd()}…` : excerpt
   return {
     html: `<span class="redpen-deleted redpen-deleted--${lane}" title="${escapeHtml(`#${number} ${reason}`)}">${escapeHtml(removed)}</span>`,
     item: `<li>#${number} ${escapeHtml(`"${shown}" — ${reason}`)}${ignoreButtons(cut, ignored, mesid)}</li>`,

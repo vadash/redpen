@@ -14,6 +14,7 @@
 /** @typedef {import('../core/types.js').ScorchContext} ScorchContext */
 /** @typedef {import('../core/types.js').UdToken} UdToken */
 
+import { CLOSING_QUOTES } from '../core/markup.js'
 import { trailingQuote } from './cut-text.js'
 import {
   MIN_CONTENT_WORDS_KEPT,
@@ -28,6 +29,7 @@ import { arcRule } from '../scorch/ud-arcs.js'
 
 const SEGMENT_BOUNDARY = /[,;]/u
 const QUOTE_CLAUSE_BOUNDARY = /[,;.!?…]/u
+const CLOSING_QUOTE_END = new Set(['"', ...CLOSING_QUOTES])
 const QUOTE_END_PUNCTUATION = /[.!?,…]/u
 
 const ALL_BLANK = /^\s*$/u
@@ -86,9 +88,10 @@ function clauseCeiling(context, sentence, match) {
   const quote = context.quotes.find(
     ([quoteStart, quoteEnd]) => quoteStart <= match.start && match.end <= quoteEnd,
   )
-  return quote
-    ? { end: quote[1] - 1, boundary: QUOTE_CLAUSE_BOUNDARY }
-    : { end: sentence.end, boundary: SEGMENT_BOUNDARY }
+  if (!quote) return { end: sentence.end, boundary: SEGMENT_BOUNDARY }
+  const mark = quote[1] - 1
+  const ceiling = CLOSING_QUOTE_END.has(context.masked[mark] ?? '') ? mark : quote[1]
+  return { end: Math.min(sentence.end, ceiling), boundary: QUOTE_CLAUSE_BOUNDARY }
 }
 
 /**

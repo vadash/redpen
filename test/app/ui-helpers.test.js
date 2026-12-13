@@ -369,3 +369,22 @@ test('a word key on the surface disables pattern and trope buttons like matchIgn
     assert.ok(cutsBody(record, ignoredKeys).includes('disabled>Ignored</button>'))
   }
 })
+
+test('cutsBody truncates the preview without splitting an emoji', () => {
+  const original = `${'a'.repeat(47)}😀 tail`
+  const record = {
+    original,
+    spans: /** @type {[number, number][]} */ ([[0, original.length]]),
+    cuts: /** @type {import('../../src/core/types.js').Cut[]} */ ([
+      {
+        kind: 'sentence',
+        score: 0.99,
+        removed: original,
+        span: /** @type {[number, number]} */ ([0, original.length]),
+      },
+    ]),
+  }
+  const body = cutsBody(record)
+  assert.ok(body.includes(`${'a'.repeat(47)}😀…`))
+  assert.equal(body.includes('\uD83D…'), false)
+})

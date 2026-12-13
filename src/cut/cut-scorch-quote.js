@@ -7,6 +7,7 @@
 /** @typedef {import('../core/types.js').ScorchContext} ScorchContext */
 
 import { core, coreSpan } from './cut-span.js'
+import { CLOSING_QUOTES } from '../core/markup.js'
 import { sentences } from '../core/text.js'
 
 /**
@@ -92,7 +93,12 @@ function multiQuoteRanges(ranges, sentence, quoteStart, quoteEnd, text, statuses
       if (rangeEnd >= quoteEnd - 1)
         while (start > quoteStart + 1 && isSpace(text[start - 1]) && !insideStatus(start - 1))
           start--
-      return /** @type {Range} */ ([start, rangeEnd >= quoteEnd ? quoteEnd - 1 : rangeEnd])
+      const closer = text[quoteEnd - 1] ?? ''
+      const end =
+        rangeEnd >= quoteEnd && (closer === '"' || CLOSING_QUOTES.has(closer))
+          ? quoteEnd - 1
+          : rangeEnd
+      return /** @type {Range} */ ([start, end])
     })
   if (sentence.start < quoteStart && sentence.end > quoteStart) keepMark(quoteStart)
   if (sentence.start < quoteEnd && sentence.end > quoteEnd) keepMark(quoteEnd - 1)
