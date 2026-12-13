@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { pieces } from '../../src/core/text.js'
 import { guardValuesFrom, partialVerdict } from '../../src/cut/cut-scorch-remnant.js'
-import { scorch } from '../scorer.js'
+import { assertSpanInvariant, scorch } from '../scorer.js'
 
 test('paired parenthetical slop trims its aside, not the surrounding actions', async () => {
   for (const aside of [
@@ -27,6 +27,46 @@ test('parenthetical trimming keeps dialogue marks and tag bytes intact', async (
     { customWords: 'clause', scorchFallback: 0.25 },
   )
   assert.equal(result.text, 'He waits there. "Bring the cup and close the door." She leaves now.')
+})
+
+test('parenthetical pairs never cut across dialogue boundaries', async () => {
+  for (const body of [
+    '"Wait—" she carries the cup quietly, "—no!"',
+    '“Wait—” she carries the cup quietly, “—no!”',
+    '"Wait(" she carries the cup quietly, ")no!"',
+    '"Wait(" she carries the cup quietly) and closes the door.',
+    'She carries the cup (quietly, "stop) please!"',
+  ]) {
+    const original = `He waits there. ${body} She leaves now.`
+    const result = await scorch(original, { customWords: 'quietly', scorchFallback: 1 })
+    assert.deepEqual(
+      result.cuts.map((cut) => cut.removed),
+      ['quietly'],
+    )
+    assertSpanInvariant(original, result.cuts)
+  }
+})
+
+test('unspaced em-dash asides leave a separator between surrounding words', async () => {
+  for (const [body, expected] of [
+    [
+      'She picks up the cup—the clause, all of it—and sets it by the door.',
+      'She picks up the cup—and sets it by the door.',
+    ],
+    [
+      '"Bring the cup—the clause, all of it—and close the door," she says softly.',
+      '"Bring the cup—and close the door," she says softly.',
+    ],
+    [
+      'She carries the café—the clause, all of it—2 sign into the room.',
+      'She carries the café—2 sign into the room.',
+    ],
+  ]) {
+    const original = `He waits there. ${body} She leaves now.`
+    const result = await scorch(original, { customWords: 'clause', scorchFallback: 0.25 })
+    assert.equal(result.text, `He waits there. ${expected} She leaves now.`)
+    assertSpanInvariant(original, result.cuts)
+  }
 })
 
 test('terminal comma clauses trim without deleting their viable prefix', async () => {

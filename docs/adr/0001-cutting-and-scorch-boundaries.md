@@ -14,7 +14,7 @@
 
 **Complete comma tails trim before whole fallback.** A match that consumes the rest of a comma clause takes its leading comma when the surviving prefix meets the kept-word and content-word floors. The same check applies inside dialogue before quote promotion.
 
-**Paired asides trim as a unit.** A Scorch hit inside paired em dashes or balanced parentheses removes the aside, not the surrounding actions. Kept-word floors still apply; unpaired punctuation keeps the ordinary sentence guards.
+**Paired asides trim as a unit.** A Scorch hit inside paired em dashes or balanced parentheses removes the aside, not the surrounding actions. Pairing stops at dialogue boundaries. An unspaced em-dash aside leaves one dash when its removal would join adjacent words. Kept-word floors still apply; unpaired punctuation keeps the ordinary sentence guards.
 
 **Tag and container boundaries.**
 - `div` tags stay default-opaque because they are layout or HUD mocks; semantic prose containers (`section`, `article`, etc.) stay cuttable.

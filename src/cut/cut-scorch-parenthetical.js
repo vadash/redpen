@@ -2,36 +2,70 @@
 
 /** @typedef {import('../core/types.js').Match} Match */
 /** @typedef {import('../core/types.js').Range} Range */
+/** @typedef {import('../core/types.js').ReadonlyRange} ReadonlyRange */
 /** @typedef {import('../core/types.js').Sentence} Sentence */
 
+const WORD_CHAR = /[\p{L}\p{N}]/u
+
 /**
- * Remove a complete paired aside around a hit. Unpaired punctuation stays
- * subject to the ordinary sentence guards.
- * @param {Match[]} matches
- * @param {Sentence} sentence
  * @param {string} text
- * @returns {{ matches: Match[], ranges: Range[] }}
+ * @param {number} from
+ * @param {number} to
+ * @param {Range[]} pairs
  */
-export function extendParentheticals(matches, sentence, text) {
+function appendPairs(text, from, to, pairs) {
   /** @type {number[]} */
   const opens = []
-  /** @type {Range[]} */
-  const pairs = []
   let dash = -1
-  for (let at = sentence.start; at < sentence.end; at++) {
-    const char = text[at]
-    if (char === '(') opens.push(at)
-    else if (char === ')') {
-      const start = opens.pop()
-      if (start !== undefined) pairs.push([start, at + 1])
-    } else if (char === '—') {
-      if (dash < 0) dash = at
-      else {
-        pairs.push([dash, at + 1])
+  for (let at = from; at < to; at++) {
+    switch (text[at]) {
+      case '(':
+        opens.push(at)
+        break
+      case ')': {
+        const start = opens.pop()
+        if (start !== undefined) pairs.push([start, at + 1])
+        break
+      }
+      case '—': {
+        if (dash < 0) {
+          dash = at
+          break
+        }
+        const joinsWords =
+          WORD_CHAR.test(text[dash - 1] ?? '') && WORD_CHAR.test(text[at + 1] ?? '')
+        pairs.push([joinsWords ? dash + 1 : dash, at + 1])
         dash = -1
+        break
       }
     }
   }
+}
+
+/**
+ * Remove a complete paired aside around a hit. Quote boundaries break
+ * pairing so interrupted dialogue cannot swallow narration. Unpaired
+ * punctuation stays subject to the ordinary sentence guards.
+ * @param {Match[]} matches
+ * @param {Sentence} sentence
+ * @param {string} text
+ * @param {ReadonlyArray<ReadonlyRange>} quotes
+ * @returns {{ matches: Match[], ranges: Range[] }}
+ */
+export function extendParentheticals(matches, sentence, text, quotes) {
+  /** @type {Range[]} */
+  const pairs = []
+  let from = sentence.start
+  for (const [quoteStart, quoteEnd] of quotes) {
+    if (quoteEnd <= from) continue
+    if (quoteStart >= sentence.end) break
+    const start = Math.max(from, quoteStart)
+    const end = Math.min(sentence.end, quoteEnd)
+    appendPairs(text, from, start, pairs)
+    appendPairs(text, start, end, pairs)
+    from = end
+  }
+  appendPairs(text, from, sentence.end, pairs)
   /** @type {Range[]} */
   const ranges = []
   const widened = matches.map((match) => {

@@ -43,7 +43,7 @@ import {
  * @returns {{ removed: Match[], verdict: PartialVerdict }}
  */
 function clauseVerdict(sentence, context, matches) {
-  const parenthetical = extendParentheticals(matches, sentence, context.masked)
+  const parenthetical = extendParentheticals(matches, sentence, context.masked, context.quotes)
   const widened = extendPostCommaTails(parenthetical.matches, sentence, context)
   const leading = extendLeadingTrims(widened, sentence, context)
   const trimRanges = [
