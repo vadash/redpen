@@ -18,6 +18,7 @@ import { scorchContext } from './cut-scorch-match.js'
 import {
   emptiesOpaque,
   extendCommaClauses,
+  extendLeadingTrims,
   extendPostCommaTails,
   fallenQuoteDecision,
   guardNames,
@@ -42,14 +43,19 @@ import {
  */
 function clauseVerdict(sentence, context, matches) {
   const widened = extendPostCommaTails(matches, sentence, context)
-  const verdict = partialVerdict(sentence, context, widened)
+  const leading = extendLeadingTrims(widened, sentence, context)
+  const trimRanges = leading.flatMap((match, at) =>
+    match.end !== widened[at]?.end ? [[match.start, match.end]] : [],
+  )
+  const trimmed = trimRanges.length > 0
+  const verdict = partialVerdict(sentence, context, leading, trimRanges, trimmed)
   if (!verdict.whole || !verdict.dangling || !verdict.commaTrim)
-    return { removed: widened, verdict }
-  const extended = extendCommaClauses(widened, sentence, context)
-  if (!extended.some((match, at) => match.end !== widened[at]?.end))
-    return { removed: widened, verdict }
-  const retried = partialVerdict(sentence, context, extended)
-  return retried.whole ? { removed: widened, verdict } : { removed: extended, verdict: retried }
+    return { removed: leading, verdict }
+  const extended = extendCommaClauses(leading, sentence, context)
+  if (!extended.some((match, at) => match.end !== leading[at]?.end))
+    return { removed: leading, verdict }
+  const retried = partialVerdict(sentence, context, extended, trimRanges, trimmed)
+  return retried.whole ? { removed: leading, verdict } : { removed: extended, verdict: retried }
 }
 
 /**
@@ -141,6 +147,7 @@ function whyFor(planned, text, start, end, surface = (from, to) => text.slice(fr
   }
   inside.sort((a, b) => a.start - b.start || a.end - b.end)
   const picked = new Set(contributors.flatMap((entry) => entry.guards))
+  const guards = guardsOf(picked)
   return {
     hits: inside.map((match) => ({
       text: surface(match.start, match.end),
@@ -151,8 +158,8 @@ function whyFor(planned, text, start, end, surface = (from, to) => text.slice(fr
       ...(match.repeatFrom !== undefined ? { repeatFrom: match.repeatFrom } : {}),
     })),
     verdict: contributors.some((entry) => entry.whole) ? 'whole' : 'partial',
-    guards: guardsOf(picked),
-    ...guardValuesFrom(contributors),
+    guards,
+    ...guardValuesFrom(contributors, guards),
   }
 }
 

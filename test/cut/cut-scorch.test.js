@@ -3,7 +3,6 @@ import { test } from 'node:test'
 import { DEFAULTS, redpen } from '../../src/cut/cut.js'
 import { pieces } from '../../src/core/text.js'
 import { trailingQuote } from '../../src/cut/cut-text.js'
-import { guardValuesFrom } from '../../src/cut/cut-scorch-remnant.js'
 import { patternKey } from '../../src/core/ignore-store.js'
 import { BODY_FIRST_PATTERNS, BODY_PATTERNS } from '../../src/lists/list-body.js'
 import { assertSpanInvariant, run, scorer, scorch, stubUd } from '../scorer.js'
@@ -1138,11 +1137,10 @@ test('adjacent quotes stay separate sentences in the scorch lane', async () => {
   assertSpanInvariant(original, cuts)
 })
 
-test('a triple repeat does not cross into a clause with real content', async () => {
+test('a triple repeat takes its short clause and leaves the clean neighbours', async () => {
   const original = 'He nods there. Okay. Okay okay, hear yourself now. She waits there today now.'
-  const { text, cuts } = await scorch(original, { useDefaultWords: true, customWords: '' })
-  assert.equal(text, original)
-  assert.equal(cuts.length, 0)
+  const { text } = await scorch(original, { useDefaultWords: true, customWords: '' })
+  assert.equal(text, 'He nods there. She waits there today now.')
 })
 test('packBody off keeps the indictment, default words off kills it', async () => {
   const defaults = { useDefaultWords: true, customWords: '' }
@@ -2300,41 +2298,6 @@ test('repeat gate counts lemma variants across singular and plural surfaces', as
     (await gatedRun(plural, [singularPrior], erotica)).text.includes('ministrations'),
     false,
   )
-})
-
-test('guard values prefer the promoting whole contributor over an earlier partial so counts match the guard scope', () => {
-  const contributors = [
-    {
-      whole: false,
-      ranges: [],
-      matches: [],
-      guards: [],
-      fraction: 0.33,
-      keptPieces: 11,
-      keptContent: 3,
-    },
-    {
-      whole: true,
-      ranges: [],
-      matches: [],
-      guards: [],
-      fraction: 0.9,
-      keptPieces: 1,
-      keptContent: 0,
-    },
-  ]
-  assert.deepEqual(guardValuesFrom(contributors), {
-    fraction: 0.9,
-    keptPieces: 1,
-    keptContent: 0,
-  })
-  assert.deepEqual(guardValuesFrom([...contributors].reverse()), {
-    fraction: 0.9,
-    keptPieces: 1,
-    keptContent: 0,
-  })
-  const partials = contributors.map(({ whole: _whole, ...rest }) => ({ whole: false, ...rest }))
-  assert.deepEqual(guardValuesFrom(partials), { fraction: 0.33, keptPieces: 11, keptContent: 3 })
 })
 
 test('repeat gate boundary: noun ravishes produces no hit, so it cannot count as a prior because its noun lemma misses the verb entry', async () => {

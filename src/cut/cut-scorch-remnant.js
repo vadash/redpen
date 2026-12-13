@@ -36,6 +36,8 @@ const ALL_BLANK = /^\s*$/u
 const SMART_CLOSING_QUOTE_COMMA = /[,;:]\s*[”’»]\s*$/u
 const STRAIGHT_CLOSING_QUOTE_COMMA = /[,;:]\s*"\s*$/u
 const GUARD_ORDER = Object.freeze(['fraction', 'below', 'dangling', 'hud-capped', 'comma-trim'])
+const SUBJECT_DEPRELS = new Set(['nsubj', 'csubj', 'expl'])
+const LEADING_JOIN = /,[ \t]+and\b/giu
 
 /**
  * Guard names in why-report order; this ordering is the encoding
@@ -47,7 +49,7 @@ function guardsOf(picked) {
   return GUARD_ORDER.filter((guard) => picked.has(guard))
 }
 /**
- * @param {Piece} piece
+ * @param {{ start: number, end: number }} piece
  * @param {Match[]} matches
  * @returns {boolean}
  */
@@ -228,26 +230,23 @@ function nonOpaqueLabel(context, start, end) {
 
 /**
  * What cutting removed from range leaves, counted once for every
- * viability rule: kept pieces, kept content, removed share against
- * fallback. Density counts merged segments, not pieces, because
- * contractions are one word.
+ * viability rule: removed and kept pieces, kept content, removed share
+ * against fallback. Pieces are merged word segments, not raw regex
+ * tokens, because contractions are one word; removed and kept counts
+ * never disagree about `you're`.
  * @param {Sentence} range
  * @param {ScorchContext} context
  * @param {Match[]} removed
  * @returns {Remnant}
  */
 function remnant(range, context, removed) {
-  const inside = piecesIn(context, range.start, range.end).filter(
-    (piece) => !nonOpaqueLabel(context, piece.start, piece.end),
-  )
-  const removedPieces = inside.filter((piece) => removedBy(piece, removed)).length
   const segments = segmentsIn(context, range.start, range.end).filter(
     (segment) => !nonOpaqueLabel(context, segment.start, segment.end),
   )
   const removedSet = new Set(segments.filter((segment) => removedBy(segment, removed)))
   const fraction = segments.length > 0 ? removedSet.size / segments.length : 0
   return {
-    removedPieces,
+    removedPieces: removedSet.size,
     keptPieces: segments.length - removedSet.size,
     keptContent: segments.filter((segment) => !removedSet.has(segment) && !isStopWord(segment.text))
       .length,
@@ -306,6 +305,121 @@ function trimsCommaClause(sentence, context, inSentence) {
     return true
   }
   return false
+}
+
+/**
+ * Base deprel before any `:` subtype.
+ * @param {{ deprel: string }} token
+ * @returns {string}
+ */
+function deprelBase(token) {
+  return token.deprel.split(':')[0]
+}
+
+/**
+ * Whether tokens in `[start, end)` hold a kept finite predicate with a
+ * kept subject, so the clause can stand when the leading clause goes.
+ * @param {UdToken[]} tokens
+ * @param {number} start
+ * @param {number} end
+ * @param {Match[]} removed
+ * @returns {boolean}
+ */
+function finiteClause(tokens, start, end, removed) {
+  const kept = tokens
+    .map((token, at) => ({ token, at }))
+    .filter(
+      ({ token }) =>
+        token.start >= start &&
+        token.end <= end &&
+        !removedBy({ start: token.start, end: token.end }, removed),
+    )
+  for (const { token, at } of kept) {
+    if (token.upos !== 'VERB' && token.upos !== 'AUX') continue
+    const subject = kept.some(
+      ({ token: child }) => child.head === at + 1 && SUBJECT_DEPRELS.has(deprelBase(child)),
+    )
+    if (subject) return true
+  }
+  return false
+}
+
+/**
+ * Whether the clause after one comma-and join is independent and above
+ * the kept-word floors, returning the coordinator end or -1.
+ * @param {ScorchContext} context
+ * @param {Sentence} sentence
+ * @param {Match} match
+ * @param {Match[]} matches
+ * @param {number} ccEnd
+ * @param {number} ceiling
+ * @returns {number}
+ */
+function leadingJoinEnd(context, sentence, match, matches, ccEnd, ceiling) {
+  let clauseStart = ccEnd
+  while (
+    clauseStart < ceiling &&
+    (context.masked[clauseStart] === ' ' || context.masked[clauseStart] === '\t')
+  )
+    clauseStart++
+  if (clauseStart >= ceiling) return -1
+  const boundary = context.masked.slice(clauseStart, ceiling).search(QUOTE_CLAUSE_BOUNDARY)
+  const clauseEnd = boundary < 0 ? ceiling : clauseStart + boundary
+  if (
+    matches.some((other) => other !== match && other.start < clauseEnd && clauseStart < other.end)
+  )
+    return -1
+  const tokens = context.ud?.[context.sentences.indexOf(sentence)] ?? []
+  if (!finiteClause(tokens, clauseStart, clauseEnd, matches)) return -1
+  const segments = segmentsIn(context, clauseStart, clauseEnd).filter(
+    (segment) => !nonOpaqueLabel(context, segment.start, segment.end),
+  )
+  if (segments.length < MIN_WORDS_KEPT) return -1
+  if (segments.filter((segment) => !isStopWord(segment.text)).length < MIN_CONTENT_WORDS_KEPT)
+    return -1
+  return ccEnd
+}
+
+/**
+ * End of a leading match's trim: the coordinator of a comma-and clause
+ * that can stand alone, or -1 when the match is not leading, no such
+ * clause follows, or the clause cannot survive on its own.
+ * @param {ScorchContext} context
+ * @param {Sentence} sentence
+ * @param {Match} match
+ * @param {Match[]} matches
+ * @returns {number}
+ */
+function leadingTrimEnd(context, sentence, match, matches) {
+  if (context.masked[match.start] === ',') return -1
+  const keptBefore = piecesIn(context, sentence.start, match.start).some(
+    (piece) => !removedBy(piece, matches),
+  )
+  if (keptBefore) return -1
+  const { end: ceiling } = clauseCeiling(context, sentence, match)
+  const tail = context.masked.slice(match.end, ceiling)
+  for (const join of tail.matchAll(LEADING_JOIN)) {
+    const comma = match.end + (join.index ?? 0)
+    const ccEnd = comma + join[0].length
+    if (leadingJoinEnd(context, sentence, match, matches, ccEnd, ceiling) >= 0) return ccEnd
+  }
+  return -1
+}
+
+/**
+ * Widen a sentence-leading match over its clause and the comma-and
+ * coordinator when a finite independent clause survives, so a leading
+ * slop clause trims instead of taking the whole sentence.
+ * @param {Match[]} matches
+ * @param {Sentence} sentence
+ * @param {ScorchContext} context
+ * @returns {Match[]}
+ */
+function extendLeadingTrims(matches, sentence, context) {
+  return matches.map((match) => {
+    const end = leadingTrimEnd(context, sentence, match, matches)
+    return end > match.end ? { ...match, end } : match
+  })
 }
 
 /**
@@ -396,9 +510,9 @@ function trailingArcPromotes(context, sentence, removed, tokens, slice, deleted,
  * `remainderFails` the remainder after fallen quotes, `whole` the
  * sentence share and floors.
  */
-function partialVerdict(range, context, removed, sliceExcludes = []) {
+function partialVerdict(range, context, removed, sliceExcludes = [], trimmed = false) {
   const counts = remnant(range, context, removed)
-  const commaTrim = trimsCommaClause(range, context, removed)
+  const commaTrim = trimmed || trimsCommaClause(range, context, removed)
   const below = belowFloors(counts)
   const dangling = arcPromotes(range, context, removed, sliceExcludes)
   return {
@@ -443,13 +557,34 @@ function guardValues(counts) {
 }
 
 /**
- * Promoting whole contributor counts win, else the first with
- * counts. The triple stays in one verdict scope instead of mixing
- * scopes that cannot combine; unioned guard names read against the
- * counts that promoted.
+ * Counts for unioned guard names. Numeric guards may come from
+ * different contributor scopes after a merge; fraction reads from a
+ * contributor that raised fraction, and kept counts from one that
+ * raised below, so a why line never pairs a guard with another
+ * scope's counts. With no such guards, promoting whole contributor
+ * counts win, else the first with counts.
  */
-function guardValuesFrom(contributors) {
+function guardValuesFrom(contributors, guards = []) {
+  const belowEntry = guards.includes('below')
+    ? contributors.find(
+        (entry) =>
+          entry.guards?.includes('below') &&
+          entry.keptPieces !== undefined &&
+          entry.keptContent !== undefined,
+      )
+    : undefined
+  const fractionEntry =
+    (belowEntry?.guards?.includes('fraction') && belowEntry.fraction !== undefined
+      ? belowEntry
+      : undefined) ??
+    (guards.includes('fraction')
+      ? contributors.find(
+          (entry) => entry.guards?.includes('fraction') && entry.fraction !== undefined,
+        )
+      : undefined)
   const counted =
+    fractionEntry ??
+    belowEntry ??
     contributors.find((entry) => entry.whole && entry.fraction !== undefined) ??
     contributors.find((entry) => entry.fraction !== undefined)
   if (
@@ -460,9 +595,9 @@ function guardValuesFrom(contributors) {
   )
     return {}
   return {
-    fraction: counted.fraction,
-    keptPieces: counted.keptPieces,
-    keptContent: counted.keptContent,
+    fraction: fractionEntry?.fraction ?? counted.fraction,
+    keptPieces: belowEntry?.keptPieces ?? counted.keptPieces,
+    keptContent: belowEntry?.keptContent ?? counted.keptContent,
   }
 }
 
@@ -551,6 +686,7 @@ export {
   hudCapped,
   insideRanges,
   extendCommaClauses,
+  extendLeadingTrims,
   extendPostCommaTails,
   partialVerdict,
   piecesIn,

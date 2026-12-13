@@ -8,6 +8,7 @@ const REATTACH = new Set(['conj', 'advcl'])
 const CONJUNCTS = new Set(['conj'])
 const AUX_MARK = new Set(['aux', 'mark'])
 const NOMINAL = new Set(['NOUN', 'PROPN', 'PRON'])
+const DEGREE = new Set(['so', 'too', 'such', 'enough'])
 
 /**
  * Head index of `t` inside `[lo, hi)`, or -1 when the head is root,
@@ -407,6 +408,92 @@ function strandedCoordinatorReason(tokens, deleted, lo, hi, excluded) {
 }
 
 /**
+ * Whether following heads from `from` reaches `to` without leaving the
+ * slice or crossing a deleted or excluded token.
+ * @param {Array<{head: number}>} tokens
+ * @param {ReadonlySet<number>} deleted
+ * @param {number} lo
+ * @param {number} hi
+ * @param {ReadonlySet<number>} excluded
+ * @param {number} from
+ * @param {number} to
+ * @returns {boolean}
+ */
+function degreeChainReaches(tokens, deleted, lo, hi, excluded, from, to) {
+  let cur = from
+  for (let steps = 0; steps <= hi - lo; steps++) {
+    if (cur === to) return true
+    if (cur !== from && (deleted.has(cur) || excluded.has(cur))) return false
+    const { head } = tokens[cur]
+    if (head === 0) return false
+    const next = head - 1
+    if (next < lo || next >= hi) return false
+    cur = next
+  }
+  return false
+}
+
+/**
+ * Reason to promote when a deleted head ends a clause and a kept degree
+ * result follows it (`bites her lip so hard it goes white` minus
+ * `bites her lip`). The result may attach outside the clause, so the
+ * strand shows only through a degree word right after the deleted run.
+ * Null otherwise.
+ * @param {Array<{head: number, text?: string, deprel: string, upos?: string}>} tokens
+ * @param {ReadonlySet<number>} deleted
+ * @param {number} lo
+ * @param {number} hi
+ * @param {ReadonlySet<number>} excluded
+ * @returns {string | null}
+ */
+function strandedDegreeReason(tokens, deleted, lo, hi, excluded) {
+  for (let d = lo; d < hi; d++) {
+    if (!degreeStartsAfterDeletion(tokens, deleted, lo, d, excluded)) continue
+    for (let i = d + 1; i < hi; i++) {
+      if (!keptPredicateRoot(tokens, deleted, lo, hi, excluded, i)) continue
+      if (!degreeChainReaches(tokens, deleted, lo, hi, excluded, d, i)) continue
+      return 'degree result stranded after deleted head'
+    }
+  }
+  return null
+}
+
+/**
+ * Whether token `at` is a kept degree word whose previous token was
+ * deleted, the surface join a result clause makes with its lost head.
+ * @param {Array<{head: number, text?: string, deprel: string, upos?: string}>} tokens
+ * @param {ReadonlySet<number>} deleted
+ * @param {number} lo
+ * @param {number} at
+ * @param {ReadonlySet<number>} excluded
+ * @returns {boolean}
+ */
+function degreeStartsAfterDeletion(tokens, deleted, lo, at, excluded) {
+  const token = tokens[at]
+  if (deleted.has(at) || excluded.has(at) || isPunct(token)) return false
+  if (!DEGREE.has((token.text ?? '').toLowerCase())) return false
+  return at > lo && deleted.has(at - 1) && !isPunct(tokens[at - 1])
+}
+
+/**
+ * Whether token `at` is a kept predicate with its head outside the
+ * slice, so only the degree chain below it can reveal the strand.
+ * @param {Array<{head: number, deprel: string, upos?: string}>} tokens
+ * @param {ReadonlySet<number>} deleted
+ * @param {number} lo
+ * @param {number} hi
+ * @param {ReadonlySet<number>} excluded
+ * @param {number} at
+ * @returns {boolean}
+ */
+function keptPredicateRoot(tokens, deleted, lo, hi, excluded, at) {
+  const token = tokens[at]
+  if (deleted.has(at) || excluded.has(at) || isPunct(token)) return false
+  if (token.upos !== 'VERB' && token.upos !== 'AUX') return false
+  return arcHeadAt(token, lo, hi, excluded) === -1
+}
+
+/**
  * Promote a cut when a surviving clause loses the token it hangs from.
  * Only slice tokens count; a head outside the slice counts as root.
  * `excluded` tokens never judge as dependents and count as outside
@@ -431,7 +518,8 @@ function arcRule(tokens, deleted, sliceStart = 0, sliceEnd = tokens.length, excl
     deletedAuxMarkReason(tokens, deleted, lo, hi, excluded) ??
     strandedParticleReason(tokens, deleted, lo, hi, excluded) ??
     deletedObjectReason(tokens, deleted, lo, hi, excluded) ??
-    strandedCoordinatorReason(tokens, deleted, lo, hi, excluded)
+    strandedCoordinatorReason(tokens, deleted, lo, hi, excluded) ??
+    strandedDegreeReason(tokens, deleted, lo, hi, excluded)
   return reason ? { promote: true, reason } : { promote: false, reason: '' }
 }
 
