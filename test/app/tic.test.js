@@ -173,12 +173,12 @@ test('an invented name tagged proper elsewhere in the reply drops its sentence-i
 test('a capitalised dialogue opener is not a proper noun form', async () => {
   const messages = [
     { mes: 'Hello.' },
-    ...Array.from({ length: 7 }, () => ({ mes: 'She shouted, "Stop!"' })),
+    ...Array.from({ length: 7 }, () => ({ mes: 'She shouted, "Desist!"' })),
     { mes: 'Goodbye.' },
   ]
   const rows = await findTics(messages)
   assert.ok(
-    rows.some((found) => found.phrase.toLowerCase().includes('stop')),
+    rows.some((found) => found.phrase.toLowerCase().includes('desist')),
     JSON.stringify(rows),
   )
 })
@@ -390,6 +390,98 @@ test('a single surface form containing a pipe adopts as one regex entry', () => 
   assert.ok(pattern.test('this | that.'))
   assert.equal(pattern.test('this that.'), false)
   assert.deepEqual(splitList(entry), [entry])
+})
+
+test('ranks a five-word phrase in three replies above a two-word phrase in six', async () => {
+  const telescope = [
+    'She checked the amber telescope quietly.',
+    'He wiped the amber telescope slowly.',
+    'They carried the amber telescope upstairs.',
+    'We polished the amber telescope carefully.',
+    'I adjusted the amber telescope gently.',
+    'You watched the amber telescope closely.',
+  ]
+  const messages = [
+    { mes: 'Hello.' },
+    ...telescope.map((mes, at) => ({
+      mes: at < 3 ? `${mes} The silver compass in dark drift.` : mes,
+    })),
+  ]
+  const rows = await findTics(messages)
+  assert.deepEqual(
+    rows.map((found) => found.phrase),
+    ['silver compass in dark drift', 'amber telescope'],
+  )
+})
+
+test('breaks displayed-word ties by reply count', async () => {
+  const messages = [
+    { mes: 'Hello.' },
+    { mes: 'She checked the amber telescope quietly. Silver compass.' },
+    { mes: 'He carried the amber telescope gently. Silver compass.' },
+    { mes: 'They hid the amber telescope nearby. Silver compass.' },
+    { mes: 'I polished the amber telescope today.' },
+  ]
+  const rows = await findTics(messages)
+  assert.deepEqual(
+    rows.map((found) => found.phrase.toLowerCase()),
+    ['amber telescope', 'silver compass'],
+  )
+})
+
+test('breaks reply-count ties by recency', async () => {
+  const messages = [
+    { mes: 'Hello.' },
+    { mes: 'Amber telescope.' },
+    { mes: 'Amber telescope.' },
+    { mes: 'Amber telescope.' },
+    { mes: 'Silver compass.' },
+    { mes: 'Silver compass.' },
+    { mes: 'Silver compass.' },
+  ]
+  const rows = await findTics(messages)
+  assert.deepEqual(
+    rows.map((found) => found.phrase.toLowerCase()),
+    ['silver compass', 'amber telescope'],
+  )
+})
+
+test('breaks recency ties by normalized key', async () => {
+  const messages = [
+    { mes: 'Hello.' },
+    { mes: 'Amber telescope. Zebra crossing.' },
+    { mes: 'Amber telescope. Zebra crossing.' },
+    { mes: 'Amber telescope. Zebra crossing.' },
+  ]
+  const rows = await findTics(messages)
+  assert.deepEqual(
+    rows.map((found) => found.phrase.toLowerCase()),
+    ['amber telescope', 'zebra crossing'],
+  )
+})
+
+test('drops a common single word but keeps its phrase', async () => {
+  const repeatedWord = [
+    { mes: 'Hello.' },
+    { mes: 'The smile lingered by the harbor.' },
+    { mes: 'A smile drifted across the market.' },
+    { mes: 'Her smile vanished behind the garden.' },
+    { mes: 'His smile returned near the station.' },
+    { mes: 'Their smile faded by the rooftop.' },
+    { mes: 'Its smile brightened in the alley.' },
+  ]
+  const words = await findTics(repeatedWord)
+  assert.ok(!words.some((found) => found.phrase.toLowerCase() === 'smile'))
+  assert.ok(!words.some((found) => found.key === 'N:smile' || found.key === 'V:smile'))
+  const repeatedPhrase = [
+    { mes: 'Hello.' },
+    ...Array.from({ length: 3 }, () => ({ mes: 'The quiet smile returned.' })),
+  ]
+  const phrases = await findTics(repeatedPhrase)
+  assert.ok(
+    phrases.some((found) => found.key.split(' ').length > 1 && found.phrase.includes('smile')),
+    JSON.stringify(phrases),
+  )
 })
 
 test('keeps intervening possessive variants aligned for adoption', async () => {

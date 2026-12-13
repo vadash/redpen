@@ -7,10 +7,11 @@
 /** @typedef {{ listedPatterns: RegExp[], plainPattern: RegExp | null, listedLemmas: Set<string> }} ListedMatchers */
 
 import { eligible } from './history.js'
-import { hitMatchesIgnore, patternIgnoresSurface } from '../core/ignore-store.js'
+import { hitMatchesIgnore, normalizeWordKey, patternIgnoresSurface } from '../core/ignore-store.js'
 import { effectiveOpaqueTags, escapeLiteral, regexOf } from '../lists/lists.js'
-import { pieces } from '../core/text.js'
+import { pieces, segmentWords } from '../core/text.js'
 import { entryLemmas } from '../scorch/pos.js'
+import { englishTop3000 } from '../../3rdparty/english-top-3000-frequency.mjs'
 import { collectOccurrences } from './tic-skeleton.js'
 
 const WINDOW = 10
@@ -20,6 +21,58 @@ const MIN_UNIGRAM_REPLIES = 6
 
 const WHITESPACE_ONLY = /^\s+$/u
 const WHITESPACE_RUN = /\s+/gu
+const TRAILING_PERIOD = /\.$/u
+const KEY_TYPE = /^[A-Z]:/u
+const COMMON_WORDS = new Set(
+  englishTop3000.map((word) => normalizeWordKey(word).replace(TRAILING_PERIOD, '')),
+)
+
+/**
+ * A single-word candidate whose normalized lemma appears in the bundled frequency list.
+ * The filter runs before pruning so a phrase that contains a common word still survives.
+ * @param {Occurrence} occurrence
+ * @returns {boolean}
+ */
+function isCommonSingleWord(occurrence) {
+  if (occurrence.length !== 1) return false
+  const [token] = occurrence.key.split(' ')
+  if (!token) return false
+  return COMMON_WORDS.has(normalizeWordKey(token.replace(KEY_TYPE, '')))
+}
+
+/**
+ * Lexicographic order for normalized keys.
+ * @param {string} a
+ * @param {string} b
+ * @returns {number}
+ */
+function keyOrder(a, b) {
+  if (a === b) return 0
+  return a < b ? -1 : 1
+}
+
+/**
+ * Displayed word count first, then replies, recency, and normalized key.
+ * The skeleton length is a content-token count, so it cannot rank a phrase that displays stopwords.
+ * @param {TicRow[]} rows
+ * @returns {TicRow[]}
+ */
+function rankedRows(rows) {
+  return rows
+    .map((row) => ({
+      row,
+      words: segmentWords(row.phrase).length,
+      key: normalizeWordKey(row.key),
+    }))
+    .sort(
+      (a, b) =>
+        b.words - a.words ||
+        b.row.count - a.row.count ||
+        b.row.lastReply - a.row.lastReply ||
+        keyOrder(a.key, b.key),
+    )
+    .map(({ row }) => row)
+}
 
 /**
  * Join aligned pieces with `\s+` when every form had whitespace, nothing when all were tight, and `\s*` when forms disagreed.
@@ -196,8 +249,7 @@ async function rowsFrom(candidates, options) {
       example: occurrence.example,
       lastReply: occurrence.lastReply,
     }))
-  rows.sort((a, b) => b.count - a.count || b.lastReply - a.lastReply)
-  return rows
+  return rankedRows(rows)
 }
 
 /**
@@ -224,7 +276,10 @@ export async function findTics(messages, options = {}) {
     else if (occurrence.length === 2 && !occurrence.whole) minimum = MIN_BIGRAM_REPLIES
     return occurrence.replies.size >= minimum
   })
-  return rowsFrom(candidates, options)
+  return rowsFrom(
+    candidates.filter((occurrence) => !isCommonSingleWord(occurrence)),
+    options,
+  )
 }
 
 /**

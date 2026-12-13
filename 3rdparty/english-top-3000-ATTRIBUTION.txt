@@ -1,0 +1,27 @@
+English top-3,000 frequency list
+================================
+
+Source: Hermit Dave, FrequencyWords
+        https://github.com/hermitdave/FrequencyWords
+File:   content/2018/en/en_50k.txt
+        https://github.com/hermitdave/FrequencyWords/blob/072bbed282316a23651aa7068c7173aa7898cf80/content/2018/en/en_50k.txt
+Corpus: OpenSubtitles 2018
+Author: Hermit Dave
+Retrieved: 2026-12-14
+Revision: 072bbed282316a23651aa7068c7173aa7898cf80
+
+License
+-------
+
+The FrequencyWords content is licensed under Creative Commons
+Attribution-ShareAlike 4.0 International (CC BY-SA 4.0).
+License text: https://creativecommons.org/licenses/by-sa/4.0/legalcode
+Repository code is MIT licensed; this notice covers the bundled content.
+
+Changes
+-------
+
+The first 3,000 entries by frequency rank were retained. The frequency
+counts were removed, one word per line was kept in rank order, and the
+list is bundled as a read-only module so Redpen never performs a runtime
+lookup. Redpen normalizes a candidate before comparing it with this list.

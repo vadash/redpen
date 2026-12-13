@@ -328,7 +328,25 @@
   border-top: 1px solid var(--rp-border);
 }
 
+.rp-tic-scope {
+  display: block;
+  font-size: 0.78em;
+  line-height: 1.25;
+  opacity: 0.68;
+}
+
+.rp-tic-group,
+.rp-tic-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
 .rp-tic-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
   color: color-mix(in srgb, var(--SmartThemeBodyColor, rgb(221, 221, 221)) 82%, transparent);
   font-size: 0.84em;
 }
@@ -336,18 +354,62 @@
 .rp-tic-row {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 6px 7px;
+  gap: 3px;
+  padding: 5px 6px;
   border: 1px solid var(--rp-border);
   border-radius: var(--rp-radius);
   background: var(--rp-field);
-  font-size: 0.88em;
+  font-size: 0.86em;
   line-height: 1.25;
 }
 
-.rp-tic-row small {
-  font-size: 0.86em;
+.rp-tic-main {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.rp-tic-copy {
+  min-width: 0;
+}
+
+.rp-tic-phrase {
+  display: block;
+  font-size: 0.94em;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.rp-tic-meta {
+  display: block;
+  font-size: 0.9em;
+  font-variant-numeric: tabular-nums;
   opacity: 0.68;
+}
+
+.redpen-settings .rp-tic-main > .rp-tic-toggle {
+  flex: none;
+  min-height: 22px;
+  padding: 1px 6px;
+  font-size: 0.9em;
+}
+
+.rp-tic-context {
+  margin: 2px 0 0;
+  padding: 5px 6px;
+  border-radius: 6px;
+  background: var(--rp-surface-strong);
+  font-size: 0.9em;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.rp-tic-hit {
+  padding: 0 1px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--rp-accent) 24%, transparent);
+  color: inherit;
 }
 
 .rp-tic-actions {
@@ -358,6 +420,39 @@
 .rp-tic-actions .menu_button {
   flex: 1 1 0;
   min-width: 0;
+  min-height: 22px;
+  font-size: 0.9em;
+}
+
+.rp-tic-rows > .menu_button {
+  align-self: flex-start;
+  flex: none;
+  min-height: 22px;
+  padding: 2px 8px;
+  font-size: 0.8em;
+}
+
+.rp-tic-words {
+  margin-top: 1px;
+  padding-top: 4px;
+  border-top: 1px solid var(--rp-border);
+}
+
+.rp-tic-words > summary {
+  padding: 2px 0;
+  color: color-mix(in srgb, var(--SmartThemeBodyColor, rgb(221, 221, 221)) 82%, transparent);
+  font-size: 0.82em;
+  font-weight: 700;
+  line-height: 1.25;
+  cursor: pointer;
+}
+
+.rp-tic-words > summary::marker {
+  color: var(--rp-accent);
+}
+
+.rp-tic-words[open] > summary {
+  margin-bottom: 5px;
 }
 
 .rp-tic-footer {

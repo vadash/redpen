@@ -9,8 +9,10 @@ import { effectiveOpaqueTags, regexOf, splitList, tieredBuiltinWords } from '../
 import { adoptionEntry, findTics } from './tic.js'
 import { ensureTicListsOf, ticListsOf } from './ui-helpers.js'
 
-/** @typedef {{ busy: boolean, refreshTimer: ReturnType<typeof setTimeout> | undefined, refreshSeq: number }} TicUiState */
+/** @typedef {{ busy: boolean, refreshTimer: ReturnType<typeof setTimeout> | undefined, refreshSeq: number, rows: Awaited<ReturnType<typeof findTics>>, phraseShown: number, wordShown: number }} TicUiState */
 const WRAPPED_PATTERN = /^\/(.*)\/[a-z]*$/isu
+const ROW_PAGE = 5
+const SCOPE_HINT = 'Add saves to every chat. Dismiss hides only here.'
 
 /**
  * @param {RedpenDeps} deps
@@ -56,6 +58,42 @@ function setTicButtonsDisabled(disabled, deps) {
 }
 
 /**
+ * A repeated word has one normalized key token. Phrase keys join their tokens with spaces.
+ * @param {Awaited<ReturnType<typeof findTics>>[number]} row
+ * @returns {boolean}
+ */
+function isWordRow(row) {
+  return !row.key.includes(' ')
+}
+
+/**
+ * Context line with every occurrence of the displayed phrase marked.
+ * @param {Awaited<ReturnType<typeof findTics>>[number]} row
+ * @returns {HTMLParagraphElement}
+ */
+function ticContextEl(row) {
+  const context = /** @type {HTMLParagraphElement} */ (document.createElement('p'))
+  context.className = 'rp-tic-context'
+  context.hidden = true
+  const example = row.example || row.phrase
+  const lowerExample = example.toLowerCase()
+  const lowerPhrase = row.phrase.toLowerCase()
+  let at = 0
+  let hit = lowerPhrase ? lowerExample.indexOf(lowerPhrase) : -1
+  while (hit >= 0) {
+    if (hit > at) context.append(document.createTextNode(example.slice(at, hit)))
+    const mark = document.createElement('mark')
+    mark.className = 'rp-tic-hit'
+    mark.textContent = example.slice(hit, hit + row.phrase.length)
+    context.append(mark)
+    at = hit + row.phrase.length
+    hit = lowerExample.indexOf(lowerPhrase, at)
+  }
+  context.append(document.createTextNode(example.slice(at)))
+  return context
+}
+
+/**
  * @param {Awaited<ReturnType<typeof findTics>>[number]} row
  * @param {RedpenDeps} deps
  * @param {TicUiState} state
@@ -64,18 +102,67 @@ function setTicButtonsDisabled(disabled, deps) {
 function ticRowEl(row, deps, state, editIgnore) {
   const block = document.createElement('div')
   block.className = 'rp-tic-row'
-  const phrase = document.createElement('div')
-  phrase.textContent = `${row.phrase} (×${row.count} replies)`
-  const example = document.createElement('small')
-  example.textContent = row.example
+  const main = document.createElement('div')
+  main.className = 'rp-tic-main'
+  const copy = document.createElement('div')
+  copy.className = 'rp-tic-copy'
+  const phrase = document.createElement('span')
+  phrase.className = 'rp-tic-phrase'
+  phrase.textContent = row.phrase
+  const meta = document.createElement('small')
+  meta.className = 'rp-tic-meta'
+  meta.textContent = `${row.count} ${row.count === 1 ? 'reply' : 'replies'}`
+  copy.append(phrase, meta)
+  const context = ticContextEl(row)
+  const toggle = ticButton(
+    'Context',
+    () => {
+      const expanded = toggle.getAttribute('aria-expanded') === 'true'
+      toggle.setAttribute('aria-expanded', String(!expanded))
+      toggle.setAttribute('aria-label', `${expanded ? 'Show' : 'Hide'} context for ${row.phrase}`)
+      toggle.textContent = expanded ? 'Context' : 'Hide'
+      context.hidden = expanded
+    },
+    state.busy,
+  )
+  toggle.classList.add('rp-tic-toggle')
+  toggle.setAttribute('aria-expanded', 'false')
+  toggle.setAttribute('aria-label', `Show context for ${row.phrase}`)
+  main.append(copy, toggle)
+  const add = ticButton('Add', () => void addTicToList(row, deps, state, editIgnore), state.busy)
+  add.setAttribute('aria-label', `Add ${row.phrase} to the global list`)
+  const dismiss = ticButton(
+    'Dismiss',
+    () => void dismissTic(row, deps, state, editIgnore),
+    state.busy,
+  )
+  dismiss.setAttribute('aria-label', `Dismiss ${row.phrase} in this chat`)
   const actions = document.createElement('div')
   actions.className = 'rp-tic-actions'
-  actions.append(
-    ticButton('Add to list', () => void addTicToList(row, deps, state, editIgnore), state.busy),
-    ticButton('Dismiss', () => void dismissTic(row, deps, state, editIgnore), state.busy),
-  )
-  block.append(phrase, example, actions)
+  actions.append(add, dismiss)
+  block.append(main, context, actions)
   return block
+}
+
+/**
+ * Rows up to the current page, then a control that raises the page before rendering again.
+ * @param {Awaited<ReturnType<typeof findTics>>} rows
+ * @param {number} shown
+ * @param {() => void} onMore
+ * @param {RedpenDeps} deps
+ * @param {TicUiState} state
+ * @param {(key: string, gone: boolean, messageIndex?: number) => void} editIgnore
+ * @returns {HTMLDivElement}
+ */
+function pagedRowsEl(rows, shown, onMore, deps, state, editIgnore) {
+  const box = /** @type {HTMLDivElement} */ (document.createElement('div'))
+  box.className = 'rp-tic-rows'
+  for (const row of rows.slice(0, shown)) box.append(ticRowEl(row, deps, state, editIgnore))
+  if (shown < rows.length) {
+    const remaining = rows.length - shown
+    box.append(ticButton(`Show ${Math.min(ROW_PAGE, remaining)} more`, onMore, state.busy))
+  }
+  return box
 }
 
 /**
@@ -104,6 +191,7 @@ function ticFooterEl(count, deps, state, editIgnore) {
  */
 function renderTics(rows, deps, state, editIgnore) {
   if (!deps.ticsEl) return
+  state.rows = rows
   const lists = ticLists(deps)
   const stored = lists.dismissed.length + lists.adopted.length
   deps.ticsEl.textContent = ''
@@ -112,14 +200,59 @@ function renderTics(rows, deps, state, editIgnore) {
     return
   }
   deps.ticsEl.hidden = false
+  const phraseRows = rows.filter((row) => !isWordRow(row))
+  const wordRows = rows.filter(isWordRow)
   if (rows.length > 0) {
+    const scope = document.createElement('small')
+    scope.className = 'rp-tic-scope'
+    scope.textContent = SCOPE_HINT
+    deps.ticsEl.append(scope)
+  }
+  if (phraseRows.length > 0) {
+    const group = document.createElement('section')
+    group.className = 'rp-tic-group'
+    group.setAttribute('aria-label', 'Repeated phrases')
     const heading = document.createElement('div')
     heading.className = 'rp-tic-heading'
     const title = document.createElement('b')
     title.textContent = 'Repeated phrases'
     heading.append(title)
-    deps.ticsEl.append(heading)
-    for (const row of rows) deps.ticsEl.append(ticRowEl(row, deps, state, editIgnore))
+    group.append(heading)
+    group.append(
+      pagedRowsEl(
+        phraseRows,
+        state.phraseShown,
+        () => {
+          state.phraseShown += ROW_PAGE
+          renderTics(state.rows, deps, state, editIgnore)
+        },
+        deps,
+        state,
+        editIgnore,
+      ),
+    )
+    deps.ticsEl.append(group)
+  }
+  if (wordRows.length > 0) {
+    const details = document.createElement('details')
+    details.className = 'rp-tic-words'
+    const summary = document.createElement('summary')
+    summary.textContent = `Repeated words (${wordRows.length})`
+    details.append(summary)
+    details.append(
+      pagedRowsEl(
+        wordRows,
+        state.wordShown,
+        () => {
+          state.wordShown += ROW_PAGE
+          renderTics(state.rows, deps, state, editIgnore)
+        },
+        deps,
+        state,
+        editIgnore,
+      ),
+    )
+    deps.ticsEl.append(details)
   }
   if (stored > 0) deps.ticsEl.append(ticFooterEl(stored, deps, state, editIgnore))
 }
@@ -290,15 +423,19 @@ async function refreshTics(deps, state, editIgnore) {
  */
 async function ticAction(message, toastText, action, deps, state, editIgnore) {
   if (state.busy) return
+  const previous = state.rows
   state.busy = true
   setTicButtonsDisabled(true, deps)
   try {
     await action()
-    await deps.trySave()
+    if ((await deps.trySave()) === false) {
+      renderTics(previous, deps, state, editIgnore)
+      return
+    }
     await refreshTics(deps, state, editIgnore)
   } catch (error) {
     deps.reportError(error, message, toastText)
-    await refreshTics(deps, state, editIgnore)
+    renderTics(previous, deps, state, editIgnore)
   } finally {
     state.busy = false
     setTicButtonsDisabled(false, deps)
@@ -381,7 +518,14 @@ async function clearTics(deps, state, editIgnore) {
  * @param {(key: string, gone: boolean, messageIndex?: number) => void} editIgnore
  */
 function createTicUi(deps, editIgnore) {
-  const state = { busy: false, refreshTimer: undefined, refreshSeq: 0 }
+  const state = {
+    busy: false,
+    refreshTimer: undefined,
+    refreshSeq: 0,
+    rows: [],
+    phraseShown: ROW_PAGE,
+    wordShown: ROW_PAGE,
+  }
   return {
     addIgnoreFromInput: () => addIgnoreFromInput(deps, state, editIgnore),
     refreshTics: () => refreshTics(deps, state, editIgnore),
