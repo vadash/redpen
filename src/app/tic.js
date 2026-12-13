@@ -2,8 +2,10 @@
 
 /** @typedef {import('../core/types.js').ChatMessage} ChatMessage */
 /** @typedef {import('./tic-skeleton.js').Occurrence} Occurrence */
+/** @typedef {import('./tic-skeleton.js').ContextReply} ContextReply */
+/** @typedef {import('./tic-skeleton.js').ContextSentence} ContextSentence */
 /** @typedef {{ opaqueTags?: string | string[], useDefaultOpaqueTags?: boolean, customOpaqueTags?: string | string[], dismissed?: Iterable<string>, adopted?: Iterable<string>, listed?: Iterable<string>, ignoredKeys?: Iterable<string> }} TicOptions */
-/** @typedef {{ key: string, phrase: string, surfaceForms: string[], count: number, example: string, lastReply: number }} TicRow */
+/** @typedef {{ key: string, phrase: string, surfaceForms: string[], count: number, context: ContextReply[], lastReply: number }} TicRow */
 /** @typedef {{ listedPatterns: RegExp[], plainPattern: RegExp | null, listedLemmas: Set<string> }} ListedMatchers */
 
 import { eligible } from './history.js'
@@ -191,6 +193,17 @@ function listedMatchers(listed) {
 }
 
 /**
+ * Context groups in chat order, oldest first.
+ * @param {Map<number, ContextSentence[]>} contexts
+ * @returns {ContextReply[]}
+ */
+function contextReplies(contexts) {
+  return [...contexts]
+    .sort(([a], [b]) => a - b)
+    .map(([messageIndex, sentences]) => ({ messageIndex, sentences }))
+}
+
+/**
  * Drop suppressed candidates, then prune only when a surviving longer candidate covers every reply and contains the key as a contiguous slice.
  * A shorter unrelated habit on the same replies survives. A dismissed, adopted, or listed longer gram suppresses nothing.
  * @param {Occurrence[]} candidates
@@ -246,7 +259,7 @@ async function rowsFrom(candidates, options) {
       phrase: occurrence.phrase,
       surfaceForms: [...occurrence.surfaceForms],
       count: occurrence.replies.size,
-      example: occurrence.example,
+      context: contextReplies(occurrence.contexts),
       lastReply: occurrence.lastReply,
     }))
   return rankedRows(rows)

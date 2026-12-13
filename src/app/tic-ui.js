@@ -67,29 +67,65 @@ function isWordRow(row) {
 }
 
 /**
- * Context line with every occurrence of the displayed phrase marked.
- * @param {Awaited<ReturnType<typeof findTics>>[number]} row
- * @returns {HTMLParagraphElement}
+ * Merge detector spans that overlap so each character carries one mark.
+ * @param {ReadonlyArray<{ start: number, end: number }>} matches
+ * @returns {{ start: number, end: number }[]}
  */
-function ticContextEl(row) {
-  const context = /** @type {HTMLParagraphElement} */ (document.createElement('p'))
-  context.className = 'rp-tic-context'
-  context.hidden = true
-  const example = row.example || row.phrase
-  const lowerExample = example.toLowerCase()
-  const lowerPhrase = row.phrase.toLowerCase()
+function mergedSpans(matches) {
+  const sorted = [...matches].sort((a, b) => a.start - b.start || a.end - b.end)
+  /** @type {{ start: number, end: number }[]} */
+  const merged = []
+  for (const match of sorted) {
+    const last = merged.at(-1)
+    if (last && match.start <= last.end) last.end = Math.max(last.end, match.end)
+    else merged.push({ start: match.start, end: match.end })
+  }
+  return merged
+}
+
+/**
+ * Append one sentence with every detector span wrapped in a mark.
+ * @param {HTMLElement} parent
+ * @param {string} text
+ * @param {ReadonlyArray<{ start: number, end: number }>} matches
+ */
+function appendMarked(parent, text, matches) {
   let at = 0
-  let hit = lowerPhrase ? lowerExample.indexOf(lowerPhrase) : -1
-  while (hit >= 0) {
-    if (hit > at) context.append(document.createTextNode(example.slice(at, hit)))
+  for (const match of mergedSpans(matches)) {
+    if (match.start > at) parent.append(document.createTextNode(text.slice(at, match.start)))
     const mark = document.createElement('mark')
     mark.className = 'rp-tic-hit'
-    mark.textContent = example.slice(hit, hit + row.phrase.length)
-    context.append(mark)
-    at = hit + row.phrase.length
-    hit = lowerExample.indexOf(lowerPhrase, at)
+    mark.textContent = text.slice(match.start, match.end)
+    parent.append(mark)
+    at = match.end
   }
-  context.append(document.createTextNode(example.slice(at)))
+  if (at < text.length) parent.append(document.createTextNode(text.slice(at)))
+}
+
+/**
+ * Context grouped by reply, oldest first, with every matching sentence in full and every detector span marked.
+ * @param {Awaited<ReturnType<typeof findTics>>[number]} row
+ * @returns {HTMLDivElement}
+ */
+function ticContextEl(row) {
+  const context = /** @type {HTMLDivElement} */ (document.createElement('div'))
+  context.className = 'rp-tic-context'
+  context.hidden = true
+  for (const reply of row.context) {
+    const group = document.createElement('div')
+    group.className = 'rp-tic-context-reply'
+    const label = document.createElement('small')
+    label.className = 'rp-tic-context-label'
+    label.textContent = `Message ${reply.messageIndex + 1}`
+    group.append(label)
+    for (const sentence of reply.sentences) {
+      const line = document.createElement('p')
+      line.className = 'rp-tic-context-sentence'
+      appendMarked(line, sentence.text, sentence.matches)
+      group.append(line)
+    }
+    context.append(group)
+  }
   return context
 }
 

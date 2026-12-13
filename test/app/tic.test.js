@@ -6,16 +6,43 @@ import { splitList } from '../../src/lists/lists.js'
 const KEY = 'N:knuckle V:turn white'
 
 const surfaces = ['knuckles turned white', 'knuckles turn white', 'knuckles turning white']
+const workedContext = [
+  {
+    messageIndex: 1,
+    sentences: [{ text: 'Her knuckles turned white today.', matches: [{ start: 4, end: 25 }] }],
+  },
+  {
+    messageIndex: 2,
+    sentences: [{ text: 'His knuckles turn white.', matches: [{ start: 4, end: 23 }] }],
+  },
+  {
+    messageIndex: 3,
+    sentences: [{ text: 'Her knuckles turning white.', matches: [{ start: 4, end: 26 }] }],
+  },
+]
+
 /**
- * @param {Partial<{ key: string, phrase: string, surfaceForms: string[], count: number, example: string, lastReply: number }>} [patch]
- * @returns {{ key: string, phrase: string, surfaceForms: string[], count: number, example: string, lastReply: number }}
+ * @param {number} messageIndex
+ * @param {string} text
+ * @param {number} start
+ * @param {number} end
+ * @returns {{ messageIndex: number, sentences: Array<{ text: string, matches: Array<{ start: number, end: number }> }> }}
+ */
+const sentenceContext = (messageIndex, text, start, end) => ({
+  messageIndex,
+  sentences: [{ text, matches: [{ start, end }] }],
+})
+
+/**
+ * @param {Partial<{ key: string, phrase: string, surfaceForms: string[], count: number, context: Array<{ messageIndex: number, sentences: Array<{ text: string, matches: Array<{ start: number, end: number }> }> }>, lastReply: number }>} [patch]
+ * @returns {{ key: string, phrase: string, surfaceForms: string[], count: number, context: Array<{ messageIndex: number, sentences: Array<{ text: string, matches: Array<{ start: number, end: number }> }> }>, lastReply: number }}
  */
 const row = (patch = {}) => ({
   key: KEY,
   phrase: 'knuckles turning white',
   surfaceForms: surfaces,
   count: 3,
-  example: 'Her knuckles turning white.',
+  context: workedContext,
   lastReply: 3,
   ...patch,
 })
@@ -36,6 +63,92 @@ function workedMessages() {
 test('fires once for the same phrase across three replies with different verb forms', async () => {
   const rows = await findTics(workedMessages())
   assert.deepEqual(rows, [row({})])
+})
+
+test('context lists every matching sentence once per reply in chat order', async () => {
+  const messages = [
+    { mes: 'Hello.' },
+    { mes: 'Her knuckles turned white today. Rain fell. His knuckles turn white.' },
+    { mes: 'Her knuckles turning white.' },
+    {
+      mes: 'Her knuckles turned white and his knuckles turn white. Then her knuckles turning white.',
+    },
+  ]
+  const rows = await findTics(messages)
+  assert.equal(rows.length, 1)
+  assert.equal(rows[0].count, 3)
+  assert.deepEqual(rows[0].context, [
+    {
+      messageIndex: 1,
+      sentences: [
+        { text: 'Her knuckles turned white today.', matches: [{ start: 4, end: 25 }] },
+        { text: 'His knuckles turn white.', matches: [{ start: 4, end: 23 }] },
+      ],
+    },
+    {
+      messageIndex: 2,
+      sentences: [{ text: 'Her knuckles turning white.', matches: [{ start: 4, end: 26 }] }],
+    },
+    {
+      messageIndex: 3,
+      sentences: [
+        {
+          text: 'Her knuckles turned white and his knuckles turn white.',
+          matches: [
+            { start: 4, end: 25 },
+            { start: 34, end: 53 },
+          ],
+        },
+        { text: 'Then her knuckles turning white.', matches: [{ start: 9, end: 31 }] },
+      ],
+    },
+  ])
+})
+
+test('context keeps long sentences whole and preserves literal ellipses', async () => {
+  const sentence =
+    'She waited while the wind moved through the old house and the lantern burned low and the clock kept its slow measure, and her knuckles turned white... then the door opened and the room went still.'
+  const messages = [{ mes: 'Hello.' }]
+  for (let at = 0; at < 3; at++) messages.push({ mes: sentence })
+  const rows = await findTics(messages)
+  const found = rows.find((candidate) => candidate.key.includes('V:turn white'))
+  assert.ok(found, JSON.stringify(rows))
+  assert.deepEqual(
+    found.context.map((reply) => reply.sentences.map((part) => part.text)),
+    [0, 1, 2].map(() => [sentence]),
+  )
+  for (const reply of found.context)
+    for (const part of reply.sentences) {
+      assert.equal(part.text, sentence)
+      assert.ok(part.text.endsWith('the room went still.'), 'the sentence keeps its tail')
+      assert.ok(part.text.includes('...'), 'a literal ellipsis from the source survives')
+      const marked = part.matches.map(({ start, end }) => part.text.slice(start, end))
+      assert.ok(marked.length > 0)
+      for (const text of marked) assert.ok(text.includes('knuckles turned white'))
+    }
+})
+
+test('context fragments stop at opaque guards without leaking hidden text', async () => {
+  const messages = [
+    { mes: 'Hello.' },
+    { mes: 'Alpha <hud>secret trigger words</hud> bravo runs quickly today.' },
+    { mes: 'Alpha <hud>secret trigger words</hud> bravo runs quickly today.' },
+    { mes: 'Alpha <hud>secret trigger words</hud> bravo runs quickly today.' },
+  ]
+  const rows = await findTics(messages, { opaqueTags: 'hud' })
+  assert.deepEqual(rows, [
+    {
+      key: 'N:bravo V:run quickly today',
+      phrase: 'bravo runs quickly today',
+      surfaceForms: ['bravo runs quickly today'],
+      count: 3,
+      context: [1, 2, 3].map((messageIndex) => ({
+        messageIndex,
+        sentences: [{ text: 'bravo runs quickly today.', matches: [{ start: 0, end: 24 }] }],
+      })),
+      lastReply: 3,
+    },
+  ])
 })
 
 test('does not fire below the three-reply floor', async () => {
@@ -70,7 +183,18 @@ test('surfaces the last duplicate gram within the latest sentence', async () => 
   assert.equal(rows.length, 1)
   assert.equal(rows[0].key, KEY)
   assert.equal(rows[0].phrase, 'knuckles turn white')
-  assert.equal(rows[0].example, 'Her knuckles turned white and his knuckles turn white.')
+  assert.deepEqual(rows[0].context.at(-1), {
+    messageIndex: 3,
+    sentences: [
+      {
+        text: 'Her knuckles turned white and his knuckles turn white.',
+        matches: [
+          { start: 4, end: 25 },
+          { start: 34, end: 53 },
+        ],
+      },
+    ],
+  })
 })
 
 test('does not fire when only two of three occurrences fall in the last ten replies', async () => {
@@ -120,7 +244,10 @@ test('fires for a whole two-token sentence repeated across three replies', async
       key: 'V:note today',
       phrase: 'Noted today',
       surfaceForms: ['Noted today'],
-      example: 'Noted today.',
+      context: [1, 2, 3].map((messageIndex) => ({
+        messageIndex,
+        sentences: [{ text: 'Noted today.', matches: [{ start: 0, end: 11 }] }],
+      })),
     }),
   ])
 })
@@ -142,19 +269,30 @@ test('an embedded two-word phrase needs four replies, a whole-sentence one needs
 })
 
 test('drops a proper noun without breaking the phrase that follows it', async () => {
-  /** @type {[string[], string][]} */
+  /** @type {string[][]} */
   const cases = [
-    [["Maria's", "Maria's", "Maria's"], "Maria's knuckles turning white."],
-    [["Zorblax's", "Zorblax's", "Gandalf's"], "Gandalf's knuckles turning white."],
+    ["Maria's", "Maria's", "Maria's"],
+    ["Zorblax's", "Zorblax's", "Gandalf's"],
   ]
-  for (const [names, example] of cases) {
-    const messages = [
-      { mes: 'Hello.' },
-      { mes: `${names[0]} knuckles turned white today.` },
-      { mes: `${names[1]} knuckles turn white.` },
-      { mes: `${names[2]} knuckles turning white.` },
-    ]
-    assert.deepEqual(await findTics(messages), [row({ example })], example)
+  const tails = ['turned white today', 'turn white', 'turning white']
+  for (const names of cases) {
+    const texts = names.map((name, at) => `${name} knuckles ${tails[at]}.`)
+    const messages = [{ mes: 'Hello.' }, ...texts.map((mes) => ({ mes }))]
+    const context = texts.map((text, at) => ({
+      messageIndex: at + 1,
+      sentences: [
+        {
+          text,
+          matches: [
+            {
+              start: names[at].length + 1,
+              end: names[at].length + 1 + surfaces[at].length,
+            },
+          ],
+        },
+      ],
+    }))
+    assert.deepEqual(await findTics(messages), [row({ context })], texts[2])
   }
 })
 
@@ -236,7 +374,7 @@ test('a listed phrase never suppresses its first word by lemma alone', async () 
   assert.deepEqual(await findTics(messages, { listed: ['knuckles tapped'] }), [row({})])
 })
 
-test('phrase and example come from masked text, without tag fragments', async () => {
+test('phrase and context come from masked text, without tag fragments', async () => {
   const messages = [
     { mes: 'Hello.' },
     { mes: 'Her <em>cold</em> eyes widened slowly.' },
@@ -246,7 +384,12 @@ test('phrase and example come from masked text, without tag fragments', async ()
   const rows = await findTics(messages)
   assert.equal(rows.length, 1)
   assert.equal(rows[0].phrase, 'cold eyes widened slowly')
-  assert.equal(rows[0].example, 'Her cold eyes widened slowly.')
+  assert.deepEqual(
+    rows[0].context,
+    [1, 2, 3].map((messageIndex) =>
+      sentenceContext(messageIndex, 'Her cold eyes widened slowly.', 4, 28),
+    ),
+  )
 })
 
 test('tokens either side of an opaque tag never form a gram', async () => {
@@ -289,7 +432,11 @@ test('keeps only the longest gram when shorter grams share the same reply set', 
         'knuckles turn white today',
         'knuckles turning white today',
       ],
-      example: 'Her knuckles turning white today.',
+      context: [
+        sentenceContext(1, 'Her knuckles turned white today.', 4, 31),
+        sentenceContext(2, 'His knuckles turn white today.', 4, 29),
+        sentenceContext(3, 'Her knuckles turning white today.', 4, 32),
+      ],
     }),
   ])
 })
@@ -351,7 +498,11 @@ test('counts a repeated phrase inside dialogue sentences', async () => {
     row({
       phrase: 'Knuckles turning white',
       surfaceForms: ['knuckles turned white', 'knuckles turn white', 'Knuckles turning white'],
-      example: '"Knuckles turning white."',
+      context: [
+        sentenceContext(1, '"Her knuckles turned white."', 5, 26),
+        sentenceContext(2, '"His knuckles turn white."', 5, 24),
+        sentenceContext(3, '"Knuckles turning white."', 1, 23),
+      ],
     }),
   ])
 })

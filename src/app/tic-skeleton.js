@@ -6,8 +6,11 @@
 /** @typedef {{ token: string, start: number, end: number }} RetainedToken */
 /** @typedef {{ start: number, end: number, tokens: RetainedToken[] }} AnalyzedSentence */
 /** @typedef {{ sentences: AnalyzedSentence[], masked: string }} AnalyzedMessage */
+/** @typedef {import('../core/types.js').Span} Span */
 /** @typedef {{ key: string, length: number, start: number, end: number, whole: boolean }} Gram */
-/** @typedef {{ key: string, length: number, replies: Set<number>, phrase: string, surfaceForms: Set<string>, example: string, lastReply: number, whole: boolean }} Occurrence */
+/** @typedef {{ text: string, matches: Span[] }} ContextSentence */
+/** @typedef {{ messageIndex: number, sentences: ContextSentence[] }} ContextReply */
+/** @typedef {{ key: string, length: number, replies: Set<number>, phrase: string, surfaceForms: Set<string>, contexts: Map<number, ContextSentence[]>, lastReply: number, whole: boolean }} Occurrence */
 
 import { LANES, parseMarkup } from '../core/markup.js'
 import { isStopWord, segmentWords, sentences } from '../core/text.js'
@@ -19,6 +22,7 @@ const CAPITAL_START = /^\p{Lu}/u
 const HAS_LOWER = /\p{Ll}/u
 
 const WHITESPACE_RUN = /\s+/gu
+const WHITESPACE_CHAR = /\s/u
 
 const TIC_CACHE_LIMIT = 256
 /** @type {Map<string, Promise<AnalyzedMessage>>} */
@@ -268,8 +272,128 @@ function squash(value) {
 }
 
 /**
+ * Collapse whitespace in one sentence fragment and remap detector spans onto the displayed text.
+ * Detector spans start and end on word pieces, so every boundary lands on a non-space character.
+ * @param {string} raw
+ * @param {Span[]} spans
+ * @returns {ContextSentence}
+ */
+function contextSentence(raw, spans) {
+  /** @type {Set<number>} */
+  const wanted = new Set()
+  for (const span of spans) {
+    wanted.add(span.start)
+    wanted.add(span.end)
+  }
+  /** @type {Map<number, number>} */
+  const boundaries = new Map()
+  let text = ''
+  let gap = false
+  for (let at = 0; at < raw.length; at++) {
+    if (WHITESPACE_CHAR.test(raw[at])) {
+      if (text) gap = true
+      continue
+    }
+    if (gap) {
+      text += ' '
+      gap = false
+    }
+    if (wanted.has(at)) boundaries.set(at, text.length)
+    text += raw[at]
+    if (wanted.has(at + 1)) boundaries.set(at + 1, text.length)
+  }
+  return {
+    text,
+    matches: spans.map(({ start, end }) => ({
+      start: boundaries.get(start) ?? 0,
+      end: boundaries.get(end) ?? text.length,
+    })),
+  }
+}
+
+/**
+ * Grams of one sentence grouped by key, so every repeated match shares one context entry.
+ * @param {AnalyzedSentence} sentence
+ * @returns {Map<string, Gram[]>}
+ */
+function gramsByKey(sentence) {
+  /** @type {Map<string, Gram[]>} */
+  const byKey = new Map()
+  for (const gram of gramsOf(sentence)) {
+    const grams = byKey.get(gram.key)
+    if (grams) grams.push(gram)
+    else byKey.set(gram.key, [gram])
+  }
+  return byKey
+}
+
+/**
+ * Occurrence for one key, created on its first gram.
+ * @param {Map<string, Occurrence>} found
+ * @param {string} key
+ * @param {number} length
+ * @param {number} at
+ * @returns {Occurrence}
+ */
+function occurrenceFor(found, key, length, at) {
+  const known = found.get(key)
+  if (known) return known
+  const occurrence = {
+    key,
+    length,
+    replies: new Set(),
+    phrase: '',
+    surfaceForms: new Set(),
+    contexts: new Map(),
+    lastReply: at,
+    whole: false,
+  }
+  found.set(key, occurrence)
+  return occurrence
+}
+
+/**
+ * Record whole-sentence coverage and every surface form from the grams found in one sentence.
+ * @param {Occurrence} occurrence
+ * @param {string} masked
+ * @param {Gram[]} grams
+ */
+function recordGrams(occurrence, masked, grams) {
+  for (const gram of grams) {
+    occurrence.whole ||= gram.whole
+    const phrase = squash(masked.slice(gram.start, gram.end))
+    occurrence.phrase = phrase
+    if (![...occurrence.surfaceForms].some((form) => form.toLowerCase() === phrase.toLowerCase()))
+      occurrence.surfaceForms.add(phrase)
+  }
+}
+
+/**
+ * Store one matching sentence for the reply, carrying every detector span in it.
+ * @param {Occurrence} occurrence
+ * @param {number} at
+ * @param {string} masked
+ * @param {AnalyzedSentence} sentence
+ * @param {Gram[]} grams
+ */
+function recordContext(occurrence, at, masked, sentence, grams) {
+  const raw = masked.slice(sentence.start, sentence.end)
+  const spans = grams.map((gram) => ({
+    start: gram.start - sentence.start,
+    end: gram.end - sentence.start,
+  }))
+  let contexts = occurrence.contexts.get(at)
+  if (!contexts) {
+    contexts = []
+    occurrence.contexts.set(at, contexts)
+  }
+  contexts.push(contextSentence(raw, spans))
+}
+
+/**
  * Every gram occurrence in the windowed replies, visited in chat order so the stored surface form comes from the most recent reply.
  * Surface forms differing only by capitalisation count as one variant.
+ * A context stores one entry per matching sentence per reply, with every gram span in it, so duplicates stay marked and the reply still counts once.
  * @param {ChatMessage[]} messages
  * @param {number[]} indexes
  * @param {string[]} opaqueTags
@@ -289,31 +413,12 @@ export async function collectOccurrences(messages, indexes, opaqueTags) {
     const analysis = analyses[position]
     if (!message || !analysis) return
     for (const sentence of analysis.sentences) {
-      for (const gram of gramsOf(sentence)) {
-        let occurrence = found.get(gram.key)
-        if (!occurrence) {
-          occurrence = {
-            key: gram.key,
-            length: gram.length,
-            replies: new Set(),
-            phrase: '',
-            surfaceForms: new Set(),
-            example: '',
-            lastReply: at,
-            whole: gram.whole,
-          }
-          found.set(gram.key, occurrence)
-        }
+      for (const [key, grams] of gramsByKey(sentence)) {
+        const occurrence = occurrenceFor(found, key, grams[0].length, at)
         occurrence.replies.add(at)
-        occurrence.whole ||= gram.whole
-        const phrase = squash(analysis.masked.slice(gram.start, gram.end))
-        occurrence.phrase = phrase
-        if (
-          ![...occurrence.surfaceForms].some((form) => form.toLowerCase() === phrase.toLowerCase())
-        )
-          occurrence.surfaceForms.add(phrase)
-        occurrence.example = squash(analysis.masked.slice(sentence.start, sentence.end))
         occurrence.lastReply = at
+        recordGrams(occurrence, analysis.masked, grams)
+        recordContext(occurrence, at, analysis.masked, sentence, grams)
       }
     }
   })

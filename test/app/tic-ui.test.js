@@ -384,6 +384,54 @@ test('each row expands its own highlighted context', async () => {
   })
 })
 
+test('context groups every matching sentence by reply and marks every surface variant', async () => {
+  await withFakeDocument(async () => {
+    const chat = [
+      { mes: 'Hello.' },
+      { mes: 'Her knuckles turned white today. Rain fell. His knuckles turn white.' },
+      { mes: 'Her knuckles turning white.' },
+      {
+        mes: 'Her knuckles turned white and his knuckles turn white. Then her knuckles turning white.',
+      },
+    ]
+    const env = makeTicDeps(chat)
+    const ticUi = createTicUi(env.deps, () => undefined)
+    await ticUi.refreshTics()
+    const [first] = rowEls(env.tics)
+    const [context] = byClass(first, 'rp-tic-context')
+    buttonByText(first, 'Context')?.click()
+    assert.equal(context.hidden, false)
+    const groups = byClass(context, 'rp-tic-context-reply')
+    assert.equal(groups.length, 3, 'each matching reply is its own group')
+    assert.deepEqual(
+      groups.map((group) => byClass(group, 'rp-tic-context-label')[0]?.textContent),
+      ['Message 2', 'Message 3', 'Message 4'],
+    )
+    const sentences = byClass(context, 'rp-tic-context-sentence')
+    assert.deepEqual(
+      sentences.map((sentence) => textOf(sentence)),
+      [
+        'Her knuckles turned white today.',
+        'His knuckles turn white.',
+        'Her knuckles turning white.',
+        'Her knuckles turned white and his knuckles turn white.',
+        'Then her knuckles turning white.',
+      ],
+    )
+    assert.deepEqual(
+      byTag(context, 'MARK').map((mark) => textOf(mark)),
+      [
+        'knuckles turned white',
+        'knuckles turn white',
+        'knuckles turning white',
+        'knuckles turned white',
+        'knuckles turn white',
+        'knuckles turning white',
+      ],
+    )
+  })
+})
+
 test('surviving words sit in a collapsed bottom section with the same paging', async () => {
   await withFakeDocument(async () => {
     const env = makeTicDeps(manyWordChat())
