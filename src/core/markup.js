@@ -9,6 +9,7 @@
 /** @typedef {import('./types.js').MarkupOptions} MarkupOptions */
 /** @typedef {import('./types.js').Removal} Removal */
 /** @typedef {import('./types.js').Lanes} Lanes */
+/** @typedef {{ modelMasked: string, scorchMasked: string, modelGuarded: ReadonlyArray<ReadonlyRange>, scorchGuarded: ReadonlyArray<ReadonlyRange>, tokenRanges: ReadonlyArray<ReadonlyRange>, opaqueRanges: ReadonlyArray<ReadonlyRange> }} LaneShared */
 
 import { blankRanges, mergeRanges, statusRanges, subtractRanges } from './text.js'
 import { BLOCK_TAGS, HAS_CONTENT, TECHNICAL_TAGS, dropRanges, scanMarkup } from './markup-scan.js'
@@ -50,6 +51,42 @@ const LANES = Object.freeze({
     narration: false,
   }),
 })
+/**
+ * @param {LanePolicy} policy
+ * @param {LaneShared} shared
+ * @returns {Lane}
+ */
+function buildLaneView(policy, shared) {
+  const { modelMasked, scorchMasked, modelGuarded, scorchGuarded, tokenRanges, opaqueRanges } =
+    shared
+  const baseMasked = policy.base === 'scorch' ? scorchMasked : modelMasked
+  const baseGuarded = policy.base === 'scorch' ? scorchGuarded : modelGuarded
+  const statuses = statusRanges(baseMasked)
+  const masked = blankRanges(
+    baseMasked,
+    policy.blankStatuses ? statuses : [],
+    policy.adjacentQuoteBreaks ? adjacentQuoteBreaks(baseMasked, quoteRanges(baseMasked)) : [],
+  )
+  const quotes = quoteRanges(masked, statuses)
+  const labels = policy.labels ? labelRanges(masked, opaqueRanges) : []
+  return Object.freeze({
+    masked,
+    narration: policy.narration ? blankRanges(masked, [...statuses, ...quotes]) : masked,
+    statuses: frozenRanges(statuses),
+    quotes: frozenRanges(quotes),
+    labels: frozenRanges(labels),
+    cappedRanges: frozenRanges(policy.labels ? cappedRangesFor(masked, opaqueRanges, labels) : []),
+    guarded: frozenRanges([
+      ...baseGuarded,
+      ...(policy.guardQuotes ? quotes : []),
+      ...(policy.guardStatuses ? statuses : []),
+    ]),
+    tokenRanges,
+    opaqueRanges,
+    skipRanges: frozenRanges([...tokenRanges, ...baseGuarded]),
+  })
+}
+
 /**
  * Parse markup into lane views.
  * Block and opaque tags end sentences in both masked views, break at the first byte so a scorch pattern cannot eat blanked tag bytes. Raw blocks also end sentences. The model lane never reads opaque content; the scorch lane reads it unless `scorchOpaque` is off. Technical tags stay out. Views build lazily.
@@ -101,45 +138,24 @@ function parseMarkup(text, { opaqueTags = [], scorchOpaque = false } = {}) {
     ...(scorchOpaque ? [] : opaqueRanges),
   ])
   const tokenRanges = frozenRanges([...markupRanges, ...rawRanges])
-  const opaqueFrozen = frozenRanges(opaqueRanges)
+  const shared = {
+    modelMasked,
+    scorchMasked,
+    modelGuarded,
+    scorchGuarded,
+    tokenRanges,
+    opaqueRanges: frozenRanges(opaqueRanges),
+  }
   /** @type {Map<LanePolicy, Lane>} */
   const views = new Map()
   /**
    * @param {LanePolicy} policy
    * @returns {Lane}
    */
-  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: one lane build over the shared masked and guarded views; splitting it scatters the view-freeze state
   const lane = (policy) => {
     let view = views.get(policy)
     if (view) return view
-    const baseMasked = policy.base === 'scorch' ? scorchMasked : modelMasked
-    const baseGuarded = policy.base === 'scorch' ? scorchGuarded : modelGuarded
-    const statuses = statusRanges(baseMasked)
-    const masked = blankRanges(
-      baseMasked,
-      policy.blankStatuses ? statuses : [],
-      policy.adjacentQuoteBreaks ? adjacentQuoteBreaks(baseMasked, quoteRanges(baseMasked)) : [],
-    )
-    const quotes = quoteRanges(masked, statuses)
-    const labels = policy.labels ? labelRanges(masked, opaqueRanges) : []
-    view = Object.freeze({
-      masked,
-      narration: policy.narration ? blankRanges(masked, [...statuses, ...quotes]) : masked,
-      statuses: frozenRanges(statuses),
-      quotes: frozenRanges(quotes),
-      labels: frozenRanges(labels),
-      cappedRanges: frozenRanges(
-        policy.labels ? cappedRangesFor(masked, opaqueRanges, labels) : [],
-      ),
-      guarded: frozenRanges([
-        ...baseGuarded,
-        ...(policy.guardQuotes ? quotes : []),
-        ...(policy.guardStatuses ? statuses : []),
-      ]),
-      tokenRanges,
-      opaqueRanges: opaqueFrozen,
-      skipRanges: frozenRanges([...tokenRanges, ...baseGuarded]),
-    })
+    view = buildLaneView(policy, shared)
     views.set(policy, view)
     return view
   }

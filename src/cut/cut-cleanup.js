@@ -333,16 +333,40 @@ function clean(text, opaqueTags = [], scorchOpaque = false, cutPoints = []) {
 }
 
 /**
- * Remove emphasis markers a cut orphaned at a clause or sentence boundary. Paired markers survive, and single `*` runs stay out so list bullets survive; only boundary-adjacent orphans inside seam windows go.
- * @param {string} text
- * @param {string | string[]} [opaqueTags]
- * @param {number[]} [cutPoints]
- * @returns {string}
+ * @param {string} masked
+ * @param {number} at
+ * @param {number} end
+ * @returns {MarkerRun | null}
  */
-// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: one marker scan; splitting it scatters the pairing state
-function stripOrphanEmphasis(text, opaqueTags = [], cutPoints = []) {
-  if (cutPoints.length === 0) return text
-  const masked = blankRanges(text, parseMarkup(text, { opaqueTags }).lane(LANES.model).tokenRanges)
+function markerRun(masked, at, end) {
+  const marker = masked[at]
+  const prev = masked[at - 1] ?? ''
+  const next = masked[end] ?? ''
+  let before = ''
+  for (let back = at - 1; back >= 0; back--) {
+    if (!ANY_WHITESPACE.test(masked[back])) {
+      before = masked[back]
+      break
+    }
+  }
+  const canOpen = next !== '' && !ANY_WHITESPACE.test(next) && (prev === '' || OPEN_PREV.test(prev))
+  const canClose =
+    (prev !== '' && !ANY_WHITESPACE.test(prev) && (next === '' || CLOSE_NEXT.test(next))) ||
+    (ANY_WHITESPACE.test(prev) &&
+      SENTENCE_PUNCT.test(before) &&
+      (next === '' || ANY_WHITESPACE.test(next)))
+  const stray =
+    (marker === '_' || end - at >= 2) &&
+    (before === '' || CLAUSE_PUNCT.test(before)) &&
+    (next === '' || ANY_WHITESPACE.test(next))
+  return canOpen || canClose || stray ? { start: at, end, marker, canOpen, canClose, before } : null
+}
+
+/**
+ * @param {string} masked
+ * @returns {MarkerRun[]}
+ */
+function collectMarkerRuns(masked) {
   /** @type {MarkerRun[]} */
   const runs = []
   for (let at = 0; at < masked.length; at++) {
@@ -351,29 +375,17 @@ function stripOrphanEmphasis(text, opaqueTags = [], cutPoints = []) {
     if (at > 0 && masked[at - 1] === marker) continue
     let end = at + 1
     while (masked[end] === marker) end++
-    const prev = at > 0 ? masked[at - 1] : ''
-    const next = end < masked.length ? masked[end] : ''
-    let before = ''
-    for (let back = at - 1; back >= 0; back--) {
-      if (!ANY_WHITESPACE.test(masked[back])) {
-        before = masked[back]
-        break
-      }
-    }
-    const canOpen =
-      next !== '' && !ANY_WHITESPACE.test(next) && (prev === '' || OPEN_PREV.test(prev))
-    const canClose =
-      (prev !== '' && !ANY_WHITESPACE.test(prev) && (next === '' || CLOSE_NEXT.test(next))) ||
-      (ANY_WHITESPACE.test(prev) &&
-        SENTENCE_PUNCT.test(before) &&
-        (next === '' || ANY_WHITESPACE.test(next)))
-    const stray =
-      (marker === '_' || end - at >= 2) &&
-      (before === '' || CLAUSE_PUNCT.test(before)) &&
-      (next === '' || ANY_WHITESPACE.test(next))
-    if (canOpen || canClose || stray)
-      runs.push({ start: at, end, marker, canOpen, canClose, before })
+    const run = markerRun(masked, at, end)
+    if (run) runs.push(run)
   }
+  return runs
+}
+
+/**
+ * @param {MarkerRun[]} runs
+ * @returns {MarkerRun[]}
+ */
+function orphanRuns(runs) {
   /** @type {Map<string, MarkerRun[]>} */
   const open = new Map()
   /** @type {MarkerRun[]} */
@@ -386,12 +398,26 @@ function stripOrphanEmphasis(text, opaqueTags = [], cutPoints = []) {
     open.set(run.marker, stack)
   }
   for (const stack of open.values()) orphans.push(...stack)
-  // True when the run starts a clause.
-  const boundary = (run) => run.before === '' || CLAUSE_PUNCT.test(run.before)
+  return orphans
+}
+
+/**
+ * Remove emphasis markers a cut orphaned at a clause or sentence boundary. Paired markers survive, and single `*` runs stay out so list bullets survive; only boundary-adjacent orphans inside seam windows go.
+ * @param {string} text
+ * @param {string | string[]} [opaqueTags]
+ * @param {number[]} [cutPoints]
+ * @returns {string}
+ */
+function stripOrphanEmphasis(text, opaqueTags = [], cutPoints = []) {
+  if (cutPoints.length === 0) return text
+  const masked = blankRanges(text, parseMarkup(text, { opaqueTags }).lane(LANES.model).tokenRanges)
+  const orphans = orphanRuns(collectMarkerRuns(masked))
   const windows = mergedWindows(text, 0, text.length, cutPoints)
   // True when the offset lies in a cut window.
   const inWindow = (/** @type {number} */ at) => windows.some(([from, to]) => at >= from && at < to)
-  const drop = orphans.filter((run) => boundary(run) && inWindow(run.start))
+  const drop = orphans.filter(
+    (run) => (run.before === '' || CLAUSE_PUNCT.test(run.before)) && inWindow(run.start),
+  )
   if (drop.length === 0) return text
   /** @type {TextPart[]} */
   const parts = []

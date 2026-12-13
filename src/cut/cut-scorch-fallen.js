@@ -78,6 +78,7 @@ function fallenQuotes(sentence, context, inSentence) {
   /** @type {Match[]} */
   let outside = inSentence
   for (const [quoteStart, quoteEnd] of context.quotes) {
+    if (quoteStart <= sentence.start && quoteEnd >= sentence.end) continue
     if (quoteStart < sentence.start || quoteEnd > sentence.end) continue
     if (fallen.some(({ range: [start, end] }) => quoteStart >= start && quoteEnd <= end)) continue
     const attribution = lowercaseAfter(context.masked, quoteEnd, { spaced: true })

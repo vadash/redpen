@@ -266,6 +266,7 @@ async function repeatGateKeys(priors, settings, repeatMatchers, lookup, needed) 
 
 /**
  * Current replies and priors share detection; priors omit ignores and structural spans.
+ * Priors keep lemma candidates separate so word-span deduplication cannot hide cross-inflection repeat keys.
  * @param {import('../core/types.js').Lane} lane
  * @param {import('../core/types.js').Piece[]} found
  * @param {{ matchers: Matcher[], lookup: TierLookup, unionLemmas: ReadonlySet<string>, packs?: import('../core/types.js').StructuralPacks, ignored?: ReadonlySet<string>, prior?: boolean }} options

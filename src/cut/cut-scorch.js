@@ -50,8 +50,7 @@ function scorchDecide(sentence, context) {
   if (!removed) return null
   const fallenDecision = fallenQuoteDecision(sentence, context, inSentence)
   if (fallenDecision) {
-    const decisions = Array.isArray(fallenDecision) ? fallenDecision : [fallenDecision]
-    const ranges = decisions.flatMap((decision) => decision.ranges)
+    const ranges = fallenDecision.flatMap((decision) => decision.ranges)
     return emptiesOpaque(context, ranges) ? null : fallenDecision
   }
   const { removed: removedMatches, verdict } = clauseVerdict(sentence, context, inSentence)
