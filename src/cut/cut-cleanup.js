@@ -1,6 +1,6 @@
 // @ts-strict
 
-// The one cleanup order every cut remnant passes through, plus the slice-text scrub the remainder preview shares through `scrubFragmentText` and `parityClosingQuotes`.
+// The cleanup order every live cut remnant passes through.
 /** @typedef {import('../core/types.js').Range} Range */
 /** @typedef {import('../core/types.js').ReadonlyRange} ReadonlyRange */
 /** @typedef {import('../core/types.js').TextPart} TextPart */
@@ -46,14 +46,13 @@ function stripEmptyQuotes(value) {
 }
 
 /**
- * Smart closers always collapse, unless `smartClosers` is off for slice scrub that strips empty quotes first. A straight quote collapses only when its index, offset by `start`, is in `closingStraight`, so an opening quote keeps its separating space.
+ * Smart closers collapse. A straight quote collapses only when its source index is in `closingStraight`, so an opening quote keeps its separating space.
  * @param {string} fragment
  * @param {ReadonlySet<number>} closingStraight
  * @param {number} [start]
- * @param {boolean} [smartClosers]
  * @returns {string}
  */
-function closeQuoteSpaces(fragment, closingStraight, start = 0, smartClosers = true) {
+function closeQuoteSpaces(fragment, closingStraight, start = 0) {
   let out = ''
   let last = 0
   for (const match of fragment.matchAll(/[ \t]+"/gu)) {
@@ -63,51 +62,27 @@ function closeQuoteSpaces(fragment, closingStraight, start = 0, smartClosers = t
     last = match.index + match[0].length
   }
   out += fragment.slice(last)
-  return smartClosers ? out.replace(/[ \t]+([”’»])/gu, '$1') : out
+  return out.replace(/[ \t]+([”’»])/gu, '$1')
 }
 
 /**
- * Straight closing quotes paired over slice text alone. An odd-positioned quote is an opener and keeps its separating space.
- * @param {string} text
- * @returns {Set<number>}
- */
-function parityClosingQuotes(text) {
-  /** @type {Set<number>} */
-  const closing = new Set()
-  let inside = false
-  for (let at = 0; at < text.length; at++) {
-    if (text[at] !== '"') continue
-    if (inside) closing.add(at)
-    inside = !inside
-  }
-  return closing
-}
-
-/**
- * Slice text passes space collapse and smart-closer collapse off because empty quotes strip before smart closers collapse there. A dot before a digit is a decimal, never an orphan. Strip empty quotes again because scrubbing a quote to punctuation can empty it.
+ * A dot before a digit is a decimal, never an orphan. Strip empty quotes again because scrubbing a quote to punctuation can empty it.
  * @param {string} fragment
  * @param {ReadonlySet<number>} closingStraight
  * @param {number} [start]
- * @param {{ collapseSpaces?: boolean, smartClosersFirst?: boolean }} [options]
  * @returns {string}
  */
-function scrubFragmentText(
-  fragment,
-  closingStraight,
-  start = 0,
-  { collapseSpaces = true, smartClosersFirst = true } = {},
-) {
-  let out = stripEmptyQuotes(closeQuoteSpaces(fragment, closingStraight, start, smartClosersFirst))
-  if (!smartClosersFirst) out = out.replace(/[ \t]+([”’»])/gu, '$1')
+function scrubFragmentText(fragment, closingStraight, start = 0) {
+  let out = stripEmptyQuotes(closeQuoteSpaces(fragment, closingStraight, start))
   out = out.replace(/(^|\s)(["“«])\s*(?:[,;:]+|[—–]+|\.(?![\d.]))\s*/gu, '$1$2')
   out = stripEmptyQuotes(out)
-  if (collapseSpaces) out = out.replace(/[ \t]{2,}/gu, ' ')
+  out = out.replace(/[ \t]{2,}/gu, ' ')
   out = out
     .replace(/,(\s*,)+/gu, ',')
     .replace(/[ \t]+([,.;:!?…])/gu, '$1')
     .replace(/([,;:])\s*([.!?])/gu, '$2')
     .replace(/,([”’»"])\s*([.!?])/gu, '$1$2')
-  if (collapseSpaces) out = out.replace(/[ \t]+\n/gu, '\n')
+  out = out.replace(/[ \t]+\n/gu, '\n')
   return out
 }
 
@@ -478,4 +453,4 @@ function cleanup(text, opaqueTags, scorchOpaque, cutPoints) {
   return stripOrphanEmphasis(tidied.text, opaqueTags, tidied.cuts)
 }
 
-export { cleanup, cleanWindowEdges, parityClosingQuotes, scrubFragmentText, sealedQuote }
+export { cleanup }

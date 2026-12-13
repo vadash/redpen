@@ -23,6 +23,7 @@ const VERSION = '17.0.0'
 const PROMPT = [
   'Judge Redpen cuts. ⟦C#⟧ marks text Redpen deleted; the why-line after each reply gives its reason.',
   'For every cut decide correct (slop, or fragment left by a word cut) or wrong (good prose cut, or broken remainder).',
+  'Partial-cut previews show raw omissions before live cleanup, not the final reply.',
   'Reply ONLY with the WRONG list first — `C#: <one-line reason>` — then `ok: <count>`. Cite C# exactly; invent no cuts.',
 ]
 const KIND_ORDER = ['sentence', 'tail', 'head', 'both', 'scorch']
@@ -142,7 +143,7 @@ export function buildDebugExport(input) {
     const priorItems = input.items.slice(Math.max(0, position - 5), position)
     const priorMessages = priorItems.map((prior) => prior.messageIndex)
     const priorOriginals = priorItems.map((prior) => prior.priorText)
-    const { masked, quotes } = parseMarkup(record.original, {
+    const { masked } = parseMarkup(record.original, {
       opaqueTags,
       scorchOpaque: settings.scorchOpaque,
     }).lane(LANES.scorch)
@@ -168,7 +169,6 @@ export function buildDebugExport(input) {
       spans: /** @type {Range[]} */ ((record.spans ?? []).map(([start, end]) => [start, end])),
       priorMessages,
       priorOriginals,
-      quotes,
       hudTags,
     })
   }

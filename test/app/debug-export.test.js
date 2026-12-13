@@ -29,6 +29,7 @@ const EXPORT_VERSION = /redpen v[\d.]+/u
 const PROMPT = [
   'Judge Redpen cuts. ⟦C#⟧ marks text Redpen deleted; the why-line after each reply gives its reason.',
   'For every cut decide correct (slop, or fragment left by a word cut) or wrong (good prose cut, or broken remainder).',
+  'Partial-cut previews show raw omissions before live cleanup, not the final reply.',
   'Reply ONLY with the WRONG list first — `C#: <one-line reason>` — then `ok: <count>`. Cite C# exactly; invent no cuts.',
 ].join('\n')
 
@@ -295,7 +296,7 @@ test('remainder: tail and head model cuts show survivors; whole cuts omit it', (
       ]),
     ),
   ])
-  assert.ok(headDoc.includes('→ "Clause survived intact today."'))
+  assert.ok(headDoc.includes('→ "clause survived intact today."'))
 
   const wholeDoc = exportWith([
     item(
@@ -327,10 +328,10 @@ test('remainder: a tail cut omits a head cut on the same sentence too', () => {
     ),
   ])
   const remainderLine = doc.split('\n').find((line) => line.startsWith('→'))
-  assert.equal(remainderLine, '→ "Charlie delta"')
+  assert.equal(remainderLine, '→ "charlie delta"')
 })
 
-test('remainder: an empty model survivor names the cuts that took its kept half', () => {
+test('remainder: raw previews leave seam punctuation unchanged', () => {
   const original = 'Alpha bravo, charlie delta.'
   const doc = exportWith([
     item(
@@ -342,9 +343,8 @@ test('remainder: an empty model survivor names the cuts that took its kept half'
       ]),
     ),
   ])
-  assert.ok(doc.includes('C1 model head 0.70\n→ "" (rest cut by C2)'), doc)
-  assert.ok(doc.includes('C2 model tail 0.70\n→ "" (rest cut by C1)'), doc)
-  assert.equal(doc.includes('→ ""\n'), false)
+  assert.ok(doc.includes('C1 model head 0.70\n→ ","'), doc)
+  assert.ok(doc.includes('C2 model tail 0.70\n→ ","'), doc)
 })
 
 test('stream: seam punctuation inside merged spans rides the preceding marker', () => {

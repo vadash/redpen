@@ -54,7 +54,7 @@ test('repeat-source export finds an inflected typed lemma in the prior', () => {
   assert.ok(doc.includes('← "She invoices the visitor'), doc)
 })
 
-test('merged repetition cuts preview the surviving later sentence', async () => {
+test('cross-sentence previews stay raw while live cleanup preserves the later sentence', async () => {
   const original = 'He waits there. "NO. No no no, I was THERE when you opened the door."'
   const result = await scorch(original, { customWords: '/\\bno[.!?]?\\s+no\\s+no\\s+no\\b/iu' })
   const doc = buildDebugExport({
@@ -70,7 +70,7 @@ test('merged repetition cuts preview the surviving later sentence', async () => 
     messages: 1,
   })
   assert.equal(result.text, 'He waits there. "I was THERE when you opened the door."')
-  assert.ok(doc.includes('→ "I was THERE when you opened the door.""'), doc)
+  assert.ok(doc.includes('→ """'), doc)
 })
 
 const original = 'He nods there. She met his eyes across the room.'

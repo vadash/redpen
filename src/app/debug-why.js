@@ -3,7 +3,6 @@
 // Why lines and the export tally: one line per cut in C# order, each with its remainder preview where one survives.
 
 import { regexOf } from '../lists/lists.js'
-import { HAS_WORD } from '../core/text.js'
 import { remainderOf } from './debug-remainder.js'
 
 /** @typedef {import('../core/types.js').WhyHit} WhyHit */
@@ -158,56 +157,7 @@ function modelLine(cut) {
 }
 
 /**
- * Cuts that removed the half a model head or tail left in its sentence, so an empty survivor names them instead of reading as the model cut the whole sentence.
- * @param {PreparedReply} reply
- * @param {NumberedCut} cut
- * @returns {number[]}
- */
-function restCuttersOf(reply, cut) {
-  if (cut.kind !== 'tail' && cut.kind !== 'head') return []
-  const sentence = reply.found.find(
-    (candidate) => candidate.start < cut.span[1] && cut.span[0] < candidate.end,
-  )
-  if (!sentence) return []
-  const [keptStart, keptEnd] =
-    cut.kind === 'tail' ? [sentence.start, cut.span[0]] : [cut.span[1], sentence.end]
-  if (keptEnd <= keptStart) return []
-  return reply.numbered
-    .filter((other) => other !== cut && other.span[0] < keptEnd && keptStart < other.span[1])
-    .map((other) => other.num)
-}
-
-/**
- * Remainder preview. A model head or tail whose kept half another cut removed names those cuts, so the empty survivor does not read as this cut's own work.
- * @param {PreparedReply} reply
- * @param {NumberedCut} cut
- * @param {string} remainder
- * @returns {string}
- */
-function remainderLine(reply, cut, remainder) {
-  const rest = remainder === '' ? restCuttersOf(reply, cut) : []
-  if (rest.length === 0) return `→ "${remainder}"`
-  return `→ "" (rest cut by ${rest.map((num) => `C${num}`).join(', ')})`
-}
-
-/**
- * Whether a sentence cut starts after a quote that closed earlier in the same sentence. The survivor is the untouched dialogue before the cut, so its preview says nothing about the cut.
- * @param {PreparedReply} reply
- * @param {NumberedCut} cut
- * @returns {boolean}
- */
-function cutsAfterClosedQuote(reply, cut) {
-  const sentence = reply.found.find(
-    (candidate) => candidate.start <= cut.span[0] && cut.span[0] < candidate.end,
-  )
-  if (!sentence) return false
-  return reply.quotes.some(([, end]) => end > sentence.start && end <= cut.span[0])
-}
-
-/**
- * One why line per cut in C# order. A remainder line always follows a partial scorch or head, tail, or both model cut, even when empty.
- * An empty model survivor names the cuts that took its kept half.
- * After a whole or sentence cut it follows only for a word bearing survivor. A lone quote kept for other sentences previews nothing.
+ * One why line per cut in C# order. Partial cuts include a raw omission preview, not live cleanup output.
  * @param {PreparedReply} reply
  * @param {ReadonlyMap<string, string>} dictionary
  * @param {number} fallback
@@ -234,23 +184,9 @@ function whyLinesOf(reply, dictionary, fallback) {
       cut.kind === 'tail' ||
       cut.kind === 'head' ||
       cut.kind === 'both'
-    const wholeRemainder =
-      (cut.kind === 'scorch' && cut.why?.verdict === 'whole') || cut.kind === 'sentence'
-    if (!alwaysRemainder && !wholeRemainder) continue
-    if (cut.kind === 'sentence' && cutsAfterClosedQuote(reply, cut)) continue
-    const remainder = remainderOf(
-      reply.original,
-      reply.found,
-      reply.pieces,
-      cut.span,
-      reply.numbered,
-      reply.spans,
-      cut.kind === 'scorch',
-      reply.quotes,
-    )
-    if (remainder === null) continue
-    if (!alwaysRemainder && !HAS_WORD.test(remainder)) continue
-    lines.push(remainderLine(reply, cut, remainder))
+    if (!alwaysRemainder) continue
+    const remainder = remainderOf(reply, cut.span)
+    if (remainder !== null) lines.push(`→ "${remainder}"`)
   }
   return lines
 }

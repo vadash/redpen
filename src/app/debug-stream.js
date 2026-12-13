@@ -14,8 +14,6 @@ import { ANY_WHITESPACE } from '../cut/cut-tidy.js'
 /** @typedef {import('./debug-export-types.js').PreparedReply} PreparedReply */
 /** @typedef {import('./debug-export-types.js').StreamGroup} StreamGroup */
 
-const BR_SENTINEL = '\u0001'
-
 /**
  * @param {string} text
  * @param {string[]} opaqueTags
@@ -59,14 +57,14 @@ function tagPiecesOf(text, opaqueTags) {
 
 /**
  * Replacement text for one tag piece. In the stream an opaque edge keeps its tag name so a HUD boundary is not mistaken for narration; inline tags vanish.
- * In remainder mode a block edge is a space and a br is the sentinel, so only br newlines survive collapse.
+ * Raw previews collapse block and br boundaries to spaces.
  * @param {TagPiece} piece
  * @param {boolean} remainder
  * @returns {string}
  */
 function pieceText(piece, remainder) {
   if (piece.opaque && !remainder) return piece.close ? `‹/${piece.name}›` : `‹${piece.name}›`
-  if (piece.kind === 'br') return remainder ? BR_SENTINEL : '\n'
+  if (piece.kind === 'br') return remainder ? ' ' : '\n'
   if (piece.kind === 'block') return remainder ? ' ' : '\n\n'
   return ''
 }
@@ -329,4 +327,4 @@ function streamOf(reply) {
   return groups.map((group) => group.text).join('\n…\n')
 }
 
-export { BR_SENTINEL, overlapsSentence, sliceWalk, streamOf, tagPiecesOf }
+export { overlapsSentence, sliceWalk, streamOf, tagPiecesOf }

@@ -87,7 +87,6 @@ function continuesClause(bare) {
 const LABEL_TERMINATOR = /[.!?…]/u
 const WORD_TOKEN = /^\p{L}[\p{L}\p{N}_-]*/u
 const IDENTIFIER = /\p{N}|_(?=[\p{L}\p{N}_])/u
-const LOWERCASE_LETTER = /\p{Ll}/u
 
 /**
  * A chat handle or identifier keeps its casing, so a cut never turns `user98_ivan` into `User98_ivan`.
@@ -329,32 +328,4 @@ function capitaliseScorchHeads(text, ranges, removal, opaqueTags) {
   )
 }
 
-/**
- * With `attribution`, a word that continues the kept clause stays lowercase. Slice text has markup stripped already, so its coordinates are the slice's own.
- * @param {string} text
- * @param {{ attribution?: boolean }} [options]
- * @returns {string}
- */
-function capitaliseSliceOpening(text, { attribution = false } = {}) {
-  let at = 0
-  while (at < text.length) {
-    const char = text.at(at)
-    if (char === undefined || !' \t\n*_"“«—–….'.includes(char)) break
-    at++
-  }
-  const char = text.at(at)
-  if (char === undefined || !LOWERCASE_LETTER.test(char)) return text
-  const bare = bareWordOf(text.slice(at))
-  if (bare === null || (attribution && continuesClause(bare))) return text
-  return uppercaseAt(text, at)
-}
-
-export {
-  capitaliseAttributions,
-  capitaliseHeads,
-  capitaliseScorchHeads,
-  capitaliseSliceOpening,
-  isSentenceOpening,
-  quoteOpensSentence,
-  shiftedIndex,
-}
+export { capitaliseAttributions, capitaliseHeads, capitaliseScorchHeads, shiftedIndex }

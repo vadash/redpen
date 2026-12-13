@@ -49,7 +49,7 @@ flowchart TD
 | Pipeline result | Cut decisions in, result text plus reportable spans out. Cut ordering, removal, and offset translation stay inside `cut.js`. | `src/cut/cut.js` |
 | History record | Pre-cut `original` with result and provenance, one writer per swipe. | `src/app/history.js` |
 | Ignore store | Last-write-wins replica merge in core; lifecycle and queueing in app. | `src/core/ignore-store.js`, `src/app/ignore-lifecycle.js` |
-| Cleanup | Live cuts and the debug remainder preview use the same capitalise and cleanup primitives, so they cannot drift. | `src/cut/cut-capitalise.js`, `src/cut/cut-cleanup.js` |
+| Cleanup | Live cuts own capitalisation and seam cleanup. Debug previews show raw sentence omissions, not final cleanup output. | `src/cut/cut-capitalise.js`, `src/cut/cut-cleanup.js`, `src/app/debug-remainder.js` |
 | POS | Annotation returns pieces; predicate modules translate tags, surface, and lemma into consumer readings. Callers use predicates, not raw UPOS. | `src/scorch/pos*.js` |
 | UD | Decoder produces tokens and arcs; `ud-arcs` applies the promotion rule. The cut verdict stays in `src/cut/`. | `src/scorch/ud*.js` |
 
