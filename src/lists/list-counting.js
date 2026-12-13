@@ -5,6 +5,8 @@
 const REST = String.raw`[^.!?\n…\u0022”»]*`
 const SUBJ = '(?:she|he|they|we|i|you)'
 const NUM = String.raw`(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)`
+const COUNT_NUM = String.raw`(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|dozen|\d+)`
+const SCORE_NUM = String.raw`(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|\d+)`
 
 /** @type {string[]} */
 export const COUNTING_PLAIN_WORDS = [
@@ -61,7 +63,7 @@ export const COUNTING_PLAIN_WORDS = [
 export const COUNTING_PATTERNS = [
   String.raw`/\bstrike\s+(?:one|two|three)(?:\s+for\b|(?=\s*[".!?…\n]))${REST}/iu`,
   String.raw`/\bcount:\s*${NUM}\b${REST}/iu`,
-  String.raw`/\b(?<![,;]\s)(?<![,;]\s\s)(?<![,;])i\s+counted\b(?:\s*(?:—|:|,)?\s*(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|dozen|\d+)\b|\s+(?:every|all|them|down)\b|\s+the\s+(?:seconds|pennies|steps|beats|lies|breaths|glances|heartbeats)\b|\s*[,—:]|\s*(?=[.!?]))/iu`,
+  String.raw`/\b(?<![,;]\s)(?<![,;]\s\s)(?<![,;])i\s+counted\b(?:\s*(?:—|:|,)?\s*${COUNT_NUM}\b|\s+(?:every|all|them|down)\b|\s+the\s+(?:seconds|pennies|steps|beats|lies|breaths|glances|heartbeats)\b|\s*[,—:]|\s*(?=[.!?]))/iu`,
   String.raw`/\bthat['‘’]s\s+${NUM}\s+[\w'-]+(?:\s+[\w'-]+){0,2}\s+now\b${REST}/iu`,
   String.raw`/\bthat['‘’]s\s+${NUM}\s+[\w'-]+(?:\s+[\w'-]+){0,2}\s+in\b${REST}/iu`,
   String.raw`/\bthat['‘’]s\s+${NUM}\s+times?\b${REST}/iu`,
@@ -74,15 +76,15 @@ export const COUNTING_PATTERNS = [
   String.raw`/\bnot\s+once\s*,\s*not\s+twice\s*,\s*but\s+${NUM}\s+times?\b${REST}/iu`,
   String.raw`/\bnot\s+once\s*,\s*not\s+${NUM}\s+times?\s*,\s*${NUM}\s+times?\b${REST}/iu`,
   String.raw`/\b${NUM}\s+[\w'-]+(?:\s+[\w'-]+){0,2}\s*,?\s+and\s+(?:still\s+)?counting\b${REST}/iu`,
-  String.raw`/\b${SUBJ}\s+(?:was|were)\s+up\s+to\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|dozen|\d+)\b${REST}/iu`,
+  String.raw`/\b${SUBJ}\s+(?:was|were)\s+up\s+to\s+${COUNT_NUM}\b${REST}/iu`,
   String.raw`/\b${SUBJ}\s+had\s+hit\s+${NUM}\b${REST}/iu`,
   String.raw`/\bwe['‘’]re\s+at\s+${NUM}\b${REST}/iu`,
   String.raw`/\bwe['‘’]re\s+up\s+to\s+${NUM}\b${REST}/iu`,
   String.raw`/\b${SUBJ}\s+counted\s+off\s+${NUM}(?:\s+[\w'-]+)?\s+seconds\b${REST}/iu`,
-  String.raw`/\b${SUBJ}\s+counted\s+to\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|dozen|\d+)\s+under\s+(?:his|her|their|my|your)\s+breath\b${REST}/iu`,
-  String.raw`/\b${SUBJ}\s+had\s+counted\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|dozen|\d+)\b${REST}/iu`,
+  String.raw`/\b${SUBJ}\s+counted\s+to\s+${COUNT_NUM}\s+under\s+(?:his|her|their|my|your)\s+breath\b${REST}/iu`,
+  String.raw`/\b${SUBJ}\s+had\s+counted\s+${COUNT_NUM}\b${REST}/iu`,
   String.raw`/\b${SUBJ}\s+counted\s+every\b${REST}/iu`,
-  String.raw`/\b${SUBJ}\s+counted\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|dozen|\d+)\b${REST}/iu`,
+  String.raw`/\b${SUBJ}\s+counted\s+${COUNT_NUM}\b${REST}/iu`,
   String.raw`/\b${SUBJ}\s+(?:was|were)\s+keeping\s+(?:count|tally)\s+of\b${REST}/iu`,
   String.raw`/\b${SUBJ}\s+kept\s+(?:a\s+(?:running\s+|mental\s+|silent\s+)?)?(?:count|tally|score)\s+of\b${REST}/iu`,
   String.raw`/\b${SUBJ}\s+added\s+another\s+[\w'-]+(?:\s+[\w'-]+){0,2}\s+to\s+the\s+(?:mental\s+|running\s+|silent\s+)?tally\b${REST}/iu`,
@@ -101,7 +103,7 @@ export const COUNTING_PATTERNS = [
   String.raw`/\b${SUBJ}\s+had\s+lost\s+count\s+of\s+how\s+many\b${REST}/iu`,
   String.raw`/\b${SUBJ}\s+couldn['‘’]t\s+even\s+count\s+how\s+many\b${REST}/iu`,
   String.raw`/\bthat\s+(?:brought|pushed)\s+the\s+(?:count|tally)\s+to\s+${NUM}\b${REST}/iu`,
-  String.raw`/\bthe\s+(?:count|tally)\s+(?:stood\s+at|was)\s+(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|\d+)(?:\s+to\s+(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|\d+))?\b${REST}/iu`,
+  String.raw`/\bthe\s+(?:count|tally)\s+(?:stood\s+at|was)\s+${SCORE_NUM}(?:\s+to\s+${SCORE_NUM})?\b${REST}/iu`,
   String.raw`/\banother\s+(?:notch|mark)\s+(?:on|in)\s+the\s+(?:[\w'-]+\s+){0,2}?(?:tally|score\w*|ledger|count)\b${REST}/iu`,
   String.raw`/\bone\s+more\s+for\s+the\s+(?:(?:running|mental|silent)\s+)?(?:count|tally|score|scoreboard|ledger)\b${REST}/iu`,
   String.raw`/\bcounting\s+${NUM}\b${REST}/iu`,
@@ -123,11 +125,11 @@ export const COUNTING_PATTERNS = [
   String.raw`/\bfirst\s*:${REST}[.;]\s*second\s*:${REST}/iu`,
   String.raw`/\bone\s*:${REST}\.\s*two\s*:${REST}/iu`,
   String.raw`/\boh\s+for\s+${NUM}\b${REST}/iu`,
-  String.raw`/\b(?:me|you|she|he|they|we)\s*:\s*${NUM}\s*\.\s*(?:me|you|she|he|they|we)\s*:\s*(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\b${REST}/iu`,
-  String.raw`/\bscore\s*:\s*(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+to\s+(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\b${REST}/iu`,
+  String.raw`/\b(?:me|you|she|he|they|we)\s*:\s*${NUM}\s*\.\s*(?:me|you|she|he|they|we)\s*:\s*${SCORE_NUM}\b${REST}/iu`,
+  String.raw`/\bscore\s*:\s*${SCORE_NUM}\s+to\s+${SCORE_NUM}\b${REST}/iu`,
   String.raw`/\bthat\s+puts\s+(?:you|her|him|them|us|me)\s+(?:at|up)\s+${NUM}\b${REST}/iu`,
   String.raw`/\bminus\s+${NUM}\s+points?\s+for\b${REST}/iu`,
-  String.raw`/\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+points?\s+to\b${REST}/iu`,
+  String.raw`/\b${SCORE_NUM}\s+points?\s+to\b${REST}/iu`,
   String.raw`/\bmark\s+one\s+down\s+for\b${REST}/iu`,
   String.raw`/\bchalk\s+that\s+up\s+as\s+strike\s+${NUM}\b${REST}/iu`,
   String.raw`/\bmore\b${REST}\bthan\b${REST}\b(?:could\s+count|cared?\s+to\s+count)\b${REST}/iu`,
