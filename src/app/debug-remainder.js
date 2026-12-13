@@ -8,7 +8,12 @@ import {
   isSentenceOpening,
   quoteOpensSentence,
 } from '../cut/cut-capitalise.js'
-import { parityClosingQuotes, scrubFragmentText } from '../cut/cut-cleanup.js'
+import {
+  cleanWindowEdges,
+  parityClosingQuotes,
+  scrubFragmentText,
+  sealedQuote,
+} from '../cut/cut-cleanup.js'
 import { lowercaseAfter, trailingQuote } from '../cut/cut-text.js'
 import { ANY_WHITESPACE } from '../cut/cut-tidy.js'
 import { BR_SENTINEL, overlapsSentence, sliceWalk, WORD_CHAR } from './debug-stream.js'
@@ -23,11 +28,8 @@ const TAG_STRIP = /<\/?[A-Za-z][\w:-]*(?:\s[^>]*)?>/gu
 const SPACE_OR_TAB = /[ \t]/u
 const OPENING_RUN = /^[ \t*_"“«]*$/u
 const EMPHASIS_BOUNDARY_BEFORE = /[.!?…[,;:]/u
-const LEADING_EDGE_PUNCT = /^(?:[,;:]+|[—–]+)[ \t]*/u
-const QUOTED_COMMA_END = /[,;]+([”’»"])[ \t]*$/u
 const TRAILING_COMMAS = /[,;]+$/u
 const CLOSING_QUOTE_CHARS = new Set(['"', '”', '’', '»'])
-const SENTENCE_TERMINAL = /[.!?…—–]["”’»]?$/u
 const TERMINAL_BEFORE_QUOTE = /[.!?…]/u
 
 /**
@@ -115,7 +117,7 @@ function crossedQuoteAt(original, end, omit, quotes) {
  */
 function sealQuote(text, quote) {
   const body = text.replace(TRAILING_COMMAS, '')
-  return `${SENTENCE_TERMINAL.test(body) ? body : `${body}.`}${quote}`
+  return body + sealedQuote(body, quote)
 }
 
 /**
@@ -279,9 +281,7 @@ function sentenceSurvivor(original, cand, pieces, tagRanges, numbered, spans, qu
  * @returns {string}
  */
 function applyRemainderEdges(cleaned, original, start, end, omit, tagRanges) {
-  let out = cleaned
-  if (omit.some(([rangeStart, rangeEnd]) => rangeStart <= start && start < rangeEnd))
-    out = out.replace(LEADING_EDGE_PUNCT, '')
+  const leading = omit.some(([rangeStart, rangeEnd]) => rangeStart <= start && start < rangeEnd)
   /**
    * @param {number} at
    * @returns {boolean}
@@ -300,6 +300,7 @@ function applyRemainderEdges(cleaned, original, start, end, omit, tagRanges) {
   }
   const lastVisible = visibleBefore(end - 1)
   const lastChar = original[lastVisible] ?? ''
+  let sealQuotedComma = false
   if (lastVisible >= start && '”’»"'.includes(lastChar)) {
     const commaAt = visibleBefore(lastVisible - 1)
     const prevChar = original[commaAt] ?? ''
@@ -307,19 +308,13 @@ function applyRemainderEdges(cleaned, original, start, end, omit, tagRanges) {
       ([rangeStart, rangeEnd]) =>
         rangeStart > lastVisible || (rangeStart > commaAt && rangeEnd <= lastVisible),
     )
-    if ((prevChar === ',' || prevChar === ';') && orphaned)
-      out = out.replace(QUOTED_COMMA_END, (_whole, quote, offset) => {
-        const head = out.slice(0, offset).trimEnd()
-        return `${SENTENCE_TERMINAL.test(head) ? '' : '.'}${quote}`
-      })
+    sealQuotedComma = (prevChar === ',' || prevChar === ';') && orphaned
   }
-  if (
-    (lastChar === ',' || lastChar === ';') &&
-    omit.some(([rangeStart]) => rangeStart > lastVisible && rangeStart < end)
-  )
-    out = out.replace(TRAILING_COMMAS, '')
-  if (omit.length > 0 && original.slice(end).trim() === '') out = out.replace(TRAILING_COMMAS, '')
-  return out
+  const trailing =
+    ((lastChar === ',' || lastChar === ';') &&
+      omit.some(([rangeStart]) => rangeStart > lastVisible && rangeStart < end)) ||
+    (omit.length > 0 && original.slice(end).trim() === '')
+  return cleanWindowEdges(cleaned, { leading, trailing, sealQuotedComma })
 }
 
 export { remainderOf }

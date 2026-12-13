@@ -2,6 +2,26 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { cleanup } from '../../src/cut/cut-cleanup.js'
 
+test('window edges seal comma and semicolon debris without doubling terminal punctuation', () => {
+  for (const [opening, quote] of [
+    ['"', '"'],
+    ['“', '”'],
+    ['‘', '’'],
+    ['«', '»'],
+  ]) {
+    for (const separator of [',', ';']) {
+      for (const terminal of ['', '.', '!', '?', '…', '—', '–']) {
+        const text = `${opening}Keep walking${terminal}${separator}${quote}`
+        assert.equal(
+          cleanup(text, [], false, [text.length - 1]),
+          `${opening}Keep walking${terminal || '.'}${quote}`,
+          text,
+        )
+      }
+    }
+  }
+})
+
 test('seam scrub runs before space collapse shifts its cut offsets', () => {
   assert.equal(cleanup('A  B.\n, C', [], false, [2, 8]), 'A B.\nC')
 })

@@ -5,6 +5,26 @@ import { tagPiecesOf } from '../../src/app/debug-stream.js'
 import { LANES, parseMarkup } from '../../src/core/markup.js'
 import { sentences } from '../../src/core/text.js'
 
+test('remainder edges seal quoted comma and semicolon debris like live cleanup', () => {
+  for (const [opening, closing] of [
+    ['"', '"'],
+    ['“', '”'],
+    ['«', '»'],
+  ]) {
+    for (const separator of [',', ';']) {
+      const original = `${opening}Keep walking${separator} noted${closing}`
+      const start = original.indexOf('noted')
+      const span = /** @type {import('../../src/core/types.js').Range} */ ([start, start + 5])
+      const { masked, quotes } = parseMarkup(original, { opaqueTags: [] }).lane(LANES.scorch)
+      const { pieces } = tagPiecesOf(original, [])
+      assert.equal(
+        remainderOf(original, sentences(masked), pieces, span, [], [span], true, quotes),
+        `${opening}Keep walking.${closing}`,
+      )
+    }
+  }
+})
+
 test('remainder: a sentence ending before a closing quote keeps the quote', () => {
   const original =
     '"All of it. Fingerprint, passcode, the works, non-negotiable." Water streams off her chin.'

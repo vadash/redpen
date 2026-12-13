@@ -20,7 +20,6 @@ import {
 
 const LEADING_PUNCTUATION = /^(?:[,;:]+|[—–]+)\s*/u
 const TRAILING_COMMA_SEMICOLON = /[,;]+$/u
-const TRAILING_QUOTED_COMMA = /[,;]+([”’»"])$/u
 const SPACE_OR_MARKER = /[\s*_]/u
 const SENTENCE_START = /[\p{Lu}\d“"«'‘’.\-—–[(…]/u
 const FRAGMENT_TRAILING_QUOTED_COMMA = /[,;]+[ \t]*([”’»"])([ \t\n]*)$/u
@@ -120,6 +119,29 @@ function scrubFragmentText(
 function sealedQuote(before, quote, after = '') {
   const punctuated = TERMINAL_END.test(before.trimEnd()) || OUTSIDE_TERMINAL.test(after)
   return punctuated ? quote : `.${quote}`
+}
+
+/**
+ * Callers decide which edges a cut orphaned; live markup windows and sentence previews share the text changes.
+ * @param {string} fragment
+ * @param {{ leading?: boolean, trailing?: boolean, sealQuotedComma?: boolean }} [edges]
+ * @returns {string}
+ */
+function cleanWindowEdges(
+  fragment,
+  { leading = false, trailing = false, sealQuotedComma = false } = {},
+) {
+  let out = fragment
+  if (leading) out = out.replace(LEADING_BLANK, '').replace(LEADING_PUNCTUATION, '')
+  if (trailing) out = out.replace(TRAILING_BLANK, '')
+  if (sealQuotedComma) {
+    const quoted = FRAGMENT_TRAILING_QUOTED_COMMA.exec(out)
+    if (quoted)
+      out =
+        out.slice(0, quoted.index) + sealedQuote(out.slice(0, quoted.index), quoted[1]) + quoted[2]
+  }
+  if (trailing) out = out.replace(TRAILING_COMMA_SEMICOLON, '').replace(TRAILING_BLANK, '')
+  return out
 }
 
 /**
@@ -307,24 +329,14 @@ function clean(text, opaqueTags = [], scorchOpaque = false, cutPoints = []) {
       atCut(sealedAt(from, true), sealedAt(to, false), atOrAfter),
     )
     out = scrubFragmentText(out, closingStraight, start)
-    if (start === 0) out = out.replace(LEADING_BLANK, '').replace(LEADING_PUNCTUATION, '')
-    if (end === text.length) {
-      out = out.replace(TRAILING_BLANK, '')
-      if (orphanAtEnd)
-        out = out.replace(TRAILING_QUOTED_COMMA, (_whole, quote, offset) =>
-          sealedQuote(out.slice(0, offset), quote),
-        )
-      out = out.replace(TRAILING_COMMA_SEMICOLON, '').replace(TRAILING_BLANK, '')
-    }
-    if (end < text.length && (orphanAtEnd || nothingAfter(end)) && nextIsSentence(end)) {
-      const trailing = FRAGMENT_TRAILING_QUOTED_COMMA.exec(out)
-      if (trailing)
-        out =
-          out.slice(0, trailing.index) +
-          sealedQuote(out.slice(0, trailing.index), trailing[1]) +
-          trailing[2]
-    }
-    return out
+    return cleanWindowEdges(out, {
+      leading: start === 0,
+      trailing: end === text.length,
+      sealQuotedComma:
+        end === text.length
+          ? orphanAtEnd
+          : (orphanAtEnd || nothingAfter(end)) && nextIsSentence(end),
+    })
   }
   /**
    * Scrub only sentence windows touched by a cut; an unrelated earlier cut cannot orphan a closing comma at the reply end.
@@ -462,4 +474,4 @@ function cleanup(text, opaqueTags, scorchOpaque, cutPoints) {
   return stripOrphanEmphasis(tidied.text, opaqueTags, tidied.cuts)
 }
 
-export { cleanup, parityClosingQuotes, scrubFragmentText }
+export { cleanup, cleanWindowEdges, parityClosingQuotes, scrubFragmentText, sealedQuote }
