@@ -220,7 +220,7 @@ async function computeEntryLemmas(words) {
   return lemmas
 }
 
-const ENTRY_LEMMA_CACHE_LIMIT = 256
+const ENTRY_LEMMA_CACHE_LIMIT = 1024
 /** @type {Map<string, Promise<Set<string>>>} */
 const entryLemmaCache = new Map()
 
