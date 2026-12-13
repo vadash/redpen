@@ -99,17 +99,6 @@ test('arcRule promotes a deleted conjunct that strands the next coordinator', ()
   })
 })
 
-test('arcRule promotes a deleted participle that leaves a verbless clause', () => {
-  const tokens = [
-    { head: 0, deprel: 'root', upos: 'NOUN' },
-    { head: 1, deprel: 'acl', upos: 'VERB' },
-  ]
-  assert.deepEqual(arcRule(tokens, new Set([1])), {
-    promote: true,
-    reason: 'deleted participle of verbless clause',
-  })
-})
-
 test('arcRule keeps a deleted participle when its clause keeps a predicate', async () => {
   assert.ok(udParse)
   const text = 'The logged file sat on the desk.'
@@ -182,19 +171,6 @@ test('arcRule keeps a verb with a surviving complement after an object cut', () 
     { head: 2, deprel: 'xcomp', upos: 'ADJ' },
   ]
   assert.deepEqual(arcRule(tokens, new Set([2])), { promote: false, reason: '' })
-})
-
-test('arcRule promotes when a bare participial xcomp hangs off the deleted object', () => {
-  const tokens = [
-    { head: 2, deprel: 'nsubj' },
-    { head: 0, deprel: 'root' },
-    { head: 2, deprel: 'obj' },
-    { head: 2, deprel: 'xcomp', upos: 'VERB' },
-  ]
-  assert.deepEqual(arcRule(tokens, new Set([2])), {
-    promote: true,
-    reason: 'deleted object of kept verb',
-  })
 })
 
 test('arcRule keeps a marked xcomp after an object cut', () => {

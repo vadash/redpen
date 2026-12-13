@@ -3,12 +3,10 @@
 // Strand-guard arc rule over decoded UD tokens: a surviving clause
 // promotes when it loses the token it hangs from.
 
-const COMPLEMENTS = new Set(['obj', 'ccomp'])
+const COMPLEMENTS = new Set(['obj', 'ccomp', 'xcomp'])
 const REATTACH = new Set(['conj', 'advcl'])
 const CONJUNCTS = new Set(['conj'])
 const AUX_MARK = new Set(['aux', 'mark'])
-const NOMINAL = new Set(['NOUN', 'PROPN', 'PRON'])
-const DEGREE = new Set(['so', 'too', 'such', 'enough'])
 
 /**
  * Head index of `t` inside `[lo, hi)`, or -1 when the head is root,
@@ -136,91 +134,6 @@ function deletedCopulaReason(tokens, deleted, lo, hi, excluded) {
 }
 
 /**
- * Punctuation-bounded clause around `at` inside the slice.
- * @param {Array<{deprel: string, upos?: string, text?: string}>} tokens
- * @param {number} lo
- * @param {number} hi
- * @param {ReadonlySet<number>} excluded
- * @param {number} at
- * @returns {[number, number]}
- */
-function clauseOf(tokens, lo, hi, excluded, at) {
-  let from = at
-  while (from > lo && !excluded.has(from - 1) && !isPunct(tokens[from - 1])) from--
-  let to = at + 1
-  while (to < hi && !excluded.has(to) && !isPunct(tokens[to])) to++
-  return [from, to]
-}
-
-/**
- * Whether the clause `[from, to)` holds a kept predicate other than `skip`.
- * @param {Array<{upos?: string, deprel: string}>} tokens
- * @param {ReadonlySet<number>} deleted
- * @param {number} from
- * @param {number} to
- * @param {number} skip
- * @returns {boolean}
- */
-function hasKeptPredicate(tokens, deleted, from, to, skip) {
-  for (let k = from; k < to; k++) {
-    if (k === skip || deleted.has(k)) continue
-    const t = tokens[k]
-    if (t.upos === 'VERB' || t.upos === 'AUX' || deprelBase(t) === 'cop') return true
-  }
-  return false
-}
-
-/**
- * Whether the nearest kept word before `at` is a nominal that heads its
- * own phrase, so a following participle can stand as its predicate.
- * @param {Array<{head: number, deprel: string, upos?: string}>} tokens
- * @param {ReadonlySet<number>} deleted
- * @param {number} lo
- * @param {number} hi
- * @param {ReadonlySet<number>} excluded
- * @param {number} at
- * @returns {boolean}
- */
-function hasNominalAnchor(tokens, deleted, lo, hi, excluded, at) {
-  let anchor = at - 1
-  while (anchor >= lo && (deleted.has(anchor) || excluded.has(anchor) || isPunct(tokens[anchor])))
-    anchor--
-  const before = tokens[anchor]
-  if (!before || !NOMINAL.has(before.upos ?? '')) return false
-  return arcHeadAt(before, lo, hi, excluded) < at
-}
-
-/**
- * Reason to promote when a deleted participial verb leaves its
- * punctuation-bounded clause with no predicate (`Drop [is] noted` minus
- * `noted` leaves a bare `Drop`). A verb deleted as a nominal modifier
- * strands the clause when no kept verb, auxiliary, or copula remains
- * before the next boundary. Null otherwise.
- * @param {Array<{head: number, deprel: string, upos?: string}>} tokens
- * @param {ReadonlySet<number>} deleted
- * @param {number} lo
- * @param {number} hi
- * @param {ReadonlySet<number>} excluded
- * @returns {string | null}
- */
-function deletedParticipleReason(tokens, deleted, lo, hi, excluded) {
-  for (let i = lo; i < hi; i++) {
-    if (!deleted.has(i) || excluded.has(i)) continue
-    const t = tokens[i]
-    if (t.upos !== 'VERB') continue
-    const base = deprelBase(t)
-    if (base !== 'acl' && base !== 'amod') continue
-    const headIdx = arcHeadAt(t, lo, hi, excluded)
-    if (headIdx < 0 || deleted.has(headIdx)) continue
-    if (!hasNominalAnchor(tokens, deleted, lo, hi, excluded, i)) continue
-    const [from, to] = clauseOf(tokens, lo, hi, excluded, i)
-    if (!hasKeptPredicate(tokens, deleted, from, to, i))
-      return 'deleted participle of verbless clause'
-  }
-  return null
-}
-
-/**
  * Reason to promote when a deleted auxiliary or marker belonged to a
  * kept head (`wants to dance` minus `to` leaves `wants dance`). Null
  * when no deleted token in the slice is such a dependent.
@@ -299,40 +212,6 @@ function hasKeptChildOf(tokens, deleted, lo, hi, excluded, headIdx, bases) {
 }
 
 /**
- * Kept xcomp that still heads its own predicate. A bare participial
- * xcomp after the deleted object is a reduced clause hanging off that
- * object (`read receipt deployed`), so it does not survive the cut.
- * @param {Array<{head: number, deprel: string, upos?: string}>} tokens
- * @param {ReadonlySet<number>} deleted
- * @param {number} lo
- * @param {number} hi
- * @param {ReadonlySet<number>} excluded
- * @param {number} headIdx
- * @param {number} objIdx
- * @returns {boolean}
- */
-function hasStandingXcomp(tokens, deleted, lo, hi, excluded, headIdx, objIdx) {
-  for (let j = lo; j < hi; j++) {
-    const child = tokens[j]
-    if (deleted.has(j) || excluded.has(j)) continue
-    if (arcHeadAt(child, lo, hi, excluded) !== headIdx) continue
-    if (deprelBase(child) !== 'xcomp') continue
-    if (j <= objIdx || child.upos !== 'VERB') return true
-    const marked = tokens.some(
-      (mark, k) =>
-        k >= lo &&
-        k < hi &&
-        !deleted.has(k) &&
-        !excluded.has(k) &&
-        deprelBase(mark) === 'mark' &&
-        arcHeadAt(mark, lo, hi, excluded) === j,
-    )
-    if (marked) return true
-  }
-  return false
-}
-
-/**
  * Reason to promote when a deleted `obj` or `ccomp` leaves its kept
  * head with no surviving complement and no surviving `conj` child of
  * the deleted object. Null when no such dependent is deleted.
@@ -353,7 +232,6 @@ function deletedObjectReason(tokens, deleted, lo, hi, excluded) {
     if (headIdx < 0 || deleted.has(headIdx)) continue
     const surviving =
       hasKeptChildOf(tokens, deleted, lo, hi, excluded, headIdx, COMPLEMENTS) ||
-      hasStandingXcomp(tokens, deleted, lo, hi, excluded, headIdx, i) ||
       hasKeptChildOf(tokens, deleted, lo, hi, excluded, i, CONJUNCTS)
     if (!surviving) return 'deleted object of kept verb'
   }
@@ -408,92 +286,6 @@ function strandedCoordinatorReason(tokens, deleted, lo, hi, excluded) {
 }
 
 /**
- * Whether following heads from `from` reaches `to` without leaving the
- * slice or crossing a deleted or excluded token.
- * @param {Array<{head: number}>} tokens
- * @param {ReadonlySet<number>} deleted
- * @param {number} lo
- * @param {number} hi
- * @param {ReadonlySet<number>} excluded
- * @param {number} from
- * @param {number} to
- * @returns {boolean}
- */
-function degreeChainReaches(tokens, deleted, lo, hi, excluded, from, to) {
-  let cur = from
-  for (let steps = 0; steps <= hi - lo; steps++) {
-    if (cur === to) return true
-    if (cur !== from && (deleted.has(cur) || excluded.has(cur))) return false
-    const { head } = tokens[cur]
-    if (head === 0) return false
-    const next = head - 1
-    if (next < lo || next >= hi) return false
-    cur = next
-  }
-  return false
-}
-
-/**
- * Reason to promote when a deleted head ends a clause and a kept degree
- * result follows it (`bites her lip so hard it goes white` minus
- * `bites her lip`). The result may attach outside the clause, so the
- * strand shows only through a degree word right after the deleted run.
- * Null otherwise.
- * @param {Array<{head: number, text?: string, deprel: string, upos?: string}>} tokens
- * @param {ReadonlySet<number>} deleted
- * @param {number} lo
- * @param {number} hi
- * @param {ReadonlySet<number>} excluded
- * @returns {string | null}
- */
-function strandedDegreeReason(tokens, deleted, lo, hi, excluded) {
-  for (let d = lo; d < hi; d++) {
-    if (!degreeStartsAfterDeletion(tokens, deleted, lo, d, excluded)) continue
-    for (let i = d + 1; i < hi; i++) {
-      if (!keptPredicateRoot(tokens, deleted, lo, hi, excluded, i)) continue
-      if (!degreeChainReaches(tokens, deleted, lo, hi, excluded, d, i)) continue
-      return 'degree result stranded after deleted head'
-    }
-  }
-  return null
-}
-
-/**
- * Whether token `at` is a kept degree word whose previous token was
- * deleted, the surface join a result clause makes with its lost head.
- * @param {Array<{head: number, text?: string, deprel: string, upos?: string}>} tokens
- * @param {ReadonlySet<number>} deleted
- * @param {number} lo
- * @param {number} at
- * @param {ReadonlySet<number>} excluded
- * @returns {boolean}
- */
-function degreeStartsAfterDeletion(tokens, deleted, lo, at, excluded) {
-  const token = tokens[at]
-  if (deleted.has(at) || excluded.has(at) || isPunct(token)) return false
-  if (!DEGREE.has((token.text ?? '').toLowerCase())) return false
-  return at > lo && deleted.has(at - 1) && !isPunct(tokens[at - 1])
-}
-
-/**
- * Whether token `at` is a kept predicate with its head outside the
- * slice, so only the degree chain below it can reveal the strand.
- * @param {Array<{head: number, deprel: string, upos?: string}>} tokens
- * @param {ReadonlySet<number>} deleted
- * @param {number} lo
- * @param {number} hi
- * @param {ReadonlySet<number>} excluded
- * @param {number} at
- * @returns {boolean}
- */
-function keptPredicateRoot(tokens, deleted, lo, hi, excluded, at) {
-  const token = tokens[at]
-  if (deleted.has(at) || excluded.has(at) || isPunct(token)) return false
-  if (token.upos !== 'VERB' && token.upos !== 'AUX') return false
-  return arcHeadAt(token, lo, hi, excluded) === -1
-}
-
-/**
  * Promote a cut when a surviving clause loses the token it hangs from.
  * Only slice tokens count; a head outside the slice counts as root.
  * `excluded` tokens never judge as dependents and count as outside
@@ -514,12 +306,10 @@ function arcRule(tokens, deleted, sliceStart = 0, sliceEnd = tokens.length, excl
     keptArcReason(tokens, deleted, lo, hi, excluded) ??
     deletedSubjectReason(tokens, deleted, lo, hi, excluded) ??
     deletedCopulaReason(tokens, deleted, lo, hi, excluded) ??
-    deletedParticipleReason(tokens, deleted, lo, hi, excluded) ??
     deletedAuxMarkReason(tokens, deleted, lo, hi, excluded) ??
     strandedParticleReason(tokens, deleted, lo, hi, excluded) ??
     deletedObjectReason(tokens, deleted, lo, hi, excluded) ??
-    strandedCoordinatorReason(tokens, deleted, lo, hi, excluded) ??
-    strandedDegreeReason(tokens, deleted, lo, hi, excluded)
+    strandedCoordinatorReason(tokens, deleted, lo, hi, excluded)
   return reason ? { promote: true, reason } : { promote: false, reason: '' }
 }
 
