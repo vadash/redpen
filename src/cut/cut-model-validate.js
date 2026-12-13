@@ -374,10 +374,7 @@ function partialCandidates(body, scored, settings, keptCredit = 0) {
   const hotWords = words.filter(hot)
   const top = hotWords.length > 0 ? Math.max(...hotWords.map((piece) => piece.prob)) : 0
   const partiallyHot =
-    hotWords.length > 0 &&
-    hotWords.length < words.length &&
-    top >= settings.threshold &&
-    settings.cutTails
+    hotWords.length > 0 && hotWords.length < words.length && top >= settings.threshold
   const tails = partiallyHot ? tailCandidates(scored, keptCredit) : []
   const heads = partiallyHot ? headCandidates(scored) : []
   const headTexts = heads.map((span) => {

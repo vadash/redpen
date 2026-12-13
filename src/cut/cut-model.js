@@ -297,9 +297,7 @@ function wholeSentenceThreshold(state, settings) {
 function seedDecisions(states, settings) {
   for (const state of states) {
     const { candidates } = state
-    state.whole = settings.cutSentences
-      ? /** @type {SentenceDecision} */ ({ kind: 'sentence', score: candidates.top })
-      : null
+    state.whole = { kind: 'sentence', score: candidates.top }
     if (candidates.hotCount === 0 || candidates.top < settings.threshold) state.decision = null
     else if (candidates.hotCount === candidates.wordCount)
       state.decision =
@@ -557,8 +555,6 @@ const BUDGET_FLOOR = 75
  * @returns {Promise<ModelDecision[]>}
  */
 async function modelCuts(text, score, settings) {
-  if (!(settings.cutSentences || settings.cutTails)) return []
-
   const context = modelContext(text, settings)
   const scoreFn = await batchedScore(text, score, settings, context)
   const states = await sentenceStates(context, settings, scoreFn)

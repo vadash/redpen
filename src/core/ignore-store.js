@@ -5,7 +5,7 @@
 /** @typedef {import('./types.js').IgnoreMap} IgnoreMap */
 /** @typedef {import('./types.js').WhyHit} WhyHit */
 
-import { regexOf, TROPE_IGNORE_ALIASES } from '../lists/lists.js'
+import { regexOf } from '../lists/lists.js'
 import { LANES, parseMarkup } from './markup.js'
 import { blankRanges } from './text.js'
 
@@ -256,26 +256,9 @@ function hitMatchesIgnore(hit, keys) {
   if (hit.source === 'lemma' && hit.lemma) {
     if (keys.has(hit.lemma) || keys.has(lemmaKey(hit.lemma))) return true
     const bare = TYPED_LEMMA.exec(hit.lemma)?.[2] ?? hit.lemma
-    if (wordIgnoreOverlaps(keys, bare, 0, bare.length) || tropePhraseMatches(keys, bare))
-      return true
+    if (wordIgnoreOverlaps(keys, bare, 0, bare.length)) return true
   }
-  return (
-    wordIgnoreOverlaps(keys, hit.text, 0, hit.text.length) || tropePhraseMatches(keys, hit.text)
-  )
-}
-
-/**
- * List metadata connects surface tokens to legacy trope and phrase ignore keys.
- * @param {ReadonlySet<string>} keys
- * @param {string} text
- * @returns {boolean}
- */
-function tropePhraseMatches(keys, text) {
-  for (const token of tokenizeWords(text)) {
-    const aliases = Object.hasOwn(TROPE_IGNORE_ALIASES, token) ? TROPE_IGNORE_ALIASES[token] : []
-    if (aliases.some((key) => keys.has(key))) return true
-  }
-  return false
+  return wordIgnoreOverlaps(keys, hit.text, 0, hit.text.length)
 }
 
 /**

@@ -320,7 +320,6 @@ function effectiveOpaqueTags(settings = {}) {
 export {
   BODY_FIRST_PATTERNS,
   BODY_FIRST_PLAIN_WORDS,
-  BODY_IGNORE_ALIASES as TROPE_IGNORE_ALIASES,
   BODY_PATTERNS,
   BODY_PLAIN_WORDS,
 } from './list-body.js'

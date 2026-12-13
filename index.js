@@ -19,8 +19,7 @@ const INITIAL = Object.freeze({ enabled: true, ...DEFAULTS })
 const context = () => globalThis.SillyTavern.getContext()
 
 /**
- * Settings with sentence and tail trimming forced on.
- * A stored opt-out from the old toggles must not strand trimming off, and no drawer control can restore it, so both stay forced on.
+ * Effective host settings.
  * @returns {Settings}
  */
 function settings() {
@@ -31,8 +30,6 @@ function settings() {
     store[KEY] = current
   }
   const merged = applySettings(current, INITIAL)
-  merged.cutSentences = true
-  merged.cutTails = true
   return /** @type {Settings} */ (merged)
 }
 

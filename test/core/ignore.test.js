@@ -338,6 +338,17 @@ test('a user-typed regex ignore stops hits whose surface it matches', async () =
   )
 })
 
+test('white knuckles ignores only that phrase, not every knuckle hit', () => {
+  const keys = new Set(['word:white knuckles'])
+  assert.equal(hitMatchesIgnore({ text: 'white knuckles' }, keys), true)
+  assert.equal(hitMatchesIgnore({ text: 'her knuckles turned white' }, keys), false)
+  assert.equal(
+    hitMatchesIgnore({ text: 'knuckle', source: 'lemma', lemma: 'N:knuckle' }, keys),
+    false,
+  )
+  assert.equal(hitsIntersect([{ text: 'her knuckles turned white', source: 'regex' }], keys), false)
+})
+
 test('ignore keys match exact surface tokens and source lemmas', () => {
   const lemmaHit = { text: 'filed', source: 'lemma', lemma: 'V:file', entry: 'lemma:V:file' }
   assert.equal(hitMatchesIgnore(lemmaHit, new Set(['lemma:V:file'])), true)

@@ -384,7 +384,7 @@ test('curly apostrophes match straight list entries and the other way', async ()
 })
 
 test('whole-sentence cuts keep unbalanced emphasis delimiters', async () => {
-  const settings = { customWords: 'breath|hitches', cutSentences: false, cutTails: false }
+  const settings = { customWords: 'breath|hitches' }
   assert.equal(
     (await scorch('*Her breath hitches. He walked in and sat down.*', settings)).text,
     '*He walked in and sat down.*',

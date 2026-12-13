@@ -89,8 +89,6 @@ function settingsLineOf(settings) {
     ([, name]) => name,
   )
   if (packsOff.length > 0) parts.push(`packsOff:${packsOff.join(',')}`)
-  if (settings.cutSentences === false) parts.push('cutSentences=false')
-  if (settings.cutTails === false) parts.push('cutTails=false')
   if (settings.useDefaultWords === false) parts.push('useDefaultWords=false')
   if (settings.scorchOpaque === true) parts.push('scorchOpaque=true')
   if (settings.opaqueTags !== undefined) {

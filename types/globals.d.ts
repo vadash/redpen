@@ -61,8 +61,6 @@ interface RedpenExtensionSettings {
   enabled?: boolean
   threshold?: number
   maxCutFraction?: number
-  cutSentences?: boolean
-  cutTails?: boolean
   scorchFallback?: number
   useDefaultWords?: boolean
   customWords?: string

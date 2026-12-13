@@ -10,7 +10,7 @@
 /** @typedef {{ start: number, end: number }} Sentence */
 /** @typedef {{ start: number, end: number }} Span */
 /** @typedef {{ start: number, end: number, lead: number, trail: number }} Core */
-/** @typedef {{ enabled?: boolean, threshold: number, maxCutFraction: number, cutSentences: boolean, cutTails: boolean, scorchFallback: number, useDefaultWords: boolean, customWords: string | string[], ignoredKeys?: readonly string[], ignoreMap?: IgnoreMap, opaqueTags?: string | string[], useDefaultOpaqueTags?: boolean, customOpaqueTags?: string | string[], scorchOpaque?: boolean, packClerical?: boolean, packLegal?: boolean, packCounting?: boolean, packQuips?: boolean, packMelodrama?: boolean, packBody?: boolean, packErotica?: boolean }} Settings enabled absent counts as on; ignoredKeys and ignoreMap unset count as empty. */
+/** @typedef {{ enabled?: boolean, threshold: number, maxCutFraction: number, scorchFallback: number, useDefaultWords: boolean, customWords: string | string[], ignoredKeys?: readonly string[], ignoreMap?: IgnoreMap, opaqueTags?: string | string[], useDefaultOpaqueTags?: boolean, customOpaqueTags?: string | string[], scorchOpaque?: boolean, packClerical?: boolean, packLegal?: boolean, packCounting?: boolean, packQuips?: boolean, packMelodrama?: boolean, packBody?: boolean, packErotica?: boolean }} Settings enabled absent counts as on; ignoredKeys and ignoreMap unset count as empty. */
 /** @typedef {{ kind: 'sentence' | 'tail' | 'head' | 'both', score: number, ranges: Range[] }} ModelDecision */
 /** @typedef {'word' | 'lemma' | 'regex' | 'structural'} MatchSource */
 /** @typedef {{ gone: boolean, ts: number }} IgnoreEntry */

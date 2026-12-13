@@ -531,22 +531,6 @@
             </div>
           </div>
 
-          <div class="rp-toggle-grid">
-            <label class="checkbox_label rp-toggle-row">
-              <span class="rp-toggle-icon fa-solid fa-scissors" aria-hidden="true"></span>
-              <span class="rp-toggle-copy">
-                <span class="rp-toggle-title">Remove a sentence when most of it is slop</span>
-              </span>
-              <input type="checkbox" data-redpen="cutSentences">
-            </label>
-            <label class="checkbox_label rp-toggle-row">
-              <span class="rp-toggle-icon fa-solid fa-arrow-right" aria-hidden="true"></span>
-              <span class="rp-toggle-copy">
-                <span class="rp-toggle-title">Trim a slop tail that starts a new clause</span>
-              </span>
-              <input type="checkbox" data-redpen="cutTails">
-            </label>
-          </div>
         </section>
       </div>
 
@@ -699,7 +683,7 @@
   const q = (s) => host.querySelector(s)
   q('[data-redpen-restore]').textContent = 'Restore (52)'
   q('[data-redpen-status]').textContent = 'Loading model… 100%'
-  for (const name of ['enabled', 'cutSentences', 'cutTails', 'useDefaultWords', 'packClerical', 'packLegal', 'packCounting', 'packQuips', 'packMelodrama', 'packBody', 'packErotica', 'useDefaultOpaqueTags'])
+  for (const name of ['enabled', 'useDefaultWords', 'packClerical', 'packLegal', 'packCounting', 'packQuips', 'packMelodrama', 'packBody', 'packErotica', 'useDefaultOpaqueTags'])
     q(`[data-redpen="${name}"]`).checked = true
   q('#redpen_threshold').value = 0.9
   q('[data-redpen-value="threshold"]').textContent = '0.900'
