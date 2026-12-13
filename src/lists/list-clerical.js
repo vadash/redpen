@@ -1,5 +1,6 @@
 // @ts-strict
-// Clerical pack: ledger, filing and bookkeeping entries
+// Clerical pack: ledger, filing and bookkeeping entries.
+// Audit stays repeat-gated because narration uses it figuratively in similes.
 /** @type {string[]} */
 export const CLERICAL_PLAIN_WORDS = [
   'invoice',
@@ -7,8 +8,6 @@ export const CLERICAL_PLAIN_WORDS = [
   'account',
   'accounts',
   'accounting',
-  'audit',
-  'audits',
   'ledger',
   'ledgers',
   'filing',
@@ -272,6 +271,9 @@ export const CLERICAL_PLAIN_WORDS = [
   'structural integrity',
   'provenance',
 ]
+/** @type {string[]} */
+export const CLERICAL_REPEAT_PLAIN_WORDS = ['audit', 'audits']
+
 /** @type {string[]} */
 export const CLERICAL_PATTERNS = [
   String.raw`/\bthat\s+goes\s+in\s+my\s+ledger\b[^.!?\n…\u0022”»]*/iu`,

@@ -8,7 +8,11 @@ import {
   BODY_PATTERNS,
   BODY_PLAIN_WORDS,
 } from './list-body.js'
-import { CLERICAL_PATTERNS, CLERICAL_PLAIN_WORDS } from './list-clerical.js'
+import {
+  CLERICAL_PATTERNS,
+  CLERICAL_PLAIN_WORDS,
+  CLERICAL_REPEAT_PLAIN_WORDS,
+} from './list-clerical.js'
 import { COUNTING_PATTERNS, COUNTING_PLAIN_WORDS } from './list-counting.js'
 import {
   EROTICA_FIRST_PATTERNS,
@@ -157,7 +161,7 @@ const PACKS = [
     settingKey: 'packClerical',
     title: 'Clerical pack',
     first: [...CLERICAL_PLAIN_WORDS, ...CLERICAL_PATTERNS],
-    repeat: [],
+    repeat: [...CLERICAL_REPEAT_PLAIN_WORDS],
     structural: false,
     note: 'Note: single plain words match by lemma, except trap forms which match exactly. Field labels are ignored.',
   },
@@ -319,7 +323,11 @@ export {
   BODY_PATTERNS,
   BODY_PLAIN_WORDS,
 } from './list-body.js'
-export { CLERICAL_PATTERNS, CLERICAL_PLAIN_WORDS } from './list-clerical.js'
+export {
+  CLERICAL_PATTERNS,
+  CLERICAL_PLAIN_WORDS,
+  CLERICAL_REPEAT_PLAIN_WORDS,
+} from './list-clerical.js'
 export { COUNTING_PATTERNS, COUNTING_PLAIN_WORDS } from './list-counting.js'
 export {
   EROTICA_FIRST_PATTERNS,

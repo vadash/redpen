@@ -716,6 +716,21 @@ test('i counted only cuts the counting-off cadence, not ordinary counting', asyn
   )
 })
 
+test('a parenthetical i counted inside dialogue is ordinary speech', async () => {
+  const defaults = { useDefaultWords: true, customWords: '' }
+  const text =
+    'He waits there. "You just, that was, I counted, that was like forty seconds, sir, I was MID SENTENCE." She left.'
+  assert.equal((await scorch(text, defaults)).text, text)
+})
+
+test('audit in a simile survives first hit and cuts once it repeats', async () => {
+  const defaults = { useDefaultWords: true, customWords: '' }
+  const text =
+    "He nods there. Then she walks past him into his own living room like it's a clinic she's auditing, heels loud on the floor between the boxes, and sets something on the coffee table with a clunk."
+  assert.equal((await scorch(text, defaults)).text, text)
+  assert.equal((await scorch(text, defaults, ['She audits the room.'])).text, 'He nods there.')
+})
+
 test('a listed phrase keeps its quote instead of eating the tail', async () => {
   const original =
     '"Chat, log it, that\'s canon, we have a whole DILF in the cul de sac, this neighborhood is healed."'
