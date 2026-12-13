@@ -12,7 +12,7 @@
 
 **UD dependency arcs over CoLA or tag heuristics.** Tag-walking strand rules broke on zero-derivation noun/verb homographs. A CoLA acceptability classifier was rejected because a whole-sentence score cannot identify which kept token a deletion strands and penalizes terse RP fragments. Scorch promotes partial prose cuts via UD arcs (`kept` hanging from `deleted`, deleted subject/copula/object, stranded particle) plus kept-word floors.
 
-**Complete comma tails trim before whole fallback.** A match that consumes the rest of a comma clause takes its leading comma when the surviving prefix meets the kept-word and content-word floors. The same check applies inside dialogue before quote promotion. The fallback fraction excludes complete trims and still applies to unrelated matches in the remaining text.
+**Complete comma tails trim before whole fallback.** A match that consumes the rest of a comma clause takes its leading comma when the surviving prefix meets the kept-word and content-word floors. A match spanning later sentences leaves the kept sentence's terminal punctuation. The same check applies inside dialogue before quote promotion. The fallback fraction excludes complete trims and still applies to unrelated matches in the remaining text, but a complete leading comma clause can trim without a prefix.
 
 **Paired asides trim as a unit.** A Scorch hit inside paired em dashes or balanced parentheses removes the aside, not the surrounding actions. Pairing stops at dialogue boundaries. An unspaced em-dash aside leaves one dash when its removal would join adjacent words. Kept-word floors still apply; unpaired punctuation keeps the ordinary sentence guards.
 

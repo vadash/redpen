@@ -135,6 +135,7 @@ function extendCommaClauses(matches, sentence, context) {
 }
 
 const POST_COMMA = /,[ \t]*(?:and[ \t]+)?$/u
+const NEXT_COMMA = /^[ \t]*,/u
 
 /**
  * Whether deleting `match` strands the post-comma tail it heads.
@@ -179,7 +180,10 @@ function extendPostCommaTails(matches, sentence, context) {
     const before = context.masked.slice(sentence.start, match.start)
     if (context.masked[match.start] === ',' || !POST_COMMA.test(before)) return match
     const start = sentence.start + before.lastIndexOf(',')
-    const end = Math.max(match.end, trailingClauseEnd(context, sentence, match))
+    const end =
+      match.end > sentence.end
+        ? (piecesIn(context, match.start, sentence.end).at(-1)?.end ?? sentence.end)
+        : Math.max(match.end, trailingClauseEnd(context, sentence, match))
     const terminal =
       piecesIn(context, match.end, end).every((piece) => removedBy(piece, matches)) &&
       !belowFloors(remnant({ start: sentence.start, end: start }, context, matches))
@@ -285,18 +289,16 @@ function closingQuoteComma(sentence, context, match) {
 }
 
 /**
- * Whether a match trims a comma-led clause (starts at the comma or
- * after a closing quote following a comma) with surviving words
- * before the comma viable on their own. A first clause gutted by
- * earlier cuts is not viable. Floors and dangling still apply.
+ * Complete leading comma clauses can trim without a prefix. A comma-led
+ * tail needs a viable surviving prefix. Floors and dangling still apply.
  */
 function trimsCommaClause(sentence, context, match, inSentence) {
-  if (!isCommaLed(context, match, inSentence) && !closingQuoteComma(sentence, context, match))
-    return false
   const before = segmentsIn(context, sentence.start, match.start).filter(
     (segment) =>
       !removedBy(segment, inSentence) && !nonOpaqueLabel(context, segment.start, segment.end),
   )
+  if (!isCommaLed(context, match, inSentence) && !closingQuoteComma(sentence, context, match))
+    return before.length === 0 && NEXT_COMMA.test(context.masked.slice(match.end, sentence.end))
   return (
     before.length >= MIN_WORDS_KEPT &&
     before.filter((segment) => !isStopWord(segment.text)).length >= MIN_CONTENT_WORDS_KEPT

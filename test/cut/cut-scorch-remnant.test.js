@@ -147,6 +147,7 @@ test('terminal comma clauses trim without deleting their viable prefix', async (
       "Pookie, that's the SWEATIEST part of me.",
     ],
     ['Fingerprint, passcode, the works, non-negotiable.', 'Fingerprint, passcode, the works.'],
+    ['Put the cup on the table, okay. Okay okay.', 'Put the cup on the table.'],
     [
       'Fingerprint, passcode, the works, non-negotiable, then we leave.',
       'Fingerprint, passcode, the works, then we leave.',
@@ -172,13 +173,19 @@ test('terminal comma trimming still rejects prefixes below the kept-word floors'
 test('unioned guards read counts from a contributor that raised the guard', async () => {
   const text =
     "He nods there. \"No no no, I'll talk, I'm TALKING, don't take the hand, okay. Okay okay.\" She waits there."
-  const { cuts } = await scorch(text, {
+  const { text: out, cuts } = await scorch(text, {
     useDefaultWords: true,
     customWords: '',
     scorchFallback: 0.25,
   })
+  assert.equal(
+    out,
+    "He nods there. \"I'll talk, I'm TALKING, don't take the hand.\" She waits there.",
+  )
+  const partial = cuts.find((cut) => cut.why?.verdict === 'partial')
+  assert.deepEqual(partial?.why?.guards, ['fraction', 'comma-trim'])
   const whole = cuts.find((cut) => cut.why?.verdict === 'whole')
-  assert.deepEqual(whole?.why?.guards, ['fraction', 'below', 'comma-trim'])
+  assert.deepEqual(whole?.why?.guards, ['fraction', 'below'])
   assert.equal(whole?.why?.fraction, 1)
   assert.equal(whole?.why?.keptPieces, 0)
   assert.equal(whole?.why?.keptContent, 0)
