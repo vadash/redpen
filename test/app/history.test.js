@@ -89,7 +89,7 @@ test('processMessage cuts the active swipe and records the original in both plac
   assert.equal(record.original, worked)
   assert.equal(record.result, workedResult)
   assert.deepEqual(
-    record.cuts.map((c) => [c.kind, c.removed]),
+    [...record.cuts].sort((a, b) => a.span[0] - b.span[0]).map((c) => [c.kind, c.removed]),
     [
       ['sentence', 'Her breath hitches.'],
       ['tail', ', jaw tight'],
