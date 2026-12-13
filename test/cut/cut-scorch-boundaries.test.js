@@ -226,29 +226,40 @@ test('an indictment ending in an ellipsis keeps its attribution', async () => {
   )
 })
 
-test('scorch whole cut extends over adjacent numeric fragment', async () => {
+test('scorch leaves unmatched numeric fragments beside whole cuts', async () => {
   const defaults = { useDefaultWords: true, customWords: '' }
-  const kept = 'He nods there. She sits down.'
-  for (const trope of [
-    '"That\'s three times now. THREE. I counted."',
-    '"Three seconds. I counted, that\'s a problem."',
-  ]) {
-    assert.equal((await scorch(`He nods there. ${trope} She sits down.`, defaults)).text, kept)
-  }
+  assert.equal(
+    (
+      await scorch(
+        'He nods there. "That\'s three times now. THREE. I counted." She sits down.',
+        defaults,
+      )
+    ).text,
+    'He nods there. "THREE." She sits down.',
+  )
+  assert.equal(
+    (
+      await scorch(
+        'He nods there. "Three seconds. I counted, that\'s a problem." She sits down.',
+        defaults,
+      )
+    ).text,
+    'He nods there. "Three seconds." She sits down.',
+  )
   assert.equal(
     (await scorch('He nods there. "Logged." No. She sits down.', defaults)).text,
     'He nods there. No. She sits down.',
   )
 })
 
-test('a whole-reply quote cut keeps the last condemned sentence', async () => {
+test('unmatched numeric fragments keep a whole-reply quote nonempty', async () => {
   const result = await scorch(`"That's three times now. THREE. I counted."`, {
     customWords: 'three times now|counted',
   })
-  assert.equal(result.text, '" I counted."')
+  assert.equal(result.text, '"THREE."')
   assert.deepEqual(
     result.cuts.map((cut) => cut.removed),
-    [`That's three times now. THREE.`],
+    [`That's three times now.`, 'I counted.'],
   )
 })
 

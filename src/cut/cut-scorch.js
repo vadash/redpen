@@ -14,7 +14,7 @@
 
 import { overlapsGuarded } from './cut-text.js'
 import { extendParentheticals } from './cut-scorch-parenthetical.js'
-import { HAS_WORD, mergeRanges, subtractRanges } from '../core/text.js'
+import { mergeRanges, subtractRanges } from '../core/text.js'
 import { scorchContext } from './cut-scorch-match.js'
 import {
   extendCommaClauses,
@@ -190,220 +190,8 @@ function scorchPlanned(context) {
   return planned
 }
 
-const NUMERIC_FRAGMENT_WORDS = new Set([
-  'one',
-  'two',
-  'three',
-  'four',
-  'five',
-  'six',
-  'seven',
-  'eight',
-  'nine',
-  'ten',
-  'eleven',
-  'twelve',
-  'thirteen',
-  'fourteen',
-  'fifteen',
-  'sixteen',
-  'seventeen',
-  'eighteen',
-  'nineteen',
-  'twenty',
-  'thirty',
-  'forty',
-  'fifty',
-  'sixty',
-  'seventy',
-  'eighty',
-  'ninety',
-  'hundred',
-  'thousand',
-  'twice',
-  'once',
-  'dozen',
-])
-
-const NUMERIC_FRAGMENT_SHAPE =
-  /^[\s"'‘’“”*`_~([{]*[\p{L}\p{N}]+(?:\s+[\p{L}\p{N}]+)?\s*[.!?…]+[\s"'’”*`_~)\]}]*$/u
-
-const DIGIT = /\d/u
-const QUOTE_MARK = /["“”‘’«»]/u
-
 /**
- * @param {ScorchContext} context
- * @param {Sentence} sentence
- * @returns {boolean}
- */
-function isNumericFragment(context, sentence) {
-  if (!NUMERIC_FRAGMENT_SHAPE.test(context.masked.slice(sentence.start, sentence.end))) return false
-  if (context.labels.some(([start, end]) => start < sentence.end && sentence.start < end))
-    return false
-  const pieces = piecesIn(context, sentence.start, sentence.end)
-  if (pieces.length === 0 || pieces.length > 2) return false
-  return pieces.some(
-    (piece) => NUMERIC_FRAGMENT_WORDS.has(piece.text.toLowerCase()) || DIGIT.test(piece.text),
-  )
-}
-
-/**
- * @param {ScorchContext} context
- * @param {number} position
- * @returns {number}
- */
-function quoteAt(context, position) {
-  return context.quotes.findIndex(([start, end]) => start <= position && position < end)
-}
-/**
- * Ranges quote-completion merges per quote: its marks (which sit
- * inside first/last sentence spans and are trimmed by multi-sentence
- * rule) and gaps between sentences, or null when a guarded or token
- * range overlaps them.
- * @param {ScorchContext} context
- * @param {number} quoteStart
- * @param {number} quoteEnd
- * @param {Sentence[]} sentencesInQuote
- * @returns {Range[] | null}
- */
-function quoteAdditions(context, quoteStart, quoteEnd, sentencesInQuote) {
-  /** @type {Range[]} */
-  const additions = []
-  if (QUOTE_MARK.test(context.masked[quoteStart] ?? ''))
-    additions.push([quoteStart, quoteStart + 1])
-  if (quoteEnd > quoteStart && QUOTE_MARK.test(context.masked[quoteEnd - 1] ?? ''))
-    additions.push([quoteEnd - 1, quoteEnd])
-  let cursor = quoteStart
-  for (const sentence of sentencesInQuote) {
-    if (sentence.start > cursor) additions.push([cursor, sentence.start])
-    cursor = Math.max(cursor, sentence.end)
-  }
-  if (quoteEnd > cursor) additions.push([cursor, quoteEnd])
-  const blocked = [...context.guarded, ...context.tokenRanges].some(([start, end]) =>
-    additions.some(([addStart, addEnd]) => start < addEnd && addStart < end),
-  )
-  return blocked ? null : additions
-}
-
-/**
- * @param {ScorchContext} context
- * @param {ScorchDecision[]} planned
- * @param {Sentence} sentence
- * @returns {boolean}
- */
-function wholeCovers(context, planned, sentence) {
-  const pieces = piecesIn(context, sentence.start, sentence.end)
-  return planned.some(
-    (other) => other.whole && other.ranges.length > 0 && coversAll(other.ranges, pieces),
-  )
-}
-
-/**
- * Backward extension steals a fragment trailing the prior sentence
- * only when that sentence is whole-cut, never from a kept neighbour.
- * Measure the gap between sentences, not decision ranges, which may
- * have eaten the trailing newline and hide a paragraph break.
- * @param {ScorchContext} context
- * @param {ScorchDecision[]} planned
- * @returns {boolean}
- */
-// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: numeric-fragment extension sequentially checks neighbouring sentences, gaps, guards, quotes, and coverage before extending
-function extendOverNumericFragments(context, planned) {
-  let extended = false
-  for (const decision of planned) {
-    if (!decision.whole || decision.ranges.length === 0) continue
-    const sentenceIndex = context.sentences.findIndex((sentence) =>
-      decision.ranges.some(([start, end]) => start < sentence.end && sentence.start < end),
-    )
-    if (sentenceIndex < 0) continue
-    for (const direction of [1, -1]) {
-      const candidate = context.sentences[sentenceIndex + direction]
-      if (!candidate || !isNumericFragment(context, candidate)) continue
-      const decisionSentence = context.sentences[sentenceIndex]
-      const preceding = context.sentences[sentenceIndex - 2]
-      const sameQuote =
-        preceding &&
-        quoteAt(context, Math.max(preceding.start, preceding.end - 1)) ===
-          quoteAt(context, candidate.start)
-      if (
-        direction < 0 &&
-        decisionSentence &&
-        preceding &&
-        sameQuote &&
-        !wholeCovers(context, planned, preceding)
-      )
-        continue
-      const edge =
-        direction > 0
-          ? Math.max(...decision.ranges.map(([, end]) => end))
-          : Math.min(...decision.ranges.map(([start]) => start))
-      const gapStart = direction > 0 ? (decisionSentence?.end ?? edge) : candidate.end
-      const gapEnd = direction > 0 ? candidate.start : (decisionSentence?.start ?? edge)
-      if (gapEnd < gapStart) continue
-      const gap = context.masked.slice(gapStart, gapEnd)
-      if (gap.includes('\n') || HAS_WORD.test(gap)) continue
-      const spanStart = Math.min(gapStart, candidate.start)
-      const spanEnd = Math.max(gapEnd, candidate.end)
-      const blocked = [...context.guarded, ...context.tokenRanges].some(
-        ([start, end]) => start < spanEnd && spanStart < end,
-      )
-      if (blocked) continue
-      const decisionPosition = direction > 0 ? edge - 1 : edge
-      const candidatePosition =
-        direction > 0 ? candidate.start : Math.max(candidate.start, candidate.end - 1)
-      if (quoteAt(context, decisionPosition) !== quoteAt(context, candidatePosition)) continue
-      const alreadyCovered = planned.some(
-        (other) =>
-          other !== decision &&
-          other.ranges.some(([start, end]) => start < candidate.end && candidate.start < end),
-      )
-      if (alreadyCovered) continue
-      decision.ranges = mergeRanges([...decision.ranges, [candidate.start, candidate.end]])
-      extended = true
-    }
-  }
-  return extended
-}
-
-/**
- * Once a numeric fragment extends a whole cut to the last quote
- * sentence, merge marks and gaps only, never the whole span: sentences
- * with own decisions stay removable and no dangling marks survive.
- * Runs after the whole-reply guard, so a spared sentence blocks
- * completion and both marks survive.
- * @param {ScorchContext} context
- * @param {ScorchDecision[]} planned
- * @returns {void}
- */
-function completeQuotes(context, planned) {
-  for (const decision of planned) {
-    if (!decision.whole || decision.ranges.length === 0) continue
-    for (const [quoteStart, quoteEnd] of context.quotes) {
-      const overlapsQuote = decision.ranges.some(
-        ([start, end]) => start < quoteEnd && quoteStart < end,
-      )
-      if (!overlapsQuote) continue
-      const sentencesInQuote = context.sentences.filter(
-        (sentence) => quoteStart < sentence.end && sentence.start < quoteEnd,
-      )
-      if (sentencesInQuote.length === 0) continue
-      const plannedRanges = mergeRanges(planned.flatMap((entry) => entry.ranges))
-      const quoteFullyCovered = sentencesInQuote.every((sentence) =>
-        coversAll(plannedRanges, piecesIn(context, sentence.start, sentence.end)),
-      )
-      if (!quoteFullyCovered) continue
-      const additions = quoteAdditions(context, quoteStart, quoteEnd, sentencesInQuote)
-      if (!additions) continue
-      decision.ranges = mergeRanges([...decision.ranges, ...additions])
-    }
-  }
-}
-
-/**
- * Never revert the whole reply: loop clearing the last decision until
- * a word survives, per sentence and per opaque element. One clear may
- * not uncover a word when quote-completion ranges span the cleared
- * sentence too.
+ * Never empty the whole reply or an opaque element: clear the last decision until a word survives.
  * @param {string} text
  * @param {Settings} settings
  * @param {((start: number, end: number) => string)} [surface]
@@ -415,7 +203,6 @@ async function plan(text, settings, surface, priors, udParse) {
   const context = await scorchContext(text, settings, priors, udParse)
   if (!context) return { ranges: [], whys: [] }
   const planned = scorchPlanned(context)
-  const extended = extendOverNumericFragments(context, planned)
   let ranges = mergeRanges(planned.flatMap((entry) => entry.ranges))
   for (const [opaqueStart, opaqueEnd] of context.opaqueRanges) {
     const inside = context.found.filter(
@@ -442,10 +229,6 @@ async function plan(text, settings, surface, priors, udParse) {
     last.ranges = []
     ranges = mergeRanges(planned.flatMap((entry) => entry.ranges))
     covered = coversAll(ranges, context.found)
-  }
-  if (extended) {
-    completeQuotes(context, planned)
-    ranges = mergeRanges(planned.flatMap((entry) => entry.ranges))
   }
   if (ranges.length === 0) return { ranges: [], whys: [] }
   return { ranges, whys: ranges.map(([start, end]) => whyFor(planned, text, start, end, surface)) }
