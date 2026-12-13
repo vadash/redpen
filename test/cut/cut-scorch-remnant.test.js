@@ -5,7 +5,7 @@ import { guardValuesFrom, partialVerdict } from '../../src/cut/cut-scorch-remnan
 import { extendParentheticals } from '../../src/cut/cut-scorch-parenthetical.js'
 import { assertSpanInvariant, scorch, stubUd } from '../scorer.js'
 
-test('a dropped distant leading match leaves the adjacent match local, regardless of list order', async () => {
+test('distant leading matches remain active regardless of list order', async () => {
   const original =
     'He waits there. She walks slowly quietly carefully softly gently lightly calmly brightly warmly swiftly neatly, and he smiles at her today. She leaves now.'
   const parse = stubUd({
@@ -20,7 +20,7 @@ test('a dropped distant leading match leaves the adjacent match local, regardles
     const result = await scorch(original, { customWords, scorchFallback: 1 }, [], parse)
     assert.equal(
       result.text,
-      'He waits there. She walks carefully softly gently lightly calmly brightly warmly swiftly neatly, and he smiles at her today. She leaves now.',
+      'He waits there. carefully softly gently lightly calmly brightly warmly swiftly neatly, and he smiles at her today. She leaves now.',
     )
     assertSpanInvariant(original, result.cuts)
   }
@@ -308,7 +308,7 @@ test('removed and kept counts use the same word segments', () => {
   assert.equal(verdict.counts.fraction, 0.5)
 })
 
-test('a retained leading match blocks widening the following match', async () => {
+test('adjacent leading matches both remain active', async () => {
   const original =
     'He waits there. She walks slowly quietly carefully softly gently lightly calmly, and he smiles at her today. She leaves now.'
   const parse = stubUd({
@@ -328,23 +328,20 @@ test('a retained leading match blocks widening the following match', async () =>
     [],
     parse,
   )
-  assert.equal(
-    result.text,
-    'He waits there. She walks, and he smiles at her today. She leaves now.',
-  )
+  assert.equal(result.text, 'He waits there. and he smiles at her today. She leaves now.')
   assertSpanInvariant(original, result.cuts)
 })
 
-test('a nearby leading trim keeps its comma-and clause', async () => {
+test('a leading match uses ordinary whole-sentence guards instead of a join heuristic', async () => {
   const text =
     'He nods there. Her chest rises under you, and she smiles at him today. She waits there.'
   const { text: out } = await scorch(text, { useDefaultWords: true, customWords: '' }, [
     'Her chest rises under you.',
   ])
-  assert.equal(out, 'He nods there. She smiles at him today. She waits there.')
+  assert.equal(out, 'He nods there. She waits there.')
 })
 
-test('a distant leading join leaves long scene clauses untouched', async () => {
+test('a distant leading join does not suppress a matched phrase', async () => {
   const cases = [
     [
       'Her chest heaves as she waits, light moving across the room, the window rattling in the wind, and she watches the doorway.',
@@ -356,8 +353,8 @@ test('a distant leading join leaves long scene clauses untouched', async () => {
     const { text: out, cuts } = await scorch(text, { useDefaultWords: true, customWords: '' }, [
       prior,
     ])
-    assert.equal(out, text)
-    assert.deepEqual(cuts, [])
+    assert.equal(out, 'He nods there. She waits there.')
+    assertSpanInvariant(text, cuts)
   }
 })
 

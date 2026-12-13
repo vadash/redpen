@@ -1,21 +1,23 @@
 // @ts-strict
 
 // Clause widening runs before the remnant verdict so viable clauses can survive partial cuts.
-/** @typedef {import('../core/types.js').Range} Range */
 /** @typedef {import('../core/types.js').Sentence} Sentence */
 /** @typedef {import('../core/types.js').Match} Match */
 /** @typedef {import('../core/types.js').ScorchContext} ScorchContext */
-/** @typedef {import('../core/types.js').UdToken} UdToken */
 
-import { segmentWords } from '../core/text.js'
 import { arcRule } from '../scorch/ud-arcs.js'
 import { belowFloors, clauseCeiling, piecesIn, remnant, removedBy } from './cut-scorch-remnant.js'
 
 const ALL_BLANK = /^\s*$/u
-const QUOTE_CLAUSE_BOUNDARY = /[,;.!?…]/u
-const SUBJECT_DEPRELS = new Set(['nsubj', 'csubj', 'expl'])
-const LEADING_JOIN = /,[ \t]+and\b/giu
-const LEADING_JOIN_WORD_LIMIT = 6
+
+/**
+ * Base deprel before any `:` subtype.
+ * @param {{ deprel: string }} token
+ * @returns {string}
+ */
+function deprelBase(token) {
+  return token.deprel.split(':')[0]
+}
 
 /**
  * End of the comma clause at `match`: next `,`/`;`, else the last word.
@@ -142,129 +144,4 @@ function extendPostCommaTails(matches, sentence, context) {
   })
 }
 
-/**
- * Base deprel before any `:` subtype.
- * @param {{ deprel: string }} token
- * @returns {string}
- */
-function deprelBase(token) {
-  return token.deprel.split(':')[0]
-}
-
-/**
- * Whether tokens in `[start, end)` hold a kept finite predicate with a
- * kept subject, so the clause can stand when the leading clause goes.
- * @param {UdToken[]} tokens
- * @param {number} start
- * @param {number} end
- * @param {Match[]} removed
- * @returns {boolean}
- */
-function finiteClause(tokens, start, end, removed) {
-  const kept = tokens
-    .map((token, at) => ({ token, at }))
-    .filter(
-      ({ token }) =>
-        token.start >= start &&
-        token.end <= end &&
-        !removedBy({ start: token.start, end: token.end }, removed),
-    )
-  for (const { token, at } of kept) {
-    if (token.upos !== 'VERB' && token.upos !== 'AUX') continue
-    const subject = kept.some(
-      ({ token: child }) => child.head === at + 1 && SUBJECT_DEPRELS.has(deprelBase(child)),
-    )
-    if (subject) return true
-  }
-  return false
-}
-
-/**
- * Whether the clause after one comma-and join is independent and above
- * the kept-word floors, returning the coordinator end or -1.
- * @param {ScorchContext} context
- * @param {Sentence} sentence
- * @param {Match} match
- * @param {Match[]} matches
- * @param {number} ccEnd
- * @param {number} ceiling
- * @returns {number}
- */
-function leadingJoinEnd(context, sentence, match, matches, ccEnd, ceiling) {
-  let clauseStart = ccEnd
-  while (
-    clauseStart < ceiling &&
-    (context.masked[clauseStart] === ' ' || context.masked[clauseStart] === '\t')
-  )
-    clauseStart++
-  if (clauseStart >= ceiling) return -1
-  const boundary = context.masked.slice(clauseStart, ceiling).search(QUOTE_CLAUSE_BOUNDARY)
-  const clauseEnd = boundary < 0 ? ceiling : clauseStart + boundary
-  if (
-    matches.some((other) => other !== match && other.start < clauseEnd && clauseStart < other.end)
-  )
-    return -1
-  const tokens = context.ud?.[context.sentences.indexOf(sentence)] ?? []
-  if (!finiteClause(tokens, clauseStart, clauseEnd, matches)) return -1
-  if (belowFloors(remnant({ start: clauseStart, end: clauseEnd }, context, matches))) return -1
-  return ccEnd
-}
-
-/**
- * End of a leading match's trim: the coordinator of a nearby comma-and
- * clause that can stand alone. Return null when a valid clause sits too
- * far away; -1 means no independent comma-and clause follows.
- * @param {ScorchContext} context
- * @param {Sentence} sentence
- * @param {Match} match
- * @param {Match[]} matches
- * @returns {number | null}
- */
-function leadingTrimEnd(context, sentence, match, matches) {
-  if (context.masked[match.start] === ',') return -1
-  const keptBefore = piecesIn(context, sentence.start, match.start).some(
-    (piece) => !removedBy(piece, matches),
-  )
-  if (keptBefore) return -1
-  const { end: ceiling } = clauseCeiling(context, sentence, match)
-  const tail = context.masked.slice(match.end, ceiling)
-  for (const join of tail.matchAll(LEADING_JOIN)) {
-    const comma = match.end + (join.index ?? 0)
-    const ccEnd = comma + join[0].length
-    if (leadingJoinEnd(context, sentence, match, matches, ccEnd, ceiling) < 0) continue
-    return segmentWords(context.masked.slice(match.end, comma)).length <= LEADING_JOIN_WORD_LIMIT
-      ? ccEnd
-      : null
-  }
-  return -1
-}
-
-/**
- * Extend a leading match across a nearby comma-and clause. Distant
- * joins stay untouched so long scene clauses do not get swept away.
- * @param {Match[]} matches
- * @param {Sentence} sentence
- * @param {ScorchContext} context
- * @returns {{ matches: Match[], trimRanges: Range[] }}
- */
-function extendLeadingTrims(matches, sentence, context) {
-  /** @type {Match[]} */
-  const extended = []
-  /** @type {Range[]} */
-  const trimRanges = []
-  let active = matches
-  for (const match of matches) {
-    const end = leadingTrimEnd(context, sentence, match, active)
-    if (end === null) {
-      active = active.filter((other) => other !== match)
-      continue
-    }
-    if (end > match.end) {
-      extended.push({ ...match, end })
-      trimRanges.push([match.start, end])
-    } else extended.push(match)
-  }
-  return { matches: extended, trimRanges }
-}
-
-export { extendCommaClauses, extendCoordinators, extendLeadingTrims, extendPostCommaTails }
+export { extendCommaClauses, extendCoordinators, extendPostCommaTails }

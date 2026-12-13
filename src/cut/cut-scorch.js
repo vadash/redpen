@@ -19,7 +19,6 @@ import { scorchContext } from './cut-scorch-match.js'
 import {
   extendCommaClauses,
   extendCoordinators,
-  extendLeadingTrims,
   extendPostCommaTails,
 } from './cut-scorch-clauses.js'
 import { fallenQuoteDecision } from './cut-scorch-fallen.js'
@@ -49,20 +48,14 @@ function clauseVerdict(sentence, context, matches) {
   const coordinated = extendCoordinators(matches, sentence, context)
   const parenthetical = extendParentheticals(coordinated, sentence, context.masked, context.quotes)
   const widened = extendPostCommaTails(parenthetical.matches, sentence, context)
-  const { matches: leading, trimRanges: leadingTrimRanges } = extendLeadingTrims(
-    widened,
-    sentence,
-    context,
-  )
-  const trimRanges = [...parenthetical.ranges, ...leadingTrimRanges]
-  const verdict = partialVerdict(sentence, context, leading, trimRanges)
+  const verdict = partialVerdict(sentence, context, widened, parenthetical.ranges)
   if (!verdict.whole || !verdict.dangling || !verdict.commaTrim)
-    return { removed: leading, verdict }
-  const extended = extendCommaClauses(leading, sentence, context)
-  if (!extended.some((match, at) => match.end !== leading[at]?.end))
-    return { removed: leading, verdict }
-  const retried = partialVerdict(sentence, context, extended, trimRanges)
-  return retried.whole ? { removed: leading, verdict } : { removed: extended, verdict: retried }
+    return { removed: widened, verdict }
+  const extended = extendCommaClauses(widened, sentence, context)
+  if (!extended.some((match, at) => match.end !== widened[at]?.end))
+    return { removed: widened, verdict }
+  const retried = partialVerdict(sentence, context, extended, parenthetical.ranges)
+  return retried.whole ? { removed: widened, verdict } : { removed: extended, verdict: retried }
 }
 
 /**
