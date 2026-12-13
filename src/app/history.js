@@ -102,12 +102,20 @@ function writeRecord(message, record) {
  * @returns {void}
  */
 function clearRecord(message) {
+  const index = swipeIndex(message)
+  const record = recordOf(message)
   // biome-ignore lint/performance/noDelete: clearing must remove the key so the host no longer sees the record
   if (message.extra) delete message.extra.redpen
-  const index = swipeIndex(message)
-  const extra = index >= 0 ? message.swipe_info?.[index]?.extra : undefined
-  // biome-ignore lint/performance/noDelete: clearing must remove the key so the host no longer sees the record
-  if (extra) delete extra.redpen
+  for (const [at, slot] of (message.swipe_info ?? []).entries()) {
+    const staleClone =
+      record &&
+      at > index &&
+      sameRecord(slot.extra?.redpen, record) &&
+      message.swipes?.[at] !== record.result
+    if (at !== index && !staleClone) continue
+    // biome-ignore lint/performance/noDelete: stale clones must not become owners when their source is cleared
+    if (slot.extra) delete slot.extra.redpen
+  }
 }
 
 /**
