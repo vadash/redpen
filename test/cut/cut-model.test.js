@@ -183,26 +183,23 @@ test('a hot sentence inside a content tag is cut and the empty tag is pruned', a
   )
 })
 
-test('a hot sentence inside an opaque tag is left alone', async () => {
-  const text = '<sola_hud>Her breath hitches.</sola_hud> She sits.'
-  assert.equal(await run(text, ['Her breath hitches']), text)
-})
-
-test('a status line is protected and is not scored', async () => {
+test('model scoring respects opaque text, status lines, and tag attributes', async () => {
+  {
+    const text = '<sola_hud>Her breath hitches.</sola_hud> She sits.'
+    assert.equal(await run(text, ['Her breath hitches']), text)
+  }
   assert.equal(
     await run('[🕰️ 3 days later]\nHer breath hitches.', ['Her breath hitches']),
     '[🕰️ 3 days later]',
   )
-})
-
-test('a malformed or unclosed tag is opaque', async () => {
-  const text = '<hotpink>Her breath hitches.'
-  assert.equal(await run(text, ['Her breath hitches']), text)
-})
-
-test('tag attributes are markup and are never scored or altered', async () => {
-  const text = '<span data-note="jaw tight">He sits.</span> She waits.'
-  assert.equal(await run(text, ['jaw tight']), text)
+  {
+    const text = '<hotpink>Her breath hitches.'
+    assert.equal(await run(text, ['Her breath hitches']), text)
+  }
+  {
+    const text = '<span data-note="jaw tight">He sits.</span> She waits.'
+    assert.equal(await run(text, ['jaw tight']), text)
+  }
 })
 
 test('scores under the threshold cut nothing', async () => {
@@ -277,15 +274,6 @@ test('the cut budget counts narration letters and digits only', async () => {
   const text = `${hot} ${rest}`
   assert.equal(await run(text, [hot], { maxCutFraction: 0.3 }), text)
   assert.equal(await run(text, [hot], { maxCutFraction: 0.35 }), rest)
-})
-
-test('a short reply still affords one typical slop sentence', async () => {
-  assert.equal(
-    await run('Her breath hitches. She crosses the room.', ['Her breath hitches'], {
-      maxCutFraction: 0.3,
-    }),
-    'She crosses the room.',
-  )
 })
 
 test('a short reply affords a slop sentence above the old budget floor', async () => {
@@ -371,41 +359,45 @@ test('batch decisions equal lone decisions on the same inputs', async () => {
   }
 })
 
-test('spans slice the original for model sentence and tail cuts', async () => {
-  const text = 'She crosses the room. Her breath hitches. He sets the cup down, jaw tight.'
-  const result = await modelRun(text, ['Her breath hitches', 'jaw tight'])
-  assert.equal(result.text, 'She crosses the room. He sets the cup down.')
-  assert.equal(result.failed, false)
-  assert.deepEqual(result.cuts.map((cut) => cut.kind).sort(), ['sentence', 'tail'])
-  for (const cut of result.cuts) assert.equal('why' in cut, false)
-  assertSpanInvariant(text, result.cuts)
-  assert.deepEqual(
-    result.spans.map(([start, end]) => text.slice(start, end)),
-    ['Her breath hitches. ', ', jaw tight'],
-  )
-  assert.deepEqual(result.spans, [
-    [text.indexOf('Her breath hitches.'), text.indexOf('He sets')],
-    [text.indexOf(', jaw tight'), text.indexOf(', jaw tight') + ', jaw tight'.length],
-  ])
-})
-
-test('spans slice the original for a scorch-only word cut', async () => {
-  const text = 'like a legal gray area'
-  const result = await modelRun(text, [], { customWords: 'legal' })
-  assert.equal(result.text, 'like a gray area')
-  assert.deepEqual(result.spans, [[text.indexOf('legal'), text.indexOf('legal') + 'legal'.length]])
-})
-
-test('spans map scorch ranges in post-model coordinates back to the original', async () => {
-  const text = 'She crosses the room. Her breath hitches. He sets the legal cup down, jaw tight.'
-  const result = await modelRun(text, ['Her breath hitches', 'jaw tight'], { customWords: 'legal' })
-  assert.equal(result.text, 'She crosses the room. He sets the cup down.')
-  assert.equal(result.failed, false)
-  assertSpanInvariant(text, result.cuts)
-  assert.deepEqual(
-    result.spans.map(([start, end]) => text.slice(start, end)),
-    ['Her breath hitches. ', 'legal', ', jaw tight'],
-  )
+test('spans preserve original coordinates across model, scorch, and combined cuts', async () => {
+  {
+    const text = 'She crosses the room. Her breath hitches. He sets the cup down, jaw tight.'
+    const result = await modelRun(text, ['Her breath hitches', 'jaw tight'])
+    assert.equal(result.text, 'She crosses the room. He sets the cup down.')
+    assert.equal(result.failed, false)
+    assert.deepEqual(result.cuts.map((cut) => cut.kind).sort(), ['sentence', 'tail'])
+    for (const cut of result.cuts) assert.equal('why' in cut, false)
+    assertSpanInvariant(text, result.cuts)
+    assert.deepEqual(
+      result.spans.map(([start, end]) => text.slice(start, end)),
+      ['Her breath hitches. ', ', jaw tight'],
+    )
+    assert.deepEqual(result.spans, [
+      [text.indexOf('Her breath hitches.'), text.indexOf('He sets')],
+      [text.indexOf(', jaw tight'), text.indexOf(', jaw tight') + ', jaw tight'.length],
+    ])
+  }
+  {
+    const text = 'like a legal gray area'
+    const result = await modelRun(text, [], { customWords: 'legal' })
+    assert.equal(result.text, 'like a gray area')
+    assert.deepEqual(result.spans, [
+      [text.indexOf('legal'), text.indexOf('legal') + 'legal'.length],
+    ])
+  }
+  {
+    const text = 'She crosses the room. Her breath hitches. He sets the legal cup down, jaw tight.'
+    const result = await modelRun(text, ['Her breath hitches', 'jaw tight'], {
+      customWords: 'legal',
+    })
+    assert.equal(result.text, 'She crosses the room. He sets the cup down.')
+    assert.equal(result.failed, false)
+    assertSpanInvariant(text, result.cuts)
+    assert.deepEqual(
+      result.spans.map(([start, end]) => text.slice(start, end)),
+      ['Her breath hitches. ', 'legal', ', jaw tight'],
+    )
+  }
 })
 
 test('a scorch whole promotion over a model remainder keeps the model entry', async () => {

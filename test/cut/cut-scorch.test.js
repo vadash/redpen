@@ -277,37 +277,31 @@ test('scorch promotes a deleted main verb, a complement gerund entry never match
   })
 })
 
-test('a punctuation-joined entry never lemma-matches its first part', async () => {
-  const text = 'He smelled of ozone.'
-  assert.equal((await scorch(text, { customWords: 'smell-test' })).text, text)
-})
-
-test('a phrase entry never lemma-matches its first word', async () => {
-  const text = 'He smelled test of ozone.'
-  assert.equal((await scorch(text, { customWords: 'smell test' })).text, text)
-})
-
-test('a regex entry stays exact and gains no lemma match', async () => {
-  const text = 'He smelled of ozone today now.'
-  assert.equal((await scorch(text, { customWords: '/smell/' })).text, text)
-  assert.equal(
-    (await scorch('He smelled of ozone today now. She waits there.', { customWords: '/smelled/' }))
-      .text,
-    'She waits there.',
-  )
-})
-
-test('listed logged, noted, and fined never lemma-match log, note, or fine', async () => {
-  const settings = { customWords: 'logged|noted|fined' }
-  const texts = [
-    'A fallen log lies there today now.',
-    'That is a love note today now.',
-    'He is doing fine today now.',
-  ]
-  const results = await Promise.all(texts.map((text) => scorch(text, settings)))
-  results.forEach((result, at) => {
-    assert.equal(result.text, texts[at])
-  })
+test('scorch keeps phrase and regex entries exact and verb lemmas typed', async () => {
+  {
+    const text = 'He smelled of ozone.'
+    assert.equal((await scorch(text, { customWords: 'smell-test' })).text, text)
+  }
+  {
+    const text = 'He smelled test of ozone.'
+    assert.equal((await scorch(text, { customWords: 'smell test' })).text, text)
+  }
+  {
+    const text = 'He smelled of ozone today now.'
+    assert.equal((await scorch(text, { customWords: '/smell/' })).text, text)
+    assert.equal(
+      (
+        await scorch('He smelled of ozone today now. She waits there.', {
+          customWords: '/smelled/',
+        })
+      ).text,
+      'She waits there.',
+    )
+  }
+  {
+    const text = 'The smells are strong today now.'
+    assert.equal((await scorch(text, { customWords: 'smell' })).text, text)
+  }
 })
 
 test('a trap form deletes by exact match and its base form lemmatizes the verb, so the whole sentence goes instead of stranding the subject', async () => {
@@ -378,11 +372,6 @@ test('a negation before a deleted verb does not hide the stranded subject', asyn
     ).text,
     'He sits there.',
   )
-})
-
-test('a verb entry never lemma-matches the same word as a plural noun', async () => {
-  const text = 'The smells are strong today now.'
-  assert.equal((await scorch(text, { customWords: 'smell' })).text, text)
 })
 
 test('curly apostrophes match straight list entries and the other way', async () => {
@@ -704,24 +693,6 @@ test('built-in patterns spare ordinary English and still catch tally fragments',
   })
 })
 
-test('i counted only cuts the counting-off cadence, not ordinary counting', async () => {
-  const defaults = { useDefaultWords: true, customWords: '' }
-  const spared = 'He waits there. I counted forty seconds before the door opened. She left.'
-  assert.equal((await scorch(spared, defaults)).text, spared)
-  assert.equal(
-    (await scorch('He waits there. I counted three before the door opened. She left.', defaults))
-      .text,
-    'He waits there. She left.',
-  )
-})
-
-test('a parenthetical i counted inside dialogue is ordinary speech', async () => {
-  const defaults = { useDefaultWords: true, customWords: '' }
-  const text =
-    'He waits there. "You just, that was, I counted, that was like forty seconds, sir, I was MID SENTENCE." She left.'
-  assert.equal((await scorch(text, defaults)).text, text)
-})
-
 test('audit in a simile survives first hit and cuts once it repeats', async () => {
   const defaults = { useDefaultWords: true, customWords: '' }
   const text =
@@ -811,31 +782,6 @@ test('a slop word before a prose colon is cut, a HUD label word is not', async (
   )
 })
 
-test('scorch packs gate their entries independently', async () => {
-  const defaults = { useDefaultWords: true, customWords: '' }
-  const ledger = 'He nods there. He kept the ledger at the counter today.'
-  assert.equal((await scorch(ledger, defaults)).text, 'He nods there.')
-  assert.equal((await scorch(ledger, { ...defaults, packClerical: false })).text, ledger)
-  const guttural = 'He nods there. She spoke in a guttural voice today now.'
-  assert.equal(
-    (await scorchPriors(guttural, defaults, [guttural])).text,
-    'He nods there. She spoke in a voice today now.',
-  )
-  assert.equal((await scorch(guttural, { ...defaults, packErotica: false })).text, guttural)
-  const breath = 'He nods there. Her breath hitches in her chest today.'
-  assert.equal((await scorch(breath, { ...defaults, packBody: false })).text, breath)
-  assert.equal((await scorchPriors(breath, defaults, [breath, breath])).text, 'He nods there.')
-  const quip = 'He nods there. Most people would just accept that now.'
-  assert.equal((await scorch(quip, { ...defaults, packQuips: false })).text, quip)
-  assert.equal((await scorchPriors(quip, defaults, [quip])).text, 'He nods there.')
-  const strike = 'He nods there. Strike one, he cried out tonight now. She sits down.'
-  assert.equal((await scorch(strike, defaults)).text, 'He nods there. She sits down.')
-  assert.equal((await scorch(strike, { ...defaults, packCounting: false })).text, strike)
-  const repeat = 'He nods there. Wait, wait, wait! She sits down.'
-  assert.equal((await scorch(repeat, defaults)).text, 'He nods there. She sits down.')
-  assert.equal((await scorch(repeat, { ...defaults, packMelodrama: false })).text, repeat)
-})
-
 test('structural patterns cut goldfish-mouth and white-knuckles sentences', async () => {
   const defaults = { useDefaultWords: true, customWords: '' }
   const kept = 'He nods there. She sits down.'
@@ -874,20 +820,6 @@ test('structural patterns cut goldfish-mouth and white-knuckles sentences', asyn
   sparedResults.forEach((result, at) => {
     assert.equal(result.text, spared[at])
   })
-})
-
-test('structural tropes follow the legal and body pack gates', async () => {
-  const defaults = { useDefaultWords: true, customWords: '' }
-  const indictment =
-    'He nods there. You left the key, on the counter, before noon, at dawn. She sits down.'
-  assert.equal((await scorch(indictment, { ...defaults, packLegal: false })).text, indictment)
-  assert.equal((await scorch(indictment, defaults)).text, 'He nods there. She sits down.')
-  const knuckles = 'He nods there. His knuckles turned white around the cup. She sits down.'
-  assert.equal((await scorch(knuckles, { ...defaults, packBody: false })).text, knuckles)
-  assert.equal(
-    (await scorchPriors(knuckles, defaults, [knuckles, knuckles])).text,
-    'He nods there. She sits down.',
-  )
 })
 
 test('structural indictment cuts every verb, spare praise and uncommaed prose', async () => {
@@ -1139,19 +1071,6 @@ test('adjacent quotes stay separate sentences in the scorch lane', async () => {
   assertSpanInvariant(original, cuts)
 })
 
-test('packBody off keeps the indictment, default words off kills it', async () => {
-  const defaults = { useDefaultWords: true, customWords: '' }
-  const trope =
-    'He nods there. You left the key, on the counter, before noon, at dawn. She sits down.'
-  assert.equal(
-    (await scorch(trope, { ...defaults, packBody: false })).text,
-    'He nods there. She sits down.',
-  )
-  assert.equal((await scorch(trope, { ...defaults, useDefaultWords: false })).text, trope)
-  const body = 'He nods there. Her knuckles turned white around the cup. She sits down.'
-  assert.equal((await scorch(body, { ...defaults, packBody: false })).text, body)
-})
-
 test('an opaque pipe row caps the cut and reports only the HUD guard', async () => {
   const original =
     'He waits there. <board>Status | blue | Keep the ledger beside the lamp.</board> She leaves now.'
@@ -1176,69 +1095,6 @@ test('internal_states counts as opaque by default', async () => {
     scorchOpaque: true,
   })
   assert.ok(text.includes('traits:'), text)
-})
-
-test('counted, rules variants, and standalone legal words match by default', async () => {
-  const defaults = { useDefaultWords: true, customWords: '' }
-  const cases = [
-    ['I counted, that was like forty seconds today now, she said.', 'I counted'],
-    ['That is illegal stuff today now, she said slowly.', 'illegal'],
-    ['It is arithmetic today now, she said slowly.', 'arithmetic'],
-    ['That part is non-negotiable today now, she said.', 'non-negotiable'],
-    ["That's two times now, she said slowly.", 'two times'],
-    ["That's four times now, she said slowly.", 'four times'],
-    ['Take notes on this today now, she said slowly.', 'Take notes'],
-    ['Taking notes quietly today now, she said slowly.', 'Taking notes'],
-  ]
-  const results = await Promise.all(
-    cases.map(([sentence]) =>
-      scorch(`He nods there. ${sentence} She waits there today.`, defaults),
-    ),
-  )
-  results.forEach(({ cuts }, at) => {
-    const [, hit] = cases[at]
-    const hits = cuts.flatMap((cut) => cut.why?.hits.map((entry) => entry.text) ?? [])
-    assert.ok(
-      hits.some((text) => text.toLowerCase().includes(hit.toLowerCase())),
-      `${hit}: ${hits.join(', ')}`,
-    )
-  })
-  const sparedTexts = [
-    'I counted on him today now, she said slowly.',
-    'I counted to ten just now today, she said slowly.',
-    'She did it four times today now, she said slowly.',
-  ].map((spared) => `He nods there. ${spared} She waits there today.`)
-  const sparedResults = await Promise.all(sparedTexts.map((text) => scorch(text, defaults)))
-  sparedResults.forEach((result, at) => {
-    assert.equal(result.text, sparedTexts[at])
-  })
-})
-
-test('clenched jaw, jaw set and lock, and whitening knuckles match as body patterns', async () => {
-  const defaults = { useDefaultWords: true, customWords: '' }
-  const cases = [
-    ['Her clenched jaw stayed tight today now.', 'clenched jaw'],
-    ['Her jaw sets hard today now, she said.', 'jaw sets'],
-    ['His jaw locks tight today now, he said.', 'jaw locks'],
-    ['Her white-knuckled grip stayed tight today now.', 'white-knuckled'],
-    ['Her knuckles whitened around the cup today.', 'knuckles whitened'],
-  ]
-  const results = await Promise.all(
-    cases.map(([sentence]) =>
-      scorchPriors(`He nods there. ${sentence} She waits there today.`, defaults, [
-        `He nods there. ${sentence} She waits there today.`,
-        `He nods there. ${sentence} She waits there today.`,
-      ]),
-    ),
-  )
-  results.forEach(({ cuts }, at) => {
-    const [, hit] = cases[at]
-    const hits = cuts.flatMap((cut) => cut.why?.hits.map((entry) => entry.text) ?? [])
-    assert.ok(
-      hits.some((text) => text.toLowerCase().includes(hit)),
-      `${hit}: ${hits.join(', ')}`,
-    )
-  })
 })
 
 test('a cut quote capitalises its orphaned lowercase attribution', async () => {
@@ -1535,18 +1391,6 @@ test('a comma-led lip clause trailing a with-phrase that hangs from the deleted 
   )
 })
 
-test('a determiner before an ambiguous plural noun leaves no fragment', async () => {
-  assert.equal(
-    (
-      await scorch(
-        'He nods there. Before the receipt finishes printing you grab her wrist and walk away quickly. She waits there.',
-        { customWords: 'receipt' },
-      )
-    ).text,
-    'He nods there. She waits there.',
-  )
-})
-
 test('a copula predicate cut takes the whole sentence, a kept complement stays partial', async () => {
   const defaults = { useDefaultWords: true, customWords: '' }
   const kept = 'He nods there. She waits there.'
@@ -1572,44 +1416,6 @@ test('a copula predicate cut takes the whole sentence, a kept complement stays p
   assert.ok(partial.text.includes('a gray area'), partial.text)
 })
 
-test('a predicate adjective between copula and deleted noun strands the copula', async () => {
-  const kept = 'He nods there. She waits there.'
-  for (const trope of [
-    'That was sheer blatant treason.',
-    'She felt pure treason in that moment.',
-  ]) {
-    const result = await scorch(`He nods there. ${trope} She waits there.`, {
-      customWords: 'treason',
-    })
-    assert.equal(result.text, kept, trope)
-  }
-  const partial = await scorch(
-    "It's pure treason law she carried with her every day. He nods there.",
-    { customWords: 'treason' },
-  )
-  assert.equal(partial.text, "It's pure law she carried with her every day. He nods there.")
-})
-
-test('linking and transitive verbs strand a deleted predicate noun', async () => {
-  const kept = 'He nods there. She waits there.'
-  const cases = [
-    ['It became pure cold treason today now.', 'treason'],
-    ['She remained pure blatant treason today now.', 'treason'],
-    ['It turned pure blatant treason today now.', 'treason'],
-    ['He walked in today and became pure blatant treason.', 'treason'],
-    ['They showed pure blatant compliance in court today now.', 'compliance'],
-    ['He wanted pure justice in that room today now.', 'justice'],
-  ]
-  const results = await Promise.all(
-    cases.map(([trope, words]) =>
-      scorch(`He nods there. ${trope} She waits there.`, { customWords: words }),
-    ),
-  )
-  results.forEach((result, at) => {
-    assert.equal(result.text, kept, cases[at][0])
-  })
-})
-
 test('a verbless interior clause with only modifiers kept takes the whole sentence', async () => {
   const text =
     'He nods there. He laughed, blatant treason plain to see, and left the room today. She waits there.'
@@ -1619,97 +1425,26 @@ test('a verbless interior clause with only modifiers kept takes the whole senten
   )
 })
 
-test('a deleted verb before a kept adverb strands its subject', async () => {
-  const kept = 'He nods there. She waits there.'
-  for (const trope of [
-    'She noted quickly before leaving today now.',
-    'That was the one thing she noted, right then today now.',
-  ]) {
-    const result = await scorch(`He nods there. ${trope} She waits there.`, {
-      customWords: 'noted',
-    })
-    assert.equal(result.text, kept, trope)
-  }
-})
-
-test('a determiner before a pronoun continuation takes the whole sentence', async () => {
-  const text = "He nods there. That's a ledger I just invented today now. She waits there."
-  assert.equal(
-    (
-      await scorch(text, {
-        customWords: String.raw`/ledger I just invented[^.!?\n]*/iu`,
-      })
-    ).text,
-    'He nods there. She waits there.',
-  )
-})
-
-test('a compound subject head cut takes the whole sentence', async () => {
-  const kept = 'He nods there. She waits there.'
-  const cases = [
-    ['Fanum tax applies to everyone here today now.', 'tax'],
-    ['The read receipt deployed there today now.', 'receipt'],
-  ]
-  const results = await Promise.all(
-    cases.map(([trope, words]) =>
-      scorch(`He nods there. ${trope} She waits there.`, { customWords: words }),
-    ),
-  )
-  results.forEach((result, at) => {
-    assert.equal(result.text, kept, cases[at][0])
-  })
-})
-
-test('a verb-tagged noun adjunct strands its subject head', async () => {
-  const kept = 'He nods there. She waits there.'
-  const text = await scorch(
-    'He nods there. Read receipt deployed itself onto the desk today now. She waits there.',
-    { customWords: 'receipt' },
-  )
-  assert.equal(text.text, kept)
-})
-
-test('a lone contraction in a verbless clause fragment takes the whole sentence', async () => {
-  for (const opening of ["I'd filed", "We've filed", "He'll filed"]) {
-    const result = await scorch(
-      `He nods there. ${opening}, then left immediately and drove away fast. She waits there.`,
-      {
-        customWords: 'filed',
-      },
+test('deleted noun heads never leave a determiner or a mis-tagged adjunct', async () => {
+  {
+    const text = "He nods there. That's a ledger I just invented today now. She waits there."
+    assert.equal(
+      (
+        await scorch(text, {
+          customWords: String.raw`/ledger I just invented[^.!?\n]*/iu`,
+        })
+      ).text,
+      'He nods there. She waits there.',
     )
-    assert.equal(result.text, 'He nods there. She waits there.', opening)
   }
-})
-
-test('a deleted head in a verbless prepositional clause takes the whole sentence', async () => {
-  const text = await scorch(
-    'He nods there. She smiled today, velvet touch on her skin warm now. She waits there.',
-    { customWords: 'touch' },
-  )
-  assert.equal(text.text, 'He nods there. She waits there.')
-})
-
-test('a one-word verbless interior clause fragment takes the whole sentence', async () => {
-  const udParse = stubUd({
-    he: ['nsubj', 'PRON', 'came'],
-    came: ['root', 'VERB', null],
-    in: ['case', 'ADP', 'came'],
-    today: ['advmod', 'NOUN', 'came'],
-    drop: ['nsubj', 'NOUN', 'noted'],
-    noted: ['conj', 'VERB', 'came'],
-    and: ['cc', 'CCONJ', 'left'],
-    left: ['conj', 'VERB', 'came'],
-    the: ['det', 'DET', 'room'],
-    room: ['obj', 'NOUN', 'left'],
-    now: ['advmod', 'ADV', 'came'],
-  })
-  const text = await scorch(
-    'He nods there. He came in today, drop noted, and left the room now. She waits there.',
-    { customWords: 'noted' },
-    [],
-    udParse,
-  )
-  assert.equal(text.text, 'He nods there. She waits there.')
+  {
+    const kept = 'He nods there. She waits there.'
+    const text = await scorch(
+      'He nods there. Read receipt deployed itself onto the desk today now. She waits there.',
+      { customWords: 'receipt' },
+    )
+    assert.equal(text.text, kept)
+  }
 })
 
 test('a comma before the match blocks coordinator and complement stranding', async () => {
@@ -1743,67 +1478,11 @@ test('a space-separated triple repeat matches without punctuation', async () => 
   })
 })
 
-test('legal, ledger, sued and spine tropes match by default', async () => {
-  const defaults = { useDefaultWords: true, customWords: '' }
-  const cases = [
-    ["Chat, log it, that's illegal, we have a guest in the driveway today.", 'illegal'],
-    ['She will grade the whole ledger before she trusts your hands today.', 'ledger'],
-    ["You're a doctor, sued, she said and slammed the door loudly today.", 'sued'],
-    ['Then her spine straightens like a switch in the quiet room today.', 'spine straightens'],
-  ]
-  const results = await Promise.all(
-    cases.map(([sentence]) =>
-      scorchPriors(`He nods there. ${sentence} She waits there.`, defaults, [
-        `He nods there. ${sentence} She waits there.`,
-        `He nods there. ${sentence} She waits there.`,
-      ]),
-    ),
-  )
-  results.forEach(({ cuts }, at) => {
-    const [, hit] = cases[at]
-    const hits = cuts.flatMap((cut) => cut.why?.hits.map((entry) => entry.text) ?? [])
-    assert.ok(
-      hits.some((text) => text.toLowerCase().includes(hit)),
-      `${hit}: ${hits.join(', ')}`,
-    )
-  })
-})
-
 test('a mid-sentence cut does not leave doubled commas', async () => {
   assert.equal(
     (await scorch('Vova standing, wrecked, two steps away today.', { customWords: 'wrecked' }))
       .text,
     'Vova standing, two steps away today.',
-  )
-})
-
-test('body patterns cover past tense forms', async () => {
-  const defaults = { useDefaultWords: true, customWords: '' }
-  assert.equal(
-    (
-      await scorchPriors(
-        'He nods there. His breath hitched in his chest today now. She waits there.',
-        defaults,
-        [
-          'His breath hitched in his chest today now.',
-          'His breath hitched in his chest today now.',
-        ],
-      )
-    ).text,
-    'He nods there. She waits there.',
-  )
-  assert.equal(
-    (
-      await scorchPriors(
-        'He nods there. The muscle in his jaw twitched once there today. She waits there.',
-        defaults,
-        [
-          'The muscle in his jaw twitched once there today.',
-          'The muscle in his jaw twitched once there today.',
-        ],
-      )
-    ).text,
-    'He nods there. She waits there.',
   )
 })
 

@@ -37,6 +37,7 @@ test('repeat-gated legal entries need a prior hit', async () => {
   for (const [entry, sentence] of rows.repeat) {
     const text = `${CARRIER} ${sentence}`
     assert.deepEqual(await runLegal(text), { text, cuts: [], spans: [], failed: false }, entry)
+    assert.equal((await redpen(text, scorer([]), LEGAL_ONLY, [text])).text, CARRIER, entry)
   }
 })
 
