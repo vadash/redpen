@@ -1,20 +1,14 @@
 // @ts-strict
 
 import { DEFAULTS } from './src/cut/cut.js'
-import { onMessage, openCuts, refreshCutsPopup, sweep } from './src/app/message-pipeline.js'
 import { restorableCounts } from './src/app/history.js'
-import { loadScorer } from './src/cut/model.js'
-import {
-  clearRecutQueue,
-  configureIgnoreLifecycle,
-  editIgnore,
-  pinnedMesid,
-  syncIgnoreReplicas,
-} from './src/app/ignore-lifecycle.js'
+import { createIgnoreLifecycle } from './src/app/ignore-lifecycle.js'
+import { createMessagePipeline } from './src/app/message-pipeline.js'
 import { mountSettings } from './src/app/settings-ui.js'
 import { clearTicCache } from './src/app/tic.js'
-import { refreshTics, renderIgnoreRows } from './src/app/tic-ui.js'
+import { createTicUi } from './src/app/tic-ui.js'
 import { applySettings } from './src/app/ui-helpers.js'
+import { loadScorer } from './src/cut/model.js'
 /** @typedef {import('./src/core/types.js').RedpenDeps} RedpenDeps */
 /** @typedef {import('./src/core/types.js').Settings} Settings */
 
@@ -68,10 +62,16 @@ const deps = {
   setStatus,
   errorToast,
   renderMessage,
-  editIgnore,
   refreshCounts,
-  syncIgnoreReplicas,
 }
+
+/** @type {ReturnType<typeof createIgnoreLifecycle>} */
+let ignoreLifecycle
+const ticUi = createTicUi(deps, (key, gone, messageIndex) =>
+  ignoreLifecycle.editIgnore(key, gone, messageIndex),
+)
+const pipeline = createMessagePipeline(deps, ticUi.refreshTics)
+ignoreLifecycle = createIgnoreLifecycle(deps, pipeline)
 /**
  * Load the scorer once. A rejected load stays cached, so a broken model fails once and stays failed.
  * Callers toast the failure, so the loading text must not outlive it.
@@ -168,32 +168,31 @@ function refreshCounts() {
  * A debounced save pending at the switch still fires into this chat, where syncIgnoreReplicas merges replicas before it persists.
  */
 async function init() {
-  configureIgnoreLifecycle(deps)
   const { eventSource, eventTypes } = context()
-  eventSource.on(eventTypes.MESSAGE_RECEIVED, (id, type) => onMessage(id, type, deps))
+  eventSource.on(eventTypes.MESSAGE_RECEIVED, (id, type) => pipeline.onMessage(id, type))
   for (const type of [eventTypes.CHARACTER_MESSAGE_RENDERED, eventTypes.USER_MESSAGE_RENDERED])
-    eventSource.on(type, (id) => sweep(id, deps))
-  eventSource.on(eventTypes.MORE_MESSAGES_LOADED, () => sweep(undefined, deps))
+    eventSource.on(type, (id) => pipeline.sweep(id))
+  eventSource.on(eventTypes.MORE_MESSAGES_LOADED, () => pipeline.sweep(undefined))
   for (const type of [
     eventTypes.MESSAGE_SWIPED,
     eventTypes.MESSAGE_UPDATED,
     eventTypes.MESSAGE_EDITED,
   ])
     eventSource.on(type, (id) => {
-      sweep(id, deps)
+      pipeline.sweep(id)
       refreshCounts()
-      void refreshTics(deps)
+      void ticUi.refreshTics()
     })
   eventSource.on(eventTypes.CHAT_CHANGED, () => {
     deps.chatEpoch++
-    clearRecutQueue()
-    syncIgnoreReplicas()
-    renderIgnoreRows(deps)
+    ignoreLifecycle.clearRecutQueue()
+    ignoreLifecycle.syncIgnoreReplicas()
+    ticUi.renderIgnoreRows()
     if (deps.batchRunning) deps.chatChanged = true
-    sweep(undefined, deps)
+    pipeline.sweep(undefined)
     refreshCounts()
     clearTicCache()
-    void refreshTics(deps)
+    void ticUi.refreshTics()
   })
   document.addEventListener('click', (event) => {
     const { target } = event
@@ -201,21 +200,25 @@ async function init() {
     const ignoreButton = target.closest('[data-redpen-ignore-entry]')
     if (ignoreButton instanceof HTMLButtonElement && ignoreButton.dataset.redpenIgnoreEntry) {
       const entry = ignoreButton.dataset.redpenIgnoreEntry
-      editIgnore(entry, false, pinnedMesid(ignoreButton))
+      ignoreLifecycle.editIgnore(entry, false, ignoreLifecycle.pinnedMesid(ignoreButton))
       const options = settings()
-      refreshCutsPopup(context(), options.ignoredKeys, Boolean(options.enabled))
-      renderIgnoreRows(deps)
+      pipeline.refreshCutsPopup(context(), options.ignoredKeys, Boolean(options.enabled))
+      ticUi.renderIgnoreRows()
       return
     }
     const item = target.closest('.redpen_cuts')
     if (!item) return
     const mesid = item.closest('.mes')?.getAttribute('mesid')
     if (mesid === null || mesid === undefined) return
-    void openCuts(Number(mesid), deps)
+    void pipeline.openCuts(Number(mesid))
   })
-  await mountSettings(deps)
-  syncIgnoreReplicas()
-  sweep(undefined, deps)
+  await mountSettings(deps, {
+    pipeline,
+    ticUi,
+    syncIgnoreReplicas: ignoreLifecycle.syncIgnoreReplicas,
+  })
+  ignoreLifecycle.syncIgnoreReplicas()
+  pipeline.sweep(undefined)
 }
 
 if (globalThis.SillyTavern && typeof document !== 'undefined') await init()

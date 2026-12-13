@@ -19,7 +19,7 @@ Dependency rule: `index.js` and `src/app/` may import from the other areas; `cut
 
 ## Host seam
 
-`RedpenDeps` (`src/core/types.js`) is the one shared object: host access, status and error channels, DOM handles, and batch/revert flags. `index.js` builds it once, passes it to every app entry point, and gives it to `configureIgnoreLifecycle(deps)` for the module-level ignore and re-cut state. Do not add another host accessor or make app modules construct their own deps.
+`RedpenDeps` (`src/core/types.js`) is the one shared object: host access, status and error channels, DOM handles, and batch/revert flags. `index.js` builds it once and passes it to the `createTicUi`, `createMessagePipeline`, and `createIgnoreLifecycle` factories. Each factory keeps its own mutable state and receives the callbacks it needs from the composition root. Do not add another host accessor or make app modules construct their own deps.
 
 ## Pipeline
 

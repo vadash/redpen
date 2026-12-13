@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { refreshTics } from '../../src/app/tic-ui.js'
+import { createTicUi } from '../../src/app/tic-ui.js'
 import { DEFAULTS } from '../../src/cut/cut.js'
 
 class TicElement {
@@ -50,11 +50,14 @@ test('hidden Scorch panels skip chat access, then show current tics when opened'
     reportError: (...args) => errors.push(args),
   }
   try {
-    const typed = /** @type {Parameters<typeof refreshTics>[0]} */ (/** @type {unknown} */ (deps))
-    await refreshTics(typed)
+    const typed = /** @type {import('../../src/core/types.js').RedpenDeps} */ (
+      /** @type {unknown} */ (deps)
+    )
+    const ticUi = createTicUi(typed, () => undefined)
+    await ticUi.refreshTics()
     assert.equal(tics.hidden, true)
     visible = true
-    await refreshTics(typed)
+    await ticUi.refreshTics()
     assert.equal(tics.hidden, false)
     assert.equal(tics.children[1]?.children[0]?.textContent, 'knuckles turning white (×3 replies)')
     assert.deepEqual(errors, [])

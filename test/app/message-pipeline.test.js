@@ -1,10 +1,11 @@
 // finalize/sweep look up message blocks in the chat DOM; an empty document keeps them inert.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { onMessage, openBuiltinList, runBatch, sweep } from '../../src/app/message-pipeline.js'
+import { createMessagePipeline } from '../../src/app/message-pipeline.js'
 import { recordOf } from '../../src/app/history.js'
 import { DEFAULTS } from '../../src/cut/cut.js'
 import { scorer } from '../scorer.js'
+/** @typedef {import('../../src/core/types.js').RedpenDeps} RedpenDeps */
 
 globalThis.document = /** @type {Document} */ (
   /** @type {unknown} */ ({ querySelectorAll: () => [], querySelector: () => null })
@@ -43,7 +44,8 @@ function onMessageDeps(chat) {
   /** @type {number[]} */
   const rendered = []
   let saveCount = 0
-  const deps = /** @type {Parameters<typeof onMessage>[2]} */ ({
+  /** @type {RedpenDeps} */
+  const deps = {
     processButton: null,
     restoreButton: null,
     exportButton: null,
@@ -59,9 +61,7 @@ function onMessageDeps(chat) {
     chatChanged: false,
     chatEpoch: 1,
     context: () =>
-      /** @type {ReturnType<Parameters<typeof onMessage>[2]['context']>} */ (
-        /** @type {unknown} */ ({ chat })
-      ),
+      /** @type {ReturnType<RedpenDeps['context']>} */ (/** @type {unknown} */ ({ chat })),
     settings: () => ({ ...settings, enabled: true }),
     loadedScorer: async () => scorer(['Her breath hitches', 'jaw tight'], 0.999),
     setStatus: () => undefined,
@@ -72,18 +72,17 @@ function onMessageDeps(chat) {
       return Promise.resolve(true)
     },
     renderMessage: (/** @type {number} */ index) => rendered.push(index),
-    editIgnore: () => undefined,
     refreshCounts: () => undefined,
-    syncIgnoreReplicas: () => ({}),
-  })
-  return { deps, rendered, saves: () => saveCount }
+  }
+  const pipeline = createMessagePipeline(deps, async () => undefined)
+  return { pipeline, rendered, saves: () => saveCount }
 }
 
 test('onMessage saves a clean record without re-rendering the unchanged block', async () => {
   const clean = 'She crosses the room and sets the cup down.'
   const chat = [msg('A greeting.'), msg(clean)]
-  const { deps, rendered, saves } = onMessageDeps(chat)
-  await onMessage(1, 'normal', deps)
+  const { pipeline, rendered, saves } = onMessageDeps(chat)
+  await pipeline.onMessage(1, 'normal')
   assert.equal(chat[1].mes, clean)
   assert.deepEqual(rendered, [])
   assert.equal(saves(), 1)
@@ -92,8 +91,8 @@ test('onMessage saves a clean record without re-rendering the unchanged block', 
 
 test('onMessage re-renders and saves when a cut changes the text', async () => {
   const chat = [msg('A greeting.'), msg(worked)]
-  const { deps, rendered, saves } = onMessageDeps(chat)
-  await onMessage(1, 'normal', deps)
+  const { pipeline, rendered, saves } = onMessageDeps(chat)
+  await pipeline.onMessage(1, 'normal')
   assert.equal(chat[1].mes, workedResult)
   assert.deepEqual(rendered, [1])
   assert.equal(saves(), 1)
@@ -120,9 +119,7 @@ test('runBatch saves earlier cuts and reports the stop when a later message hits
     restoreButton: null,
     ticsEl: null,
     context: () =>
-      /** @type {ReturnType<Parameters<typeof onMessage>[2]['context']>} */ (
-        /** @type {unknown} */ ({ chat })
-      ),
+      /** @type {ReturnType<RedpenDeps['context']>} */ (/** @type {unknown} */ ({ chat })),
     settings: () => settings,
     loadedScorer: async () => assetScorer('Boom'),
     setStatus: (/** @type {string} */ text) => statuses.push(text),
@@ -135,7 +132,10 @@ test('runBatch saves earlier cuts and reports the stop when a later message hits
     renderMessage: (/** @type {number} */ index) => rendered.push(index),
     refreshCounts: () => undefined,
   }
-  await runBatch(/** @type {Parameters<typeof runBatch>[0]} */ (/** @type {unknown} */ (deps)))
+  await createMessagePipeline(
+    /** @type {RedpenDeps} */ (/** @type {unknown} */ (deps)),
+    async () => undefined,
+  ).runBatch()
   assert.equal(chat[1].mes, workedResult)
   assert.equal(chat[2].mes, boom)
   assert.equal(chat[3].mes, worked)
@@ -188,9 +188,7 @@ test('runBatch stopped toast says nothing was saved when the chat changed during
     restoreButton: null,
     ticsEl: null,
     context: () =>
-      /** @type {ReturnType<Parameters<typeof onMessage>[2]['context']>} */ (
-        /** @type {unknown} */ ({ chat })
-      ),
+      /** @type {ReturnType<RedpenDeps['context']>} */ (/** @type {unknown} */ ({ chat })),
     settings: () => settings,
     loadedScorer: async () => score,
     setStatus: (/** @type {string} */ text) => statuses.push(text),
@@ -204,7 +202,10 @@ test('runBatch stopped toast says nothing was saved when the chat changed during
     refreshCounts: () => undefined,
   }
   liveDeps = deps
-  await runBatch(/** @type {Parameters<typeof runBatch>[0]} */ (/** @type {unknown} */ (deps)))
+  await createMessagePipeline(
+    /** @type {RedpenDeps} */ (/** @type {unknown} */ (deps)),
+    async () => undefined,
+  ).runBatch()
   assert.equal(chat[2].mes, boom)
   assert.equal(chat[3].mes, worked)
   assert.deepEqual(rendered, [])
@@ -270,12 +271,10 @@ test('sweep creates the cuts control as a native button', () => {
       extra: { redpen: { original: 'y', result: 'x', cuts: [{}] } },
       swipe_info: [{ extra: {} }],
     }
-    sweep(
-      0,
-      /** @type {Parameters<typeof sweep>[1]} */ (
-        /** @type {unknown} */ ({ context: () => ({ chat: [message] }) })
-      ),
-    )
+    createMessagePipeline(
+      /** @type {RedpenDeps} */ (/** @type {unknown} */ ({ context: () => ({ chat: [message] }) })),
+      async () => undefined,
+    ).sweep(0)
     assert.equal(appended.length, 1)
     const [item] = appended
     assert.equal(item?.tagName, 'BUTTON')
@@ -291,7 +290,7 @@ test('sweep creates the cuts control as a native button', () => {
 test('openBuiltinList renders one headed section per pack', async () => {
   /** @type {string} */
   let html = ''
-  const deps = /** @type {Parameters<typeof openBuiltinList>[0]} */ (
+  const deps = /** @type {RedpenDeps} */ (
     /** @type {unknown} */ ({
       context: () => ({
         POPUP_TYPE: { TEXT: 'text' },
@@ -302,7 +301,7 @@ test('openBuiltinList renders one headed section per pack', async () => {
       }),
     })
   )
-  await openBuiltinList(deps)
+  await createMessagePipeline(deps, async () => undefined).openBuiltinList()
   assert.equal(html.split('<section').length - 1, 8)
   assert.ok(html.includes('<h4 class="redpen-cuts-heading">Clerical pack</h4>'))
   assert.ok(html.includes('<h4 class="redpen-cuts-heading">Structural tropes</h4>'))

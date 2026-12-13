@@ -63,7 +63,9 @@ function makeTabs() {
   }
   bindSettingsTabs(
     /** @type {HTMLElement} */ (/** @type {unknown} */ (panel)),
-    /** @type {Parameters<typeof bindSettingsTabs>[1]} */ (/** @type {unknown} */ ({})),
+    /** @type {ReturnType<typeof import('../../src/app/tic-ui.js').createTicUi>} */ (
+      /** @type {unknown} */ ({ refreshTics: async () => undefined })
+    ),
   )
   return { panels, tabButtons }
 }

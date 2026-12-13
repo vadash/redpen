@@ -1,12 +1,10 @@
 // @ts-strict
 // Settings drawer: panel fetch, input bindings, and button wiring.
-// Host access and shared state arrive through the deps object the host entry owns.
+// Host access arrives through deps; the tic and pipeline services arrive through the app object.
 
 /** @typedef {import('../core/types.js').RedpenDeps} RedpenDeps */
 
 import { PACKS } from '../lists/lists.js'
-import { exportDebug, openBuiltinList, runBatch, runRevertAll } from './message-pipeline.js'
-import { addIgnoreFromInput, refreshTics, renderIgnoreRows, scheduleTicRefresh } from './tic-ui.js'
 
 const PACK_KEYS = PACKS.map((pack) => pack.settingKey)
 const LOW_THRESHOLD = 0.92
@@ -36,8 +34,9 @@ function readInput(input, percent) {
  * @param {HTMLElement} panel
  * @param {ReturnType<RedpenDeps['settings']>} options
  * @param {RedpenDeps} deps
+ * @param {ReturnType<typeof import('./tic-ui.js').createTicUi>} ticUi
  */
-function bindSettingInputs(panel, options, deps) {
+function bindSettingInputs(panel, options, deps, ticUi) {
   // Persist settings after a control change.
   const save = () => deps.context().saveSettingsDebounced()
   const ticSettings = new Set([
@@ -81,8 +80,8 @@ function bindSettingInputs(panel, options, deps) {
       show()
       save()
       if (ticSettings.has(name)) {
-        if (input.tagName === 'TEXTAREA') scheduleTicRefresh(deps)
-        else void refreshTics(deps)
+        if (input.tagName === 'TEXTAREA') ticUi.scheduleTicRefresh()
+        else void ticUi.refreshTics()
       }
     })
   }
@@ -110,8 +109,10 @@ function bindPackToggles(panel, options) {
 /**
  * @param {HTMLElement} panel
  * @param {RedpenDeps} deps
+ * @param {ReturnType<typeof import('./message-pipeline.js').createMessagePipeline>} pipeline
+ * @param {ReturnType<typeof import('./tic-ui.js').createTicUi>} ticUi
  */
-function bindSettingsButtons(panel, deps) {
+function bindSettingsButtons(panel, deps, pipeline, ticUi) {
   deps.processButton = /** @type {HTMLButtonElement | null} */ (
     panel.querySelector('[data-redpen-process]')
   )
@@ -135,27 +136,27 @@ function bindSettingsButtons(panel, deps) {
   deps.wordsEl = /** @type {HTMLTextAreaElement | null} */ (panel.querySelector('#redpen_words'))
   deps.processButton?.addEventListener('click', () => {
     if (deps.batchRunning) deps.batchCancelled = true
-    else void runBatch(deps)
+    else void pipeline.runBatch()
   })
-  deps.restoreButton?.addEventListener('click', () => void runRevertAll(deps))
-  deps.exportButton?.addEventListener('click', () => exportDebug(deps))
+  deps.restoreButton?.addEventListener('click', () => void pipeline.runRevertAll())
+  deps.exportButton?.addEventListener('click', () => pipeline.exportDebug())
   panel.querySelector('[data-redpen-ignore-add]')?.addEventListener('click', () => {
-    addIgnoreFromInput(deps)
+    ticUi.addIgnoreFromInput()
   })
   deps.ignoreInputEl?.addEventListener('keydown', (event) => {
     if (event.key !== 'Enter') return
     event.preventDefault()
-    addIgnoreFromInput(deps)
+    ticUi.addIgnoreFromInput()
   })
   const viewListButton = panel.querySelector('[data-redpen-viewlist]')
-  viewListButton?.addEventListener('click', () => void openBuiltinList(deps))
+  viewListButton?.addEventListener('click', () => void pipeline.openBuiltinList())
 }
 
 /**
  * @param {HTMLElement} panel
- * @param {RedpenDeps} deps
+ * @param {ReturnType<typeof import('./tic-ui.js').createTicUi>} ticUi
  */
-function bindSettingsTabs(panel, deps) {
+function bindSettingsTabs(panel, ticUi) {
   const tabButtons = [
     .../** @type {NodeListOf<HTMLButtonElement>} */ (panel.querySelectorAll('[data-rp-tab]')),
   ]
@@ -172,7 +173,7 @@ function bindSettingsTabs(panel, deps) {
       const target = other.dataset.rpTab
       if (target) panel.querySelector(`#${target}`)?.classList.toggle('active', active)
     }
-    void refreshTics(deps)
+    void ticUi.refreshTics()
   }
   for (const [at, tabButton] of tabButtons.entries()) {
     tabButton.addEventListener('click', () => activate(tabButton))
@@ -207,15 +208,20 @@ function bindSettingsTabs(panel, deps) {
   if (initiallyActive) activate(initiallyActive)
   const drawerToggle = panel.querySelector('.inline-drawer-toggle')
   drawerToggle?.addEventListener('click', () => {
-    requestAnimationFrame(() => void refreshTics(deps))
+    requestAnimationFrame(() => void ticUi.refreshTics())
   })
 }
 
 /**
  * Tics refresh only when the Scorch panel is visible. Tab activation and the drawer toggle expose current rows without loading the tokeniser for hidden settings.
  * @param {RedpenDeps} deps
+ * @param {{
+ *   pipeline: ReturnType<typeof import('./message-pipeline.js').createMessagePipeline>,
+ *   ticUi: ReturnType<typeof import('./tic-ui.js').createTicUi>,
+ *   syncIgnoreReplicas: () => import('../core/types.js').IgnoreMap,
+ * }} app
  */
-async function mountSettings(deps) {
+async function mountSettings(deps, { pipeline, ticUi, syncIgnoreReplicas }) {
   const host =
     document.querySelector('#extensions_settings2') ??
     document.querySelector('#extensions_settings')
@@ -225,13 +231,13 @@ async function mountSettings(deps) {
   host.append(panel)
 
   const options = deps.settings()
-  bindSettingInputs(panel, options, deps)
+  bindSettingInputs(panel, options, deps, ticUi)
   bindPackToggles(panel, options)
-  bindSettingsButtons(panel, deps)
-  bindSettingsTabs(panel, deps)
+  bindSettingsButtons(panel, deps, pipeline, ticUi)
+  bindSettingsTabs(panel, ticUi)
   deps.refreshCounts()
-  deps.syncIgnoreReplicas()
-  renderIgnoreRows(deps)
+  syncIgnoreReplicas()
+  ticUi.renderIgnoreRows()
 }
 
 export { bindSettingsTabs, mountSettings, thresholdHint }

@@ -1,6 +1,6 @@
 // @ts-strict
 // Repeated-phrase and ignore-list UI. Host access arrives through deps.
-// The busy flag, refresh timer, and refresh sequence stay private to this module.
+// The busy flag, refresh timer, and refresh sequence live in the factory state.
 
 /** @typedef {import('../core/types.js').RedpenDeps} RedpenDeps */
 
@@ -9,10 +9,7 @@ import { effectiveOpaqueTags, regexOf, splitList, tieredBuiltinWords } from '../
 import { adoptionEntry, findTics } from './tic.js'
 import { ensureTicListsOf, ticListsOf } from './ui-helpers.js'
 
-let ticBusy = false
-/** @type {ReturnType<typeof setTimeout> | undefined} */
-let ticRefreshTimer
-let ticRefreshSeq = 0
+/** @typedef {{ busy: boolean, refreshTimer: ReturnType<typeof setTimeout> | undefined, refreshSeq: number }} TicUiState */
 const WRAPPED_PATTERN = /^\/(.*)\/[a-z]*$/isu
 
 /**
@@ -36,13 +33,14 @@ function ensureTicLists(deps) {
 /**
  * @param {string} text
  * @param {() => void} onClick
+ * @param {boolean} busy
  */
-function ticButton(text, onClick) {
+function ticButton(text, onClick, busy) {
   const button = document.createElement('button')
   button.type = 'button'
   button.className = 'menu_button'
   button.textContent = text
-  button.disabled = ticBusy
+  button.disabled = busy
   button.addEventListener('click', onClick)
   return button
 }
@@ -60,8 +58,10 @@ function setTicButtonsDisabled(disabled, deps) {
 /**
  * @param {Awaited<ReturnType<typeof findTics>>[number]} row
  * @param {RedpenDeps} deps
+ * @param {TicUiState} state
+ * @param {(key: string, gone: boolean, messageIndex?: number) => void} editIgnore
  */
-function ticRowEl(row, deps) {
+function ticRowEl(row, deps, state, editIgnore) {
   const block = document.createElement('div')
   block.className = 'rp-tic-row'
   const phrase = document.createElement('div')
@@ -71,8 +71,8 @@ function ticRowEl(row, deps) {
   const actions = document.createElement('div')
   actions.className = 'rp-tic-actions'
   actions.append(
-    ticButton('Add to list', () => void addTicToList(row, deps)),
-    ticButton('Dismiss', () => void dismissTic(row, deps)),
+    ticButton('Add to list', () => void addTicToList(row, deps, state, editIgnore), state.busy),
+    ticButton('Dismiss', () => void dismissTic(row, deps, state, editIgnore), state.busy),
   )
   block.append(phrase, example, actions)
   return block
@@ -81,15 +81,17 @@ function ticRowEl(row, deps) {
 /**
  * @param {number} count
  * @param {RedpenDeps} deps
+ * @param {TicUiState} state
+ * @param {(key: string, gone: boolean, messageIndex?: number) => void} editIgnore
  */
-function ticFooterEl(count, deps) {
+function ticFooterEl(count, deps, state, editIgnore) {
   const footer = document.createElement('div')
   footer.className = 'rp-tic-footer'
   const label = document.createElement('small')
   label.textContent = `Hidden in this chat (${count})`
   footer.append(
     label,
-    ticButton('Clear', () => void clearTics(deps)),
+    ticButton('Clear', () => void clearTics(deps, state, editIgnore), state.busy),
   )
   return footer
 }
@@ -97,8 +99,10 @@ function ticFooterEl(count, deps) {
 /**
  * @param {Awaited<ReturnType<typeof findTics>>} rows
  * @param {RedpenDeps} deps
+ * @param {TicUiState} state
+ * @param {(key: string, gone: boolean, messageIndex?: number) => void} editIgnore
  */
-function renderTics(rows, deps) {
+function renderTics(rows, deps, state, editIgnore) {
   if (!deps.ticsEl) return
   const lists = ticLists(deps)
   const stored = lists.dismissed.length + lists.adopted.length
@@ -115,9 +119,9 @@ function renderTics(rows, deps) {
     title.textContent = 'Repeated phrases'
     heading.append(title)
     deps.ticsEl.append(heading)
-    for (const row of rows) deps.ticsEl.append(ticRowEl(row, deps))
+    for (const row of rows) deps.ticsEl.append(ticRowEl(row, deps, state, editIgnore))
   }
-  if (stored > 0) deps.ticsEl.append(ticFooterEl(stored, deps))
+  if (stored > 0) deps.ticsEl.append(ticFooterEl(stored, deps, state, editIgnore))
 }
 
 /** @param {RedpenDeps} deps */
@@ -133,9 +137,10 @@ function renderTicFailure(deps) {
 /**
  * @param {string} key
  * @param {RedpenDeps} deps
+ * @param {(key: string, gone: boolean, messageIndex?: number) => void} editIgnore
  * @returns {HTMLDivElement}
  */
-function ignoreRowEl(key, deps) {
+function ignoreRowEl(key, deps, editIgnore) {
   const row = document.createElement('div')
   row.className = 'rp-ignore-row'
   const label = document.createElement('span')
@@ -156,8 +161,8 @@ function ignoreRowEl(key, deps) {
   remove.setAttribute('data-redpen-ignore-remove', key)
   remove.setAttribute('aria-label', `Remove ${text}`)
   remove.addEventListener('click', () => {
-    deps.editIgnore(key, true)
-    renderIgnoreRows(deps)
+    editIgnore(key, true)
+    renderIgnoreRows(deps, editIgnore)
   })
   row.append(label, remove)
   return row
@@ -166,21 +171,23 @@ function ignoreRowEl(key, deps) {
 /**
  * Render ignore rows from effective keys. Callers sync first and rendering never persists, so read the keys sync just set.
  * @param {RedpenDeps} deps
+ * @param {(key: string, gone: boolean, messageIndex?: number) => void} editIgnore
  */
-function renderIgnoreRows(deps) {
+function renderIgnoreRows(deps, editIgnore) {
   if (!deps.ignoreRowsEl || !deps.ignoreCountEl) return
   const keys = [...(deps.settings().ignoredKeys ?? [])].sort()
   deps.ignoreCountEl.textContent = String(keys.length)
   deps.ignoreRowsEl.textContent = ''
   deps.ignoreRowsEl.hidden = keys.length === 0
-  for (const key of keys) deps.ignoreRowsEl.append(ignoreRowEl(key, deps))
+  for (const key of keys) deps.ignoreRowsEl.append(ignoreRowEl(key, deps, editIgnore))
 }
 
 /**
  * Store a wrapped pattern only when it compiles. Reject a wrapped entry that fails with feedback instead of storing it as a literal word.
  * @param {RedpenDeps} deps
+ * @param {(key: string, gone: boolean, messageIndex?: number) => void} editIgnore
  */
-function addIgnoreFromInput(deps) {
+function addIgnoreFromInput(deps, editIgnore) {
   if (!deps.ignoreInputEl) return
   const typed = deps.ignoreInputEl.value.trim()
   if (!typed) return
@@ -189,31 +196,35 @@ function addIgnoreFromInput(deps) {
     deps.errorToast(`Redpen: invalid pattern ${typed} — check the regex and try again.`)
     return
   }
-  deps.editIgnore(pattern ? patternKey(typed) : wordKey(typed), false)
+  editIgnore(pattern ? patternKey(typed) : wordKey(typed), false)
   deps.ignoreInputEl.value = ''
-  renderIgnoreRows(deps)
+  renderIgnoreRows(deps, editIgnore)
 }
 
 /**
  * Debounce tics refresh for textarea settings. Each keystroke would otherwise reparse replies under new opaque tags and recompile listed matchers.
  * Discrete toggles refresh immediately instead.
  * @param {RedpenDeps} deps
+ * @param {TicUiState} state
+ * @param {(key: string, gone: boolean, messageIndex?: number) => void} editIgnore
  */
-function scheduleTicRefresh(deps) {
-  clearTimeout(ticRefreshTimer)
-  ticRefreshTimer = setTimeout(() => {
-    ticRefreshTimer = undefined
-    void refreshTics(deps)
+function scheduleTicRefresh(deps, state, editIgnore) {
+  clearTimeout(state.refreshTimer)
+  state.refreshTimer = setTimeout(() => {
+    state.refreshTimer = undefined
+    void refreshTics(deps, state, editIgnore)
   }, 300)
 }
 
 /**
  * List only first hit builtins as listed. Repeat gated entries must not suppress suggestions for phrases scorch has not cut.
  * @param {RedpenDeps} deps
+ * @param {TicUiState} state
+ * @param {(key: string, gone: boolean, messageIndex?: number) => void} editIgnore
  */
-async function refreshTics(deps) {
+async function refreshTics(deps, state, editIgnore) {
   const epoch = deps.chatEpoch
-  const seq = ++ticRefreshSeq
+  const seq = ++state.refreshSeq
   let enabled = false
   try {
     if (!deps.ticsEl) return
@@ -241,19 +252,19 @@ async function refreshTics(deps) {
       })
     } catch (error) {
       deps.reportError(error, 'Redpen could not look for repeated phrases:')
-      if (epoch === deps.chatEpoch && seq === ticRefreshSeq && options.enabled)
+      if (epoch === deps.chatEpoch && seq === state.refreshSeq && options.enabled)
         renderTicFailure(deps)
       return
     }
-    if (epoch !== deps.chatEpoch || seq !== ticRefreshSeq || !options.enabled) return
-    renderTics(rows, deps)
+    if (epoch !== deps.chatEpoch || seq !== state.refreshSeq || !options.enabled) return
+    renderTics(rows, deps, state, editIgnore)
   } catch (error) {
     deps.reportError(
       error,
       'Redpen could not look for repeated phrases:',
       'Redpen could not look for repeated phrases.',
     )
-    if (epoch === deps.chatEpoch && seq === ticRefreshSeq && enabled) renderTicFailure(deps)
+    if (epoch === deps.chatEpoch && seq === state.refreshSeq && enabled) renderTicFailure(deps)
   }
 }
 
@@ -263,21 +274,23 @@ async function refreshTics(deps) {
  * @param {string} toastText
  * @param {() => void | Promise<void>} action
  * @param {RedpenDeps} deps
+ * @param {TicUiState} state
+ * @param {(key: string, gone: boolean, messageIndex?: number) => void} editIgnore
  * @returns {Promise<void>}
  */
-async function ticAction(message, toastText, action, deps) {
-  if (ticBusy) return
-  ticBusy = true
+async function ticAction(message, toastText, action, deps, state, editIgnore) {
+  if (state.busy) return
+  state.busy = true
   setTicButtonsDisabled(true, deps)
   try {
     await action()
     await deps.trySave()
-    await refreshTics(deps)
+    await refreshTics(deps, state, editIgnore)
   } catch (error) {
     deps.reportError(error, message, toastText)
-    await refreshTics(deps)
+    await refreshTics(deps, state, editIgnore)
   } finally {
-    ticBusy = false
+    state.busy = false
     setTicButtonsDisabled(false, deps)
   }
 }
@@ -285,8 +298,10 @@ async function ticAction(message, toastText, action, deps) {
 /**
  * @param {Awaited<ReturnType<typeof findTics>>[number]} row
  * @param {RedpenDeps} deps
+ * @param {TicUiState} state
+ * @param {(key: string, gone: boolean, messageIndex?: number) => void} editIgnore
  */
-async function addTicToList(row, deps) {
+async function addTicToList(row, deps, state, editIgnore) {
   await ticAction(
     'Redpen could not add the repeated phrase to its list:',
     'Redpen could not add the repeated phrase.',
@@ -305,14 +320,18 @@ async function addTicToList(row, deps) {
       if (!stored.adopted.includes(row.key)) stored.adopted.push(row.key)
     },
     deps,
+    state,
+    editIgnore,
   )
 }
 
 /**
  * @param {Awaited<ReturnType<typeof findTics>>[number]} row
  * @param {RedpenDeps} deps
+ * @param {TicUiState} state
+ * @param {(key: string, gone: boolean, messageIndex?: number) => void} editIgnore
  */
-async function dismissTic(row, deps) {
+async function dismissTic(row, deps, state, editIgnore) {
   await ticAction(
     'Redpen could not dismiss the repeated phrase:',
     'Redpen could not dismiss the repeated phrase.',
@@ -321,11 +340,17 @@ async function dismissTic(row, deps) {
       if (!stored.dismissed.includes(row.key)) stored.dismissed.push(row.key)
     },
     deps,
+    state,
+    editIgnore,
   )
 }
 
-/** @param {RedpenDeps} deps */
-async function clearTics(deps) {
+/**
+ * @param {RedpenDeps} deps
+ * @param {TicUiState} state
+ * @param {(key: string, gone: boolean, messageIndex?: number) => void} editIgnore
+ */
+async function clearTics(deps, state, editIgnore) {
   await ticAction(
     'Redpen could not clear the dismissed phrases:',
     'Redpen could not clear the dismissed phrases.',
@@ -335,7 +360,24 @@ async function clearTics(deps) {
       stored.adopted.length = 0
     },
     deps,
+    state,
+    editIgnore,
   )
 }
 
-export { addIgnoreFromInput, refreshTics, renderIgnoreRows, scheduleTicRefresh }
+/**
+ * Create the tic UI for one host wiring.
+ * @param {RedpenDeps} deps
+ * @param {(key: string, gone: boolean, messageIndex?: number) => void} editIgnore
+ */
+function createTicUi(deps, editIgnore) {
+  const state = { busy: false, refreshTimer: undefined, refreshSeq: 0 }
+  return {
+    addIgnoreFromInput: () => addIgnoreFromInput(deps, editIgnore),
+    refreshTics: () => refreshTics(deps, state, editIgnore),
+    renderIgnoreRows: () => renderIgnoreRows(deps, editIgnore),
+    scheduleTicRefresh: () => scheduleTicRefresh(deps, state, editIgnore),
+  }
+}
+
+export { createTicUi }

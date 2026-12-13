@@ -17,7 +17,6 @@ import {
   stateOf,
   swipeIndex,
 } from './history.js'
-import { refreshTics } from './tic-ui.js'
 import { cutsBody, escapeHtml } from './ui-helpers.js'
 
 /**
@@ -71,14 +70,15 @@ function sweep(id, deps) {
  * Keep only caller differences here. `save: false` marks a chat change abort where nothing saved and the status already carries that suffix.
  * @param {{ render?: () => void, status?: string, save?: boolean, sweepId?: string | number }} tail
  * @param {RedpenDeps} deps
+ * @param {() => Promise<void>} refreshTics
  */
-async function finalize({ render, status, save = true, sweepId }, deps) {
+async function finalize({ render, status, save = true, sweepId }, deps, refreshTics) {
   render?.()
   if (status !== undefined) deps.setStatus(status)
   if (save) await deps.trySave()
   sweep(sweepId, deps)
   deps.refreshCounts()
-  void refreshTics(deps)
+  void refreshTics()
 }
 
 /**
@@ -87,8 +87,9 @@ async function finalize({ render, status, save = true, sweepId }, deps) {
  * @param {number} id
  * @param {string} type
  * @param {RedpenDeps} deps
+ * @param {() => Promise<void>} refreshTics
  */
-async function onMessage(id, type, deps) {
+async function onMessage(id, type, deps, refreshTics) {
   const epoch = deps.chatEpoch
   const options = deps.settings()
   if (!options.enabled || type === 'first_message') return
@@ -120,6 +121,7 @@ async function onMessage(id, type, deps) {
         sweepId: id,
       },
       deps,
+      refreshTics,
     )
   } catch (error) {
     if (epoch !== deps.chatEpoch) return
@@ -189,8 +191,9 @@ function refreshCutsPopup(context, ignoredKeys = [], updating = false) {
  * The slot may change while the popup stays open, and the epoch cannot catch a same chat swap. Never restore into the swipe now at this id.
  * @param {number} id
  * @param {RedpenDeps} deps
+ * @param {() => Promise<void>} refreshTics
  */
-async function openCuts(id, deps) {
+async function openCuts(id, deps, refreshTics) {
   const epoch = deps.chatEpoch
   const { chat, callGenericPopup, POPUP_TYPE, POPUP_RESULT } = deps.context()
   const message = chat[id]
@@ -234,6 +237,7 @@ async function openCuts(id, deps) {
       sweepId: id,
     },
     deps,
+    refreshTics,
   )
 }
 
@@ -263,8 +267,9 @@ async function openBuiltinList(deps) {
  * The host splices the live chat array on chat load, so hold a snapshot of message references for the run.
  * Yield one macrotask per message so scrolling stays smooth and the Cancel click handler runs during the batch.
  * @param {RedpenDeps} deps
+ * @param {() => Promise<void>} refreshTics
  */
-async function runBatch(deps) {
+async function runBatch(deps, refreshTics) {
   if (deps.batchRunning || deps.revertRunning) return
   deps.batchRunning = true
   deps.batchCancelled = false
@@ -327,6 +332,7 @@ async function runBatch(deps) {
         save: !deps.chatChanged,
       },
       deps,
+      refreshTics,
     )
   } finally {
     deps.batchRunning = false
@@ -374,8 +380,11 @@ function exportDebug(deps) {
   }
 }
 
-/** @param {RedpenDeps} deps */
-async function runRevertAll(deps) {
+/**
+ * @param {RedpenDeps} deps
+ * @param {() => Promise<void>} refreshTics
+ */
+async function runRevertAll(deps, refreshTics) {
   if (deps.batchRunning || deps.revertRunning) return
   deps.revertRunning = true
   try {
@@ -407,20 +416,30 @@ async function runRevertAll(deps) {
         status,
       },
       deps,
+      refreshTics,
     )
   } finally {
     deps.revertRunning = false
   }
 }
 
-export {
-  exportDebug,
-  finalize,
-  onMessage,
-  openBuiltinList,
-  openCuts,
-  refreshCutsPopup,
-  runBatch,
-  runRevertAll,
-  sweep,
+/**
+ * Create the message pipeline for one host wiring.
+ * @param {RedpenDeps} deps
+ * @param {() => Promise<void>} refreshTics
+ */
+function createMessagePipeline(deps, refreshTics) {
+  return {
+    exportDebug: () => exportDebug(deps),
+    finalize: (tail) => finalize(tail, deps, refreshTics),
+    onMessage: (id, type) => onMessage(id, type, deps, refreshTics),
+    openBuiltinList: () => openBuiltinList(deps),
+    openCuts: (id) => openCuts(id, deps, refreshTics),
+    refreshCutsPopup,
+    runBatch: () => runBatch(deps, refreshTics),
+    runRevertAll: () => runRevertAll(deps, refreshTics),
+    sweep: (id) => sweep(id, deps),
+  }
 }
+
+export { createMessagePipeline, refreshCutsPopup }
