@@ -48,6 +48,10 @@ class TicElement {
     this.listeners.set(type, handler)
   }
 
+  setAttribute(name, value) {
+    this[name] = value
+  }
+
   closest() {
     return { checkVisibility: () => false }
   }
@@ -68,10 +72,14 @@ test('hidden Scorch panels skip chat access, then show current tics when opened'
     { mes: 'His knuckles turn white.' },
     { mes: 'Her knuckles turning white.' },
   ]
+  let ignoredKeys = []
   const deps = {
     chatEpoch: 1,
     ticsEl: tics,
-    settings: () => ({ ...DEFAULTS, enabled: true, useDefaultWords: false }),
+    ignoreInputEl: { value: '' },
+    ignoreRowsEl: new TicElement(),
+    ignoreCountEl: new TicElement(),
+    settings: () => ({ ...DEFAULTS, enabled: true, useDefaultWords: false, ignoredKeys }),
     context: () => {
       assert.equal(visible, true, 'hidden panel must not analyze the chat')
       return { chat, chatMetadata: {} }
@@ -82,21 +90,26 @@ test('hidden Scorch panels skip chat access, then show current tics when opened'
     const typed = /** @type {import('../../src/core/types.js').RedpenDeps} */ (
       /** @type {unknown} */ (deps)
     )
-    const ticUi = createTicUi(typed, () => undefined)
+    const ticUi = createTicUi(typed, (key, gone) => {
+      ignoredKeys = gone ? ignoredKeys.filter((entry) => entry !== key) : [...ignoredKeys, key]
+    })
     await ticUi.refreshTics()
     assert.equal(tics.hidden, true)
     visible = true
     await ticUi.refreshTics()
     assert.equal(tics.hidden, false)
     assert.equal(tics.children[1]?.children[0]?.textContent, 'knuckles turning white (×3 replies)')
-    deps.settings = () => ({
-      ...DEFAULTS,
-      enabled: true,
-      useDefaultWords: false,
-      ignoredKeys: ['word:knuckles'],
-    })
-    await ticUi.refreshTics()
-    assert.equal(tics.hidden, true, 'globally ignored habits must not be suggested')
+    deps.ignoreInputEl.value = 'knuckles'
+    ticUi.addIgnoreFromInput()
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.equal(tics.hidden, true, 'adding an ignore hides its tic without a recut')
+    deps.ignoreRowsEl.children.at(-1).children[1].listeners.get('click')()
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.equal(tics.hidden, false, 'removing an ignore restores its tic without a recut')
+    assert.equal(
+      tics.children.at(-1)?.children[0]?.textContent,
+      'knuckles turning white (×3 replies)',
+    )
     assert.deepEqual(errors, [])
   } finally {
     globalThis.document = savedDocument

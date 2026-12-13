@@ -137,10 +137,11 @@ function renderTicFailure(deps) {
 /**
  * @param {string} key
  * @param {RedpenDeps} deps
+ * @param {TicUiState} state
  * @param {(key: string, gone: boolean, messageIndex?: number) => void} editIgnore
  * @returns {HTMLDivElement}
  */
-function ignoreRowEl(key, deps, editIgnore) {
+function ignoreRowEl(key, deps, state, editIgnore) {
   const row = document.createElement('div')
   row.className = 'rp-ignore-row'
   const label = document.createElement('span')
@@ -162,7 +163,8 @@ function ignoreRowEl(key, deps, editIgnore) {
   remove.setAttribute('aria-label', `Remove ${text}`)
   remove.addEventListener('click', () => {
     editIgnore(key, true)
-    renderIgnoreRows(deps, editIgnore)
+    renderIgnoreRows(deps, state, editIgnore)
+    void refreshTics(deps, state, editIgnore)
   })
   row.append(label, remove)
   return row
@@ -171,23 +173,25 @@ function ignoreRowEl(key, deps, editIgnore) {
 /**
  * Render ignore rows from effective keys. Callers sync first and rendering never persists, so read the keys sync just set.
  * @param {RedpenDeps} deps
+ * @param {TicUiState} state
  * @param {(key: string, gone: boolean, messageIndex?: number) => void} editIgnore
  */
-function renderIgnoreRows(deps, editIgnore) {
+function renderIgnoreRows(deps, state, editIgnore) {
   if (!deps.ignoreRowsEl || !deps.ignoreCountEl) return
   const keys = [...(deps.settings().ignoredKeys ?? [])].sort()
   deps.ignoreCountEl.textContent = String(keys.length)
   deps.ignoreRowsEl.textContent = ''
   deps.ignoreRowsEl.hidden = keys.length === 0
-  for (const key of keys) deps.ignoreRowsEl.append(ignoreRowEl(key, deps, editIgnore))
+  for (const key of keys) deps.ignoreRowsEl.append(ignoreRowEl(key, deps, state, editIgnore))
 }
 
 /**
  * Store a wrapped pattern only when it compiles. Reject a wrapped entry that fails with feedback instead of storing it as a literal word.
  * @param {RedpenDeps} deps
+ * @param {TicUiState} state
  * @param {(key: string, gone: boolean, messageIndex?: number) => void} editIgnore
  */
-function addIgnoreFromInput(deps, editIgnore) {
+function addIgnoreFromInput(deps, state, editIgnore) {
   if (!deps.ignoreInputEl) return
   const typed = deps.ignoreInputEl.value.trim()
   if (!typed) return
@@ -202,7 +206,8 @@ function addIgnoreFromInput(deps, editIgnore) {
   }
   editIgnore(pattern ? patternKey(typed) : wordKey(typed), false)
   deps.ignoreInputEl.value = ''
-  renderIgnoreRows(deps, editIgnore)
+  renderIgnoreRows(deps, state, editIgnore)
+  void refreshTics(deps, state, editIgnore)
 }
 
 /**
@@ -378,9 +383,9 @@ async function clearTics(deps, state, editIgnore) {
 function createTicUi(deps, editIgnore) {
   const state = { busy: false, refreshTimer: undefined, refreshSeq: 0 }
   return {
-    addIgnoreFromInput: () => addIgnoreFromInput(deps, editIgnore),
+    addIgnoreFromInput: () => addIgnoreFromInput(deps, state, editIgnore),
     refreshTics: () => refreshTics(deps, state, editIgnore),
-    renderIgnoreRows: () => renderIgnoreRows(deps, editIgnore),
+    renderIgnoreRows: () => renderIgnoreRows(deps, state, editIgnore),
     scheduleTicRefresh: () => scheduleTicRefresh(deps, state, editIgnore),
   }
 }
