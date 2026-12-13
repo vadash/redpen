@@ -4,7 +4,7 @@
 
 **Slot ownership and rescan rules.**
 - When `mes !== record.result` and an earlier swipe slot carries the same record, the active slot is a host-cloned stale copy and treats the swipe as unprocessed.
-- Clean records (`cuts.length === 0`) auto-rescan from `original` on settings drift while unedited; cut records never re-scan implicitly (restore first) so manual edits are never overwritten.
+- Unedited records rescan from `original` on settings drift: `clean-rescan` for clean records (`cuts.length === 0`), `cut-rescan` for cut records. Hand-edited cut results remain `diverged` and are never overwritten.
 - `continue`/`append` receipts extending `record.result` rebuild `original + suffix` and re-cut whole so cross-boundary sentences/quotes stay intact.
 - Async callers re-verify `chatEpoch`, slot identity, `mes`, and active `swipe_id` before committing writes.
 

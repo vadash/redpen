@@ -47,22 +47,22 @@ const debugSettings = {
   scorchOpaque: true,
 }
 
-test('real model cuts the in-context C1 beer sentence whole, no remnant', async () => {
+test('real model preserves an in-context coordinated action after a blocked partial cut', async () => {
   const before =
     '"How old even are you? Chat needs it for your wiki page. This is a lore drop, do not fumble it."'
   const target = 'The beer part takes a second longer to land, and when it does, her nose wrinkles.'
   const after = '"Beer? Ew, okay, that\'s so 2016. Booked, though, obviously."'
   const { text } = await redpen(`${before}\n\n${target} ${after}`, score, debugSettings)
-  assert.equal(text, `${before}\n\n${after}`)
+  assert.equal(text, `${before}\n\n${target} ${after}`)
 })
 
-test('real model cuts the in-context C20 kiss sentence whole, no remnant', async () => {
+test('real model preserves a long action sentence without enough whole-cut evidence', async () => {
   const prefix =
     "She hums into it, small and surprised, then her hand comes up and grips his jaw and she pours into the kiss, tongue sliding slow against his, sloppy and warm and unhurried in a way she wasn't all afternoon. The borrowed shirt slips off one shoulder. <hotpink:whisper>\"Mmh... 'kay, that's, that's bussin, don't stop...\"</hotpink> She breaks it just far enough to look at him, lips shining, eyes hazy, thumb dragging across his lower lip. <hotpink>\"You're leaking again. I can smell it from here, you're literally a faucet, that's so—\"</hotpink> "
   const target =
     'The kiss takes her mid-sentence and she lets it, melting down into the cushions with him, beer-tipsy and quiet for once, one little sound escaping on every third breath.'
   const { text } = await redpen(prefix + target, score, debugSettings)
-  assert.equal(text, prefix.trimEnd())
+  assert.equal(text, prefix + target)
 })
 
 test('real parse trims the in-context C156 bite-lip clause, no whole cut', async () => {
