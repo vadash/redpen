@@ -28,7 +28,8 @@ import {
   swipeIndex,
   writeRecord,
 } from './history.js'
-import { effectiveKeys, mergeIgnore, stampEntry } from '../core/ignore-store.js'
+import { effectiveKeys, mergeIgnore, patternKey, stampEntry } from '../core/ignore-store.js'
+import { builtinWords, regexOf, splitList } from '../lists/lists.js'
 
 /**
  * Live global ignore map on extension settings, created when absent.
@@ -248,7 +249,19 @@ async function recutKeys(lifecycle, changedKeys, epoch, restored = false, pinned
   const current = lifecycle.deps.context()
   const options = lifecycle.deps.settings()
   if (!options.enabled) return
-  const targets = recutTargets(current.chat, changedKeys, restored, current.chat.length, pinned)
+  const authoredPatterns = new Set(
+    [...builtinWords(options), ...splitList(options.customWords)]
+      .filter((entry) => regexOf(entry, false))
+      .map(patternKey),
+  )
+  const targets = recutTargets(
+    current.chat,
+    changedKeys,
+    restored,
+    current.chat.length,
+    pinned,
+    authoredPatterns,
+  )
   if (targets.length === 0) return
   const score = await lifecycle.deps.loadedScorer()
   if (epoch !== lifecycle.deps.chatEpoch) return

@@ -30,6 +30,35 @@ function recordedMessage(result, hits, original) {
 const preCut = 'At the food court, she logged it for the record.'
 const court = { text: 'court', source: 'word', entry: 'word:court' }
 
+test('authored pattern ignores recut only their own entries, including pinned targets', () => {
+  const entry = 'pattern:/court/iu'
+  const chat = [
+    { mes: 'Greeting.' },
+    recordedMessage('word result', [court], preCut),
+    recordedMessage(
+      'lemma result',
+      [{ text: 'court', source: 'lemma', entry: 'lemma:N:court', lemma: 'N:court' }],
+      preCut,
+    ),
+    recordedMessage('pattern result', [{ text: 'court', source: 'regex', entry }], preCut),
+  ]
+  const authored = new Set([entry])
+  assert.deepEqual(
+    recutTargets(chat, [entry], false, chat.length, [1, 2], authored).map(({ index }) => index),
+    [3],
+  )
+  assert.deepEqual(
+    recutTargets(chat, [entry], true, chat.length, [], authored).map(({ index }) => index),
+    [3, 2, 1],
+  )
+  assert.deepEqual(
+    recutTargets(chat, ['pattern:/food court/iu'], false, chat.length, [], authored).map(
+      ({ index }) => index,
+    ),
+    [3, 2, 1],
+  )
+})
+
 test('recutTargets locates phrase and pattern ignores overlapping hits in the record original', () => {
   const chat = [{ mes: 'greeting words here' }, recordedMessage('result', [court], preCut)]
   for (const changed of [['word:food court'], ['pattern:/food court/iu']]) {

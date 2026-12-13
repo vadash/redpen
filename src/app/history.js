@@ -216,15 +216,16 @@ function recordsOf(chat) {
  * @param {number} index
  * @param {ReadonlySet<string>} changed
  * @param {boolean} restored
+ * @param {ReadonlySet<string>} authoredPatterns
  * @returns {RecutTarget | null}
  */
-function recutTargetAt(chat, index, changed, restored) {
+function recutTargetAt(chat, index, changed, restored, authoredPatterns) {
   const message = chat[index]
   if (!message || !eligible(message, index)) return null
   const record = recordOf(message)
   if (!record || message.mes !== record.result) return null
   const hits = record.cuts.flatMap((cut) => cut.why?.hits ?? [])
-  return restored || hitsIntersect(hits, changed, record.original)
+  return restored || hitsIntersect(hits, changed, record.original, authoredPatterns)
     ? { index, message, record }
     : null
 }
@@ -239,9 +240,17 @@ function recutTargetAt(chat, index, changed, restored) {
  * @param {boolean} [restored]
  * @param {number} [limit]
  * @param {Iterable<number>} [pinned]
+ * @param {ReadonlySet<string>} [authoredPatterns]
  * @returns {RecutTarget[]}
  */
-function recutTargets(chat, changedKeys, restored = false, limit = 10, pinned = []) {
+function recutTargets(
+  chat,
+  changedKeys,
+  restored = false,
+  limit = 10,
+  pinned = [],
+  authoredPatterns = new Set(),
+) {
   const changed = new Set(changedKeys)
   /** @type {RecutTarget[]} */
   const targets = []
@@ -251,13 +260,13 @@ function recutTargets(chat, changedKeys, restored = false, limit = 10, pinned = 
     if (!message || !eligible(message, index)) continue
     if (!recordOf(message)) continue
     recorded++
-    const target = recutTargetAt(chat, index, changed, restored)
+    const target = recutTargetAt(chat, index, changed, restored, authoredPatterns)
     if (target) targets.push(target)
   }
   const seen = new Set(targets.map((target) => target.index))
   for (const index of pinned) {
     if (seen.has(index)) continue
-    const target = recutTargetAt(chat, index, changed, restored)
+    const target = recutTargetAt(chat, index, changed, restored, authoredPatterns)
     if (target) {
       targets.push(target)
       seen.add(index)

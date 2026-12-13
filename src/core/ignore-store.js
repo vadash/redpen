@@ -283,19 +283,24 @@ function tropePhraseMatches(keys, text) {
  * @param {WhyHit[]} hits
  * @param {Iterable<string>} changedKeys
  * @param {string} [original]
+ * @param {ReadonlySet<string>} [authoredPatterns]
  * @returns {boolean}
  */
-function hitsIntersect(hits, changedKeys, original) {
+function hitsIntersect(hits, changedKeys, original, authoredPatterns) {
   const changed = new Set(changedKeys)
   if (changed.size === 0) return false
   return hits.some((hit) => {
-    if (hitMatchesIgnore(hit, changed) || patternIgnoresSurface(changed, hit.text)) return true
+    if (
+      hitMatchesIgnore(hit, changed) ||
+      patternIgnoresSurface(changed, hit.text, authoredPatterns)
+    )
+      return true
     if (!original || !hit.text) return false
     for (let at = original.indexOf(hit.text); at >= 0; at = original.indexOf(hit.text, at + 1)) {
       const end = at + hit.text.length
       if (
         wordIgnoreOverlaps(changed, original, at, end) ||
-        patternIgnoreOverlaps(changed, original, at, end)
+        patternIgnoreOverlaps(changed, original, at, end, authoredPatterns)
       )
         return true
     }
