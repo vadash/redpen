@@ -107,6 +107,17 @@ test('a cut at an inline-tagged sentence opening capitalises the survivor', asyn
   }
 })
 
+test('a word cut after a plural possessive keeps its continuation lowercase', async () => {
+  for (const apostrophe of ['’', "'"]) {
+    const text = `The drivers${apostrophe} needless contract covers every trip along the coast today.`
+    const result = await scorch(text, { customWords: ['/needless/'] })
+    assert.equal(
+      result.text,
+      `The drivers${apostrophe} contract covers every trip along the coast today.`,
+    )
+  }
+})
+
 test('a block, inline, or paired custom tag before the cut reads as a sentence opening', () => {
   const opaque = effectiveOpaqueTags()
   /** @type {Array<[string, boolean]>} */

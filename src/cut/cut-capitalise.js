@@ -302,7 +302,6 @@ function isSentenceOpening(text, start, opaqueTags) {
     char === '?' ||
     char === '…' ||
     char === '”' ||
-    char === '’' ||
     char === '»'
   )
 }
