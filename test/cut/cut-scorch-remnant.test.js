@@ -1,9 +1,48 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { pieces } from '../../src/core/text.js'
 import { guardValuesFrom, partialVerdict } from '../../src/cut/cut-scorch-remnant.js'
 import { extendParentheticals } from '../../src/cut/cut-scorch-parenthetical.js'
 import { assertSpanInvariant, scorch, stubUd } from '../scorer.js'
+
+test('the supplied P3 cuts across a comma payload while the built-in repetition pattern spares it', async () => {
+  const customWords = readFileSync(
+    new URL('./fixtures/review-p3.txt', import.meta.url),
+    'utf8',
+  ).trim()
+  const original = 'He waits there. "Okay. Okay okay, hear yourself."'
+  assert.equal((await scorch(original, { useDefaultWords: true })).text, original)
+  const custom = await scorch(original, { customWords })
+  assert.equal(custom.text, 'He waits there.')
+  assertSpanInvariant(original, custom.cuts)
+  const payload = 'He waits there. "NO. No no no, I was THERE when you opened the door."'
+  assert.equal(
+    (await scorch(payload, { customWords })).text,
+    'He waits there. "I was THERE when you opened the door."',
+  )
+})
+
+test('a dropped distant leading match leaves the adjacent match local, regardless of list order', async () => {
+  const original =
+    'He waits there. She walks slowly quietly carefully softly gently lightly calmly brightly warmly swiftly neatly, and he smiles at her today. She leaves now.'
+  const parse = stubUd({
+    she: ['nsubj', 'PRON', 'walks'],
+    walks: ['root', 'VERB', null],
+    he: ['nsubj', 'PRON', 'smiles'],
+    smiles: ['root', 'VERB', null],
+    her: ['obj', 'PRON', 'smiles'],
+    today: ['obl', 'NOUN', 'smiles'],
+  })
+  for (const customWords of ['She walks|slowly quietly', 'slowly quietly|She walks']) {
+    const result = await scorch(original, { customWords, scorchFallback: 1 }, [], parse)
+    assert.equal(
+      result.text,
+      'He waits there. She walks carefully softly gently lightly calmly brightly warmly swiftly neatly, and he smiles at her today. She leaves now.',
+    )
+    assertSpanInvariant(original, result.cuts)
+  }
+})
 
 test('cross-sentence repetition leaves a comma-led payload untouched', async () => {
   for (const separator of [',', ';', ':', '—', '–']) {
