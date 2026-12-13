@@ -248,7 +248,7 @@ function remnant(range, context, removed) {
   const fraction = segments.length > 0 ? removedSet.size / segments.length : 0
   return {
     removedPieces,
-    keptPieces: inside.length - removedPieces,
+    keptPieces: segments.length - removedSet.size,
     keptContent: segments.filter((segment) => !removedSet.has(segment) && !isStopWord(segment.text))
       .length,
     fraction,

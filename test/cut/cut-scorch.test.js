@@ -475,6 +475,13 @@ test('a contraction remnant with no content words removes the whole sentence', a
     (await scorch("He nods. There's a problem.", { customWords: 'problem' })).text,
     'He nods.',
   )
+  const contraction = await scorch("He nods there. That's literally rule one. She waits there.", {
+    customWords: 'rule one',
+  })
+  assert.equal(contraction.text, 'He nods there. She waits there.')
+  assert.equal(contraction.cuts[0]?.why?.keptPieces, 2)
+  assert.equal(contraction.cuts[0]?.why?.keptContent, 1)
+  assert.equal(contraction.cuts[0]?.why?.fraction, 0.5)
 })
 
 test('a verb right after a contraction still strands its subject', async () => {
