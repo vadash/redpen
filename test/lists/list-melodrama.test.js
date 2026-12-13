@@ -150,6 +150,30 @@ test('punctuated repeat runs consume every word before a comma', () => {
   }
 })
 
+test('a trailing comma tag never joins the next sentence into a triple', async () => {
+  for (const sentence of [
+    `"I'll talk, don't take the hand, okay. Okay okay."`,
+    `“I'll talk, don't take the hand, okay. Okay okay.”`,
+    `"I'll talk, don't take the hand, okay. Okay okay, hear yourself."`,
+  ]) {
+    const text = `${CARRIER} ${sentence}`
+    const result = await redpen(text, scorer([]), MELODRAMA_ONLY)
+    assert.equal(result.text, text)
+    assert.deepEqual(result.cuts, [])
+  }
+})
+
+test('affirmation trios require three distinct words, not an escalating double', async () => {
+  for (const sentence of ['"Okay. Fine. FINE."', '"Okay. Fine. Okay."']) {
+    const text = `${CARRIER} ${sentence}`
+    const result = await redpen(text, scorer([]), MELODRAMA_ONLY)
+    assert.equal(result.text, text)
+    assert.deepEqual(result.cuts, [])
+  }
+  const text = `${CARRIER} "Ok wow alright."`
+  assert.equal((await redpen(text, scorer([]), MELODRAMA_ONLY)).text, CARRIER)
+})
+
 test('melodrama repeat quadruple cuts', async () => {
   const text = `${CARRIER} Cool. Cool cool cool cool.`
   const result = await runMelodrama(text)
