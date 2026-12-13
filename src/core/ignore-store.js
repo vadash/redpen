@@ -499,43 +499,9 @@ function hitsIntersect(hits, changedKeys, original) {
   })
 }
 
-/**
- * Whether two ignore keys name the same word/lemma family, judged by the candidate keys of synthetic hits built from each key: `word:asset` equals `lemma:N:asset`, and `word:accused` equals `lemma:V:accuse`.
- * Pattern and trope keys match only themselves.
- * @param {string} a
- * @param {string} b
- * @returns {boolean}
- */
-function ignoreKeysEquivalent(a, b) {
-  if (a === b) return true
-  /**
-   * @param {string} key
-   * @returns {string | null}
-   */
-  const bareOf = (key) => {
-    if (key.startsWith('word:')) return key.slice('word:'.length)
-    if (!key.startsWith('lemma:')) return null
-    const rest = key.slice('lemma:'.length)
-    return TYPED_LEMMA.exec(rest)?.[2] ?? rest
-  }
-  const bareA = bareOf(a)
-  const bareB = bareOf(b)
-  if (bareA === null || bareB === null) return false
-  /** @type {WhyHit} */
-  const hitA = a.startsWith('lemma:')
-    ? { text: bareA, source: 'lemma', entry: a, lemma: a.slice('lemma:'.length) }
-    : { text: bareA, source: 'word', entry: a }
-  /** @type {WhyHit} */
-  const hitB = b.startsWith('lemma:')
-    ? { text: bareB, source: 'lemma', entry: b, lemma: b.slice('lemma:'.length) }
-    : { text: bareB, source: 'word', entry: b }
-  return hitCandidateKeys(hitA).includes(b) || hitCandidateKeys(hitB).includes(a)
-}
-
 export {
   effectiveKeys,
   hitCandidateKeys,
-  ignoreKeysEquivalent,
   hitsIntersect,
   lemmaKey,
   mergeIgnore,

@@ -1,9 +1,8 @@
 // @ts-strict
 
 import { DEFAULTS } from './src/cut/cut.js'
-import { markCutsUpdating, onMessage, openCuts, sweep } from './src/app/message-pipeline.js'
+import { onMessage, openCuts, refreshCutsPopup, sweep } from './src/app/message-pipeline.js'
 import { restorableCounts } from './src/app/history.js'
-import { ignoreKeysEquivalent } from './src/core/ignore-store.js'
 import { loadScorer } from './src/cut/model.js'
 import {
   clearRecutQueue,
@@ -203,16 +202,8 @@ async function init() {
     if (ignoreButton instanceof HTMLButtonElement && ignoreButton.dataset.redpenIgnoreEntry) {
       const entry = ignoreButton.dataset.redpenIgnoreEntry
       editIgnore(entry, false, pinnedMesid(ignoreButton))
-      markCutsUpdating(ignoreButton)
-      for (const button of document.querySelectorAll('[data-redpen-ignore-entry]'))
-        if (
-          button instanceof HTMLButtonElement &&
-          button.dataset.redpenIgnoreEntry &&
-          ignoreKeysEquivalent(button.dataset.redpenIgnoreEntry, entry)
-        ) {
-          button.disabled = true
-          button.textContent = 'Ignored'
-        }
+      const options = settings()
+      refreshCutsPopup(context(), options.ignoredKeys, Boolean(options.enabled))
       renderIgnoreRows(deps)
       return
     }

@@ -6,7 +6,6 @@ import {
   effectiveKeys,
   hitCandidateKeys,
   hitsIntersect,
-  ignoreKeysEquivalent,
   lemmaKey,
   mergeIgnore,
   normalizeWordKey,
@@ -539,9 +538,6 @@ test('ignore candidates cover verb inflections and single words inside phrases',
   assert.ok(hitCandidateKeys(tabulatedHit).includes('word:tabulate'))
   const ledgerPhraseHit = { text: 'the ledger', source: 'word', entry: 'word:the ledger' }
   assert.ok(hitCandidateKeys(ledgerPhraseHit).includes('word:ledger'))
-  assert.ok(ignoreKeysEquivalent('word:asset', 'lemma:N:asset'))
-  assert.ok(ignoreKeysEquivalent('word:accused', 'lemma:V:accuse'))
-  assert.equal(ignoreKeysEquivalent('pattern:/x/iu', 'word:x'), false)
 })
 
 test('hit candidates cover irregular singular/plural pairs in both directions', () => {

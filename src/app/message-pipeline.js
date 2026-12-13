@@ -166,8 +166,9 @@ function cutsPopupHtml(id, record, cutCount, ignoredKeys = []) {
  * Re-render an open cuts popup from the message's current record.
  * @param {ReturnType<RedpenDeps['context']>} context
  * @param {Iterable<string>} [ignoredKeys]
+ * @param {boolean} [updating]
  */
-function refreshCutsPopup(context, ignoredKeys = []) {
+function refreshCutsPopup(context, ignoredKeys = [], updating = false) {
   const root = document.querySelector('[data-redpen-cuts-popup]')
   if (!(root instanceof HTMLElement)) return
   const id = Number(root.dataset.redpenCutsPopup)
@@ -176,19 +177,11 @@ function refreshCutsPopup(context, ignoredKeys = []) {
   if (!message) return
   const { record, cutCount } = stateOf(message)
   root.innerHTML = cutsPopupBody(id, record, cutCount, ignoredKeys)
-}
-
-/**
- * Mark an open cuts popup as awaiting the re-cut an ignore edit queued.
- * @param {Element} button
- */
-function markCutsUpdating(button) {
-  const status = button
-    .closest('[data-redpen-cuts-popup]')
-    ?.querySelector('[data-redpen-cuts-status]')
-  if (!(status instanceof HTMLElement)) return
-  status.textContent = 'Updating cuts…'
-  status.hidden = false
+  const status = root.querySelector('[data-redpen-cuts-status]')
+  if (updating && status instanceof HTMLElement) {
+    status.textContent = 'Updating cuts…'
+    status.hidden = false
+  }
 }
 
 /**
@@ -425,7 +418,6 @@ export {
   finalize,
   onMessage,
   openBuiltinList,
-  markCutsUpdating,
   openCuts,
   refreshCutsPopup,
   runBatch,
