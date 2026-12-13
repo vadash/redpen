@@ -16,7 +16,7 @@ Redpen removes slop deterministically on the client without rewriting prose or c
 - Model never cuts dialogue
 
 ## Architecture & Module Map
-Pipeline order, lane contracts, per-module detail: `docs/architecture.md`. Read the relevant section before changing pipeline, lane, or cut behavior under `src/`. Invariants in Non-negotiable priorities above bind regardless.
+Pipeline order, lane contracts, app wiring, per-module detail: `docs/architecture.md`. Read the relevant section before changing pipeline, lane, cut, or `src/app/` wiring. Invariants in Non-negotiable priorities above bind regardless.
 
 ## Tooling & Constraints
 
