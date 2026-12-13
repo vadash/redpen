@@ -7,6 +7,7 @@ const COMPLEMENTS = new Set(['obj', 'ccomp'])
 const REATTACH = new Set(['conj', 'advcl'])
 const CONJUNCTS = new Set(['conj'])
 const AUX_MARK = new Set(['aux', 'mark'])
+const NOMINAL = new Set(['NOUN', 'PROPN', 'PRON'])
 
 /**
  * Head index of `t` inside `[lo, hi)`, or -1 when the head is root,
@@ -129,6 +130,91 @@ function deletedCopulaReason(tokens, deleted, lo, hi, excluded) {
       )
         return 'deleted copula of predicate'
     }
+  }
+  return null
+}
+
+/**
+ * Punctuation-bounded clause around `at` inside the slice.
+ * @param {Array<{deprel: string, upos?: string, text?: string}>} tokens
+ * @param {number} lo
+ * @param {number} hi
+ * @param {ReadonlySet<number>} excluded
+ * @param {number} at
+ * @returns {[number, number]}
+ */
+function clauseOf(tokens, lo, hi, excluded, at) {
+  let from = at
+  while (from > lo && !excluded.has(from - 1) && !isPunct(tokens[from - 1])) from--
+  let to = at + 1
+  while (to < hi && !excluded.has(to) && !isPunct(tokens[to])) to++
+  return [from, to]
+}
+
+/**
+ * Whether the clause `[from, to)` holds a kept predicate other than `skip`.
+ * @param {Array<{upos?: string, deprel: string}>} tokens
+ * @param {ReadonlySet<number>} deleted
+ * @param {number} from
+ * @param {number} to
+ * @param {number} skip
+ * @returns {boolean}
+ */
+function hasKeptPredicate(tokens, deleted, from, to, skip) {
+  for (let k = from; k < to; k++) {
+    if (k === skip || deleted.has(k)) continue
+    const t = tokens[k]
+    if (t.upos === 'VERB' || t.upos === 'AUX' || deprelBase(t) === 'cop') return true
+  }
+  return false
+}
+
+/**
+ * Whether the nearest kept word before `at` is a nominal that heads its
+ * own phrase, so a following participle can stand as its predicate.
+ * @param {Array<{head: number, deprel: string, upos?: string}>} tokens
+ * @param {ReadonlySet<number>} deleted
+ * @param {number} lo
+ * @param {number} hi
+ * @param {ReadonlySet<number>} excluded
+ * @param {number} at
+ * @returns {boolean}
+ */
+function hasNominalAnchor(tokens, deleted, lo, hi, excluded, at) {
+  let anchor = at - 1
+  while (anchor >= lo && (deleted.has(anchor) || excluded.has(anchor) || isPunct(tokens[anchor])))
+    anchor--
+  const before = tokens[anchor]
+  if (!before || !NOMINAL.has(before.upos ?? '')) return false
+  return arcHeadAt(before, lo, hi, excluded) < at
+}
+
+/**
+ * Reason to promote when a deleted participial verb leaves its
+ * punctuation-bounded clause with no predicate (`Drop [is] noted` minus
+ * `noted` leaves a bare `Drop`). A verb deleted as a nominal modifier
+ * strands the clause when no kept verb, auxiliary, or copula remains
+ * before the next boundary. Null otherwise.
+ * @param {Array<{head: number, deprel: string, upos?: string}>} tokens
+ * @param {ReadonlySet<number>} deleted
+ * @param {number} lo
+ * @param {number} hi
+ * @param {ReadonlySet<number>} excluded
+ * @returns {string | null}
+ */
+function deletedParticipleReason(tokens, deleted, lo, hi, excluded) {
+  for (let i = lo; i < hi; i++) {
+    if (!deleted.has(i) || excluded.has(i)) continue
+    const t = tokens[i]
+    if (t.upos !== 'VERB') continue
+    const base = deprelBase(t)
+    if (base !== 'acl' && base !== 'amod') continue
+    const headIdx = arcHeadAt(t, lo, hi, excluded)
+    if (headIdx < 0 || deleted.has(headIdx)) continue
+    if (!hasNominalAnchor(tokens, deleted, lo, hi, excluded, i)) continue
+    const [from, to] = clauseOf(tokens, lo, hi, excluded, i)
+    if (!hasKeptPredicate(tokens, deleted, from, to, i))
+      return 'deleted participle of verbless clause'
   }
   return null
 }
@@ -341,6 +427,7 @@ function arcRule(tokens, deleted, sliceStart = 0, sliceEnd = tokens.length, excl
     keptArcReason(tokens, deleted, lo, hi, excluded) ??
     deletedSubjectReason(tokens, deleted, lo, hi, excluded) ??
     deletedCopulaReason(tokens, deleted, lo, hi, excluded) ??
+    deletedParticipleReason(tokens, deleted, lo, hi, excluded) ??
     deletedAuxMarkReason(tokens, deleted, lo, hi, excluded) ??
     strandedParticleReason(tokens, deleted, lo, hi, excluded) ??
     deletedObjectReason(tokens, deleted, lo, hi, excluded) ??

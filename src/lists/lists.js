@@ -16,7 +16,7 @@ import {
   EROTICA_PATTERNS,
   EROTICA_PLAIN_WORDS,
 } from './list-erotica.js'
-import { LEGAL_PATTERNS, LEGAL_PLAIN_WORDS } from './list-legal.js'
+import { LEGAL_PATTERNS, LEGAL_PLAIN_WORDS, LEGAL_REPEAT_PLAIN_WORDS } from './list-legal.js'
 import {
   MELODRAMA_FIRST_PATTERNS,
   MELODRAMA_FIRST_PLAIN_WORDS,
@@ -166,7 +166,7 @@ const PACKS = [
     settingKey: 'packLegal',
     title: 'Legal pack',
     first: [...LEGAL_PLAIN_WORDS, ...LEGAL_PATTERNS],
-    repeat: [],
+    repeat: [...LEGAL_REPEAT_PLAIN_WORDS],
     structural: true,
   },
   {
@@ -327,7 +327,7 @@ export {
   EROTICA_PATTERNS,
   EROTICA_PLAIN_WORDS,
 } from './list-erotica.js'
-export { LEGAL_PATTERNS, LEGAL_PLAIN_WORDS } from './list-legal.js'
+export { LEGAL_PATTERNS, LEGAL_PLAIN_WORDS, LEGAL_REPEAT_PLAIN_WORDS } from './list-legal.js'
 export {
   MELODRAMA_FIRST_PATTERNS,
   MELODRAMA_FIRST_PLAIN_WORDS,

@@ -44,7 +44,7 @@ item one:	Item one: the door, left unlocked again.	item one:
 felt pure arithmetic	She felt pure arithmetic creep into her chest today.	felt pure arithmetic
 log that away	"Log that away." She nodded there today.	log that away
 costs you nothing	It costs you nothing to tell the truth once.	costs you nothing
-cost more than	Holding a grudge costs more than staying angry felt.	costs more than
+pays the cost	Someone always pays the cost for a moment of honesty.	pays the cost
 is a luxury	That's a luxury neither of us can afford right now.	a luxury
 
 ## plain
@@ -66,10 +66,6 @@ paper trail	Every payment left a paper trail behind it.
 vellum	The invitation felt as stiff and pale as old vellum.
 structural integrity	That excuse did nothing for the structural integrity of his story.
 provenance	He questioned the provenance of every rumor in town.
-bill	The bill arrived with the morning mail and ruined her appetite.
-bills	She paid the bills at the kitchen table after supper.
-receipt	He folded the receipt into his wallet without looking at it.
-receipts	The receipts covered the whole dashboard by the end of the trip.
 
 ## trap-exact
 filed	She filed the letter without reading it.
@@ -80,6 +76,14 @@ She will file the papers tomorrow morning.
 He made a log of the trip in his notebook.
 She balances the checkbook every Sunday morning.
 She checked the balance twice before paying.
+
+## unchanged
+"Also I texted you like FORTY times today, read receipts are disrespect, we're discussing it off air."
+He watched the video twice, chat, TWICE, I have receipts, the man is obviously motivated.
+The bill snaps flat against her palm.
+Her thumb mashes the screen dead, and then she's shaking the phone like it owes her money.
+Her back finds your chest in the black, small and warm.
+This bowl alone costs more than my setup.
 
 ## extra
 made a mental note of	She made a mental note of the scratch beside the lock.	made a mental note of

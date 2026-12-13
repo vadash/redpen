@@ -1727,6 +1727,15 @@ test('a verbless interior clause with only modifiers kept takes the whole senten
   )
 })
 
+test('a deleted participle with no kept predicate takes the whole clause', async () => {
+  const text =
+    'He nods there. "Drop noted, whatever, just, deeper, pookie, plee—" the please slips out and she disowns it with a moan. She waits there.'
+  assert.equal(
+    (await scorch(text, { customWords: 'noted' })).text,
+    'He nods there. She waits there.',
+  )
+})
+
 test('a deleted verb before a kept adverb strands its subject', async () => {
   const kept = 'He nods there. She waits there.'
   for (const trope of [

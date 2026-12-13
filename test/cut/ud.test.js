@@ -97,6 +97,27 @@ test('arcRule promotes a deleted conjunct that strands the next coordinator', ()
   })
 })
 
+test('arcRule promotes a deleted participle that leaves a verbless clause', async () => {
+  assert.ok(udParse)
+  const text = '"Drop noted, whatever, just, deeper, pookie, plee—"'
+  const [tokens] = await udParse([text])
+  const hit = tokens.findIndex((token) => token.text === 'noted')
+  assert.ok(hit >= 0)
+  assert.deepEqual(arcRule(tokens, new Set([hit])), {
+    promote: true,
+    reason: 'deleted participle of verbless clause',
+  })
+})
+
+test('arcRule keeps a deleted participle when its clause keeps a predicate', async () => {
+  assert.ok(udParse)
+  const text = 'The logged file sat on the desk.'
+  const [tokens] = await udParse([text])
+  const hit = tokens.findIndex((token) => token.text === 'logged')
+  assert.ok(hit >= 0)
+  assert.deepEqual(arcRule(tokens, new Set([hit])), { promote: false, reason: '' })
+})
+
 test('arcRule promotes an acl whose noun head was deleted', () => {
   const tokens = [
     { head: 2, deprel: 'nsubj' },

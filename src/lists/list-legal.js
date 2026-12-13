@@ -11,8 +11,6 @@ const LEGAL_PLAIN_WORDS = [
   'clauses',
   'statute',
   'statutes',
-  'judge',
-  'judges',
   'lawyer',
   'lawyers',
   'attorney',
@@ -25,7 +23,6 @@ const LEGAL_PLAIN_WORDS = [
   'lease',
   'fined',
   'penalty',
-  'permit',
   'regulation',
   'regulations',
   'dispute',
@@ -34,8 +31,6 @@ const LEGAL_PLAIN_WORDS = [
   'forensic',
   'legal',
   'evidence',
-  'court',
-  'courts',
   'verdict',
   'verdicts',
   'testimony',
@@ -629,8 +624,6 @@ const LEGAL_PLAIN_WORDS = [
   'your honor',
   'notarize',
   'notary',
-  'redeem',
-  'redemption',
   'settlement',
   'called to account',
   'entered into the record',
@@ -731,4 +724,7 @@ const LEGAL_PATTERNS = [
   String.raw`/\b(?:new\s+)?rules?\b[^.!?\n…\u0022”»]*?(?:[.!?…;—-]\s*|,\s*|\s+)i\s+just\s+(?:made|invented|created)\s+(?:it|that|them|one)(?:\s+up)?(?!\s+(?:home|back|there|in|out)\b)/iu`,
 ]
 
-export { LEGAL_PATTERNS, LEGAL_PLAIN_WORDS }
+/** @type {string[]} */
+const LEGAL_REPEAT_PLAIN_WORDS = ['court', 'courts', 'judge', 'judges', 'permit']
+
+export { LEGAL_PATTERNS, LEGAL_PLAIN_WORDS, LEGAL_REPEAT_PLAIN_WORDS }

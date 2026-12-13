@@ -14,14 +14,15 @@ test('entry lemmas are typed, skip trap forms, and are cached by entry list', as
   assert.deepEqual([...(await entryLemmas(words))].sort(), ['N:clause', 'N:smell', 'V:smell'])
 })
 
-test('built-in gerund nouns do not lemmatize to ordinary verbs, aggressive forms stay exact, legal nouns lemmatize, and witness does not', async () => {
+test('built-in gerund nouns do not lemmatize to ordinary verbs, aggressive forms stay exact, legal nouns lemmatize as nouns, and witness does not', async () => {
   const lemmas = await entryLemmas(builtinWords({}).filter((word) => SINGLE_WORD.test(word)))
   assert.equal(lemmas.has('V:hear'), false)
   assert.equal(lemmas.has('V:file'), false)
   assert.equal(lemmas.has('V:bind'), false)
   assert.equal(lemmas.has('V:bank'), false)
   assert.equal(lemmas.has('V:sustain'), false)
-  assert.equal(lemmas.has('V:judge'), true)
+  assert.equal(lemmas.has('V:judge'), false)
+  assert.equal(lemmas.has('N:judge'), true)
   assert.equal(lemmas.has('V:appeal'), true)
   assert.equal(lemmas.has('V:account'), true)
   assert.equal(lemmas.has('V:witness'), false)
@@ -41,6 +42,11 @@ test('trap entries absent from built-in packs lemmatize when listed by the user'
   const lemmas = await entryLemmas(['claim', 'spark'])
   assert.equal(lemmas.has('V:claim'), true)
   assert.equal(lemmas.has('V:spark'), true)
+})
+
+test('noun-only entries emit no verb lemma', async () => {
+  const lemmas = await entryLemmas(['permit', 'judge', 'bill', 'court', 'receipt'])
+  assert.deepEqual([...lemmas].sort(), ['N:bill', 'N:court', 'N:judge', 'N:permit', 'N:receipt'])
 })
 
 test('pieces emit the UPOS label only', async () => {

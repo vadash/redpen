@@ -111,10 +111,22 @@ pursuant to	The key was returned pursuant to the house rules.
 aforementioned	The aforementioned house rules applied to everyone there.
 legal	His legal excuse for arriving late convinced no one at the office.
 evidence	The evidence against him stacked up in the drawer by the door.
-court	The court called the next name on the list that morning.
 verdict	The verdict arrived before lunch and spread through the building.
 testimony	Her testimony filled three pages of the transcript that day.
 alibi	His alibi fell apart when the camera showed him elsewhere.
+
+## repeat
+court	The court called the next name on the list that morning.
+courts	The courts cleared the backlog that afternoon.
+judge	The judge called the next name on the list that morning.
+judges	The judges reviewed the brief before lunch.
+permit	The permit expired at the end of the month.
+
+## unchanged
+At a food court.
+You don't get to just sit there weighing my dirty talk like a talent judge.
+You have until the second stop sign to redeem yourself.
+"When the AURA permits, cam."
 
 ## extra
 exhibit number	Exhibit 1: the mud tracked straight across the rug.	exhibit 1

@@ -166,6 +166,19 @@ const TRAP_ENTRIES = new Set([
   'sworn',
 ])
 
+/** @type {ReadonlySet<string>} */
+const NOUN_ONLY_ENTRIES = new Set([
+  'permit',
+  'judge',
+  'judges',
+  'bill',
+  'bills',
+  'court',
+  'courts',
+  'receipt',
+  'receipts',
+])
+
 /**
  * Typed lemma of the first term matching `target` in one frame, or null
  * when no term matches or the matching term carries no typed lemma.
@@ -183,10 +196,11 @@ function lemmaInFrame(nlp, frame, target) {
 }
 
 /**
- * Typed lemmas of whole words parsed in three frames: alone, after
- * `to`, and after `the`. Trap entries emit no lemma because
- * lemmatizing them would reach a base word in the other part of
- * speech, so they keep exact match only.
+ * Typed lemmas of whole words in three frames: alone, after `to`, and
+ * after `the`. Trap entries emit no lemma because lemmatizing would
+ * reach the other part of speech, so they keep exact match only.
+ * Noun-only entries emit just their noun lemma, because their verb
+ * frames reach ordinary forms such as `permits` or `judging`.
  * @param {string[]} words
  * @returns {Promise<Set<string>>}
  */
@@ -197,9 +211,10 @@ async function computeEntryLemmas(words) {
   for (const word of words) {
     if (TRAP_ENTRIES.has(word.toLowerCase())) continue
     const target = word.toLowerCase()
+    const nounOnly = NOUN_ONLY_ENTRIES.has(target)
     for (const frame of [word, `to ${word}`, `the ${word}`]) {
       const found = lemmaInFrame(nlp, frame, target)
-      if (found) lemmas.add(found)
+      if (found && (!nounOnly || found.startsWith('N:'))) lemmas.add(found)
     }
   }
   return lemmas
