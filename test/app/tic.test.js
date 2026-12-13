@@ -229,6 +229,20 @@ test('a listed base word suppresses its inflected candidate by lemma token', asy
   assert.ok(!rows.some((found) => found.phrase.includes('audit')), JSON.stringify(rows))
 })
 
+test('noun-only listed entries do not hide repeated verb phrases', async () => {
+  const messages = [
+    { mes: 'Hello.' },
+    ...['alpha', 'bravo', 'charlie', 'delta', 'echo', 'foxtrot', 'golf', 'hotel'].map((name) => ({
+      mes: `She permits ${name} entry today.`,
+    })),
+  ]
+  const rows = await findTics(messages, { listed: ['permit'] })
+  assert.ok(
+    rows.some((found) => found.key.includes('V:permit')),
+    JSON.stringify(rows),
+  )
+})
+
 test('phrase and example come from masked text, without tag fragments', async () => {
   const messages = [
     { mes: 'Hello.' },

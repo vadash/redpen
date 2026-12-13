@@ -8,13 +8,13 @@
 import { eligible } from './history.js'
 import { effectiveOpaqueTags, escapeLiteral, regexOf } from '../lists/lists.js'
 import { pieces } from '../core/text.js'
+import { entryLemmas } from '../scorch/pos.js'
 import { collectOccurrences } from './tic-skeleton.js'
 
 const WINDOW = 10
 const MIN_REPLIES = 3
 const MIN_BIGRAM_REPLIES = 4
 const MIN_UNIGRAM_REPLIES = 6
-const LEMMA_TOKEN_PREFIX = /^[NV]:/u
 
 const WHITESPACE_ONLY = /^\s+$/u
 const WHITESPACE_RUN = /\s+/gu
@@ -116,23 +116,21 @@ function listedMatchers(listed) {
  * A shorter unrelated habit on the same replies survives. A dismissed, adopted, or listed longer gram suppresses nothing.
  * @param {Occurrence[]} candidates
  * @param {TicOptions} options
- * @returns {TicRow[]}
+ * @returns {Promise<TicRow[]>}
  */
-function rowsFrom(candidates, options) {
+async function rowsFrom(candidates, options) {
   const dismissed = new Set(options.dismissed ?? [])
   const adopted = new Set(options.adopted ?? [])
   const listed = new Set([...(options.listed ?? [])].map((entry) => entry.toLowerCase()))
   const { listedPatterns, plainPattern, plainListed } = listedMatchers(options.listed ?? [])
+  const listedLemmas = await entryLemmas([...plainListed])
   const survivors = candidates.filter(
     (occurrence) =>
       !dismissed.has(occurrence.key) &&
       !adopted.has(occurrence.key) &&
       !listed.has(occurrence.phrase.toLowerCase()) &&
       !(
-        plainListed.size > 0 &&
-        occurrence.key
-          .split(' ')
-          .some((token) => plainListed.has(token.replace(LEMMA_TOKEN_PREFIX, '').toLowerCase()))
+        listedLemmas.size > 0 && occurrence.key.split(' ').some((token) => listedLemmas.has(token))
       ) &&
       !(
         plainPattern &&
