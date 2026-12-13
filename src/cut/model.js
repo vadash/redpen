@@ -168,18 +168,15 @@ export function configureTransformers(transformers) {
 }
 
 /**
- * Load the one BERT WordPiece vocabulary both encoders use. The slop
- * config reports 128, but the shared vocabulary also serves the UD
- * parser's 512-piece chunks, and `model_max_length` is a getter over
- * the underlying config. Caller configures transformers first.
+ * Load the shared BERT WordPiece vocabulary. Its config allows the UD parser's
+ * 512-piece chunks; slop scoring still builds 128-token windows.
+ * Caller configures transformers first.
  * @param {typeof import('@huggingface/transformers')} transformers
  * @returns {Promise<import('@huggingface/transformers').PreTrainedTokenizer>}
  */
-export async function loadTokenizer(transformers) {
+export function loadTokenizer(transformers) {
   const { AutoTokenizer } = transformers
-  const tokenizer = await AutoTokenizer.from_pretrained(MODEL)
-  tokenizer._tokenizerConfig.model_max_length = 512
-  return tokenizer
+  return AutoTokenizer.from_pretrained(MODEL)
 }
 
 /**

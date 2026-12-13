@@ -9,6 +9,8 @@ upstream `dempfi/redpen-slop-11m` @ `6e272b5`
   11.1M parameters, base `google/bert_uncased_L-4_H-256_A-4`. Labels
   `clean` / `slop` per token. The loader feeds one sentence at a time
   in 128-token windows and scores by the highest token probability.
+- The shared tokenizer config allows 512 tokens for the UD parser. This
+  does not change the scorer's 128-token windows or the model weights.
 - Trained on fiction and roleplay sentences labelled against an editing
   rubric. The held-out test set below was not in training.
 - Limits: English only. Fiction and roleplay only, so essays and mail
