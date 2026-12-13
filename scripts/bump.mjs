@@ -1,10 +1,11 @@
 // Bump every version site in one shot: package.json, manifest.json,
-// both package-lock.json root entries, and the debug-export literal.
+// both package-lock.json root entries, the debug-export literal, and
+// its three literals in the debug-export test.
 // Manual per-file edits are how a site gets missed (7.0.0 shipped with
-// debug-export still at 6.0.0); test/debug-export.test.js is the
-// tripwire, this script is the prevention. All sites are validated
-// before any file is written, so a missing site fails without
-// leaving a half-bumped tree.
+// debug-export still at 6.0.0; 13.0.0 needed hand-fixes in the test);
+// the version-sync test is the tripwire, this script is the prevention.
+// All sites are validated before any file is written, so a missing
+// site fails without leaving a half-bumped tree.
 // Usage: node scripts/bump.mjs <X.Y.Z>   (or: npm run bump -- <X.Y.Z>)
 import { readFileSync, writeFileSync } from 'node:fs'
 import process from 'node:process'
@@ -54,5 +55,7 @@ lockText = bumped(
 writes.push([lock, lockText])
 const exporter = 'src/app/debug-export.js'
 writes.push([exporter, bumped(exporter, read(exporter), /(VERSION = ')[^']+(')/u, 1)])
+const debugTest = 'test/app/debug-export.test.js'
+writes.push([debugTest, bumped(debugTest, read(debugTest), /(redpen v)\d+\.\d+\.\d+( ·)/u, 3)])
 for (const [name, text] of writes) writeFileSync(new URL(name, root), text)
 console.log(`bumped to ${version}: ${writes.map(([name]) => name).join(', ')}`)
