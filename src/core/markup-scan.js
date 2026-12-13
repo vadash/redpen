@@ -1,6 +1,6 @@
 // @ts-strict
 // Unknown tags are trusted only when a matching close exists; an unpaired unknown tag self-closes only before whitespace, sentence punctuation, or end of text, so a content-hugging unclosed custom tag stays opaque.
-// A styled div is a layout or HUD mock while an unstyled div is a prose container.
+// A div is a layout or HUD mock; semantic containers such as section and article hold prose.
 
 /** @typedef {import('./types.js').Range} Range */
 /** @typedef {import('./types.js').ReadonlyRange} ReadonlyRange */
@@ -100,7 +100,6 @@ const KNOWN_TAGS = new Set([
 const HAS_CONTENT = /\S/u
 const OPEN_TAG = /<([A-Za-z][A-Za-z0-9:_-]*)(?=[\s/>])/uy
 const CLOSE_TAG = /<\/([A-Za-z][A-Za-z0-9:_-]*)\s*>/uy
-const DIV_STYLE_ATTR = /\sstyle\s*=/iu
 const BOOLEAN_ATTRS = new Set([
   'async',
   'autofocus',
@@ -357,7 +356,6 @@ function scanMarkup(text, { opaqueTags = [] } = {}) {
         .trimEnd()
         .endsWith('/')
     const raw = RAW_TAGS.has(name)
-    const styledDiv = name === 'div' && DIV_STYLE_ATTR.test(text.slice(start, openEnd))
     /** @type {Tag} */
     const tag = {
       name,
@@ -369,7 +367,7 @@ function scanMarkup(text, { opaqueTags = [] } = {}) {
       end: openEnd,
       selfClosing,
       unclosed: false,
-      opaque: raw || (opaqueNames.has(name) && (name !== 'div' || styledDiv)),
+      opaque: raw || opaqueNames.has(name),
       raw,
     }
 
@@ -431,13 +429,4 @@ function scanMarkup(text, { opaqueTags = [] } = {}) {
   }
 }
 
-export {
-  BLOCK_TAGS,
-  DIV_STYLE_ATTR,
-  HAS_CONTENT,
-  TECHNICAL_TAGS,
-  WS_CHAR,
-  dropRanges,
-  openTagEnd,
-  scanMarkup,
-}
+export { BLOCK_TAGS, HAS_CONTENT, TECHNICAL_TAGS, WS_CHAR, dropRanges, openTagEnd, scanMarkup }

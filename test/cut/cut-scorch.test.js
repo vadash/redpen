@@ -119,6 +119,18 @@ test('scorch why records a fallen quote as a whole verdict', async () => {
   assertSpanInvariant(original, cuts)
 })
 
+test('a fallen quote keeps its triggering fraction in the whole fallback', async () => {
+  const original = 'He nods first. "That is illegal, that is." '
+  const { text, cuts } = await scorch(original, { customWords: 'illegal' })
+  assert.equal(text, 'He nods first.')
+  assert.equal(cuts.length, 1)
+  assert.equal(cuts[0].why?.verdict, 'whole')
+  assert.equal(cuts[0].why?.fraction, 0.2)
+  assert.equal(cuts[0].why?.keptPieces, 4)
+  assert.ok(cuts[0].why?.guards.includes('below'))
+  assertSpanInvariant(original, cuts)
+})
+
 test('scorch why keeps fallen quote guards off a surviving outside match', async () => {
   const original =
     'He nods first. "That is illegal." she said the words slowly today now. She waits there.'

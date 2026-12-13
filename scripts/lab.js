@@ -8,7 +8,7 @@ import { buildDebugExport, exportableCutCounts } from '../src/app/debug-export.j
 import { loadScorer } from '../src/cut/model.js'
 import process from 'node:process'
 const USAGE =
-  'Usage: node scripts/lab.js <chat.jsonl|dir|glob> [...] [--threshold=N] [--scorch-opaque] [--erotica] [--summary-only] [--originals] [--debug-out=path]'
+  'Usage: node scripts/lab.js <chat.jsonl|dir|glob> [...] [--threshold=N] [--max-frac=N] [--fallback=N] [--scorch-opaque] [--erotica] [--summary-only] [--originals] [--debug-out=path]'
 const SNIPPET = 120
 const KINDS = ['sentence', 'tail', 'head', 'both', 'scorch']
 const GLOB_CHARS = /[*?{[]/u
@@ -19,11 +19,15 @@ const args = process.argv.slice(2)
 const flags = args.filter((arg) => arg.startsWith('--'))
 const inputs = args.filter((arg) => !arg.startsWith('--'))
 const thresholdFlag = flags.find((flag) => flag.startsWith('--threshold='))
+const maxFracFlag = flags.find((flag) => flag.startsWith('--max-frac='))
+const fallbackFlag = flags.find((flag) => flag.startsWith('--fallback='))
 const debugOutFlag = flags.find((flag) => flag.startsWith('--debug-out='))
 const debugOut = debugOutFlag ? debugOutFlag.slice('--debug-out='.length) : null
 const settings = {
   ...DEFAULTS,
   ...(thresholdFlag ? { threshold: Number(thresholdFlag.slice('--threshold='.length)) } : {}),
+  ...(maxFracFlag ? { maxCutFraction: Number(maxFracFlag.slice('--max-frac='.length)) } : {}),
+  ...(fallbackFlag ? { scorchFallback: Number(fallbackFlag.slice('--fallback='.length)) } : {}),
   ...(flags.includes('--scorch-opaque') ? { scorchOpaque: true } : {}),
   ...(flags.includes('--erotica') ? { packErotica: true } : {}),
 }
@@ -35,6 +39,8 @@ if (
   flags.some(
     (flag) =>
       !flag.startsWith('--threshold=') &&
+      !flag.startsWith('--max-frac=') &&
+      !flag.startsWith('--fallback=') &&
       !flag.startsWith('--debug-out=') &&
       !['--scorch-opaque', '--erotica', '--summary-only', '--originals'].includes(flag),
   )
@@ -42,7 +48,11 @@ if (
   console.error(USAGE)
   process.exit(1)
 }
-if (thresholdFlag && !Number.isFinite(settings.threshold)) {
+if (
+  (thresholdFlag && !Number.isFinite(settings.threshold)) ||
+  (maxFracFlag && !Number.isFinite(settings.maxCutFraction)) ||
+  (fallbackFlag && !Number.isFinite(settings.scorchFallback))
+) {
   console.error(USAGE)
   process.exit(1)
 }

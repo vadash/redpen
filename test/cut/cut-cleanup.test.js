@@ -31,6 +31,11 @@ test('a seam cut before a quoted-comma cut keeps both offsets aligned', () => {
   assert.equal(cleanup('A.\n, B.," Next', [], false, [5, 10]), 'A.\nB." Next')
 })
 
+test('a cut-detached closing quote still collapses its separating space', () => {
+  const text = '"First part.\n\nSecond part "'
+  assert.equal(cleanup(text, [], false, [text.length]), '"First part.\n\nSecond part"')
+})
+
 test('a straight quote inside an opaque element does not flip narration quote parity', () => {
   const text = '<sola_hud>He said "hi</sola_hud> She said "fine." And left.'
   assert.equal(cleanup(text, ['sola_hud'], false, [text.indexOf('fine')]), text)

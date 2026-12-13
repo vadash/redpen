@@ -253,38 +253,43 @@ test('a fence line inside a style block does not shift later fence pairing', asy
   )
 })
 
-test('prose containers are visible, styled divs stay opaque by default', () => {
+test('semantic prose containers are visible, divs stay opaque by default', () => {
   const opaqueTags = effectiveOpaqueTags({})
   const defaultTags = Array.from(opaqueTags)
   assert.equal(defaultTags.includes('div'), true)
   assert.equal(defaultTags.includes('section'), false)
   assert.equal(defaultTags.includes('article'), false)
   assert.equal(defaultTags.includes('li'), false)
-  const texts = [
-    '<div class="prose">Her breath hitching badly.</div>',
+  for (const text of [
+    '<p>Her breath hitching badly.</p>',
     '<section>Her breath hitching badly.</section>',
     '<ul><li>Her breath hitching badly.</li></ul>',
-  ]
-  for (const text of texts) {
+  ]) {
     const parsed = parseMarkup(text, { opaqueTags })
     assert.equal(parsed.lane(LANES.scorch).masked.includes('breath hitching'), true)
-  }
-  for (const text of texts.slice(1)) {
-    const parsed = parseMarkup(text, { opaqueTags })
     assert.equal(parsed.lane(LANES.model).masked.includes('breath hitching'), true)
   }
-  const styled = '<div style="width:340px">HUDTEXT here</div> tail'
-  const parsedStyled = parseMarkup(styled, { opaqueTags })
-  assert.equal(parsedStyled.lane(LANES.model).masked.includes('HUDTEXT'), false)
+  for (const [text, needle] of [
+    ['<div>HUDTEXT here</div> tail', 'HUDTEXT'],
+    ['<div class="msg her">$20.00 received</div> tail', '$20.00 received'],
+    ['<div style="width:340px">HUDTEXT here</div> tail', 'HUDTEXT'],
+  ]) {
+    const parsed = parseMarkup(text, { opaqueTags })
+    assert.equal(parsed.lane(LANES.model).masked.includes(needle), false)
+    assert.equal(parsed.lane(LANES.scorch).masked.includes(needle), false)
+  }
 })
 
-test('pruneEmptyTags prunes a cut-emptied tag inside an unstyled div', () => {
-  const text = '<div>Hello. <em></em></div>'
-  const point = text.indexOf('<em>') + 4
+test('pruneEmptyTags prunes inside prose and keeps a cut-emptied tag inside a div', () => {
+  const prose = '<section>Hello. <em></em></section>'
+  const prosePoint = prose.indexOf('<em>') + 4
   assert.equal(
-    pruneEmptyTagsMapped(text, { opaqueTags: ['div'], cuts: [point] }).text,
-    '<div>Hello. </div>',
+    pruneEmptyTagsMapped(prose, { opaqueTags: ['div'], cuts: [prosePoint] }).text,
+    '<section>Hello. </section>',
   )
+  const card = '<div>Hello. <em></em></div>'
+  const cardPoint = card.indexOf('<em>') + 4
+  assert.equal(pruneEmptyTagsMapped(card, { opaqueTags: ['div'], cuts: [cardPoint] }).text, card)
 })
 
 test('a bare inch mark inside dialogue does not close the quote', () => {
@@ -294,6 +299,22 @@ test('a bare inch mark inside dialogue does not close the quote', () => {
     [...parsed.lane(LANES.scorch).quotes].map(([a, b]) => text.slice(a, b)),
     ['"Grab that 10" pipe!"'],
   )
+})
+
+test('a detached closing quote still carries the quote across a blank line', () => {
+  for (const text of ['"First part.\n\nSecond part "', '"First part.\n\nSecond part ended. "']) {
+    const quotes = [...parseMarkup(text).lane(LANES.scorch).quotes].map(([a, b]) =>
+      text.slice(a, b),
+    )
+    assert.deepEqual(quotes, [text])
+  }
+  const newDialogue = '"First part.\n\nSecond part "New line."'
+  const quotes = [...parseMarkup(newDialogue).lane(LANES.scorch).quotes].map(([a, b]) =>
+    newDialogue.slice(a, b),
+  )
+  assert.equal(quotes.length, 2)
+  assert.equal(quotes[0].includes('Second part'), false)
+  assert.equal(quotes[1], '"New line."')
 })
 
 test('an unclosed quote closes at a blank line before narration', () => {
@@ -315,6 +336,18 @@ test('a single-line triple-backtick code span is not a fence opener', () => {
   const text = 'Intro line here.\n```inline code```\nHer breath hitching badly today.'
   const parsed = parseMarkup(text)
   assert.equal(parsed.lane(LANES.scorch).masked.includes('breath hitching'), true)
+})
+
+test('Scorch leaves a comment-wrapped widget and a classed div alone', async () => {
+  for (const [text, hot] of [
+    [
+      'She waits.\n<!-- GFX_START -->\n<div>$20.00 received</div>\n<!-- GFX_END -->\nHe nods.',
+      '$20.00 received',
+    ],
+    ['She waits.\n<div class="msg her">Payment logged</div>\nHe nods.', 'Payment logged'],
+  ]) {
+    assert.equal(await run(text, [hot]), text)
+  }
 })
 
 test('inline code spans guard markup examples without blinding the rest', () => {

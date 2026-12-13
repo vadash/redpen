@@ -9,6 +9,6 @@
 **UD dependency arcs over CoLA or tag heuristics.** Tag-walking strand rules broke on zero-derivation noun/verb homographs. A CoLA acceptability classifier was rejected because a whole-sentence score cannot identify which kept token a deletion strands and penalizes terse RP fragments. Scorch promotes partial prose cuts via UD arcs (`kept` hanging from `deleted`, deleted subject/copula/object, stranded particle) plus kept-word floors.
 
 **Tag and container boundaries.**
-- Only `div` tags carrying inline `style=` stay default-opaque (layout/HUD mocks); unstyled `div` and semantic prose containers (`section`, `article`, etc.) stay cuttable.
+- `div` tags stay default-opaque because they are layout or HUD mocks; semantic prose containers (`section`, `article`, etc.) stay cuttable.
 - Standalone unpaired unknown tags followed by whitespace or boundary punctuation self-close instead of turning opaque to EOF; content-hugging unclosed tags stay opaque.
 - Cleanup prunes an emptied content tag only when a cut collapse point lands inside it and never inside an opaque ancestor, preserving pre-existing empty tags and HUD layout elements.

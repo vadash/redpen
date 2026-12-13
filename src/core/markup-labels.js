@@ -223,6 +223,8 @@ function paragraphLead(text, at) {
 /**
  * Whether the paragraph after the blank line at `at` carries the quote
  * to a close attached to its last word, rather than opening a new utterance.
+ * A whitespace-preceded quote still carries when no dialogue follows:
+ * a cut can detach a closing quote from the word before it.
  * @param {string} text
  * @param {number} at
  * @returns {boolean}
@@ -231,7 +233,7 @@ function paragraphCarriesQuote(text, at) {
   for (let next = at + 1; next < text.length; next++) {
     if (blankLineAt(text, next)) return false
     const char = text[next] ?? ''
-    if (char === '"') return !WS_CHAR.test(text[next - 1] ?? ' ')
+    if (char === '"') return !WS_CHAR.test(text[next - 1] ?? ' ') || !quoteReopens(text, next)
     if (CLOSING_QUOTES.has(char)) return true
     if (OPENING_QUOTES.has(char)) return false
   }

@@ -112,7 +112,7 @@ test('a block, inline, or paired custom tag before the cut reads as a sentence o
   /** @type {Array<[string, boolean]>} */
   const cases = [
     ['<p>No', true],
-    ['<div class="wide">No', true],
+    ['<div class="wide">No', false],
     ['<div style="height:2em">No', false],
     ['She froze.<br>No', true],
     ['"<span>No</span>', true],

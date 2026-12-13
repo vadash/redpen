@@ -6,9 +6,14 @@
 /** @typedef {import('../core/types.js').Match} Match */
 /** @typedef {import('../core/types.js').Remnant} Remnant */
 /** @typedef {import('../core/types.js').ScorchContext} ScorchContext */
+/** @typedef {import('../core/types.js').PartialVerdict} PartialVerdict */
 /**
  * @typedef {{ guards: string[], counts: Remnant }
  * } FallenGuards
+ */
+/**
+ * @typedef {{ range: Range, verdict: PartialVerdict }
+ * } FallenQuote
  */
 
 import {
@@ -29,19 +34,21 @@ import { mergeRanges, subtractRanges } from '../core/text.js'
 
 /**
  * Ranges expandToQuote gives a quote whose own matches make its
- * partial verdict fall, or null when no match inside falls.
+ * partial verdict fall, plus that triggering verdict, or null when no
+ * match inside falls. The verdict keeps the why report on the inner
+ * quote ratio instead of the expanded range's ratio.
  * @param {ScorchContext} context
  * @param {number} quoteStart
  * @param {number} quoteEnd
  * @param {Match[]} matches
- * @returns {Range[] | null}
+ * @returns {{ ranges: Range[], verdict: PartialVerdict } | null}
  */
 function fallenQuoteRange(context, quoteStart, quoteEnd, matches) {
   const quoteMatches = matches.filter((match) => match.start >= quoteStart && match.end <= quoteEnd)
   if (quoteMatches.length === 0) return null
-  if (!partialVerdict({ start: quoteStart, end: quoteEnd }, context, quoteMatches).falls)
-    return null
-  return expandToQuote(
+  const verdict = partialVerdict({ start: quoteStart, end: quoteEnd }, context, quoteMatches)
+  if (!verdict.falls) return null
+  const ranges = expandToQuote(
     context.masked,
     { start: quoteStart, end: quoteEnd },
     context.quotes,
@@ -49,6 +56,7 @@ function fallenQuoteRange(context, quoteStart, quoteEnd, matches) {
     matches,
     context.statuses,
   )
+  return { ranges, verdict }
 }
 
 /**
@@ -60,16 +68,16 @@ function fallenQuoteRange(context, quoteStart, quoteEnd, matches) {
  * @param {Sentence} sentence
  * @param {ScorchContext} context
  * @param {Match[]} inSentence
- * @returns {{ fallen: Range[], outside: Match[] }}
+ * @returns {{ fallen: FallenQuote[], outside: Match[] }}
  */
 function fallenQuotes(sentence, context, inSentence) {
-  /** @type {Range[]} */
+  /** @type {FallenQuote[]} */
   const fallen = []
   /** @type {Match[]} */
   let outside = inSentence
   for (const [quoteStart, quoteEnd] of context.quotes) {
     if (quoteStart < sentence.start || quoteEnd > sentence.end) continue
-    if (fallen.some(([start, end]) => quoteStart >= start && quoteEnd <= end)) continue
+    if (fallen.some(({ range: [start, end] }) => quoteStart >= start && quoteEnd <= end)) continue
     const attribution = lowercaseAfter(context.masked, quoteEnd, { spaced: true })
     const firstPass =
       quoteEnd < sentence.end &&
@@ -79,7 +87,7 @@ function fallenQuotes(sentence, context, inSentence) {
     if (!firstPass && fallen.length === 0 && quoteEnd < sentence.end) continue
     const expanded = fallenQuoteRange(context, quoteStart, quoteEnd, outside)
     if (!expanded) continue
-    fallen.push(...expanded)
+    for (const range of expanded.ranges) fallen.push({ range, verdict: expanded.verdict })
     outside = outside.filter((match) => !(match.start >= quoteStart && match.end <= quoteEnd))
   }
   return { fallen, outside }
@@ -89,15 +97,10 @@ function fallenQuotes(sentence, context, inSentence) {
  * Guards that made one fallen quote fall: only removed share,
  * floors, and arc check apply on quote own words. Comma-trim check
  * does not apply to this scope.
- * @param {ScorchContext} context
- * @param {Match[]} inSentence
- * @param {Range} range
- * @returns {{ guards: string[], counts: Remnant }}
+ * @param {PartialVerdict} verdict
+ * @returns {FallenGuards}
  */
-function fallenQuoteGuards(context, inSentence, range) {
-  const [start, end] = range
-  const inside = inSentence.filter((match) => match.start >= start && match.end <= end)
-  const verdict = partialVerdict({ start, end }, context, inside)
+function fallenQuoteGuards(verdict) {
   /** @type {Set<string>} */
   const picked = new Set()
   if (verdict.counts.fractionHit) picked.add('fraction')
@@ -108,9 +111,11 @@ function fallenQuoteGuards(context, inSentence, range) {
 
 /**
  * Each fallen quote goes whole under own guards; outside matches stay
- * one partial decision with no guards. In opaque block a label is a
- * HUD key: cap to matched words, because whole quote empties field
- * value unless row words outside survive, which leaves no husk.
+ * one partial decision with no guards. A whole fallback keeps the
+ * quote's guards and counts.
+ * In opaque block a label is a HUD key: cap to matched words, because
+ * whole quote empties field value unless row words outside survive,
+ * which leaves no husk.
  * @param {Sentence} sentence
  * @param {ScorchContext} context
  * @param {Match[]} inSentence
@@ -120,14 +125,19 @@ function fallenQuoteDecision(sentence, context, inSentence) {
   const { fallen, outside } = fallenQuotes(sentence, context, inSentence)
   if (fallen.length === 0) return null
   /** @type {Match[]} */
-  const removedMatches = [...fallen.map(([start, end]) => ({ start, end })), ...outside]
-  const remainder = partialVerdict(sentence, context, removedMatches, fallen)
-  const quoteResults = fallen.map((range) => fallenQuoteGuards(context, inSentence, range))
+  const removedMatches = [...fallen.map(({ range: [start, end] }) => ({ start, end })), ...outside]
+  const remainder = partialVerdict(
+    sentence,
+    context,
+    removedMatches,
+    fallen.map(({ range }) => range),
+  )
+  const quoteResults = fallen.map(({ verdict }) => fallenQuoteGuards(verdict))
   const quoteGuards = quoteResults.map((result) => result.guards)
   const matches = inSentence
   const keptLabels = context.labels.filter(
     ([labelStart, labelEnd]) =>
-      fallen.every(([start, end]) => labelEnd <= start || labelStart >= end) ||
+      fallen.every(({ range: [start, end] }) => labelEnd <= start || labelStart >= end) ||
       insideRanges(context.opaqueRanges, labelStart, labelEnd),
   )
   const cutLabels = mergeRanges([...keptLabels, ...context.guarded, ...context.tokenRanges])
@@ -136,7 +146,7 @@ function fallenQuoteDecision(sentence, context, inSentence) {
     const wholeStart = wholeRanges[0]?.[0] ?? sentence.start
     const wholeEnd = wholeRanges.at(-1)?.[1] ?? sentence.end
     const cappedWhole = hudCapped(context, wholeStart, wholeEnd)
-    const quoteEmpties = fallen.some(([quoteStart, quoteEnd]) => {
+    const quoteEmpties = fallen.some(({ range: [quoteStart, quoteEnd] }) => {
       const inside = piecesIn(context, quoteStart, quoteEnd)
       return inside.length > 0 && inside.every((piece) => removedBy(piece, inSentence))
     })
@@ -146,7 +156,7 @@ function fallenQuoteDecision(sentence, context, inSentence) {
         piece.end <= sentence.end &&
         !removedBy(piece, inSentence) &&
         !fallen.some(
-          ([quoteStart, quoteEnd]) => piece.start >= quoteStart && piece.end <= quoteEnd,
+          ({ range: [quoteStart, quoteEnd] }) => piece.start >= quoteStart && piece.end <= quoteEnd,
         ) &&
         !context.labels.some(
           ([labelStart, labelEnd]) => piece.start >= labelStart && piece.end <= labelEnd,
@@ -170,14 +180,13 @@ function fallenQuoteDecision(sentence, context, inSentence) {
     if (!cappedWhole) {
       /** @type {Set<string>} */
       const picked = new Set(quoteGuards.flat())
-      if (remainder.below) picked.add('below')
-      if (remainder.dangling) picked.add('dangling')
       const guards = guardsOf(picked)
       const ranges = wholeCutRanges(context, wholeRanges, wholeStart, wholeEnd)
-      return [{ whole: true, ranges, matches, guards, ...guardValues(remainder.counts) }]
+      const counts = quoteResults[0]?.counts ?? remainder.counts
+      return [{ whole: true, ranges, matches, guards, ...guardValues(counts) }]
     }
   }
-  const decisions = fallen.map(([start, end], index) => ({
+  const decisions = fallen.map(({ range: [start, end] }, index) => ({
     whole: true,
     ranges: subtractRanges([/** @type {Range} */ ([start, end])], cutLabels),
     matches: inSentence.filter((match) => match.start >= start && match.end <= end),

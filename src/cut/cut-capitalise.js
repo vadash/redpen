@@ -6,7 +6,7 @@
 /** @typedef {import('../core/types.js').Range} Range */
 /** @typedef {import('../core/types.js').Removal} Removal */
 
-import { BLOCK_TAGS, DIV_STYLE_ATTR } from '../core/markup-scan.js'
+import { BLOCK_TAGS } from '../core/markup-scan.js'
 import { lowercaseAfter, tagTokenEnd, trailingQuote } from './cut-text.js'
 
 /**
@@ -249,7 +249,7 @@ function tagStep(text, open, close, opaqueTags) {
   if (!name) return 'stop'
   const [base] = name.split(':')
   const opaque = isOpaqueName(name, opaqueTags) || isOpaqueName(base, opaqueTags)
-  if (opaque && !(name === 'div' && !DIV_STYLE_ATTR.test(tag))) return 'stop'
+  if (opaque) return 'stop'
   if (BLOCK_TAGS.has(name)) return 'opening'
   if (
     INLINE_FORMATTING_TAGS.has(name) ||
