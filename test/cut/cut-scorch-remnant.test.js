@@ -4,6 +4,31 @@ import { pieces } from '../../src/core/text.js'
 import { guardValuesFrom, partialVerdict } from '../../src/cut/cut-scorch-remnant.js'
 import { scorch } from '../scorer.js'
 
+test('paired parenthetical slop trims its aside, not the surrounding actions', async () => {
+  for (const aside of [
+    '— the clause, the finale clause, all of it ready to spill —',
+    '(the clause, the finale clause, all of it ready to spill)',
+    '(the clause (the finale clause), all of it ready to spill)',
+  ]) {
+    const result = await scorch(
+      `He waits there. She picks up the cup ${aside} and sets it by the door.`,
+      {
+        customWords: 'clause',
+        scorchFallback: 0.25,
+      },
+    )
+    assert.equal(result.text, 'He waits there. She picks up the cup and sets it by the door.')
+  }
+})
+
+test('parenthetical trimming keeps dialogue marks and tag bytes intact', async () => {
+  const result = await scorch(
+    'He waits there. "Bring the cup — the <em>clause</em>, all of it — and close the door." She leaves now.',
+    { customWords: 'clause', scorchFallback: 0.25 },
+  )
+  assert.equal(result.text, 'He waits there. "Bring the cup and close the door." She leaves now.')
+})
+
 test('terminal comma clauses trim without deleting their viable prefix', async () => {
   for (const [body, expected] of [
     [

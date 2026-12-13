@@ -30,6 +30,7 @@ import {
   wholeCutRanges,
 } from './cut-scorch-remnant.js'
 import { expandToQuote, wholeSpan } from './cut-scorch-quote.js'
+import { extendParentheticals } from './cut-scorch-parenthetical.js'
 import { lowercaseAfter } from './cut-text.js'
 import { mergeRanges, subtractRanges } from '../core/text.js'
 
@@ -48,8 +49,15 @@ function fallenQuoteRange(context, quoteStart, quoteEnd, matches) {
   const quoteMatches = matches.filter((match) => match.start >= quoteStart && match.end <= quoteEnd)
   if (quoteMatches.length === 0) return null
   const range = { start: quoteStart, end: quoteEnd }
-  const widened = extendPostCommaTails(quoteMatches, range, context)
-  const verdict = partialVerdict(range, context, widened)
+  const parenthetical = extendParentheticals(quoteMatches, range, context.masked)
+  const widened = extendPostCommaTails(parenthetical.matches, range, context)
+  const verdict = partialVerdict(
+    range,
+    context,
+    widened,
+    parenthetical.ranges,
+    parenthetical.ranges.length > 0,
+  )
   if (!verdict.whole) return null
   const ranges = expandToQuote(
     context.masked,

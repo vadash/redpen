@@ -13,6 +13,7 @@
 /** @typedef {import('../core/types.js').PartialVerdict} PartialVerdict */
 
 import { overlapsGuarded } from './cut-text.js'
+import { extendParentheticals } from './cut-scorch-parenthetical.js'
 import { HAS_WORD, mergeRanges, subtractRanges } from '../core/text.js'
 import { scorchContext } from './cut-scorch-match.js'
 import {
@@ -42,11 +43,15 @@ import {
  * @returns {{ removed: Match[], verdict: PartialVerdict }}
  */
 function clauseVerdict(sentence, context, matches) {
-  const widened = extendPostCommaTails(matches, sentence, context)
+  const parenthetical = extendParentheticals(matches, sentence, context.masked)
+  const widened = extendPostCommaTails(parenthetical.matches, sentence, context)
   const leading = extendLeadingTrims(widened, sentence, context)
-  const trimRanges = leading.flatMap((match, at) =>
-    match.end !== widened[at]?.end ? [[match.start, match.end]] : [],
-  )
+  const trimRanges = [
+    ...parenthetical.ranges,
+    ...leading.flatMap((match, at) =>
+      match.end !== widened[at]?.end ? [[match.start, match.end]] : [],
+    ),
+  ]
   const trimmed = trimRanges.length > 0
   const verdict = partialVerdict(sentence, context, leading, trimRanges, trimmed)
   if (!verdict.whole || !verdict.dangling || !verdict.commaTrim)
