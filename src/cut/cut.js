@@ -237,10 +237,26 @@ async function applyCuts(text, model, settings, priors, udParse) {
  */
 export async function redpen(text, score, settings = DEFAULTS, priors = []) {
   const config = configOf(settings)
+  const sharedScore = Object.assign((value) => score(value), score)
+  if (score.udParse) {
+    const parse = score.udParse
+    /** @type {Map<string, import('../core/types.js').UdToken[]>} */
+    const parsed = new Map()
+    sharedScore.udParse = async (texts) => {
+      const missing = [...new Set(texts.filter((value) => !parsed.has(value)))]
+      if (missing.length > 0) {
+        const results = await parse(missing)
+        missing.forEach((value, at) => {
+          parsed.set(value, results[at] ?? [])
+        })
+      }
+      return texts.map((value) => parsed.get(value) ?? [])
+    }
+  }
   /** @type {ModelDecision[]} */
   let model
   try {
-    model = await modelCuts(text, score, config)
+    model = await modelCuts(text, sharedScore, config)
   } catch (error) {
     if (
       error !== null &&
@@ -252,7 +268,7 @@ export async function redpen(text, score, settings = DEFAULTS, priors = []) {
     console.error('redpen: scorer failed', error)
     return { text, cuts: [], spans: [], failed: true }
   }
-  return applyCuts(text, model, config, priors, score.udParse)
+  return applyCuts(text, model, config, priors, sharedScore.udParse)
 }
 
 /** @type {Readonly<Settings>} */

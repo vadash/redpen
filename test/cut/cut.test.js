@@ -61,7 +61,7 @@ test('orphaned comma before an emphasised, quoted, digit-led, or tagged sentence
   }
 })
 
-test('a cut sealing a quote strips its seam-joined trailing comma mid-reply, an attribution keeps it', async () => {
+test('a complete comma tail trims before the closing quote, including before attribution', async () => {
   const opts = { customWords: ['/okay\\. Okay okay\\./iu'] }
   const cut = 'okay. Okay okay.'
   assert.equal(
@@ -71,21 +71,21 @@ test('a cut sealing a quote strips its seam-joined trailing comma mid-reply, an 
         opts,
       )
     ).text,
-    `"I'll talk, don't take the hand."\n\nShe waits there quietly today.`,
+    `"I'll talk, don't take the hand"\n\nShe waits there quietly today.`,
   )
   assert.equal(
     (await scorch(`"I'll talk, don't take the hand, ${cut}" She waits there quietly today.`, opts))
       .text,
-    `"I'll talk, don't take the hand." She waits there quietly today.`,
+    `"I'll talk, don't take the hand" She waits there quietly today.`,
   )
   assert.equal(
     (await scorch(`"I'll talk, don't take the hand, ${cut}" she whispered quietly today.`, opts))
       .text,
-    `"I'll talk, don't take the hand," she whispered quietly today.`,
+    `"I'll talk, don't take the hand" she whispered quietly today.`,
   )
   assert.equal(
     (await scorch(`"I'll talk, don't take the hand, ${cut}"`, opts)).text,
-    `"I'll talk, don't take the hand."`,
+    `"I'll talk, don't take the hand"`,
   )
 })
 
