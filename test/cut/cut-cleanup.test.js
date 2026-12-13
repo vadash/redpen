@@ -36,6 +36,11 @@ test('a cut-detached closing quote still collapses its separating space', () => 
   assert.equal(cleanup(text, [], false, [text.length]), '"First part.\n\nSecond part"')
 })
 
+test('an earlier cut does not seal an untouched quoted comma at EOF', () => {
+  const text = 'He waits there.\n\n"Keep walking,"'
+  assert.equal(cleanup(text, [], false, [3]), text)
+})
+
 test('a straight quote inside an opaque element does not flip narration quote parity', () => {
   const text = '<sola_hud>He said "hi</sola_hud> She said "fine." And left.'
   assert.equal(cleanup(text, ['sola_hud'], false, [text.indexOf('fine')]), text)

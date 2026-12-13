@@ -129,12 +129,12 @@ test('a block, inline, or paired custom tag before the cut reads as a sentence o
   assert.equal(isSentenceOpening(prose, prose.lastIndexOf('no'), opaque), false)
 })
 
-test('orphaned comma inside a closing tag at the reply end is dropped, a tagged attribution keeps it', async () => {
+test('an unrelated cut keeps a tagged quote comma at EOF or before attribution', async () => {
   const hot = ['heart hammering wildly in her chest']
   const lead = 'She filed the paper, heart hammering wildly in her chest. '
   assert.equal(
     (await modelRun(`${lead}<em>"I'm fine,"</em>`, hot)).text,
-    `She filed the paper. <em>"I'm fine."</em>`,
+    `She filed the paper. <em>"I'm fine,"</em>`,
   )
   assert.equal(
     (await modelRun(`${lead}<em>"I'm fine,"</em> she whispered quietly.`, hot)).text,

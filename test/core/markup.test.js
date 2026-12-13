@@ -160,6 +160,15 @@ test('pruneEmptyTags with cut points prunes only tags holding a point', () => {
   assert.equal(pruneEmptyTagsMapped(after, { cuts: [] }).text, after)
 })
 
+test('a detached multi-paragraph closer keeps following same-line dialogue separate', () => {
+  const text = '"First part.\n\nSecond part. " "Next dialogue." She waits there.'
+  const lane = parseMarkup(text).lane(LANES.model)
+  assert.deepEqual(
+    lane.quotes.map(([start, end]) => text.slice(start, end)),
+    ['"First part.\n\nSecond part. "', '"Next dialogue."'],
+  )
+})
+
 test('an inch mark inside dialogue does not close the quote', () => {
   const text = `"He is 5'10" tall," she said today.`
   const parsed = parseMarkup(text)

@@ -327,24 +327,12 @@ function clean(text, opaqueTags = [], scorchOpaque = false, cutPoints = []) {
     return out
   }
   /**
-   * Scrub parts for one narration fragment, plus the reply-tail rule: a quoted comma at a fragment end with nothing after it is orphaned when any seam exists in the reply, even in an earlier fragment.
+   * Scrub only sentence windows touched by a cut; an unrelated earlier cut cannot orphan a closing comma at the reply end.
    * @param {number} from
    * @param {number} to
    * @returns {TextPart[]}
    */
-  const scrubFragment = (from, to) => {
-    const list = windowParts(text, from, to, cutPoints, scrub)
-    if (cutPoints.length === 0 || !nothingAfter(to) || !nextIsSentence(to)) return list
-    const last = list.at(-1)
-    if (!last || last.to !== to) return list
-    const trailing = FRAGMENT_TRAILING_QUOTED_COMMA.exec(last.out)
-    if (trailing)
-      last.out =
-        last.out.slice(0, trailing.index) +
-        sealedQuote(last.out.slice(0, trailing.index), trailing[1]) +
-        trailing[2]
-    return list
-  }
+  const scrubFragment = (from, to) => windowParts(text, from, to, cutPoints, scrub)
 
   /** @type {TextPart[]} */
   const parts = []
