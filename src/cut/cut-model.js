@@ -276,6 +276,19 @@ function buildRemainderTexts(states) {
 }
 
 /**
+ * Short whole-sentence cuts need stronger scorer evidence. The model
+ * lane runs before Scorch, so this guard uses length and score only.
+ * @param {SentenceState} state
+ * @param {Settings} settings
+ * @returns {number}
+ */
+function wholeSentenceThreshold(state, settings) {
+  return state.candidates.wordCount <= 6
+    ? Math.min(1, settings.threshold + 0.04)
+    : settings.threshold
+}
+
+/**
  * Resolve sentences that need no candidate validation: below threshold or all hot.
  * @param {SentenceState[]} states
  * @param {Settings} settings
@@ -288,7 +301,9 @@ function seedDecisions(states, settings) {
       ? /** @type {SentenceDecision} */ ({ kind: 'sentence', score: candidates.top })
       : null
     if (candidates.hotCount === 0 || candidates.top < settings.threshold) state.decision = null
-    else if (candidates.hotCount === candidates.wordCount) state.decision = state.whole
+    else if (candidates.hotCount === candidates.wordCount)
+      state.decision =
+        candidates.top >= wholeSentenceThreshold(state, settings) ? state.whole : null
   }
 }
 
@@ -433,13 +448,18 @@ function wholeIsHot(state) {
 /**
  * Apply the whole-sentence ratio fallback to sentences still unresolved.
  * @param {SentenceState[]} states
+ * @param {Settings} settings
  * @returns {void}
  */
-function finaliseDecisions(states) {
+function finaliseDecisions(states, settings) {
   for (const state of states) {
     if (state.decision !== undefined) continue
     if (state.headDecision) state.decision = state.headDecision
-    else state.decision = wholeIsHot(state) ? state.whole : null
+    else
+      state.decision =
+        wholeIsHot(state) && state.candidates.top >= wholeSentenceThreshold(state, settings)
+          ? state.whole
+          : null
   }
 }
 
@@ -454,7 +474,7 @@ async function decideSentences(states, settings, score) {
   seedDecisions(states, settings)
   await resolveTails(states, score)
   await resolveHeads(states, score)
-  finaliseDecisions(states)
+  finaliseDecisions(states, settings)
 }
 
 /**

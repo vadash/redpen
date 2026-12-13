@@ -212,6 +212,18 @@ test('scores under the threshold cut nothing', async () => {
   assert.notEqual(await run(text, ['Her breath hitches'], { threshold: 0.9 }, 0.95), text)
 })
 
+test('short whole sentences need stronger confidence than longer ones', async () => {
+  const carrier = 'He waits there.'
+  const short = 'She stares at the red wine.'
+  const shortText = `${carrier} ${short}`
+  assert.equal((await modelRun(shortText, [short.slice(0, -1)], {}, 0.98)).text, shortText)
+  assert.equal((await modelRun(shortText, [short.slice(0, -1)], {}, 0.995)).text, carrier)
+
+  const long = 'Her voice drops low enough to reach the far wall across the room.'
+  const longText = `${carrier} ${long}`
+  assert.equal((await modelRun(longText, [long.slice(0, -1)], {}, 0.98)).text, carrier)
+})
+
 test('a tail is kept when cutting it would leave fewer than three words', async () => {
   const text = 'He nods, jaw tight indeed. Then he opens the door and walks out into the rain.'
   assert.equal(await run(text, ['jaw tight']), text)
