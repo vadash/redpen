@@ -63,11 +63,11 @@ featherlight touch	He offered a featherlight touch to the bruised leaf.
 ivory skin	Her ivory skin caught the morning light.
 furnace of her chest	The furnace of her chest burned under his palm.
 embers of desire	Embers of desire glowed in her chest.
-ravaged her lips	He ravaged her lips without pause.
 waves of ecstasy	Waves of ecstasy crashed over her while she gasped in the dark.
 heavy with arousal	His voice was heavy with arousal as he leaned closer.
 betrayed her arousal	Her quickened breath betrayed her arousal in the quiet room.
 chasing oblivion	He spent the long night chasing oblivion through the city.
+
 
 ## negative
 She rested her hands on her hips and looked toward the door.
@@ -82,6 +82,7 @@ The campfire embers faded beside the tents.
 The starving child devoured the meal at noon.
 
 ## extra
+ravaged her lips	He ravaged her lips without pause.	ravaged her lips
 core fluttered with desperate anticipation	Her core fluttered with desperate anticipation.	core fluttered with desperate anticipation
 eyes glazed with reckless need	Her eyes were glazed with reckless need.	eyes were glazed with reckless need
 nerve sang beneath worshipful touch	Every nerve ending sang beneath his worshipful touch.	nerve ending sang beneath his worshipful touch

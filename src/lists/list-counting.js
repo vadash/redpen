@@ -58,9 +58,7 @@ export const COUNTING_PLAIN_WORDS = [
 ]
 /** @type {string[]} */
 export const COUNTING_PATTERNS = [
-  String.raw`/\bthat['‘’]s\s+(?:one|two|three|four|five|\d+)\s+times?\s+now\b${REST}/iu`,
   String.raw`/\bstrike\s+(?:one|two|three)(?:\s+for\b|(?=\s*[".!?…\n]))${REST}/iu`,
-  String.raw`/\bpoint\s+(?:one|two|three)(?:\s*\.|\s*[:—-]${REST})/iu`,
   String.raw`/\bcount:\s*(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\b${REST}/iu`,
   String.raw`/\b(?<![,;]\s)(?<![,;]\s\s)(?<![,;])i\s+counted\b(?:\s*(?:—|:|,)?\s*(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|dozen|\d+)\b|\s+(?:every|all|them|down)\b|\s+the\s+(?:seconds|pennies|steps|beats|lies|breaths|glances|heartbeats)\b|\s*[,—:]|\s*(?=[.!?]))/iu`,
   String.raw`/\bthat['‘’]s\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+[\w'-]+(?:\s+[\w'-]+){0,2}\s+now\b${REST}/iu`,
