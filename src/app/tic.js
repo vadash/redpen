@@ -106,11 +106,8 @@ async function compileListedMatchers(listed) {
     if (pattern) listedPatterns.push(pattern)
     else if (entry.trim()) {
       const literal = entry.trim()
-      if (pieces(literal).length > 1) plainLiterals.push(escapeLiteral(literal))
-      else {
-        plainLiterals.push(escapeLiteral(literal))
-        singleWords.push(literal)
-      }
+      plainLiterals.push(escapeLiteral(literal))
+      if (pieces(literal).length <= 1) singleWords.push(literal)
     }
   }
   if (singleWords.length > 0)

@@ -103,7 +103,7 @@ function scorchDecide(sentence, context) {
         mergeRanges(removedMatches.map((match) => /** @type {Range} */ ([match.start, match.end]))),
         context.tokenRanges,
       )
-  if (emptiesOpaque(context, ranges)) return null
+  if (ranges.length === 0 || emptiesOpaque(context, ranges)) return null
   return {
     whole: effectiveWhole,
     ranges,
