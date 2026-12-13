@@ -1,45 +1,6 @@
-interface RedpenWhyHit {
-  text: string
-  source: string
-  entry?: string
-  lemma?: string
-  pack?: string
-  repeatFrom?: number
-}
-
-interface RedpenScorchWhy {
-  hits: RedpenWhyHit[]
-  verdict: 'partial' | 'whole'
-  guards: string[]
-  fraction?: number
-  keptPieces?: number
-  keptContent?: number
-}
-
-interface RedpenIgnoreEntry {
-  gone: boolean
-  ts: number
-}
-
-interface RedpenCut {
-  kind: string
-  score?: number
-  removed: string
-  span: [number, number]
-  why?: RedpenScorchWhy
-}
-
-interface RedpenHistoryRecord {
-  original: string
-  result: string
-  cuts: RedpenCut[]
-  spans: [number, number][]
-  fingerprint?: string
-}
-
 interface RedpenSwipeInfo {
   extra?: {
-    redpen?: RedpenHistoryRecord
+    redpen?: import('../src/core/types.js').HistoryRecord
     [key: string]: unknown
   }
 }
@@ -52,7 +13,7 @@ interface RedpenChatMessage {
   swipe_id?: number
   swipe_info?: RedpenSwipeInfo[]
   extra?: {
-    redpen?: RedpenHistoryRecord
+    redpen?: import('../src/core/types.js').HistoryRecord
     [key: string]: unknown
   }
 }
@@ -77,7 +38,7 @@ interface RedpenExtensionSettings {
   packBody?: boolean
   packErotica?: boolean
   ignoredKeys?: string[]
-  ignoreMap?: Record<string, RedpenIgnoreEntry>
+  ignoreMap?: import('../src/core/types.js').IgnoreMap
   useDefaultOpaqueTags?: boolean
   customOpaqueTags?: string
   [key: string]: unknown
@@ -124,7 +85,7 @@ interface SillyTavernContext {
     redpen?: {
       dismissed?: string[]
       adopted?: string[]
-      ignore?: Record<string, RedpenIgnoreEntry>
+      ignore?: import('../src/core/types.js').IgnoreMap
     }
     [key: string]: unknown
   }
