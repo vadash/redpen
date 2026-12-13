@@ -646,7 +646,7 @@ const LEGAL_PATTERNS = [
   String.raw`/\bthere\s+are\s+(?:rules|laws)\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bfor\s+future\s+reference\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(?:in|into|going\s+in)\s+the\s+vault\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\brule\s+(?:number\s+)?(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\b\s*[:.,—][^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\brule\s+(?:number\s+)?(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\b\s*[:.,—]/iu`,
   String.raw`/\bjustifiable\s+homicide\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bmalice\s+aforethought\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bmitigating\s+(?:circumstances?|factors?)\b[^.!?\n…\u0022”»]*/iu`,
@@ -726,9 +726,9 @@ const LEGAL_PATTERNS = [
   String.raw`/\brule\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s*:\s*[^.!?\n…\u0022”»]+/iu`,
   String.raw`/\brule\s+number\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s*:\s*[^.!?\n…\u0022”»]+/iu`,
   String.raw`/\b(?:we\s+have\s+(?:some\s+)?rules|we['‘’]ve\s+(?:got|have)\s+rules|rules\s+exist)\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\b(?:i|you|we)\s+(?:have|know)\s+(?:the\s+)?(?:rules|laws)\b(?=\s*(?:[.!?…,\u0022”»]|$))[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\b(?:i|you|we)\s+(?:have|know)\s+(?:the\s+)?(?:rules|laws)\b(?=\s*(?:[.!?…,\u0022”»]|$))/iu`,
   String.raw`/\brules\s+are\s+rules\b(?=\s*(?:[.!?…,\u0022”»]|$))[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\b(?:new\s+)?rules?\b[^.!?\n…\u0022”»]*?(?:[.!?…;—-]\s*|,\s*|\s+)i\s+just\s+(?:made|invented|created)\s+(?:it|that|them|one)(?:\s+up)?(?!\s+(?:home|back|there|in|out)\b)[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\b(?:new\s+)?rules?\b[^.!?\n…\u0022”»]*?(?:[.!?…;—-]\s*|,\s*|\s+)i\s+just\s+(?:made|invented|created)\s+(?:it|that|them|one)(?:\s+up)?(?!\s+(?:home|back|there|in|out)\b)/iu`,
 ]
 
 export { LEGAL_PATTERNS, LEGAL_PLAIN_WORDS }

@@ -705,6 +705,17 @@ test('i counted only cuts the counting-off cadence, not ordinary counting', asyn
   )
 })
 
+test('a listed phrase keeps its quote instead of eating the tail', async () => {
+  const original =
+    '"Chat, log it, that\'s canon, we have a whole DILF in the cul de sac, this neighborhood is healed."'
+  const { text, cuts } = await scorch(original, { useDefaultWords: true, customWords: '' })
+  assert.equal(
+    text,
+    '"Chat, that\'s canon, we have a whole DILF in the cul de sac, this neighborhood is healed."',
+  )
+  assert.equal(cuts[0]?.why?.hits[0]?.text, 'log it')
+})
+
 test('everyday balance and claim are spared by default, condition spared', async () => {
   const defaults = { useDefaultWords: true, customWords: '' }
   for (const text of [

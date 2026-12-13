@@ -1,8 +1,7 @@
 // @ts-strict
-// Counting pack: scorekeeping frames from wordlist adjudication
-// `I counted` bundles subject and verb, so a plain entry would strand the
-// counted object. The pattern consumes the clause to force a whole-sentence
-// decision.
+// Counting pack: scorekeeping frames from wordlist adjudication.
+// `I counted` bundles subject and verb; the pattern carries the counted
+// complement it names and leaves the rest of the sentence to Scorch guards.
 /** @type {string[]} */
 export const COUNTING_PLAIN_WORDS = [
   'keeping score',
@@ -60,7 +59,7 @@ export const COUNTING_PATTERNS = [
   String.raw`/\bstrike\s+(?:one|two|three)(?:\s+for\b|(?=\s*[".!?…\n]))[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bpoint\s+(?:one|two|three)(?:\s*\.|\s*[:—-][^.!?\n…\u0022”»]*)/iu`,
   String.raw`/\bcount:\s*(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\bi\s+counted\b(?:\s*(?:—|:|,)?\s*(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|dozen|\d+)\b|\s+(?:every|all|them|down)\b|\s+the\s+(?:seconds|pennies|steps|beats|lies|breaths|glances|heartbeats)\b|\s*[,—:]|\s*(?=[.!?]))[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\bi\s+counted\b(?:\s*(?:—|:|,)?\s*(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|dozen|\d+)\b|\s+(?:every|all|them|down)\b|\s+the\s+(?:seconds|pennies|steps|beats|lies|breaths|glances|heartbeats)\b|\s*[,—:]|\s*(?=[.!?]))/iu`,
   String.raw`/\bthat['‘’]s\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+[\w'-]+(?:\s+[\w'-]+){0,2}\s+now\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bthat['‘’]s\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+[\w'-]+(?:\s+[\w'-]+){0,2}\s+in\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bthat['‘’]s\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+times?\b[^.!?\n…\u0022”»]*/iu`,
