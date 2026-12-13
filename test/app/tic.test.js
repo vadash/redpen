@@ -229,6 +229,19 @@ test('a listed base word suppresses its inflected candidate by lemma token', asy
   assert.ok(!rows.some((found) => found.phrase.includes('audit')), JSON.stringify(rows))
 })
 
+test('large listed sets suppress without leaking into later list revisions', async () => {
+  const listed = [
+    ...Array.from({ length: 300 }, (_, at) => `/absent${at}/iu`),
+    ...Array.from({ length: 300 }, (_, at) => `absent phrase ${at}`),
+    'knuckles',
+  ]
+  const messages = workedMessages()
+  assert.deepEqual(await findTics(messages, { listed }), [])
+  assert.deepEqual(await findTics(messages, { listed }), [])
+  listed.pop()
+  assert.deepEqual(await findTics(messages, { listed }), [row({})])
+})
+
 test('noun-only listed entries do not hide repeated verb phrases', async () => {
   const messages = [
     { mes: 'Hello.' },
@@ -241,6 +254,11 @@ test('noun-only listed entries do not hide repeated verb phrases', async () => {
     rows.some((found) => found.key.includes('V:permit')),
     JSON.stringify(rows),
   )
+})
+
+test('a listed phrase never suppresses its first word by lemma alone', async () => {
+  const messages = workedMessages()
+  assert.deepEqual(await findTics(messages, { listed: ['knuckles tapped'] }), [row({})])
 })
 
 test('phrase and example come from masked text, without tag fragments', async () => {

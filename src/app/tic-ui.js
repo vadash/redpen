@@ -224,6 +224,8 @@ async function refreshTics(deps) {
       deps.ticsEl.hidden = true
       return
     }
+    const panel = deps.ticsEl.closest('.rp-tab-panel')
+    if (!panel?.checkVisibility()) return
     const lists = ticLists(deps)
     /** @type {Awaited<ReturnType<typeof findTics>>} */
     let rows

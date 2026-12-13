@@ -4,6 +4,7 @@
 /** @typedef {import('./tic-skeleton.js').Occurrence} Occurrence */
 /** @typedef {{ opaqueTags?: string | string[], useDefaultOpaqueTags?: boolean, customOpaqueTags?: string | string[], dismissed?: Iterable<string>, adopted?: Iterable<string>, listed?: Iterable<string> }} TicOptions */
 /** @typedef {{ key: string, phrase: string, surfaceForms: string[], count: number, example: string, lastReply: number }} TicRow */
+/** @typedef {{ listedPatterns: RegExp[], plainPattern: RegExp | null, listedLemmas: Set<string> }} ListedMatchers */
 
 import { eligible } from './history.js'
 import { effectiveOpaqueTags, escapeLiteral, regexOf } from '../lists/lists.js'
@@ -86,36 +87,58 @@ function wholeBody(forms) {
 }
 /**
  * Regex entries match a surface form directly. Plain entries suppress by whole word match because scorch already cuts them, so a containing phrase is not new.
- * Carry the plain entries too, so an inflected candidate suppresses against the listed base that scorch cuts by lemma.
- * @param {Iterable<string>} listed
- * @returns {Promise<{ listedPatterns: RegExp[], plainPattern: RegExp | null, plainListed: Set<string> }>}
+ * Only single words need lemma frames; phrases and regexes suppress their matched surfaces.
+ * @param {string[]} listed
+ * @returns {Promise<ListedMatchers>}
  */
-async function listedMatchers(listed) {
+async function compileListedMatchers(listed) {
   /** @type {RegExp[]} */
   const listedPatterns = []
   /** @type {string[]} */
   const plainLiterals = []
   /** @type {Set<string>} */
-  const plainListed = new Set()
-  const entries = await Promise.all(
-    [...listed].map(async (entry) => ({ entry, lemmas: await entryLemmas([entry.trim()]) })),
-  )
-  for (const { entry, lemmas } of entries) {
+  const listedLemmas = new Set()
+  /** @type {string[]} */
+  const singleWords = []
+  for (const entry of listed) {
     const pattern = regexOf(entry, false)
     if (pattern) listedPatterns.push(pattern)
     else if (entry.trim()) {
       const literal = entry.trim()
-      if (pieces(literal).length > 1 || lemmas.size === 0)
-        plainLiterals.push(escapeLiteral(literal))
-      plainListed.add(literal.toLowerCase())
+      if (pieces(literal).length > 1) plainLiterals.push(escapeLiteral(literal))
+      else singleWords.push(literal)
     }
   }
+  const entries = await Promise.all(singleWords.map((word) => entryLemmas([word])))
+  entries.forEach((lemmas, at) => {
+    if (lemmas.size === 0) plainLiterals.push(escapeLiteral(singleWords[at]))
+    for (const lemma of lemmas) listedLemmas.add(lemma)
+  })
   const plainPattern =
     plainLiterals.length > 0
       ? new RegExp(`(?<![\\p{L}\\p{N}])(?:${plainLiterals.join('|')})(?![\\p{L}\\p{N}])`, 'iu')
       : null
-  return { listedPatterns, plainPattern, plainListed }
+  return { listedPatterns, plainPattern, listedLemmas }
 }
+
+let listedMatcherKey = ''
+/** @type {Promise<ListedMatchers> | undefined} */
+let listedMatcherCache
+
+/**
+ * One active list is shared across refreshes, so its regexes and lemma union survive per-entry cache eviction.
+ * @param {Iterable<string>} listed
+ * @returns {Promise<ListedMatchers>}
+ */
+function listedMatchers(listed) {
+  const entries = [...listed]
+  const key = entries.join('\0')
+  if (listedMatcherCache && key === listedMatcherKey) return listedMatcherCache
+  listedMatcherKey = key
+  listedMatcherCache = compileListedMatchers(entries)
+  return listedMatcherCache
+}
+
 /**
  * Drop suppressed candidates, then prune only when a surviving longer candidate covers every reply and contains the key as a contiguous slice.
  * A shorter unrelated habit on the same replies survives. A dismissed, adopted, or listed longer gram suppresses nothing.
@@ -124,11 +147,11 @@ async function listedMatchers(listed) {
  * @returns {Promise<TicRow[]>}
  */
 async function rowsFrom(candidates, options) {
+  if (candidates.length === 0) return []
   const dismissed = new Set(options.dismissed ?? [])
   const adopted = new Set(options.adopted ?? [])
   const listed = new Set([...(options.listed ?? [])].map((entry) => entry.toLowerCase()))
-  const { listedPatterns, plainPattern, plainListed } = await listedMatchers(options.listed ?? [])
-  const listedLemmas = await entryLemmas([...plainListed])
+  const { listedPatterns, plainPattern, listedLemmas } = await listedMatchers(options.listed ?? [])
   const survivors = candidates.filter(
     (occurrence) =>
       !dismissed.has(occurrence.key) &&

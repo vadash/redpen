@@ -172,6 +172,7 @@ function bindSettingsTabs(panel, deps) {
       const target = other.dataset.rpTab
       if (target) panel.querySelector(`#${target}`)?.classList.toggle('active', active)
     }
+    void refreshTics(deps)
   }
   for (const [at, tabButton] of tabButtons.entries()) {
     tabButton.addEventListener('click', () => activate(tabButton))
@@ -205,12 +206,13 @@ function bindSettingsTabs(panel, deps) {
     tabButtons[0]
   if (initiallyActive) activate(initiallyActive)
   const drawerToggle = panel.querySelector('.inline-drawer-toggle')
-  drawerToggle?.addEventListener('click', () => void refreshTics(deps))
+  drawerToggle?.addEventListener('click', () => {
+    requestAnimationFrame(() => void refreshTics(deps))
+  })
 }
 
 /**
- * Do not refresh tics at mount. The list renders only inside the drawer, and tab binding refreshes it on drawer toggle, so mount avoids loading the tokeniser before any cut.
- * Settings, chat change, and finalize paths refresh tics while the drawer is in use.
+ * Tics refresh only when the Scorch panel is visible. Tab activation and the drawer toggle expose current rows without loading the tokeniser for hidden settings.
  * @param {RedpenDeps} deps
  */
 async function mountSettings(deps) {

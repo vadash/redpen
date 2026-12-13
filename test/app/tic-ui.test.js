@@ -1,0 +1,64 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { refreshTics } from '../../src/app/tic-ui.js'
+import { DEFAULTS } from '../../src/cut/cut.js'
+
+class TicElement {
+  constructor() {
+    this.hidden = true
+    this.textContent = ''
+    this.children = []
+    this.listeners = new Map()
+  }
+
+  append(...children) {
+    this.children.push(...children)
+  }
+
+  addEventListener(type, handler) {
+    this.listeners.set(type, handler)
+  }
+
+  closest() {
+    return { checkVisibility: () => false }
+  }
+}
+
+test('hidden Scorch panels skip chat access, then show current tics when opened', async () => {
+  const savedDocument = globalThis.document
+  globalThis.document = /** @type {Document} */ (
+    /** @type {unknown} */ ({ createElement: () => new TicElement() })
+  )
+  const tics = new TicElement()
+  let visible = false
+  tics.closest = () => ({ checkVisibility: () => visible })
+  const errors = []
+  const chat = [
+    { mes: 'Greeting.' },
+    { mes: 'Her knuckles turned white today.' },
+    { mes: 'His knuckles turn white.' },
+    { mes: 'Her knuckles turning white.' },
+  ]
+  const deps = {
+    chatEpoch: 1,
+    ticsEl: tics,
+    settings: () => ({ ...DEFAULTS, enabled: true, useDefaultWords: false }),
+    context: () => {
+      assert.equal(visible, true, 'hidden panel must not analyze the chat')
+      return { chat, chatMetadata: {} }
+    },
+    reportError: (...args) => errors.push(args),
+  }
+  try {
+    const typed = /** @type {Parameters<typeof refreshTics>[0]} */ (/** @type {unknown} */ (deps))
+    await refreshTics(typed)
+    assert.equal(tics.hidden, true)
+    visible = true
+    await refreshTics(typed)
+    assert.equal(tics.hidden, false)
+    assert.equal(tics.children[1]?.children[0]?.textContent, 'knuckles turning white (×3 replies)')
+    assert.deepEqual(errors, [])
+  } finally {
+    globalThis.document = savedDocument
+  }
+})
