@@ -63,6 +63,32 @@ test('the payload tails from the debug export are kept', async () => {
     assert.equal(await run(text, [hot], { cutSentences: false }), text)
 })
 
+test('a rejected coordinated tail cannot turn moderate slop into a sentence cut', async () => {
+  const text =
+    'Then the money part arrives in her brain, and the outrage loses the fight instantly. She waits there.'
+  assert.equal(await run(text, ['and the outrage loses the fight instantly']), text)
+})
+
+test('a modifier before a coordinated finite tail does not hide its clause', async () => {
+  const text = 'The sound cuts through the room, unmistakable, and she freezes mid-thrash.'
+  assert.equal(
+    await run(text, ['unmistakable, and she freezes mid-thrash'], { cutSentences: false }),
+    text,
+  )
+})
+
+test('a bare -ed base imperative survives a model head cut', async () => {
+  for (const remainder of ['Feed me first.', 'Speed up now.', 'Shed the coat.']) {
+    assert.equal(await run(`Her voice drops, ${remainder}`, ['Her voice drops']), remainder)
+  }
+})
+
+test('a long action sentence with one hot third is not deleted whole', async () => {
+  const text =
+    'She puts the cup by the door and checks the lock like a clerk counting every last coin again. She waits there.'
+  assert.equal(await run(text, ['like a clerk counting every last coin again']), text)
+})
+
 test('a model tail stranding a kept case token falls to the next clause split', async () => {
   // Real-parse shape for `for once`: `for` is the case dependent of the
   // deleted `once`, so the once-led tail promotes and the comma split wins.

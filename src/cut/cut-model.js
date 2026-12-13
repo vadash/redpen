@@ -49,6 +49,7 @@ import { overlapsGuarded } from './cut-text.js'
  *   bodyTokens: UdToken[],
  *   headTokens: (UdToken[] | undefined)[],
  *   presentTense: boolean,
+ *   rejectedPartial: boolean,
  *   whole: SentenceDecision | null,
  *   decision?: SentenceDecision | null,
  *   headDecision?: SentenceDecision,
@@ -194,6 +195,7 @@ async function sentenceStates(context, settings, score) {
       bodyTokens: [],
       headTokens: [],
       presentTense: false,
+      rejectedPartial: false,
       whole: null,
     }
   })
@@ -244,6 +246,9 @@ async function parseCandidates(states, score) {
       const tokens = state.headTokens[at]
       return tokens ? headRemainderHasVerb(tokens, state.presentTense) : false
     })
+    state.rejectedPartial =
+      state.tails.length < state.candidates.tails.length ||
+      state.heads.length < state.candidates.heads.length
   }
 }
 
@@ -408,6 +413,18 @@ async function resolveHeads(states, score) {
 }
 
 /**
+ * Grammar-rejected partial cuts need two-thirds hot words before deleting the sentence. Long sentences need three-fifths, so one hot clause cannot condemn the action around it.
+ * @param {SentenceState} state
+ * @returns {boolean}
+ */
+function wholeIsHot(state) {
+  const { hotCount, wordCount } = state.candidates
+  if (state.rejectedPartial) return hotCount * 3 >= wordCount * 2
+  if (wordCount > 14) return hotCount * 5 >= wordCount * 3
+  return hotCount * 2 >= wordCount || (hotCount >= 3 && hotCount * 3 >= wordCount)
+}
+
+/**
  * Apply the whole-sentence ratio fallback to sentences still unresolved.
  * @param {SentenceState[]} states
  * @returns {void}
@@ -416,13 +433,7 @@ function finaliseDecisions(states) {
   for (const state of states) {
     if (state.decision !== undefined) continue
     if (state.headDecision) state.decision = state.headDecision
-    else if (
-      state.candidates.hotCount * 2 >= state.candidates.wordCount ||
-      (state.candidates.hotCount >= 3 &&
-        state.candidates.hotCount * 3 >= state.candidates.wordCount)
-    )
-      state.decision = state.whole
-    else state.decision = null
+    else state.decision = wholeIsHot(state) ? state.whole : null
   }
 }
 

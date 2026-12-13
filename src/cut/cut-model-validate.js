@@ -181,7 +181,11 @@ function rootHasVerb(tokens, rootAt) {
     return base === 'nsubj' || base === 'csubj' || base === 'expl'
   })
   const surface = root.text.toLowerCase()
-  if (!auxLike && !hasSubject && (surface.endsWith('ed') || PAST_ONLY_VERBS.has(surface)))
+  if (
+    !auxLike &&
+    !hasSubject &&
+    ((surface.endsWith('ed') && !ED_BASE_VERBS.has(surface)) || PAST_ONLY_VERBS.has(surface))
+  )
     return false
   return auxLike || ING_BASE_VERBS.has(surface) || !surface.endsWith('ing')
 }
@@ -295,13 +299,21 @@ const CLAUSE_COORDINATORS = new Set(['and', 'but', 'or', 'nor', 'so', 'yet'])
  * @returns {boolean}
  */
 function tailDropsClause(tokens, span) {
-  const inside = tokens.filter((token) => token.start < span.end && span.start < token.end)
-  const first = inside.find((token) => token.upos !== 'PUNCT')
-  if (!first || !CLAUSE_COORDINATORS.has(first.text.toLowerCase())) return false
   return tokens.some((token, at) => {
     if (!(token.start < span.end && span.start < token.end)) return false
     if (token.upos !== 'VERB' && token.upos !== 'AUX') return false
     if (!token.deprel.startsWith('conj')) return false
+    if (
+      !tokens.some(
+        (child) =>
+          child.head === at + 1 &&
+          child.deprel === 'cc' &&
+          child.start < span.end &&
+          span.start < child.end &&
+          CLAUSE_COORDINATORS.has(child.text.toLowerCase()),
+      )
+    )
+      return false
     const surface = token.text.toLowerCase()
     if (surface.endsWith('ing') && !ING_BASE_VERBS.has(surface)) {
       return tokens.some((child) => child.head === at + 1 && child.deprel.startsWith('aux'))
