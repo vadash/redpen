@@ -31,6 +31,7 @@ eyes narrowed	His eyes narrowed into suspicious slits.	eyes narrowed
 squeezed eyes shut	She squeezed her eyes shut and counted to ten.	squeezed her eyes shut
 eyelids fluttered shut	His eyelids fluttered shut under the warm sunlight.	eyelids fluttered shut
 gaze darted between	Her gaze darted between the exit and the stranger.	gaze darted between
+gaze dropped to	Her gaze dropped to the open door.	gaze dropped to
 blinked rapidly	He blinked rapidly to clear the sting from his eyes.	blinked rapidly
 tears pricked corners of eyes	Tears pricked at the corners of her eyes.	tears pricked at the corners of her eyes
 eyes darkened	His eyes darkened at the mention of the name.	eyes darkened
@@ -59,6 +60,7 @@ held his breath	He held his breath until the footsteps passed.	held his breath
 air rushed from lungs	All the air rushed from his lungs at once.	air rushed from his lungs
 lungs burned to breathe	Her lungs burned to breathe as she ran up the hill.	lungs burned to breathe
 chest tightened	His chest tightened at the sight of the empty chair.	chest tightened
+chest heaved	His chest heaved as he climbed the stairs.	chest heaved
 heart hammered against ribs	Her heart hammered against her ribs like a trapped bird.	heart hammered against her ribs
 heart skipped a beat	His heart skipped a beat when the envelope slid under the door.	heart skipped a beat
 pressed hand against chest	She pressed a hand against her chest, trying to steady herself.	pressed a hand against her chest

@@ -43,7 +43,7 @@ export const QUIPS_PATTERNS = [
   String.raw`/\bpart\s+[\w'-]+(?:\s+[\w'-]+){0,2}\s*,\s*part\s+[\w'-]+\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(?:battle|war|tug-of-war)\s+between\s+[\w'-]+(?:\s+[\w'-]+){0,2}\s+and\s+[\w'-]+\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(?:fine|thin)\s+line\s+between\s+[\w'-]+(?:\s+[\w'-]+){0,2}\s+and\s+[\w'-]+\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\byou\s+can['‘’]t\s+just\b/iu`,
+  String.raw`/\byou\s+can['‘’]t\s+just\b(?=[.!?…—–"”»]|$)/iu`,
   String.raw`/\byou\s+don['‘’]t\s+get\s+to\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bhere['‘’]s\s+(?:what(?:['‘’]s\s+going\s+to\s+happen|\s+we['‘’]re\s+going\s+to\s+do)|how\s+this\s+works)\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\s*[,—-]\s*and you know it\b[^.!?\n…\u0022”»]*/iu`,

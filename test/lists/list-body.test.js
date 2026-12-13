@@ -24,7 +24,8 @@ const BODY_ONLY = {
   customWords: '',
 }
 
-const runBody = (text) => redpen(text, scorer([]), BODY_ONLY, [text, text])
+const runBodyWithPriors = (text, priors) => redpen(text, scorer([]), BODY_ONLY, priors)
+const runBody = (text) => runBodyWithPriors(text, [text, text])
 
 const rows = readCaseRows('body', { patterns: 3, extra: 3 })
 
@@ -35,10 +36,27 @@ const runSentence = async (sentence) => {
 
 test('pattern cases cover every body pattern entry', () => {
   assert.equal(rows.patterns.length, BODY_PATTERNS.length + BODY_FIRST_PATTERNS.length)
-  assert.equal(rows.patterns.length, 117)
+  assert.equal(rows.patterns.length, 119)
 })
 
 patternCases('body', CARRIER, rows.patterns, runSentence)
+
+test('gaze blocking verbs do not share repeat gate with gaze tics', async () => {
+  const text = `${CARRIER} Her eyes drop to the tent.`
+  const prior = `${CARRIER} Her gaze flicks down to the door.`
+  assert.equal((await runBodyWithPriors(text, [prior])).text, text)
+})
+
+test('ordinary chest movement does not share repeat gate with chest heaves', async () => {
+  const prior = `${CARRIER} Her chest heaves under him.`
+  for (const sentence of [
+    'Her chest tightened at the sound.',
+    'Her chest rises and falls under him.',
+  ]) {
+    const text = `${CARRIER} ${sentence}`
+    assert.equal((await runBodyWithPriors(text, [prior])).text, text)
+  }
+})
 
 test('body plain word cuts: nail-biting', async () => {
   const text = `${CARRIER} His nail-biting habit annoyed every teacher.`

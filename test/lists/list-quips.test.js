@@ -67,6 +67,13 @@ test('packQuips off spares a quip sentence', async () => {
   assert.equal(result.text, text)
 })
 
+test('you can’t just only cuts as a cutoff', async () => {
+  assert.equal(await run("You can't just."), kept)
+  const text = 'He nods there. "You can\'t just SAY that after making me wait." She sits down.'
+  const prior = 'He nods there. "You can\'t just." She sits down.'
+  assert.equal((await redpen(text, scorer([]), settings, [prior])).text, text)
+})
+
 test('quote attribution spares natural dialogue', async () => {
   const sentence = '"Enough," she whispered, drawing her cloak tighter.'
   assert.equal(await run(sentence), `He nods there. ${sentence} She sits down.`)
