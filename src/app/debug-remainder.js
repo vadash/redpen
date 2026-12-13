@@ -181,11 +181,17 @@ function remainderOf(
   attribution = false,
   quotes = [],
 ) {
-  const sentence = found.find((candidate) => overlapsSentence(candidate, span))
+  let sentence = found.find((candidate) => overlapsSentence(candidate, span))
   if (!sentence) return null
   const tagRanges = pieces.map((piece) => /** @type {Range} */ ([piece.start, piece.end]))
   const opaqueNames = new Set(pieces.filter((piece) => piece.opaque).map((piece) => piece.name))
-  const first = sentenceSurvivor(original, sentence, pieces, tagRanges, numbered, spans, quotes)
+  let first = sentenceSurvivor(original, sentence, pieces, tagRanges, numbered, spans, quotes)
+  for (let at = found.indexOf(sentence) + 1; first.text.trim() === '' && at < found.length; at++) {
+    const next = found[at]
+    if (!overlapsSentence(next, span)) break
+    sentence = next
+    first = sentenceSurvivor(original, sentence, pieces, tagRanges, numbered, spans, quotes)
+  }
   const cleaned = capitaliseRemainder(original, first.text, sentence.start, first.omit, opaqueNames)
   if (cleaned.trim() !== '') return cleaned
   if (!attribution) return cleaned

@@ -9,7 +9,7 @@ import {
   writeRecord,
 } from '../../src/app/history.js'
 import { DEFAULTS } from '../../src/cut/cut.js'
-import { scorer } from '../scorer.js'
+import { scorch, scorer } from '../scorer.js'
 
 test('repeat-source export finds an inflected typed lemma in the prior', () => {
   const prior = 'She invoices the visitor before the door closes.'
@@ -52,6 +52,25 @@ test('repeat-source export finds an inflected typed lemma in the prior', () => {
     messages: 2,
   })
   assert.ok(doc.includes('← "She invoices the visitor'), doc)
+})
+
+test('merged repetition cuts preview the surviving later sentence', async () => {
+  const original = 'He waits there. "NO. No no no, I was THERE when you opened the door."'
+  const result = await scorch(original, { customWords: '/\\bno[.!?]?\\s+no\\s+no\\s+no\\b/iu' })
+  const doc = buildDebugExport({
+    items: [
+      {
+        messageIndex: 1,
+        swipeIndex: 0,
+        priorText: original,
+        record: { original, result: result.text, cuts: result.cuts, spans: result.spans },
+      },
+    ],
+    settings: DEFAULTS,
+    messages: 1,
+  })
+  assert.ok(doc.includes('I was THERE when you opened the door.'), doc)
+  assert.ok(doc.includes('→ "'), doc)
 })
 
 const original = 'He nods there. She met his eyes across the room.'

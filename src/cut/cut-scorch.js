@@ -164,7 +164,7 @@ function whyFor(planned, text, start, end, surface = (from, to) => text.slice(fr
       ...(match.pack ? { pack: match.pack } : {}),
       ...(match.repeatFrom !== undefined ? { repeatFrom: match.repeatFrom } : {}),
     })),
-    verdict: contributors.some((entry) => entry.whole) ? 'whole' : 'partial',
+    verdict: contributors.every((entry) => entry.whole) ? 'whole' : 'partial',
     guards,
     ...guardValuesFrom(contributors, guards),
   }
