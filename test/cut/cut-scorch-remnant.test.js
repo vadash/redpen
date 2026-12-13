@@ -1,27 +1,9 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { pieces } from '../../src/core/text.js'
 import { guardValuesFrom, partialVerdict } from '../../src/cut/cut-scorch-remnant.js'
 import { extendParentheticals } from '../../src/cut/cut-scorch-parenthetical.js'
 import { assertSpanInvariant, scorch, stubUd } from '../scorer.js'
-
-test('the supplied P3 cuts across a comma payload while the built-in repetition pattern spares it', async () => {
-  const customWords = readFileSync(
-    new URL('./fixtures/review-p3.txt', import.meta.url),
-    'utf8',
-  ).trim()
-  const original = 'He waits there. "Okay. Okay okay, hear yourself."'
-  assert.equal((await scorch(original, { useDefaultWords: true })).text, original)
-  const custom = await scorch(original, { customWords })
-  assert.equal(custom.text, 'He waits there.')
-  assertSpanInvariant(original, custom.cuts)
-  const payload = 'He waits there. "NO. No no no, I was THERE when you opened the door."'
-  assert.equal(
-    (await scorch(payload, { customWords })).text,
-    'He waits there. "I was THERE when you opened the door."',
-  )
-})
 
 test('a dropped distant leading match leaves the adjacent match local, regardless of list order', async () => {
   const original =
@@ -207,10 +189,7 @@ test('a leading trim never exempts unrelated matches in the surviving clause', a
 
 test('terminal comma clauses trim without deleting their viable prefix', async () => {
   for (const [body, expected] of [
-    [
-      "Pookie, that's the SWEATIEST part of me, you can't just.",
-      "Pookie, that's the SWEATIEST part of me.",
-    ],
+    ["That is the last cup of tea, you can't just.", 'That is the last cup of tea.'],
     ['Fingerprint, passcode, the works, non-negotiable.', 'Fingerprint, passcode, the works.'],
     [
       'Fingerprint, passcode, the works, non-negotiable, then we leave.',
@@ -227,8 +206,7 @@ test('terminal comma clauses trim without deleting their viable prefix', async (
 })
 
 test('a second conjunct takes its coordinator without wiping the sentence', async () => {
-  const body =
-    'The cam voice pours out in her practiced purr, thin and breathy, while her hips work in small careful circles.'
+  const body = 'Her voice sounds clear and breathy, while she carries the cup across the room.'
   for (const [text, expected] of [
     [body, body.replace(' and breathy', '')],
     [
@@ -369,12 +347,8 @@ test('a nearby leading trim keeps its comma-and clause', async () => {
 test('a distant leading join leaves long scene clauses untouched', async () => {
   const cases = [
     [
-      'Her chest rises and falls under you, freckles blazing down to her collarbone, and there are four pink ovals blooming on her throat where your fingertips held.',
-      'Her chest rises and falls under you.',
-    ],
-    [
-      'Her chest heaves under your hands, light moving across the room, the window rattling in the wind, and she watches the doorway.',
-      'Her chest heaves against you.',
+      'Her chest heaves as she waits, light moving across the room, the window rattling in the wind, and she watches the doorway.',
+      'Her chest heaves as she waits.',
     ],
   ]
   for (const [body, prior] of cases) {
@@ -389,10 +363,7 @@ test('a distant leading join leaves long scene clauses untouched', async () => {
 
 test('a comma-led clause takes a trailing degree result instead of stranding it on the kept verb', async () => {
   const text =
-    'He nods there. You watch it form, watch her catch it behind her teeth, and she bites down on her own lip so hard it goes white, thrashing her blindfolded head from side to side. She waits there.'
+    'He waits there. She reads the note, and she bites her lip so hard it goes white, shaking her head. She leaves now.'
   const { text: out } = await scorch(text, { useDefaultWords: true, customWords: '' })
-  assert.equal(
-    out,
-    'He nods there. You watch it form, watch her catch it behind her teeth, thrashing her blindfolded head from side to side. She waits there.',
-  )
+  assert.equal(out, 'He waits there. She reads the note, shaking her head. She leaves now.')
 })

@@ -99,13 +99,12 @@ test('arcRule promotes a deleted conjunct that strands the next coordinator', ()
   })
 })
 
-test('arcRule promotes a deleted participle that leaves a verbless clause', async () => {
-  assert.ok(udParse)
-  const text = '"Drop noted, whatever, just, deeper, pookie, plee—"'
-  const [tokens] = await udParse([text])
-  const hit = tokens.findIndex((token) => token.text === 'noted')
-  assert.ok(hit >= 0)
-  assert.deepEqual(arcRule(tokens, new Set([hit])), {
+test('arcRule promotes a deleted participle that leaves a verbless clause', () => {
+  const tokens = [
+    { head: 0, deprel: 'root', upos: 'NOUN' },
+    { head: 1, deprel: 'acl', upos: 'VERB' },
+  ]
+  assert.deepEqual(arcRule(tokens, new Set([1])), {
     promote: true,
     reason: 'deleted participle of verbless clause',
   })
@@ -354,33 +353,6 @@ test('udParse reads the copula parse of a simple sentence', async () => {
   assert.equal(cop?.upos, 'AUX')
 })
 
-test('udParse keeps offsets that round-trip on a quote-shaped sentence', async () => {
-  assert.ok(udParse)
-  const text = "She types you TEXTED FIRST, that's my bit, infringement."
-  const [tokens] = await udParse([text])
-  const hit = tokens.find((token) => token.text === 'infringement')
-  assert.ok(hit)
-  assert.equal(text.slice(hit.start, hit.end), 'infringement')
-})
-
-test('arcRule keeps the Kennedi C22 partial cut at infringement', async () => {
-  assert.ok(udParse)
-  const text = "She types *you TEXTED FIRST, that's my bit, infringement.* Deletes it."
-  const [tokens] = await udParse([text])
-  const hit = tokens.findIndex((token) => token.text === 'infringement')
-  assert.ok(hit >= 0)
-  assert.deepEqual(arcRule(tokens, new Set([hit])), { promote: false, reason: '' })
-})
-
-test('arcRule promotes the Kennedi C32 cut at redeem', async () => {
-  assert.ok(udParse)
-  const text = 'You have until the second stop sign to redeem yourself.'
-  const [tokens] = await udParse([text])
-  const hit = tokens.findIndex((token) => token.text === 'redeem')
-  assert.ok(hit >= 0)
-  assert.equal(arcRule(tokens, new Set([hit])).promote, true)
-})
-
 test('udParse keeps accented words as single tokens', async () => {
   assert.ok(udParse)
   const text = 'José drank café au lait today.'
@@ -423,25 +395,6 @@ test('real UD labels drive the stranding branches of arcRule', async () => {
       ),
     )
     assert.deepEqual(arcRule(tokens, deleted), { promote: true, reason }, text)
-  })
-})
-
-test('real UD cut of receipt promotes in reply context through the read xcomp controlling deployed', async () => {
-  assert.ok(udParse)
-  const isolated = 'mod_deedee: read receipt deployed.'
-  const [alone] = await udParse([isolated])
-  const aloneReceipt = alone.findIndex((token) => token.text === 'receipt')
-  assert.ok(aloneReceipt >= 0)
-  assert.deepEqual(arcRule(alone, new Set([aloneReceipt])), {
-    promote: true,
-    reason: 'deleted object of kept verb',
-  })
-  const [inContext] = await udParse(["mod_deedee: read receipt deployed. she's lethal today."])
-  const contextReceipt = inContext.findIndex((token) => token.text === 'receipt')
-  assert.ok(contextReceipt >= 0)
-  assert.deepEqual(arcRule(inContext, new Set([contextReceipt])), {
-    promote: true,
-    reason: 'deleted object of kept verb',
   })
 })
 

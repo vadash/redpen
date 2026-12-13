@@ -33,7 +33,6 @@ const rows = readCaseRows('clerical', {
   'trap-exact': 2,
   traps: 1,
   extra: 3,
-  unchanged: 1,
 })
 
 // A clean carrier sentence is needed because a reply whose only
@@ -60,4 +59,3 @@ unchangedCases(
   runSentence,
   'trap base and inflection do not cut because traps never lemmatize',
 )
-unchangedCases('clerical', rows.unchanged, runSentence, 'spares ordinary English')

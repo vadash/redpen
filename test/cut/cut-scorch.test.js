@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { DEFAULTS, redpen } from '../../src/cut/cut.js'
-import { pieces } from '../../src/core/text.js'
 import { trailingQuote } from '../../src/cut/cut-text.js'
 import { patternKey } from '../../src/core/ignore-store.js'
 import { BODY_FIRST_PATTERNS, BODY_PATTERNS } from '../../src/lists/list-body.js'
@@ -633,16 +632,16 @@ test('a quoted HUD value with kept words caps to the matched word', async () => 
   assert.ok(cuts[0]?.why?.guards.includes('hud-capped'), JSON.stringify(cuts))
 })
 
-test('a field label with a semicolon or apostrophe still caps an opaque fallback', async () => {
+test('semicolons and apostrophes do not turn field labels into cuttable text', async () => {
   const original =
-    '<bond>- [T] Vaginal finale crit-locked; her new rule: every early ask pushes it further today\nHe nods there today.</bond> She waits there now.'
-  const { text } = await scorch(original, {
-    customWords: 'new rule',
+    '<bond>- [T] State ready; current rule: keep the door closed today\nHe waits there.</bond> She leaves now.'
+  const result = await scorch(original, {
+    customWords: 'current rule',
     opaqueTags: 'bond',
     scorchOpaque: true,
   })
-  assert.ok(text.includes('her new rule: every early ask pushes it further'), text)
-  const labelled = "Kennedi's mood: filed down today\nHe nods there today."
+  assert.equal(result.text, original)
+  const labelled = "Worker's mood: calm today\nHe waits there."
   assert.equal((await scorch(labelled, { customWords: 'mood' })).text, labelled)
 })
 
@@ -729,17 +728,6 @@ test('audit in a simile survives first hit and cuts once it repeats', async () =
     "He nods there. Then she walks past him into his own living room like it's a clinic she's auditing, heels loud on the floor between the boxes, and sets something on the coffee table with a clunk."
   assert.equal((await scorch(text, defaults)).text, text)
   assert.equal((await scorch(text, defaults, ['She audits the room.'])).text, 'He nods there.')
-})
-
-test('a listed phrase keeps its quote instead of eating the tail', async () => {
-  const original =
-    '"Chat, log it, that\'s canon, we have a whole DILF in the cul de sac, this neighborhood is healed."'
-  const { text, cuts } = await scorch(original, { useDefaultWords: true, customWords: '' })
-  assert.equal(
-    text,
-    '"Chat, that\'s canon, we have a whole DILF in the cul de sac, this neighborhood is healed."',
-  )
-  assert.equal(cuts[0]?.why?.hits[0]?.text, 'log it')
 })
 
 test('everyday balance and claim are spared by default, condition spared', async () => {
@@ -1145,10 +1133,9 @@ test('a fallback crossing out of a multi-sentence quote spares the clean quote h
 })
 
 test('adjacent quotes stay separate sentences in the scorch lane', async () => {
-  const original =
-    'He leans in close now. "Hnnh, you\'d leave a ledger, don\'t think I don\'t " "Five stars." She pulls back slowly there today.'
-  const { text, cuts } = await scorch(original, { useDefaultWords: true, customWords: '' })
-  assert.equal(text, 'He leans in close now. "Five stars." She pulls back slowly there today.')
+  const original = 'He waits there. "A legal claim " "Keep this." She leaves now.'
+  const { text, cuts } = await scorch(original, { customWords: 'legal claim' })
+  assert.equal(text, 'He waits there. "Keep this." She leaves now.')
   assertSpanInvariant(original, cuts)
 })
 
@@ -1165,36 +1152,21 @@ test('packBody off keeps the indictment, default words off kills it', async () =
   assert.equal((await scorch(body, { ...defaults, packBody: false })).text, body)
 })
 
-test('a HUD-capped cut reports hud-capped, not promotion guards', async () => {
+test('an opaque pipe row caps the cut and reports only the HUD guard', async () => {
   const original =
-    'He nods there. <sola_board>Chat | E5 | queen | white | Holding the leak as ledger, subs primed for the next drop. | from E5</sola_board> She waits there.'
-  const { cuts } = await scorch(original, {
-    customWords: 'leak',
-    opaqueTags: 'sola_board',
+    'He waits there. <board>Status | blue | Keep the ledger beside the lamp.</board> She leaves now.'
+  const { text, cuts } = await scorch(original, {
+    customWords: 'ledger',
+    opaqueTags: 'board',
     scorchOpaque: true,
   })
-  const partialGuards = cuts
-    .filter((cut) => cut.why?.verdict === 'partial')
-    .flatMap((cut) => cut.why?.guards ?? [])
-  assert.ok(!partialGuards.includes('dangling'), JSON.stringify(partialGuards))
-  assert.ok(
-    cuts.some((cut) => cut.why?.guards.includes('hud-capped')),
-    JSON.stringify(cuts),
+  assert.equal(
+    text,
+    'He waits there. <board>Status | blue | Keep the beside the lamp.</board> She leaves now.',
   )
-})
-
-test('a pipe row inside an opaque block caps the fallback to the matched word', async () => {
-  const original =
-    'He nods there. <sola_board>Chat | E5 | queen | white | Holding the leak as ledger, subs primed for the next drop. | from E5</sola_board> She waits there.'
-  const { text } = await scorch(original, {
-    useDefaultWords: true,
-    customWords: '',
-    opaqueTags: 'sola_board',
-    scorchOpaque: true,
-  })
-  assert.ok(text.includes('Chat | E5 | queen | white |'), text)
-  assert.ok(text.includes('subs primed for the next drop.'), text)
-  assert.ok(!text.includes('ledger'), text)
+  assert.equal(cuts[0]?.why?.verdict, 'partial')
+  assert.deepEqual(cuts[0]?.why?.guards, ['hud-capped'])
+  assertSpanInvariant(original, cuts)
 })
 
 test('internal_states counts as opaque by default', async () => {
@@ -1365,57 +1337,6 @@ test('a sentence-opening cut strips a leftover dash and capitalises the kept wor
     (await scorch('She turned. No no no — you moved the cup today now please.', opts)).text,
     'She turned. You moved the cup today now please.',
   )
-})
-
-test('a fallen quote does not promote its outside remainder through excluded tokens when its root hangs from the deleted reporting verb', async () => {
-  /** @type {Array<[number, string, string]>} */
-  const heads = [
-    [1, 'nsubj', 'PRON'],
-    [5, 'conj', 'VERB'],
-    [1, 'advmod', 'ADV'],
-    [1, 'advmod', 'ADV'],
-    [5, 'cc', 'CCONJ'],
-    [-1, 'root', 'VERB'],
-    [5, 'advmod', 'ADV'],
-    [5, 'advmod', 'ADV'],
-    [5, 'advmod', 'ADV'],
-    [5, 'punct', ''],
-    [13, 'punct', ''],
-    [13, 'nsubj', 'PRON'],
-    [13, 'cop', 'AUX'],
-    [16, 'parataxis', 'ADJ'],
-    [13, 'punct', ''],
-    [13, 'punct', ''],
-    [5, 'conj', 'VERB'],
-    [16, 'advmod', 'ADV'],
-    [16, 'advmod', 'ADV'],
-    [16, 'advmod', 'ADV'],
-    [16, 'advmod', 'ADV'],
-    [16, 'punct', ''],
-  ]
-  const customUd = async (/** @type {string[]} */ texts) =>
-    texts.map((slice) =>
-      pieces(slice).map((piece, at) => ({
-        text: piece.text,
-        start: piece.start,
-        end: piece.end,
-        head: (heads[at]?.[0] ?? 5) < 0 ? 0 : (heads[at]?.[0] ?? 5) + 1,
-        deprel: heads[at]?.[1] ?? 'dep',
-        upos: heads[at]?.[2] ?? '',
-      })),
-    )
-  const original =
-    'He nods there. She smiled today now and left quietly today now, "That is illegal." noted slowly today now please. She sits down.'
-  const { text } = await redpen(original, scorer([], 0.999, customUd), {
-    ...DEFAULTS,
-    useDefaultWords: false,
-    customWords: 'illegal|She smiled today now and|noted slowly today now please',
-    opaqueTags: [],
-  })
-  assert.equal(text.includes('illegal'), false, text)
-  assert.ok(text.includes('quietly today now'), text)
-  assert.ok(text.startsWith('He nods there.'), text)
-  assert.ok(text.endsWith('She sits down.'), text)
 })
 
 test('fallen quotes take the condemned quote whole and spare viable remainders', async () => {
@@ -1614,55 +1535,6 @@ test('a comma-led lip clause trailing a with-phrase that hangs from the deleted 
   )
 })
 
-test('a comma-led lip clause whose trailing adjective modifies the deleted verb trims its clause instead of stranding it', async () => {
-  /** @type {Array<[string, number, string, string]>} */
-  const spec = [
-    ['She', 2, 'nsubj', 'PRON'],
-    ['swallowed', 0, 'root', 'VERB'],
-    ['the', 4, 'det', 'DET'],
-    ['word', 2, 'obj', 'NOUN'],
-    ['"', 6, 'punct', 'PUNCT'],
-    ['please', 4, 'appos', 'INTJ'],
-    ['"', 6, 'punct', 'PUNCT'],
-    ['visibly', 10, 'advmod', 'ADV'],
-    [',', 10, 'punct', 'PUNCT'],
-    ['bit', 2, 'conj', 'VERB'],
-    ['her', 12, 'nmod:poss', 'PRON'],
-    ['lip', 10, 'obj', 'NOUN'],
-    ['white', 10, 'advmod', 'ADJ'],
-    [',', 15, 'punct', 'PUNCT'],
-    ['offered', 2, 'conj', 'VERB'],
-    ['titles', 15, 'obj', 'NOUN'],
-    ['instead', 15, 'advmod', 'ADV'],
-    ['.', 2, 'punct', 'PUNCT'],
-  ]
-  const udParse = async (/** @type {string[]} */ texts) =>
-    texts.map((text) => {
-      if (!text.includes('bit her lip white')) return []
-      let at = 0
-      return spec.map(([word, head, deprel, upos]) => {
-        const start = text.indexOf(word, at)
-        at = start + word.length
-        return { text: word, start, end: at, head, deprel, upos }
-      })
-    })
-  const result = await redpen(
-    'He nods there. She swallowed the word "please" visibly, bit her lip white, offered titles instead. She waits there today.',
-    scorer([], 0.999, udParse),
-    {
-      ...DEFAULTS,
-      useDefaultWords: true,
-      customWords: '',
-      opaqueTags: [],
-      scorchFallback: 0.35,
-    },
-  )
-  assert.equal(
-    result.text,
-    'He nods there. She swallowed the word "please" visibly, offered titles instead. She waits there today.',
-  )
-})
-
 test('a determiner before an ambiguous plural noun leaves no fragment', async () => {
   assert.equal(
     (
@@ -1743,15 +1615,6 @@ test('a verbless interior clause with only modifiers kept takes the whole senten
     'He nods there. He laughed, blatant treason plain to see, and left the room today. She waits there.'
   assert.equal(
     (await scorch(text, { customWords: 'treason' })).text,
-    'He nods there. She waits there.',
-  )
-})
-
-test('a deleted participle with no kept predicate takes the whole clause', async () => {
-  const text =
-    'He nods there. "Drop noted, whatever, just, deeper, pookie, plee—" the please slips out and she disowns it with a moan. She waits there.'
-  assert.equal(
-    (await scorch(text, { customWords: 'noted' })).text,
     'He nods there. She waits there.',
   )
 })

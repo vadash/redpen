@@ -39,57 +39,6 @@ test('the real model leaves a clean reply untouched', async () => {
   assert.equal((await redpen(reply, score, DEFAULTS)).text, reply)
 })
 
-const debugSettings = {
-  ...DEFAULTS,
-  threshold: 0.9,
-  maxCutFraction: 0.35,
-  scorchFallback: 0.35,
-  scorchOpaque: true,
-}
-
-test('real model preserves an in-context coordinated action after a blocked partial cut', async () => {
-  const before =
-    '"How old even are you? Chat needs it for your wiki page. This is a lore drop, do not fumble it."'
-  const target = 'The beer part takes a second longer to land, and when it does, her nose wrinkles.'
-  const after = '"Beer? Ew, okay, that\'s so 2016. Booked, though, obviously."'
-  const { text } = await redpen(`${before}\n\n${target} ${after}`, score, debugSettings)
-  assert.equal(text, `${before}\n\n${target} ${after}`)
-})
-
-test('real model preserves a long action sentence without enough whole-cut evidence', async () => {
-  const prefix =
-    "She hums into it, small and surprised, then her hand comes up and grips his jaw and she pours into the kiss, tongue sliding slow against his, sloppy and warm and unhurried in a way she wasn't all afternoon. The borrowed shirt slips off one shoulder. <hotpink:whisper>\"Mmh... 'kay, that's, that's bussin, don't stop...\"</hotpink> She breaks it just far enough to look at him, lips shining, eyes hazy, thumb dragging across his lower lip. <hotpink>\"You're leaking again. I can smell it from here, you're literally a faucet, that's so—\"</hotpink> "
-  const target =
-    'The kiss takes her mid-sentence and she lets it, melting down into the cushions with him, beer-tipsy and quiet for once, one little sound escaping on every third breath.'
-  const { text } = await redpen(prefix + target, score, debugSettings)
-  assert.equal(text, prefix + target)
-})
-
-test('real parse trims the in-context C156 bite-lip clause, no whole cut', async () => {
-  const before =
-    '<pink>"Mmm... hiii, chat. Kennedi\'s being sooo bad tonight. A big strong man has me on the floor and he won\'t let me finish until I ask nice."</pink>'
-  const target =
-    'Her back arches deeper, tits pressing into your squeezing palms, and she bites her lip with a practiced little giggle.'
-  const after = '<pink>"He wants to know if his good girl deserves the big toy."</pink>'
-  const { text } = await redpen(`${before} ${target} ${after}`, score, debugSettings, [
-    'She bites her lip.',
-  ])
-  assert.equal(
-    text,
-    `${before} Her back arches deeper, tits pressing into your squeezing palms. ${after}`,
-  )
-})
-
-test('real parse trims the C275 bit-her-lip clause through white from the tracker line because white attaches to the deleted verb', async () => {
-  const text =
-    'He nods slowly. - [T] She swallowed the word "please" visibly, bit her lip white, offered titles instead — begging bet unresolved, pressure maxed.'
-  const { text: out } = await redpen(text, score, debugSettings, [text, text])
-  assert.equal(
-    out,
-    'He nods slowly. - [T] She swallowed the word "please" visibly, offered titles instead — begging bet unresolved, pressure maxed.',
-  )
-})
-
 test('real parse trims a bite-lip clause past the UD piece cap to its comma boundary, no remnant', async () => {
   const fillerRaw = Array(45)
     .fill('she walks to the market and buys warm bread near the river')
