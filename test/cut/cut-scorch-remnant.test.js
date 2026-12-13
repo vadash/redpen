@@ -358,9 +358,24 @@ test('a distant leading join does not suppress a matched phrase', async () => {
   }
 })
 
-test('a comma-led clause takes a trailing degree result instead of stranding it on the kept verb', async () => {
-  const text =
-    'He waits there. She reads the note, and she bites her lip so hard it goes white, shaking her head. She leaves now.'
-  const { text: out } = await scorch(text, { useDefaultWords: true, customWords: '' })
-  assert.equal(out, 'He waits there. She reads the note, shaking her head. She leaves now.')
+test('a comma-led clause takes its degree result but keeps a coordinated action', async () => {
+  for (const [sentence, kept] of [
+    [
+      'She reads the note, and she bites her lip so hard it goes white, shaking her head.',
+      'She reads the note, shaking her head.',
+    ],
+    [
+      'You watch it form, watch her catch it behind her teeth, and she bites down on her own lip so hard it goes white, thrashing her blindfolded head from side to side.',
+      'You watch it form, watch her catch it behind her teeth, thrashing her blindfolded head from side to side.',
+    ],
+    [
+      'She reads the note, and she bites her lip, and smiled at him.',
+      'She reads the note, and smiled at him.',
+    ],
+  ]) {
+    const text = `He waits there. ${sentence} She leaves now.`
+    const result = await scorch(text, { useDefaultWords: true, customWords: '' })
+    assert.equal(result.text, `He waits there. ${kept} She leaves now.`)
+    assertSpanInvariant(text, result.cuts)
+  }
 })

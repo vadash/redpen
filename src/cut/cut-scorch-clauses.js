@@ -6,6 +6,7 @@
 /** @typedef {import('../core/types.js').ScorchContext} ScorchContext */
 
 import { arcRule } from '../scorch/ud-arcs.js'
+import { tailDropsClause } from './cut-model-validate.js'
 import {
   belowFloors,
   clauseCeiling,
@@ -58,11 +59,16 @@ function trailingClauseEnd(context, sentence, match) {
  * @returns {Match[]}
  */
 function extendCommaClauses(matches, sentence, context) {
-  return matches.map((match) =>
-    context.masked[match.start] === ','
-      ? { ...match, end: Math.max(match.end, trailingClauseEnd(context, sentence, match)) }
-      : match,
+  const at = context.sentences.findIndex(
+    (candidate) => sentence.start >= candidate.start && sentence.end <= candidate.end,
   )
+  const tokens = context.ud[at] ?? []
+  return matches.map((match) => {
+    if (context.masked[match.start] !== ',') return match
+    const end = Math.max(match.end, trailingClauseEnd(context, sentence, match))
+    if (end === match.end || tailDropsClause(tokens, { start: match.end, end })) return match
+    return { ...match, end }
+  })
 }
 
 /**
@@ -153,7 +159,7 @@ function extendPostCommaTails(matches, sentence, context) {
 }
 
 /**
- * Shared sentence and quote verdict. Retry dangling comma-led matches at their clause end before whole fallback.
+ * Shared sentence and quote verdict. Comma-led matches take their modifiers before remnant guards run.
  * @param {Sentence} sentence
  * @param {ScorchContext} context
  * @param {Match[]} matches
@@ -162,15 +168,9 @@ function extendPostCommaTails(matches, sentence, context) {
 function clauseVerdict(sentence, context, matches) {
   const coordinated = extendCoordinators(matches, sentence, context)
   const parenthetical = extendParentheticals(coordinated, sentence, context.masked, context.quotes)
-  const widened = extendPostCommaTails(parenthetical.matches, sentence, context)
-  const verdict = partialVerdict(sentence, context, widened, parenthetical.ranges)
-  if (!verdict.whole || !verdict.dangling || !verdict.commaTrim)
-    return { removed: widened, verdict }
-  const extended = extendCommaClauses(widened, sentence, context)
-  if (!extended.some((match, at) => match.end !== widened[at]?.end))
-    return { removed: widened, verdict }
-  const retried = partialVerdict(sentence, context, extended, parenthetical.ranges)
-  return retried.whole ? { removed: widened, verdict } : { removed: extended, verdict: retried }
+  const tails = extendPostCommaTails(parenthetical.matches, sentence, context)
+  const removed = extendCommaClauses(tails, sentence, context)
+  return { removed, verdict: partialVerdict(sentence, context, removed, parenthetical.ranges) }
 }
 
 export { clauseVerdict, extendCommaClauses }
