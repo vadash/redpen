@@ -9,7 +9,7 @@ import { effectiveOpaqueTags, regexOf, splitList, tieredBuiltinWords } from '../
 import { adoptionEntry, findTics } from './tic.js'
 import { ensureTicListsOf, ticListsOf } from './ui-helpers.js'
 
-/** @typedef {{ busy: boolean, refreshTimer: ReturnType<typeof setTimeout> | undefined, refreshSeq: number, rows: Awaited<ReturnType<typeof findTics>>, phraseShown: number, wordShown: number }} TicUiState */
+/** @typedef {{ busy: boolean, refreshTimer: ReturnType<typeof setTimeout> | undefined, refreshSeq: number, rows: Awaited<ReturnType<typeof findTics>>, phraseShown: number, wordShown: number, wordsOpen: boolean, wordsEl: HTMLDetailsElement | null }} TicUiState */
 const WRAPPED_PATTERN = /^\/(.*)\/[a-z]*$/isu
 const ROW_PAGE = 5
 const SCOPE_HINT = 'Add saves to every chat. Dismiss hides only here.'
@@ -184,6 +184,7 @@ function ticFooterEl(count, deps, state, editIgnore) {
 }
 
 /**
+ * Read the words disclosure before replacing it so paging and action refreshes keep the user's choice.
  * @param {Awaited<ReturnType<typeof findTics>>} rows
  * @param {RedpenDeps} deps
  * @param {TicUiState} state
@@ -191,6 +192,8 @@ function ticFooterEl(count, deps, state, editIgnore) {
  */
 function renderTics(rows, deps, state, editIgnore) {
   if (!deps.ticsEl) return
+  if (state.wordsEl) state.wordsOpen = state.wordsEl.open
+  state.wordsEl = null
   state.rows = rows
   const lists = ticLists(deps)
   const stored = lists.dismissed.length + lists.adopted.length
@@ -236,6 +239,7 @@ function renderTics(rows, deps, state, editIgnore) {
   if (wordRows.length > 0) {
     const details = document.createElement('details')
     details.className = 'rp-tic-words'
+    details.open = state.wordsOpen
     const summary = document.createElement('summary')
     summary.textContent = `Repeated words (${wordRows.length})`
     details.append(summary)
@@ -252,6 +256,7 @@ function renderTics(rows, deps, state, editIgnore) {
         editIgnore,
       ),
     )
+    state.wordsEl = details
     deps.ticsEl.append(details)
   }
   if (stored > 0) deps.ticsEl.append(ticFooterEl(stored, deps, state, editIgnore))
@@ -525,6 +530,8 @@ function createTicUi(deps, editIgnore) {
     rows: [],
     phraseShown: ROW_PAGE,
     wordShown: ROW_PAGE,
+    wordsOpen: false,
+    wordsEl: null,
   }
   return {
     addIgnoreFromInput: () => addIgnoreFromInput(deps, state, editIgnore),

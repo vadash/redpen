@@ -244,7 +244,20 @@ function manyPhraseChat() {
   return messages
 }
 
-const WORDS = ['ozone', 'basalt', 'quartz', 'lichen', 'tundra', 'zephyr', 'cobalt']
+const WORDS = [
+  'ozone',
+  'basalt',
+  'quartz',
+  'lichen',
+  'tundra',
+  'zephyr',
+  'cobalt',
+  'gneiss',
+  'marl',
+  'shale',
+  'flint',
+  'peat',
+]
 
 function manyWordChat() {
   const messages = [{ mes: 'Hello.' }]
@@ -381,11 +394,62 @@ test('surviving words sit in a collapsed bottom section with the same paging', a
     assert.ok(details, 'the words section exists')
     assert.notEqual(details.open, true, 'the words section starts collapsed')
     const [summary] = byTag(details, 'SUMMARY')
-    assert.equal(summary?.textContent, 'Repeated words (7)')
+    assert.equal(summary?.textContent, 'Repeated words (12)')
     assert.equal(rowEls(details).length, 5, 'words use the same five-row page')
-    buttonByText(details, 'Show 2 more')?.click()
+    details.open = true
+    buttonByText(details, 'Show 5 more')?.click()
     const [expanded] = byTag(env.tics, 'DETAILS')
-    assert.equal(rowEls(expanded).length, 7)
+    assert.equal(expanded.open, true, 'Show more keeps the section open')
+    assert.equal(rowEls(expanded).length, 10, 'one click exposes up to ten word rows')
+    buttonByText(expanded, 'Show 2 more')?.click()
+    const [complete] = byTag(env.tics, 'DETAILS')
+    assert.equal(rowEls(complete).length, 12)
+    complete.open = false
+    await ticUi.refreshTics()
+    const [closed] = byTag(env.tics, 'DETAILS')
+    assert.notEqual(closed.open, true, 'a user-closed section stays closed on refresh')
+  })
+})
+
+test('a word action keeps the open words section expanded', async () => {
+  await withFakeDocument(async () => {
+    const env = makeTicDeps(manyWordChat())
+    const ticUi = createTicUi(env.deps, () => undefined)
+    await ticUi.refreshTics()
+    const [details] = byTag(env.tics, 'DETAILS')
+    details.open = true
+    const [first] = rowEls(details)
+    const phrase = phraseOf(first)
+    buttonByText(first, 'Add')?.click()
+    await eventually(() => {
+      const [current] = byTag(env.tics, 'DETAILS')
+      return current?.open === true && phraseOf(rowEls(current)[0]) !== phrase
+    })
+    const [current] = byTag(env.tics, 'DETAILS')
+    assert.equal(current.open, true)
+    assert.equal(rowEls(current).length, 5)
+  })
+})
+
+test('a failed word save keeps the open words section expanded', async () => {
+  await withFakeDocument(async () => {
+    const env = makeTicDeps(manyWordChat(), {
+      saveResult: false,
+      onSave: () => env.errors.push(['Redpen could not save the chat.']),
+    })
+    const ticUi = createTicUi(env.deps, () => undefined)
+    await ticUi.refreshTics()
+    const [details] = byTag(env.tics, 'DETAILS')
+    details.open = true
+    const [first] = rowEls(details)
+    const phrase = phraseOf(first)
+    buttonByText(first, 'Dismiss')?.click()
+    await eventually(() => env.errors.length > 0)
+    await settle()
+    const [current] = byTag(env.tics, 'DETAILS')
+    assert.equal(current.open, true)
+    assert.equal(rowEls(current).length, 5)
+    assert.equal(phraseOf(rowEls(current)[0]), phrase)
   })
 })
 
