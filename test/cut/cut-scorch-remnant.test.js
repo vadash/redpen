@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { pieces } from '../../src/core/text.js'
 import { guardValuesFrom, partialVerdict } from '../../src/cut/cut-scorch-remnant.js'
-import { assertSpanInvariant, scorch } from '../scorer.js'
+import { assertSpanInvariant, scorch, stubUd } from '../scorer.js'
 
 test('cross-sentence repetition leaves a comma-led payload untouched', async () => {
   for (const separator of [',', ';', ':', '—', '–']) {
@@ -274,6 +274,33 @@ test('removed and kept counts use the same word segments', () => {
   assert.equal(verdict.counts.removedPieces, 1)
   assert.equal(verdict.counts.keptPieces, 1)
   assert.equal(verdict.counts.fraction, 0.5)
+})
+
+test('a retained leading match blocks widening the following match', async () => {
+  const original =
+    'He waits there. She walks slowly quietly carefully softly gently lightly calmly, and he smiles at her today. She leaves now.'
+  const parse = stubUd({
+    she: ['nsubj', 'PRON', 'walks'],
+    walks: ['root', 'VERB', null],
+    he: ['nsubj', 'PRON', 'smiles'],
+    smiles: ['root', 'VERB', null],
+    her: ['obj', 'PRON', 'smiles'],
+    today: ['obl', 'NOUN', 'smiles'],
+  })
+  const result = await scorch(
+    original,
+    {
+      customWords: 'She walks|slowly quietly carefully softly gently lightly calmly',
+      scorchFallback: 1,
+    },
+    [],
+    parse,
+  )
+  assert.equal(
+    result.text,
+    'He waits there. She walks, and he smiles at her today. She leaves now.',
+  )
+  assertSpanInvariant(original, result.cuts)
 })
 
 test('a nearby leading trim keeps its comma-and clause', async () => {

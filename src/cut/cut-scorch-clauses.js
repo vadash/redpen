@@ -252,9 +252,13 @@ function extendLeadingTrims(matches, sentence, context) {
   const extended = []
   /** @type {Range[]} */
   const trimRanges = []
+  let active = matches
   for (const match of matches) {
-    const end = leadingTrimEnd(context, sentence, match, matches)
-    if (end === null) continue
+    const end = leadingTrimEnd(context, sentence, match, active)
+    if (end === null) {
+      active = active.filter((other) => other !== match)
+      continue
+    }
     if (end > match.end) {
       extended.push({ ...match, end })
       trimRanges.push([match.start, end])
