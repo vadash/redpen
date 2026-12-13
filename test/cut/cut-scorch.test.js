@@ -2243,6 +2243,34 @@ test('an ignored repeat-gated entry does not cut; unignoring keeps textual prior
   assert.equal((await gatedRun(metEyes, prior)).text, metKept)
 })
 
+test('a multi-word word ignore spares only the hit in its own sentence', async () => {
+  const base = {
+    ...gateSettings,
+    useDefaultWords: false,
+    packBody: false,
+    customWords: 'court',
+  }
+  const ignored = { ...base, ignoredKeys: ['word:At a food court.'] }
+  const text = 'He nods there. At a food court.'
+  assert.equal((await redpen(text, scorer([]), ignored)).text, text)
+  const mixed = 'At a food court. She waits at the court.'
+  const result = await redpen(mixed, scorer([]), ignored)
+  assert.equal(result.text.startsWith('At a food court.'), true)
+  assert.equal(result.text.includes('She waits'), false)
+})
+
+test('a pattern ignore judges the containing sentence', async () => {
+  const settings = {
+    ...gateSettings,
+    useDefaultWords: false,
+    packBody: false,
+    customWords: 'court',
+    ignoredKeys: [patternKey(String.raw`/At a food court\./`)],
+  }
+  const text = 'He nods there. At a food court.'
+  assert.equal((await redpen(text, scorer([]), settings)).text, text)
+})
+
 test('knuckles and goldfish tropes are first-hit; indictment is first-hit', async () => {
   const knuckles = 'He nods there. His knuckles turned white around the cup. She sits down.'
   assert.equal((await gatedRun(knuckles, [])).text, metKept)

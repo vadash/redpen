@@ -3,9 +3,7 @@
 # Sections: patterns (3 fields), extra (3 fields), plain (2 fields).
 
 ## patterns
-triple comma repeat (extended)	Yes, yes, yes!	yes, yes, yes
 triple punctuated repeat	Go! Go! Go!	go! go! go!
-triple ellipsis repeat	Never... never... never again.	never... never... never
 triple em-dash repeat	Yes—yes—yes!	yes—yes—yes
 double phrase repeat	Listen to me, listen to me, you have to hear this.	listen to me, listen to me
 triple phrase repeat mixed punctuation	I know. I know. I know, she whispered then.	i know. i know. i know

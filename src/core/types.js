@@ -129,7 +129,7 @@
 
 /** @typedef {{ restorable: number, diverged: number, clean: number }} RestorableCounts */
 
-/** @typedef {'none' | 'clean' | 'clean-rescan' | 'continued' | 'restorable' | 'diverged'} RecordStateName */
+/** @typedef {'none' | 'clean' | 'clean-rescan' | 'cut-rescan' | 'continued' | 'restorable' | 'diverged'} RecordStateName */
 
 /** @typedef {{ record: HistoryRecord | null, swipeIndex: number, cutCount: number, appended: string, state: RecordStateName }} RecordState */
 

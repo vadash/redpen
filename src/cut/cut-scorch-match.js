@@ -144,6 +144,7 @@ async function resolveGate(
   candidatesAt,
   tagged,
   masked,
+  sentenceRanges,
   ignored,
   lookup,
   priorTexts,
@@ -175,7 +176,10 @@ async function resolveGate(
   return matches.filter((match, at) => {
     if (
       at >= candidatesAt &&
-      matchIgnored(match, masked.slice(match.start, match.end), ignored, lookup.authoredPatterns)
+      matchIgnored(match, masked.slice(match.start, match.end), ignored, lookup.authoredPatterns, {
+        text: masked,
+        sentences: sentenceRanges,
+      })
     )
       return false
     if (match.tier !== 'repeat') return true
@@ -227,6 +231,7 @@ async function scorchContext(text, settings, priors, udParse) {
   /** @type {TierLookup} */
   const lookup = { ...maps, customLemmas, firstLemmaPack, repeatLemmaPack }
   const ignored = new Set(settings.ignoredKeys ?? [])
+  const sentenceRanges = ignored.size > 0 ? sentences(masked) : []
   const matches = initialMatches(
     masked,
     labels,
@@ -235,9 +240,10 @@ async function scorchContext(text, settings, priors, udParse) {
     repeatMatchers,
     lookup,
     ignored,
+    sentenceRanges,
   )
   if (unionLemmas.size === 0 && !needStructural && matches.length === 0) return null
-  const allSentences = sentences(masked)
+  const allSentences = sentenceRanges.length > 0 ? sentenceRanges : sentences(masked)
   const ranges = decidingRanges(allSentences, found, unionLemmas, needStructural, matches)
   const { pieces: tagged, structural } = await analyzeSentences(masked, ranges, {
     packs,
@@ -250,6 +256,7 @@ async function scorchContext(text, settings, priors, udParse) {
     candidatesAt,
     tagged,
     masked,
+    allSentences,
     ignored,
     lookup,
     priorTexts,

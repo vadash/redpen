@@ -123,6 +123,8 @@ knuckles turned bone-white	His knuckles turned bone-white around the cup.	knuckl
 knuckles were white	Her knuckles were white around the cup today.	knuckles were white
 ## extra
 proper-name subject	Elena bit her lip hard.	bit her lip
+bites down on own lip	She bites down on her own lip and waits.	down on her own lip
+chest rises and falls	Her chest rises and falls under him.	chest rises and falls
 running hand	Running a hand down his face, she sighed hard.	running a hand down his face
 lowering gaze	Lowering her gaze, she wept quietly today.	lowering her gaze
 tearing gaze	Tearing her eyes away, she fled the room.	tearing her eyes

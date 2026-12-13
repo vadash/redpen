@@ -23,6 +23,7 @@ import {
   isClean,
   partialCandidates,
   presentTenseSentence,
+  tailDropsClause,
   tailStrands,
 } from './cut-model-validate.js'
 import { core, headRange, offsetSpan, sentenceRange, tailRange } from './cut-span.js'
@@ -236,7 +237,9 @@ async function parseCandidates(states, score) {
   })
   for (const state of states) {
     state.presentTense = presentTenseSentence(state.bodyTokens)
-    state.tails = state.candidates.tails.filter((span) => !tailStrands(state.bodyTokens, span))
+    state.tails = state.candidates.tails.filter(
+      (span) => !tailStrands(state.bodyTokens, span) && !tailDropsClause(state.bodyTokens, span),
+    )
     state.heads = state.candidates.heads.filter((_, at) => {
       const tokens = state.headTokens[at]
       return tokens ? headRemainderHasVerb(tokens, state.presentTense) : false

@@ -283,6 +283,33 @@ function headCore(body, head, rescored, keptCredit) {
   return { coreText, tail, inner: tailAfterHead }
 }
 
+const CLAUSE_COORDINATORS = new Set(['and', 'but', 'or', 'nor', 'so', 'yet'])
+
+/**
+ * Whether a tail holds a coordinated clause with its own predicate.
+ * That clause carries payload, not padding, so the tail lane keeps it
+ * even when every word scores hot. A bare participial conjunct is not
+ * a finite clause and stays cuttable.
+ * @param {UdToken[]} tokens
+ * @param {Span} span
+ * @returns {boolean}
+ */
+function tailDropsClause(tokens, span) {
+  const inside = tokens.filter((token) => token.start < span.end && span.start < token.end)
+  const first = inside.find((token) => token.upos !== 'PUNCT')
+  if (!first || !CLAUSE_COORDINATORS.has(first.text.toLowerCase())) return false
+  return tokens.some((token, at) => {
+    if (!(token.start < span.end && span.start < token.end)) return false
+    if (token.upos !== 'VERB' && token.upos !== 'AUX') return false
+    if (!token.deprel.startsWith('conj')) return false
+    const surface = token.text.toLowerCase()
+    if (surface.endsWith('ing') && !ING_BASE_VERBS.has(surface)) {
+      return tokens.some((child) => child.head === at + 1 && child.deprel.startsWith('aux'))
+    }
+    return true
+  })
+}
+
 /**
  * Whether deleting the tail strands a kept token on a deleted one.
  * @param {UdToken[]} bodyTokens
@@ -348,5 +375,6 @@ export {
   isClean,
   partialCandidates,
   presentTenseSentence,
+  tailDropsClause,
   tailStrands,
 }

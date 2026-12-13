@@ -152,7 +152,9 @@ function priorTexts(chat, index) {
 
 /**
  * Derive record state from current text. A `continue` or `append` receipt that extends the recorded result is `continued`.
- * Clean under different settings with unchanged text is `clean-rescan`. Callers that pass neither fingerprint nor type see `clean` instead.
+ * Clean or cut under different settings with unchanged text is
+ * `clean-rescan` or `cut-rescan`. Callers that pass neither
+ * fingerprint nor type see `clean` or `restorable` instead.
  * @param {ChatMessage} message
  * @param {string} [fingerprint]
  * @param {string} [type]
@@ -172,11 +174,10 @@ function stateOf(message, fingerprint, type) {
   ) {
     return { ...found, appended: message.mes.slice(record.result.length), state: 'continued' }
   }
-  if (cuts === 0) {
-    const rescan = fingerprint !== undefined && record.fingerprint !== fingerprint && unchanged
-    return { ...found, state: rescan ? 'clean-rescan' : 'clean' }
-  }
-  return { ...found, state: unchanged ? 'restorable' : 'diverged' }
+  const rescan = fingerprint !== undefined && record.fingerprint !== fingerprint && unchanged
+  if (cuts === 0) return { ...found, state: rescan ? 'clean-rescan' : 'clean' }
+  if (!unchanged) return { ...found, state: 'diverged' }
+  return { ...found, state: rescan ? 'cut-rescan' : 'restorable' }
 }
 
 /**
@@ -253,7 +254,7 @@ function recutTargets(chat, changedKeys, restored = false, limit = 10, pinned = 
 /**
  * Eligibility runs first, so ineligible messages never count as recorded.
  * Continued receipts rebuild from the recorded original plus appended text, trimmed at the join.
- * Clean records rescan under new settings; cut records never rescan implicitly.
+ * Clean and cut records rescan under new settings; hand-edited records never do.
  * A swipe or edit during scoring discards the result.
  * @param {ChatMessage} message
  * @param {Parameters<typeof redpen>[1]} score
@@ -268,7 +269,8 @@ async function processMessage(message, score, settings, index, type, priors) {
   let original = message.mes
   const fingerprint = fingerprintOf(settings)
   const { record, state, appended } = stateOf(message, fingerprint, type)
-  if (record && state !== 'continued' && state !== 'clean-rescan') return 'recorded'
+  if (record && state !== 'continued' && state !== 'clean-rescan' && state !== 'cut-rescan')
+    return 'recorded'
   if (record) {
     const { original: recorded } = record
     if (state === 'continued') {

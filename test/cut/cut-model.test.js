@@ -29,31 +29,38 @@ test('a flagged tail after a comma is cut, keeps its full stop, and cleanup tidi
   )
 })
 
-test('a flagged tail that starts at a clause opener is cut with its leading space', async () => {
-  assert.equal(
-    await run('She crosses the room, and stays there, chest heaving.', [
-      'and stays there, chest heaving',
-    ]),
-    'She crosses the room.',
-  )
+test('a coordinated finite-clause tail is kept even when every word scores hot', async () => {
+  const text = 'She crosses the room, and stays there.'
+  assert.equal(await run(text, ['and stays there'], { cutSentences: false }), text)
 })
 
-test('a flagged tail at a subordinator after a coordinator takes the coordinator too', async () => {
-  assert.equal(
-    await run('The beer part takes a second longer to land, and when it does, her nose wrinkles.', [
-      'when it does, her nose wrinkles',
-    ]),
-    'The beer part takes a second longer to land.',
-  )
+test('a coordinated clause behind a subordinator is kept', async () => {
+  const text = 'The beer part takes a second longer to land, and when it does, her nose wrinkles.'
+  assert.equal(await run(text, ['when it does, her nose wrinkles'], { cutSentences: false }), text)
+  assert.equal(await run(text, ['it does, her nose wrinkles'], { cutSentences: false }), text)
 })
 
-test('a flagged tail behind a cold subordinator takes the coordinator before it because the hot run opens at the pronoun', async () => {
-  assert.equal(
-    await run('The beer part takes a second longer to land, and when it does, her nose wrinkles.', [
-      'it does, her nose wrinkles',
-    ]),
-    'The beer part takes a second longer to land.',
-  )
+test('the payload tails from the debug export are kept', async () => {
+  const cases = [
+    [
+      'Somewhere on the patio a waiter drops a tray of cutlery, and neither of you flinches.',
+      'and neither of you flinches',
+    ],
+    [
+      "She checks it, then quietly takes two more with the lens aimed loose, and in the corner of the last one your hands are in frame holding the menu, and she doesn't crop them.",
+      "and she doesn't crop them",
+    ],
+    [
+      'Her thigh tries to slip between your legs to shove, finds your hip instead, and stays there.',
+      'and stays there',
+    ],
+    [
+      'The sound cuts through the room, unmistakable, and she freezes mid-thrash.',
+      'and she freezes mid-thrash',
+    ],
+  ]
+  for (const [text, hot] of cases)
+    assert.equal(await run(text, [hot], { cutSentences: false }), text)
 })
 
 test('a model tail stranding a kept case token falls to the next clause split', async () => {
@@ -814,7 +821,7 @@ test('a tail at a bare with-opener is kept, after clause punctuation is cut', as
   )
 })
 
-test('a clause tail is rescued when an early hot word is context bleed because that word scores cold alone', async () => {
+test('a coordinated clause tail stays even when an early hot word is context bleed', async () => {
   const byContext = Object.assign(
     (value) => {
       const bleeding = value.includes('sentence dies')
@@ -836,7 +843,7 @@ test('a clause tail is rescued when an early hot word is context bleed because t
     byContext,
     settings,
   )
-  assert.equal(text, 'She grabs his sleeve firmly.')
+  assert.equal(text, 'She grabs his sleeve firmly, and the sentence dies in the middle.')
 })
 
 test('a meta sentence after a closed quote is cut, even when the quote ends in a space', async () => {

@@ -230,6 +230,7 @@ async function tierLemmaSets(custom, tiers, wantLemmas) {
  * custom, first, repeat so higher tier wins shared span/entry.
  * Ignored drop here so they cannot swallow unignored lemma. Repeat
  * matches stay unfiltered until current identities are known.
+ * `sentenceRanges` lets a phrase ignore judge its containing sentence.
  */
 function initialMatches(
   masked,
@@ -239,6 +240,7 @@ function initialMatches(
   repeatMatchers,
   lookup,
   ignored,
+  sentenceRanges,
 ) {
   const foundMatches = [...customMatchers, ...firstMatchers, ...repeatMatchers]
     .flatMap((matcher) =>
@@ -260,6 +262,10 @@ function initialMatches(
       masked.slice(match.start, match.end),
       ignored,
       lookup.authoredPatterns,
+      {
+        text: masked,
+        sentences: sentenceRanges,
+      },
     )
   })
   for (const match of matches)

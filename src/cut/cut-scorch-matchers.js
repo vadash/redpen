@@ -15,6 +15,7 @@ import {
   patternKey,
   patternIgnoresSurface,
   tropeKey,
+  wordIgnoreMatchesText,
   wordKey,
 } from '../core/ignore-store.js'
 import { escapeLiteral, regexOf } from '../lists/lists.js'
@@ -220,26 +221,42 @@ function structuralEntry(span, surface) {
 }
 
 /**
- * Drop before decisions/guards when ignored holds a candidate key
- * from hitCandidateKeys (same set recut uses), so a typed word or
- * phrase stops any source. Pattern/trope key stops every hit of
- * that entry. Authored patterns stay entry-scoped.
+ * Drop when ignored holds a candidate key from hitCandidateKeys,
+ * so a typed word or phrase stops any source. A multi-word word key
+ * or a pattern key names words around the hit, so its containing
+ * sentence decides it. Authored patterns stay entry-scoped.
  * @param {Match} match
  * @param {string} surface
  * @param {ReadonlySet<string>} ignored
  * @param {ReadonlySet<string>} authoredPatterns
+ * @param {{ text: string, sentences: ReadonlyArray<{ start: number, end: number }> }} [context]
  * @returns {boolean}
  */
-function matchIgnored(match, surface, ignored, authoredPatterns) {
+function matchIgnored(match, surface, ignored, authoredPatterns, context) {
   if (ignored.size === 0) return false
-  return (
+  if (
     hitCandidateKeys({
       text: surface,
       source: match.source ?? '',
       entry: match.entry,
       lemma: match.lemma,
-    }).some((key) => ignored.has(key)) || patternIgnoresSurface(ignored, surface, authoredPatterns)
+    }).some((key) => ignored.has(key))
   )
+    return true
+  if (context) {
+    const sentence = context.sentences.find(
+      (range) => match.start >= range.start && match.start < range.end,
+    )
+    if (sentence) {
+      const text = context.text.slice(sentence.start, sentence.end)
+      if (
+        wordIgnoreMatchesText(ignored, text) ||
+        patternIgnoresSurface(ignored, text, authoredPatterns)
+      )
+        return true
+    }
+  }
+  return patternIgnoresSurface(ignored, surface, authoredPatterns)
 }
 
 export {

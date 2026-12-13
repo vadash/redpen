@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { DEFAULTS } from '../../src/cut/cut.js'
+import { DEFAULTS, fingerprintOf } from '../../src/cut/cut.js'
 import {
   clearRecord,
   eligible,
@@ -209,6 +209,18 @@ test('a clean record re-scans when the threshold lowers, but not under the same 
   assert.equal(await processMessage(message, score, { ...settings, threshold: 0.9 }, 1), 'cut')
   assert.equal(message.mes, workedResult)
   assert.equal(recordOf(message)?.original, worked)
+})
+
+test('a cut record re-scans from its original when settings change', async () => {
+  const message = msg(worked)
+  const score = scorer(['Her breath hitches', 'jaw tight'])
+  assert.equal(await processMessage(message, score, settings, 1), 'cut')
+  assert.equal(message.mes, workedResult)
+  const tailOff = { ...settings, cutTails: false }
+  assert.equal(await processMessage(message, score, tailOff, 1), 'cut')
+  assert.equal(message.mes, 'She crosses the room. He sets the cup down, jaw tight.')
+  assert.equal(recordOf(message)?.original, worked)
+  assert.equal(await processMessage(message, score, tailOff, 1), 'recorded')
 })
 
 test('a clean record re-scans when customWords gains a phrase', async () => {
@@ -548,6 +560,7 @@ test('processAll buckets cut, clean, failed, and recorded over eligible messages
       { kind: 'sentence', score: 0.9, removed: 'Recorded unique phrase remains.', span: [0, 31] },
     ],
     spans: [[0, 10]],
+    fingerprint: fingerprintOf(settings),
   })
   const cleanText = 'He sets the cup down on the table.'
   const clean = { mes: cleanText }
@@ -678,6 +691,18 @@ test('recutTargets picks newest intersecting recorded messages, newest first', (
     [8, 2],
   )
   assert.deepEqual(recutTargets(chat, ['word:absent']), [])
+})
+
+test('recutTargets finds an old affected message when the caller scans the chat', () => {
+  const chat = [
+    { mes: 'greeting words here' },
+    recordedMessage('old result', [fileHit]),
+    ...Array.from({ length: 12 }, (_, at) => recordedMessage(`newer ${at}`, [otherHit])),
+  ]
+  assert.deepEqual(
+    recutTargets(chat, ['lemma:V:file'], false, chat.length).map((target) => target.index),
+    [1],
+  )
 })
 
 test('recutTargets limits the window to the newest recorded messages', () => {

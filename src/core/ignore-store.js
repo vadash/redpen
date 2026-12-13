@@ -382,6 +382,32 @@ function hitCandidateKeys(hit) {
 }
 
 /**
+ * Whether a multi-word `word:` key names a contiguous phrase in text.
+ * A single-word key already reaches its hit through hitCandidateKeys;
+ * a phrase key names words around the hit, so only the containing
+ * sentence can tell whether the user meant this occurrence.
+ * @param {Iterable<string>} keys
+ * @param {string} text
+ * @returns {boolean}
+ */
+function wordIgnoreMatchesText(keys, text) {
+  /** @type {string[] | undefined} */
+  let found
+  for (const key of keys) {
+    if (!key.startsWith('word:')) continue
+    const phrase = tokenizeWords(key.slice('word:'.length))
+    if (phrase.length < 2) continue
+    found ??= tokenizeWords(text)
+    for (let start = 0; start + phrase.length <= found.length; start++) {
+      let at = 0
+      while (at < phrase.length && found[start + at] === phrase[at]) at++
+      if (at === phrase.length) return true
+    }
+  }
+  return false
+}
+
+/**
  * Whether any hit used an entry behind `changedKeys`.
  * @param {WhyHit[]} hits
  * @param {Iterable<string>} changedKeys
@@ -442,5 +468,6 @@ export {
   patternKey,
   stampEntry,
   tropeKey,
+  wordIgnoreMatchesText,
   wordKey,
 }

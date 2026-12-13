@@ -13,6 +13,7 @@ import {
   patternKey,
   stampEntry,
   tropeKey,
+  wordIgnoreMatchesText,
   wordKey,
 } from '../../src/core/ignore-store.js'
 import { assertSpanInvariant, scorch } from '../scorer.js'
@@ -537,6 +538,13 @@ test('hit candidates cover irregular singular/plural pairs in both directions', 
   const teethHit = { text: 'teeth', source: 'word', entry: 'word:teeth' }
   for (const key of ['word:tooth', 'tooth', 'lemma:N:tooth'])
     assert.ok(hitCandidateKeys(teethHit).includes(key), key)
+})
+
+test('word ignore phrases match contiguous tokens in text', () => {
+  assert.equal(wordIgnoreMatchesText(['word:At a food court.'], 'He waits. At a food court.'), true)
+  assert.equal(wordIgnoreMatchesText(['word:At a food court.'], 'He waits in court.'), false)
+  assert.equal(wordIgnoreMatchesText(['word:court'], 'He waits in court.'), false)
+  assert.equal(wordIgnoreMatchesText(['pattern:/court/'], 'He waits in court.'), false)
 })
 
 test('hit candidates never strip ss/us singular words to a shorter stem', () => {

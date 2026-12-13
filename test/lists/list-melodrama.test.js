@@ -125,6 +125,19 @@ test('melodrama repeat mixed-punctuation triple cuts', async () => {
   assertSpanInvariant(text, result.cuts)
 })
 
+test('a same-word interjection triple reports one pattern hit', async () => {
+  const text = `${CARRIER} Okay. Okay okay okay.`
+  const result = await runMelodrama(text)
+  const entries = new Set(
+    result.cuts
+      .flatMap((cut) => cut.why?.hits ?? [])
+      .filter((hit) => hit.source === 'regex')
+      .map((hit) => hit.entry),
+  )
+  assert.equal(entries.size, 1)
+  assertSpanInvariant(text, result.cuts)
+})
+
 test('melodrama repeat quadruple cuts', async () => {
   const text = `${CARRIER} Cool. Cool cool cool cool.`
   const result = await runMelodrama(text)
