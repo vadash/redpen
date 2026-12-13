@@ -11,11 +11,25 @@ const WORD_CHAR = /[\p{L}\p{N}]/u
  * @param {string} text
  * @param {number} from
  * @param {number} to
+ * @returns {boolean}
+ */
+function hasOddDashes(text, from, to) {
+  let odd = false
+  for (let at = text.indexOf('—', from); at >= 0 && at < to; at = text.indexOf('—', at + 1))
+    odd = !odd
+  return odd
+}
+
+/**
+ * @param {string} text
+ * @param {number} from
+ * @param {number} to
  * @param {Range[]} pairs
  */
 function appendPairs(text, from, to, pairs) {
   /** @type {number[]} */
   const opens = []
+  const oddDashes = hasOddDashes(text, from, to)
   let dash = -1
   for (let at = from; at < to; at++) {
     switch (text[at]) {
@@ -28,6 +42,7 @@ function appendPairs(text, from, to, pairs) {
         break
       }
       case '—': {
+        if (oddDashes) break
         if (dash < 0) {
           dash = at
           break

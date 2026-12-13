@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { pieces } from '../../src/core/text.js'
 import { guardValuesFrom, partialVerdict } from '../../src/cut/cut-scorch-remnant.js'
+import { extendParentheticals } from '../../src/cut/cut-scorch-parenthetical.js'
 import { assertSpanInvariant, scorch, stubUd } from '../scorer.js'
 
 test('cross-sentence repetition leaves a comma-led payload untouched', async () => {
@@ -12,6 +13,20 @@ test('cross-sentence repetition leaves a comma-led payload untouched', async () 
       original,
       separator,
     )
+  }
+})
+
+test('odd dash runs never pair a break with an aside', () => {
+  for (const text of [
+    'She stops — then carries the cup — the clause, all of it — into the room.',
+    'She carries the cup — the clause, all of it — into the room — then stops.',
+  ]) {
+    const start = text.indexOf('clause')
+    const matches = [{ start, end: start + 'clause'.length }]
+    assert.deepEqual(extendParentheticals(matches, { start: 0, end: text.length }, text, []), {
+      matches,
+      ranges: [],
+    })
   }
 })
 

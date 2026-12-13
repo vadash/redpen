@@ -18,7 +18,7 @@
 
 **Deleted conjuncts take their adjacent coordinator.** When UD attaches `and` to a matched second conjunct, Scorch removes both instead of promoting the sentence because `and` lost its head. Other dependents and kept-word floors still judge the remainder.
 
-**Paired asides trim as a unit.** A Scorch hit inside paired em dashes or balanced parentheses removes the aside, not the surrounding actions. Pairing stops at dialogue boundaries. An unspaced em-dash aside leaves one dash when its removal would join adjacent words. Kept-word floors still apply; unpaired punctuation keeps the ordinary sentence guards.
+**Paired asides trim as a unit.** A Scorch hit inside paired em dashes or balanced parentheses removes the aside, not the surrounding actions. Pairing stops at dialogue boundaries. An unspaced em-dash aside leaves one dash when its removal would join adjacent words. An odd number of em dashes in one dialogue or narration segment is ambiguous, so it does not widen dash asides. Kept-word floors and ordinary sentence guards still apply.
 
 **Tag and container boundaries.**
 - `div` tags stay default-opaque because they are layout or HUD mocks; semantic prose containers (`section`, `article`, etc.) stay cuttable.
