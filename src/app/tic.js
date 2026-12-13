@@ -112,7 +112,8 @@ async function compileListedMatchers(listed) {
       }
     }
   }
-  for (const lemma of await entryLemmas(singleWords)) listedLemmas.add(lemma)
+  if (singleWords.length > 0)
+    for (const lemma of await entryLemmas(singleWords)) listedLemmas.add(lemma)
   const plainPattern =
     plainLiterals.length > 0
       ? new RegExp(`(?<![\\p{L}\\p{N}])(?:${plainLiterals.join('|')})(?![\\p{L}\\p{N}])`, 'iu')
