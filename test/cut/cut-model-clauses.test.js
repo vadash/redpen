@@ -187,6 +187,30 @@ test('a head cut leaving a subjectless irregular past fragment is left alone', a
   assert.equal(await run(caught, ['Her voice drops']), caught)
 })
 
+test('subjectless irregular past roots never become imperatives after a head cut', async () => {
+  const pasts = ['stuck', 'bled', 'bred', 'fed', 'led', 'sped', 'bade', 'beheld', 'forsook', 'slew']
+  for (const past of pasts) {
+    const parse = stubUd({
+      her: ['nmod:poss', 'PRON', 'voice'],
+      voice: ['nsubj', 'NOUN', 'dropped'],
+      dropped: ['root', 'VERB', null],
+      slowly: ['advmod', 'ADV', past],
+      [past]: ['root', 'VERB', null],
+      him: ['obj', 'PRON', past],
+      outside: ['advmod', 'ADV', past],
+      today: ['obl', 'NOUN', past],
+    })
+    const text = `Her voice dropped, slowly ${past} him outside today.`
+    const result = await redpen(text, scorer(['Her voice dropped'], 0.999, parse), {
+      ...DEFAULTS,
+      useDefaultWords: false,
+      maxCutFraction: 1,
+    })
+    assert.equal(result.text, text, past)
+    assert.deepEqual(result.cuts, [], past)
+  }
+})
+
 test('a head cut leaving a base -ing imperative is cut', async () => {
   assert.equal(
     await run('Her voice drops, Bring the cup here today now.', ['Her voice drops']),
