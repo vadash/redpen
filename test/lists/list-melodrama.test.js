@@ -8,6 +8,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { DEFAULTS, redpen } from '../../src/cut/cut.js'
 import { MELODRAMA_FIRST_PATTERNS, MELODRAMA_PATTERNS } from '../../src/lists/list-melodrama.js'
+import { regexOf } from '../../src/lists/lists.js'
 import { assertSpanInvariant, scorer } from '../scorer.js'
 import { patternCases, plainCases, readCaseRows } from './harness.js'
 
@@ -136,6 +137,17 @@ test('a same-word interjection triple reports one pattern hit', async () => {
   )
   assert.equal(entries.size, 1)
   assertSpanInvariant(text, result.cuts)
+})
+
+test('punctuated repeat runs consume every word before a comma', () => {
+  for (const [at, repeat] of [
+    [0, 'NO. No no no'],
+    [3, 'Okay. Fine good great'],
+  ]) {
+    const pattern = regexOf(MELODRAMA_FIRST_PATTERNS[at])
+    assert.ok(pattern)
+    assert.equal(pattern.exec(`${repeat}, I was there.`)?.[0], repeat)
+  }
 })
 
 test('melodrama repeat quadruple cuts', async () => {
