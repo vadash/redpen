@@ -69,8 +69,8 @@ test('merged repetition cuts preview the surviving later sentence', async () => 
     settings: DEFAULTS,
     messages: 1,
   })
-  assert.ok(doc.includes('I was THERE when you opened the door.'), doc)
-  assert.ok(doc.includes('→ "'), doc)
+  assert.equal(result.text, 'He waits there. "I was THERE when you opened the door."')
+  assert.ok(doc.includes('→ "I was THERE when you opened the door.""'), doc)
 })
 
 const original = 'He nods there. She met his eyes across the room.'

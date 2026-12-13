@@ -11,7 +11,7 @@ import {
 import { parityClosingQuotes, scrubFragmentText } from '../cut/cut-cleanup.js'
 import { lowercaseAfter, trailingQuote } from '../cut/cut-text.js'
 import { ANY_WHITESPACE } from '../cut/cut-tidy.js'
-import { BR_SENTINEL, overlapsSentence, sliceWalk } from './debug-stream.js'
+import { BR_SENTINEL, overlapsSentence, sliceWalk, WORD_CHAR } from './debug-stream.js'
 
 /** @typedef {import('../core/types.js').Range} Range */
 /** @typedef {import('../core/types.js').ReadonlyRange} ReadonlyRange */
@@ -186,7 +186,11 @@ function remainderOf(
   const tagRanges = pieces.map((piece) => /** @type {Range} */ ([piece.start, piece.end]))
   const opaqueNames = new Set(pieces.filter((piece) => piece.opaque).map((piece) => piece.name))
   let first = sentenceSurvivor(original, sentence, pieces, tagRanges, numbered, spans, quotes)
-  for (let at = found.indexOf(sentence) + 1; first.text.trim() === '' && at < found.length; at++) {
+  for (
+    let at = found.indexOf(sentence) + 1;
+    !WORD_CHAR.test(first.text) && at < found.length;
+    at++
+  ) {
     const next = found[at]
     if (!overlapsSentence(next, span)) break
     sentence = next
