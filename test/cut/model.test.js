@@ -1,4 +1,4 @@
-// Fixtures keep their surrounding sentences because model verdicts are window-sensitive; isolated sentences score cold, so context is part of what these tests prove.
+// Surrounding sentences give cut candidates enough budget and surviving text to pass the whole-reply guard; the model scores each sentence body separately.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
