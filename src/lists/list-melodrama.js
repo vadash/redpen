@@ -94,7 +94,7 @@ export const MELODRAMA_PATTERNS = [
 
 /** @type {string[]} */
 export const MELODRAMA_FIRST_PATTERNS = [
-  String.raw`/\b(?:(${REPEAT_INTERJECTIONS})(?:,\s+|\s+-\s+|\s+|\s*(?:\.\.\.|…)\s*)\1(?:,\s+|\s+-\s+|\s+|\s*(?:\.\.\.|…)\s*)\1(?:(?:,\s+|\s+-\s+|\s+|\s*(?:\.\.\.|…)\s*)\1)*\b|(?<=^|[.!?…\n"“«][ \t]*)(${REPEAT_INTERJECTIONS})(?:[.!?,…—-]*\s+)\2(?:[.!?,…—-]*\s+)\2(?:(?:[.!?,…—-]*\s+)\2)*\b[.!?]?(?=["”»]|\s|$))/iu`,
+  String.raw`/\b(?:(${REPEAT_INTERJECTIONS})(?:,\s+|\s+-\s+|\s+|\s*(?:\.\.\.|…)\s*)\1(?:,\s+|\s+-\s+|\s+|\s*(?:\.\.\.|…)\s*)\1(?:(?:,\s+|\s+-\s+|\s+|\s*(?:\.\.\.|…)\s*)\1)*\b|(?<=^|[.!?…\n"“«][ \t]*)(${REPEAT_INTERJECTIONS})(?:[.!?,…—-]*\s+)\2(?:[.!?,…—-]*\s+)\2(?:(?:[.!?,…—-]*\s+)\2)*\b(?:[.!?](?=["”»]|\s|$)|(?=["”»]|$)))/iu`,
   String.raw`/\b(yes|look|listen)(?:—|-)\1(?:—|-)\1(?:(?:—|-)\1)*\b[.!?]?/iu`,
   String.raw`/\b(come on|hold on|hang on|slow down|calm down|back off|back up|step back|stay back|get out|get back|get down|let go|let me go|trust me|believe me|listen to me|look at me|talk to me|stay with me|forgive me|spare me|save me|don['‘’]t move|don['‘’]t go|don['‘’]t leave|not yet|not now|not here|not again|never again|I['‘’]m sorry|I know|I see|I get it|I understand|oh god|my god|thank god|of course|all right|shut up|wake up|hurry up)(?:,\s+|[.!?]\s+|—\s*)\1(?:,\s+|[.!?]\s+|—\s*)\1(?:(?:,\s+|[.!?]\s+|—\s*)\1)*\b[.!?]?/iu`,
   String.raw`/\b(ok|okay|wow|alright|all right|cool|good|great|fantastic|fine|perfect)(?:[.!?,…—-]*\s+)(?!\1\b)(ok|okay|wow|alright|all right|cool|good|great|fantastic|fine|perfect)(?:[.!?,…—-]*\s+)(?!\1\b|\2\b)(?:ok|okay|wow|alright|all right|cool|good|great|fantastic|fine|perfect)(?:[.!?,…—-]*\s+(?:ok|okay|wow|alright|all right|cool|good|great|fantastic|fine|perfect))*\b[.!?]?(?=[,;:—–"”»]|\s|$)/iu`,
