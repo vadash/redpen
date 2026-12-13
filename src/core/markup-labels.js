@@ -17,7 +17,6 @@ const UPPER_FIRST_CHAR = /^\p{Lu}/u
 
 const DIGIT_CHAR = /\d/u
 const INCH_MEASURE = /\d['‘’]\d+$/u
-const WORD_CHAR = /[\p{L}\p{N}]/u
 const BLANK_LINE = /(?:\r?\n)[ \t]*(?:\r?\n)/u
 const FIELD_LABEL =
   /^\s*(?:[-*•]\s*)?[*_]{0,2}\s*(?:\[[^\]]*\]\s*)?[*_]{0,2}\s*[A-Za-z][A-Za-z0-9 _'’;-]{0,40}(?:\s*:[*_]{0,2}|[*_]{0,2}\s*:)/u
@@ -153,7 +152,7 @@ function bareInch(text, at) {
   const next = text.indexOf('"', at + 1)
   if (next < 0 || next === at + 1) return false
   if (BLANK_LINE.test(text.slice(at, next))) return false
-  if (!WORD_CHAR.test(text.slice(at + 1, next))) return false
+  if (!HAS_WORD.test(text.slice(at + 1, next))) return false
   const before = text[next - 1]
   return before !== undefined && !WS_CHAR.test(before)
 }

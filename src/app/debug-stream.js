@@ -3,6 +3,7 @@
 // Stream rendering: tag pieces, the segment walker behind the marked stream and the remainder survivor, and merged span display.
 
 import { BLOCK_TAGS, scanMarkup } from '../core/markup-scan.js'
+import { HAS_WORD } from '../core/text.js'
 import { ANY_WHITESPACE } from '../cut/cut-tidy.js'
 
 /** @typedef {import('../core/types.js').Range} Range */
@@ -14,7 +15,6 @@ import { ANY_WHITESPACE } from '../cut/cut-tidy.js'
 /** @typedef {import('./debug-export-types.js').StreamGroup} StreamGroup */
 
 const BR_SENTINEL = '\u0001'
-const WORD_CHAR = /[\p{L}\p{N}]/u
 
 /**
  * @param {string} text
@@ -216,7 +216,7 @@ function emittedRuns(found, numbered) {
  */
 function wordlessGap(original, pieces, from, to) {
   if (from >= to) return false
-  return !WORD_CHAR.test(sliceWalk(original, from, to, pieces, null, [], false))
+  return !HAS_WORD.test(sliceWalk(original, from, to, pieces, null, [], false))
 }
 
 /**
@@ -329,4 +329,4 @@ function streamOf(reply) {
   return groups.map((group) => group.text).join('\n…\n')
 }
 
-export { BR_SENTINEL, WORD_CHAR, overlapsSentence, sliceWalk, streamOf, tagPiecesOf }
+export { BR_SENTINEL, overlapsSentence, sliceWalk, streamOf, tagPiecesOf }

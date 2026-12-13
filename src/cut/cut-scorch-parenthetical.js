@@ -5,7 +5,7 @@
 /** @typedef {import('../core/types.js').ReadonlyRange} ReadonlyRange */
 /** @typedef {import('../core/types.js').Sentence} Sentence */
 
-const WORD_CHAR = /[\p{L}\p{N}]/u
+import { HAS_WORD } from '../core/text.js'
 
 /**
  * @param {string} text
@@ -47,8 +47,7 @@ function appendPairs(text, from, to, pairs) {
           dash = at
           break
         }
-        const joinsWords =
-          WORD_CHAR.test(text[dash - 1] ?? '') && WORD_CHAR.test(text[at + 1] ?? '')
+        const joinsWords = HAS_WORD.test(text[dash - 1] ?? '') && HAS_WORD.test(text[at + 1] ?? '')
         pairs.push([joinsWords ? dash + 1 : dash, at + 1])
         dash = -1
         break

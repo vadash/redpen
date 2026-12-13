@@ -3,7 +3,7 @@
 // Why lines and the export tally: one line per cut in C# order, each with its remainder preview where one survives.
 
 import { regexOf } from '../lists/lists.js'
-import { WORD_CHAR } from './debug-stream.js'
+import { HAS_WORD } from '../core/text.js'
 import { remainderOf } from './debug-remainder.js'
 
 /** @typedef {import('../core/types.js').WhyHit} WhyHit */
@@ -249,7 +249,7 @@ function whyLinesOf(reply, dictionary, fallback) {
       reply.quotes,
     )
     if (remainder === null) continue
-    if (!alwaysRemainder && !WORD_CHAR.test(remainder)) continue
+    if (!alwaysRemainder && !HAS_WORD.test(remainder)) continue
     lines.push(remainderLine(reply, cut, remainder))
   }
   return lines

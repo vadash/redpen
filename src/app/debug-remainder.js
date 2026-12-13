@@ -16,7 +16,8 @@ import {
 } from '../cut/cut-cleanup.js'
 import { lowercaseAfter, trailingQuote } from '../cut/cut-text.js'
 import { ANY_WHITESPACE } from '../cut/cut-tidy.js'
-import { BR_SENTINEL, overlapsSentence, sliceWalk, WORD_CHAR } from './debug-stream.js'
+import { HAS_WORD } from '../core/text.js'
+import { BR_SENTINEL, overlapsSentence, sliceWalk } from './debug-stream.js'
 
 /** @typedef {import('../core/types.js').Range} Range */
 /** @typedef {import('../core/types.js').ReadonlyRange} ReadonlyRange */
@@ -190,7 +191,7 @@ function remainderOf(
   let first = sentenceSurvivor(original, sentence, pieces, tagRanges, numbered, spans, quotes)
   for (
     let at = found.indexOf(sentence) + 1;
-    !WORD_CHAR.test(first.text) && at < found.length;
+    !HAS_WORD.test(first.text) && at < found.length;
     at++
   ) {
     const next = found[at]
