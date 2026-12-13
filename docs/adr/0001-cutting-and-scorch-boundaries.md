@@ -6,6 +6,8 @@
 
 **Model whole cuts need sentence-level evidence.** A grammar-rejected partial cut does not justify deleting the clean clause it would break: whole fallback then needs at least two-thirds hot words. Sentences longer than 14 words need at least three-fifths hot words, so one hot simile cannot condemn a long action beat. Short sentences retain the aggressive fallback.
 
+**Model partial cuts keep coordinated finite clauses.** Tail cuts and combined head-and-tail cuts apply the same clause guard. Copular predicates count through their copula child, including adjective and noun predicates; bare participial modifiers remain cuttable.
+
 **Two-tier Scorch gating.** Unambiguous slop (bookkeeping, legal, counting, structural tropes, explicit AI tics) cuts on first hit. Ordinary physical beats and comparatives are repeat-gated over a 5-reply window (read from pre-cut originals when valid) because gating everything leaves obvious slop in history, while cutting habit phrases unconditionally guts legitimate prose.
 
 **UD dependency arcs over CoLA or tag heuristics.** Tag-walking strand rules broke on zero-derivation noun/verb homographs. A CoLA acceptability classifier was rejected because a whole-sentence score cannot identify which kept token a deletion strands and penalizes terse RP fragments. Scorch promotes partial prose cuts via UD arcs (`kept` hanging from `deleted`, deleted subject/copula/object, stranded particle) plus kept-word floors.

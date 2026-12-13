@@ -301,8 +301,9 @@ const CLAUSE_COORDINATORS = new Set(['and', 'but', 'or', 'nor', 'so', 'yet'])
 function tailDropsClause(tokens, span) {
   return tokens.some((token, at) => {
     if (!(token.start < span.end && span.start < token.end)) return false
-    if (token.upos !== 'VERB' && token.upos !== 'AUX') return false
     if (!token.deprel.startsWith('conj')) return false
+    const copular = tokens.some((child) => child.head === at + 1 && child.deprel === 'cop')
+    if (token.upos !== 'VERB' && token.upos !== 'AUX' && !copular) return false
     if (
       !tokens.some(
         (child) =>
@@ -315,7 +316,7 @@ function tailDropsClause(tokens, span) {
     )
       return false
     const surface = token.text.toLowerCase()
-    if (surface.endsWith('ing') && !ING_BASE_VERBS.has(surface)) {
+    if (!copular && surface.endsWith('ing') && !ING_BASE_VERBS.has(surface)) {
       return tokens.some((child) => child.head === at + 1 && child.deprel.startsWith('aux'))
     }
     return true
@@ -341,6 +342,7 @@ function tailStrands(bodyTokens, span) {
  * @returns {boolean}
  */
 function headCoreValid(remainderTokens, coreTokens, inner, presentReply = false) {
+  if (tailDropsClause(remainderTokens, inner)) return false
   if (arcRule(remainderTokens, tokensInSpan(remainderTokens, inner)).promote) return false
   return tokensHaveVerb(coreTokens, presentReply)
 }

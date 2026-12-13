@@ -20,6 +20,54 @@ test('a coordinated finite-clause tail is kept even when every word scores hot',
   assert.equal(await run(text, ['and stays there'], { cutSentences: false }), text)
 })
 
+test('coordinated copular tails keep their adjective and noun predicates', async () => {
+  for (const [predicate, upos] of [
+    ['quiet', 'ADJ'],
+    ['fine', 'ADJ'],
+    ['home', 'NOUN'],
+  ]) {
+    const parse = stubUd({
+      she: ['nsubj', 'PRON', 'walks'],
+      walks: ['root', 'VERB', null],
+      across: ['case', 'ADP', 'hall'],
+      hall: ['obl', 'NOUN', 'walks'],
+      and: ['cc', 'CCONJ', predicate],
+      room: ['nsubj', 'NOUN', predicate],
+      is: ['cop', 'AUX', predicate],
+      [predicate]: ['conj', upos, 'walks'],
+    })
+    const text = `She walks across the hall, and the room is ${predicate}.`
+    const result = await redpen(text, scorer([`and the room is ${predicate}`], 0.999, parse), {
+      ...DEFAULTS,
+      useDefaultWords: false,
+      cutSentences: false,
+    })
+    assert.equal(result.text, text)
+  }
+})
+
+test('a both cut cannot remove a coordinated finite payload rejected by the tail lane', async () => {
+  const text = 'Her chest heaves, she walks across the hall, and stays there.'
+  const parse = stubUd({
+    her: ['nsubj', 'PRON', 'heaves'],
+    chest: ['obj', 'NOUN', 'heaves'],
+    heaves: ['root', 'VERB', null],
+    she: ['nsubj', 'PRON', 'walks'],
+    walks: ['root', 'VERB', null],
+    across: ['case', 'ADP', 'hall'],
+    hall: ['obl', 'NOUN', 'walks'],
+    and: ['cc', 'CCONJ', 'stays'],
+    stays: ['conj', 'VERB', 'walks'],
+    there: ['advmod', 'ADV', 'stays'],
+  })
+  const result = await redpen(text, scorer(['Her chest heaves', 'and stays there'], 0.999, parse), {
+    ...DEFAULTS,
+    useDefaultWords: false,
+    cutSentences: false,
+  })
+  assert.equal(result.text, text)
+})
+
 test('a coordinated clause behind a subordinator is kept', async () => {
   const text = 'The beer part takes a second longer to land, and when it does, her nose wrinkles.'
   assert.equal(await run(text, ['when it does, her nose wrinkles'], { cutSentences: false }), text)
