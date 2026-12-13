@@ -71,12 +71,12 @@ test('a complete comma tail trims before the closing quote, including before att
         opts,
       )
     ).text,
-    `"I'll talk, don't take the hand"\n\nShe waits there quietly today.`,
+    `"I'll talk, don't take the hand."\n\nShe waits there quietly today.`,
   )
   assert.equal(
     (await scorch(`"I'll talk, don't take the hand, ${cut}" She waits there quietly today.`, opts))
       .text,
-    `"I'll talk, don't take the hand" She waits there quietly today.`,
+    `"I'll talk, don't take the hand." She waits there quietly today.`,
   )
   assert.equal(
     (await scorch(`"I'll talk, don't take the hand, ${cut}" she whispered quietly today.`, opts))
@@ -85,7 +85,7 @@ test('a complete comma tail trims before the closing quote, including before att
   )
   assert.equal(
     (await scorch(`"I'll talk, don't take the hand, ${cut}"`, opts)).text,
-    `"I'll talk, don't take the hand"`,
+    `"I'll talk, don't take the hand."`,
   )
 })
 
