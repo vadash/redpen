@@ -89,6 +89,14 @@ test('hidden Scorch panels skip chat access, then show current tics when opened'
     await ticUi.refreshTics()
     assert.equal(tics.hidden, false)
     assert.equal(tics.children[1]?.children[0]?.textContent, 'knuckles turning white (×3 replies)')
+    deps.settings = () => ({
+      ...DEFAULTS,
+      enabled: true,
+      useDefaultWords: false,
+      ignoredKeys: ['word:knuckles'],
+    })
+    await ticUi.refreshTics()
+    assert.equal(tics.hidden, true, 'globally ignored habits must not be suggested')
     assert.deepEqual(errors, [])
   } finally {
     globalThis.document = savedDocument

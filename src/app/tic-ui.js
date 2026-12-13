@@ -249,6 +249,7 @@ async function refreshTics(deps, state, editIgnore) {
         opaqueTags: effectiveOpaqueTags(options),
         dismissed: lists.dismissed,
         adopted: lists.adopted,
+        ignoredKeys: options.ignoredKeys,
         listed: [
           ...tieredBuiltinWords(options).first.map(({ entry }) => entry),
           ...splitList(options.customWords),

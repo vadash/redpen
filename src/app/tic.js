@@ -2,11 +2,12 @@
 
 /** @typedef {import('../core/types.js').ChatMessage} ChatMessage */
 /** @typedef {import('./tic-skeleton.js').Occurrence} Occurrence */
-/** @typedef {{ opaqueTags?: string | string[], useDefaultOpaqueTags?: boolean, customOpaqueTags?: string | string[], dismissed?: Iterable<string>, adopted?: Iterable<string>, listed?: Iterable<string> }} TicOptions */
+/** @typedef {{ opaqueTags?: string | string[], useDefaultOpaqueTags?: boolean, customOpaqueTags?: string | string[], dismissed?: Iterable<string>, adopted?: Iterable<string>, listed?: Iterable<string>, ignoredKeys?: Iterable<string> }} TicOptions */
 /** @typedef {{ key: string, phrase: string, surfaceForms: string[], count: number, example: string, lastReply: number }} TicRow */
 /** @typedef {{ listedPatterns: RegExp[], plainPattern: RegExp | null, listedLemmas: Set<string> }} ListedMatchers */
 
 import { eligible } from './history.js'
+import { hitMatchesIgnore, patternIgnoresSurface } from '../core/ignore-store.js'
 import { effectiveOpaqueTags, escapeLiteral, regexOf } from '../lists/lists.js'
 import { pieces } from '../core/text.js'
 import { entryLemmas } from '../scorch/pos.js'
@@ -150,12 +151,19 @@ async function rowsFrom(candidates, options) {
   if (candidates.length === 0) return []
   const dismissed = new Set(options.dismissed ?? [])
   const adopted = new Set(options.adopted ?? [])
+  const ignored = new Set(options.ignoredKeys ?? [])
   const listed = new Set([...(options.listed ?? [])].map((entry) => entry.toLowerCase()))
   const { listedPatterns, plainPattern, listedLemmas } = await listedMatchers(options.listed ?? [])
   const survivors = candidates.filter(
     (occurrence) =>
       !dismissed.has(occurrence.key) &&
       !adopted.has(occurrence.key) &&
+      ![occurrence.phrase, ...occurrence.surfaceForms].some(
+        (text) => hitMatchesIgnore({ text }, ignored) || patternIgnoresSurface(ignored, text),
+      ) &&
+      !occurrence.key
+        .split(' ')
+        .some((lemma) => hitMatchesIgnore({ text: '', source: 'lemma', lemma }, ignored)) &&
       !listed.has(occurrence.phrase.toLowerCase()) &&
       !(
         listedLemmas.size > 0 && occurrence.key.split(' ').some((token) => listedLemmas.has(token))

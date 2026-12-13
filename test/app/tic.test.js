@@ -470,6 +470,18 @@ test('hides a row a plain listed entry already covers inside its forms', async (
   assert.deepEqual(await findTics(workedMessages(), { listed: ['turning white'] }), [])
 })
 
+test('global ignores suppress matching tics without hiding unrelated habits', async () => {
+  for (const key of [
+    'word:knuckles',
+    'word:turning white',
+    'pattern:/knuckles\\s+turn/iu',
+    'lemma:N:knuckle',
+  ]) {
+    assert.deepEqual(await findTics(workedMessages(), { ignoredKeys: [key] }), [], key)
+  }
+  assert.deepEqual(await findTics(workedMessages(), { ignoredKeys: ['word:wine'] }), [row({})])
+})
+
 test('never forms a gram across a quote boundary', async () => {
   const closing = [
     { mes: 'Hello.' },
