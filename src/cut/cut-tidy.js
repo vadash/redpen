@@ -99,24 +99,24 @@ function mergedWindows(text, start, end, points) {
 }
 
 /**
- * @param {{ from: number, to: number, out: string }[]} parts
+ * @param {string} text
+ * @param {TextPart[]} parts
  * @param {number[]} points
- * @returns {number[]}
+ * @returns {{ text: string, cuts: number[] }}
  */
-function remapPoints(parts, points) {
-  let outAt = 0
-  const placed = parts.map((part) => {
-    const mapped = { ...part, outAt }
-    outAt += part.out.length
-    return mapped
-  })
-  return points.map((point) => {
-    for (const part of placed) {
+function applyParts(text, parts, points) {
+  if (parts.length === 0) return { text, cuts: points }
+  const out = parts.map((part) => part.out).join('')
+  const cuts = points.map((point) => {
+    let outAt = 0
+    for (const part of parts) {
       if (point >= part.from && point <= part.to)
-        return part.outAt + Math.min(point - part.from, part.out.length)
+        return outAt + Math.min(point - part.from, part.out.length)
+      outAt += part.out.length
     }
     return outAt
   })
+  return { text: out, cuts }
 }
 
 /**
@@ -138,8 +138,7 @@ function tidy(text, cutPoints = []) {
     if (at < lines.length - 1) lineParts.push({ from: to, to: to + 1, out: '\n' })
     lineStart = to + 1
   })
-  const mid = lineParts.map((part) => part.out).join('')
-  const midPoints = remapPoints(lineParts, cutPoints)
+  const { text: mid, cuts: midPoints } = applyParts(text, lineParts, cutPoints)
   const lead = LEADING_BLANK.exec(mid)?.[0].length ?? 0
   const trail = TRAILING_BLANK.exec(mid)?.[0].length ?? 0
   const trimLead = lead > 0 && midPoints.some((point) => point <= lead)
@@ -169,7 +168,15 @@ function tidy(text, cutPoints = []) {
   }
   if (cur < keptEnd) parts.push({ from: cur, to: keptEnd, out: mid.slice(cur, keptEnd) })
   if (trimTrail) parts.push({ from: keptEnd, to: mid.length, out: '' })
-  return { text: parts.map((part) => part.out).join(''), cuts: remapPoints(parts, midPoints) }
+  return applyParts(mid, parts, midPoints)
 }
 
-export { ANY_WHITESPACE, LEADING_BLANK, SENTENCE_PUNCT, TRAILING_BLANK, mergedWindows, tidy }
+export {
+  ANY_WHITESPACE,
+  LEADING_BLANK,
+  SENTENCE_PUNCT,
+  TRAILING_BLANK,
+  applyParts,
+  mergedWindows,
+  tidy,
+}

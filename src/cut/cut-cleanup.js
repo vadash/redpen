@@ -14,6 +14,7 @@ import {
   LEADING_BLANK,
   SENTENCE_PUNCT,
   TRAILING_BLANK,
+  applyParts,
   mergedWindows,
   tidy,
 } from './cut-tidy.js'
@@ -120,45 +121,38 @@ function cleanWindowEdges(
 }
 
 /**
- * Seal a quoted comma left at a cut and report each comma dropped, so seam offsets map back to the source fragment.
+ * Seal only quoted commas touching a cut; parts preserve seam coordinates for punctuation cleanup.
  * @param {string} fragment
  * @param {number} start
- * @param {(from: number, to: number) => boolean} atCut
- * @returns {{ text: string, dropped: number[] }}
+ * @param {number[]} cutPoints
+ * @returns {{ text: string, cuts: number[] }}
  */
-function sealQuotedCommas(fragment, start, atCut) {
-  /** @type {number[]} */
-  const dropped = []
-  const text = fragment.replace(
+function sealQuotedCommas(fragment, start, cutPoints) {
+  /** @type {TextPart[]} */
+  const parts = []
+  let at = 0
+  for (const match of fragment.matchAll(
     /,[ \t]*([”’»"])(\s+)(?=[*_]*[\p{Lu}\d“"«'‘’.\-—–[(…])/gu,
-    (whole, quote, spaces, offset) => {
-      if (!atCut(start + offset, start + offset + whole.length)) return whole
-      const sealed = sealedQuote(
-        fragment.slice(0, offset),
-        quote,
-        fragment.slice(offset + whole.length),
-      )
-      if (sealed.length === 1) dropped.push(offset)
-      return `${sealed}${spaces}`
-    },
-  )
-  return { text, dropped }
-}
-
-/**
- * Map a position in the quote-sealed fragment back to the source fragment.
- * @param {ReadonlyArray<number>} dropped
- * @param {number} at
- * @param {boolean} inclusive
- * @returns {number}
- */
-function sourcePosition(dropped, at, inclusive) {
-  let shift = 0
-  for (const point of dropped) {
-    const outAt = point - shift
-    if (outAt < at || (inclusive && outAt === at)) shift++
+  )) {
+    const from = match.index
+    const to = from + match[0].length
+    if (!cutPoints.some((point) => point > start + from && point <= start + to)) continue
+    parts.push({ from: at, to: from, out: fragment.slice(at, from) })
+    parts.push({
+      from,
+      to,
+      out: sealedQuote(fragment.slice(0, from), match[1], fragment.slice(to)) + match[2],
+    })
+    at = to
   }
-  return at + shift
+  parts.push({ from: at, to: fragment.length, out: fragment.slice(at) })
+  return applyParts(
+    fragment,
+    parts,
+    cutPoints
+      .filter((point) => point >= start && point <= start + fragment.length)
+      .map((point) => point - start),
+  )
 }
 
 /**
@@ -292,17 +286,9 @@ function clean(text, opaqueTags = [], scorchOpaque = false, cutPoints = []) {
       cutPoints.some((point) => (atOrAfter ? point >= from : point > from) && point <= to)
     const rawTrailing = FRAGMENT_TRAILING_QUOTED_COMMA.exec(fragment)
     const orphanAtEnd = rawTrailing !== null && atCut(start + rawTrailing.index, end)
-    const sealed = sealQuotedCommas(fragment, start, atCut)
-    /**
-     * Map a sealed fragment position back to the source fragment.
-     * @param {number} position
-     * @param {boolean} inclusive
-     * @returns {number}
-     */
-    const sealedAt = (position, inclusive) =>
-      start + sourcePosition(sealed.dropped, position - start, inclusive)
-    let out = scrubSeamPunctuation(sealed.text, start, (from, to, atOrAfter) =>
-      atCut(sealedAt(from, true), sealedAt(to, false), atOrAfter),
+    const sealed = sealQuotedCommas(fragment, start, cutPoints)
+    let out = scrubSeamPunctuation(sealed.text, 0, (from, to, atOrAfter = false) =>
+      sealed.cuts.some((point) => (atOrAfter ? point >= from : point > from) && point <= to),
     )
     out = scrubFragmentText(out, closingStraight, start)
     return cleanWindowEdges(out, {
@@ -343,21 +329,7 @@ function clean(text, opaqueTags = [], scorchOpaque = false, cutPoints = []) {
     at = end
   }
   parts.push(...scrubFragment(at, text.length))
-  let outAt = 0
-  const placed = parts.map((part) => {
-    const mapped = { ...part, outAt }
-    outAt += part.out.length
-    return mapped
-  })
-  const out = parts.map((part) => part.out).join('')
-  const cuts = cutPoints.map((point) => {
-    for (const part of placed) {
-      if (point >= part.from && point <= part.to)
-        return part.outAt + Math.min(point - part.from, part.out.length)
-    }
-    return out.length
-  })
-  return { text: out, cuts }
+  return applyParts(text, parts, cutPoints)
 }
 
 /**
@@ -421,16 +393,17 @@ function stripOrphanEmphasis(text, opaqueTags = [], cutPoints = []) {
   const inWindow = (/** @type {number} */ at) => windows.some(([from, to]) => at >= from && at < to)
   const drop = orphans.filter((run) => boundary(run) && inWindow(run.start))
   if (drop.length === 0) return text
-  /** @type {Set<number>} */
-  const gone = new Set()
-  for (const run of drop) for (let at = run.start; at < run.end; at++) gone.add(at)
-  const joined = text
-    .split('')
-    .filter((_, at) => !gone.has(at))
-    .join('')
-  /** @param {number} pos */
-  const shiftOf = (pos) => [...gone].filter((at) => at < pos).length
-  const joinedWindows = windows.map(([from, to]) => [from - shiftOf(from), to - shiftOf(to)])
+  /** @type {TextPart[]} */
+  const parts = []
+  let cursor = 0
+  for (const run of drop.sort((a, b) => a.start - b.start)) {
+    parts.push({ from: cursor, to: run.start, out: text.slice(cursor, run.start) })
+    parts.push({ from: run.start, to: run.end, out: '' })
+    cursor = run.end
+  }
+  parts.push({ from: cursor, to: text.length, out: text.slice(cursor) })
+  const { text: joined, cuts: bounds } = applyParts(text, parts, windows.flat())
+  const joinedWindows = windows.map((_, index) => [bounds[index * 2], bounds[index * 2 + 1]])
   const collapsed = joined.replace(DOUBLE_SPACE_AFTER, (whole, offset) =>
     joinedWindows.some(([from, to]) => offset + whole.length > from && offset < to) ? ' ' : whole,
   )
