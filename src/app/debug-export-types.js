@@ -9,7 +9,7 @@
 /** @typedef {import('../core/types.js').Sentence} Sentence */
 /** @typedef {{ kind: string, score?: number, removed: string, span: Range, why?: ScorchWhy }} ExportSourceCut */
 /** @typedef {{ original: string, result?: string, cuts: ExportSourceCut[], spans?: Range[] }} ExportSourceRecord */
-/** @typedef {{ messageIndex: number, swipeIndex: number, record: ExportSourceRecord | null }} ExportItem */
+/** @typedef {{ messageIndex: number, swipeIndex: number, record: ExportSourceRecord | null, priorText: string }} ExportItem */
 /** @typedef {{ items: ExportItem[], settings: ExportSettings, messages: number }} DebugExportInput */
 /** @typedef {Partial<import('../core/types.js').Settings>} ExportSettings */
 /** @typedef {{ num: number, kind: string, score?: number, span: Range, why?: ScorchWhy, hits: WhyHit[] }} NumberedCut */

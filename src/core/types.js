@@ -133,7 +133,7 @@
 
 /** @typedef {{ record: HistoryRecord | null, swipeIndex: number, cutCount: number, appended: string, state: RecordStateName }} RecordState */
 
-/** @typedef {{ messageIndex: number, swipeIndex: number, record: HistoryRecord | null, cutCount: number, appended: string, state: RecordStateName }} RecordEntry */
+/** @typedef {{ messageIndex: number, swipeIndex: number, record: HistoryRecord | null, cutCount: number, appended: string, state: RecordStateName, priorText: string }} RecordEntry */
 
 /** @typedef {{ index: number, message: ChatMessage, record: HistoryRecord }} RecutTarget */
 

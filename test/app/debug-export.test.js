@@ -44,7 +44,12 @@ function record(original, cuts) {
   return { original, result: original, cuts, spans: [] }
 }
 
-const item = (messageIndex, swipeIndex, rec) => ({ messageIndex, swipeIndex, record: rec })
+const item = (messageIndex, swipeIndex, rec) => ({
+  messageIndex,
+  swipeIndex,
+  record: rec,
+  priorText: rec?.original ?? '',
+})
 const exportWith = (
   items,
   messages = 1,

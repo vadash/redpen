@@ -141,7 +141,7 @@ export function buildDebugExport(input) {
     if (!record || record.cuts.length === 0) continue
     const priorItems = input.items.slice(Math.max(0, position - 5), position)
     const priorMessages = priorItems.map((prior) => prior.messageIndex)
-    const priorOriginals = priorItems.map((prior) => prior.record?.original ?? null)
+    const priorOriginals = priorItems.map((prior) => prior.priorText)
     const { masked, quotes } = parseMarkup(record.original, {
       opaqueTags,
       scorchOpaque: settings.scorchOpaque,

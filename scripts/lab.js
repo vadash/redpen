@@ -158,7 +158,7 @@ let files = 0
 let messages = 0
 let changed = 0
 let unbalanced = 0
-/** @type {{ messageIndex: number, swipeIndex: number, record: { original: string, result: string, cuts: unknown[], spans: unknown[] } }[]} */
+/** @type {{ messageIndex: number, swipeIndex: number, priorText: string, record: { original: string, result: string, cuts: unknown[], spans: unknown[] } }[]} */
 const debugItems = []
 let skippedTotal = 0
 let whole = 0
@@ -202,6 +202,7 @@ try {
           debugItems.push({
             messageIndex: messages - 1,
             swipeIndex: 0,
+            priorText: text,
             record: { original: text, result: after, cuts, spans: [] },
           })
         }

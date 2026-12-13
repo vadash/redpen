@@ -136,6 +136,16 @@ const LEADING_BLANKS_AND_SPACES = /^((?:\r?\n[ \t]*){2,})[ \t]+/u
 const LEADING_SPACES = /^[ \t]+/u
 
 /**
+ * Use the recorded original only while the displayed result still belongs to it.
+ * @param {ChatMessage} message
+ * @param {HistoryRecord | null} [record]
+ * @returns {string}
+ */
+function priorText(message, record = recordOf(message)) {
+  return record && message.mes === record.result ? record.original : message.mes
+}
+
+/**
  * Nearest eligible priors before `index`, oldest first, at most five.
  * A prior counts from its recorded original while its record is valid. Diverged, restored, unprocessed, and stale clone messages count from displayed text.
  * @param {ChatMessage[]} chat
@@ -148,12 +158,7 @@ function priorTexts(chat, index) {
   for (let at = Math.min(index, chat.length) - 1; at >= 0 && texts.length < PRIOR_WINDOW; at--) {
     const message = chat[at]
     if (!message || !eligible(message, at)) continue
-    const record = recordOf(message)
-    texts.push(
-      record && message.mes === record.result && typeof record.original === 'string'
-        ? record.original
-        : message.mes,
-    )
+    texts.push(priorText(message))
   }
   return texts.reverse()
 }
@@ -198,7 +203,8 @@ function recordsOf(chat) {
   const entries = []
   for (const [messageIndex, message] of chat.entries()) {
     if (!eligible(message, messageIndex)) continue
-    entries.push({ messageIndex, ...stateOf(message) })
+    const state = stateOf(message)
+    entries.push({ messageIndex, ...state, priorText: priorText(message, state.record) })
   }
   return entries
 }
