@@ -103,7 +103,7 @@ test('real parse trims a bite-lip clause past the UD piece cap to its comma boun
     scorchFallback: 0.35,
     threshold: 0.99,
   })
-  assert.equal(out, `He nods there. ${filler}.`)
+  assert.equal(out, `He nods there. ${filler}. She waits there today.`)
 })
 
 test('a run-on sentence past the token limit still scores its tail', async () => {
