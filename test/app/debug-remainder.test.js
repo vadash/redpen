@@ -4,6 +4,21 @@ import { remainderOf } from '../../src/app/debug-remainder.js'
 import { tagPiecesOf } from '../../src/app/debug-stream.js'
 import { LANES, parseMarkup } from '../../src/core/markup.js'
 import { sentences } from '../../src/core/text.js'
+import { cleanup } from '../../src/cut/cut-cleanup.js'
+
+test('sentence previews omit an emphasis closer whose partner survives in an earlier sentence', () => {
+  const original = '*She waits. She keeps noted walking.*'
+  const start = original.indexOf('noted')
+  const span = /** @type {import('../../src/core/types.js').Range} */ ([start, start + 6])
+  const { masked, quotes } = parseMarkup(original, { opaqueTags: [] }).lane(LANES.scorch)
+  const { pieces } = tagPiecesOf(original, [])
+  assert.equal(
+    remainderOf(original, sentences(masked), pieces, span, [], [span], true, quotes),
+    'She keeps walking.',
+  )
+  const surviving = original.slice(0, start) + original.slice(span[1])
+  assert.equal(cleanup(surviving, [], false, [start]), '*She waits. She keeps walking.*')
+})
 
 test('remainder edges seal quoted comma and semicolon debris like live cleanup', () => {
   for (const [opening, closing] of [
