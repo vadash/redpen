@@ -6,7 +6,15 @@
 /** @typedef {import('../core/types.js').ScorchContext} ScorchContext */
 
 import { arcRule } from '../scorch/ud-arcs.js'
-import { belowFloors, clauseCeiling, piecesIn, remnant, removedBy } from './cut-scorch-remnant.js'
+import {
+  belowFloors,
+  clauseCeiling,
+  partialVerdict,
+  piecesIn,
+  remnant,
+  removedBy,
+} from './cut-scorch-remnant.js'
+import { extendParentheticals } from './cut-scorch-parenthetical.js'
 
 const ALL_BLANK = /^\s*$/u
 
@@ -144,4 +152,25 @@ function extendPostCommaTails(matches, sentence, context) {
   })
 }
 
-export { extendCommaClauses, extendCoordinators, extendPostCommaTails }
+/**
+ * Shared sentence and quote verdict. Retry dangling comma-led matches at their clause end before whole fallback.
+ * @param {Sentence} sentence
+ * @param {ScorchContext} context
+ * @param {Match[]} matches
+ * @returns {{ removed: Match[], verdict: import('../core/types.js').PartialVerdict }}
+ */
+function clauseVerdict(sentence, context, matches) {
+  const coordinated = extendCoordinators(matches, sentence, context)
+  const parenthetical = extendParentheticals(coordinated, sentence, context.masked, context.quotes)
+  const widened = extendPostCommaTails(parenthetical.matches, sentence, context)
+  const verdict = partialVerdict(sentence, context, widened, parenthetical.ranges)
+  if (!verdict.whole || !verdict.dangling || !verdict.commaTrim)
+    return { removed: widened, verdict }
+  const extended = extendCommaClauses(widened, sentence, context)
+  if (!extended.some((match, at) => match.end !== widened[at]?.end))
+    return { removed: widened, verdict }
+  const retried = partialVerdict(sentence, context, extended, parenthetical.ranges)
+  return retried.whole ? { removed: widened, verdict } : { removed: extended, verdict: retried }
+}
+
+export { clauseVerdict, extendCommaClauses }

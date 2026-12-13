@@ -16,7 +16,7 @@
  * } FallenQuote
  */
 
-import { extendCoordinators, extendPostCommaTails } from './cut-scorch-clauses.js'
+import { clauseVerdict } from './cut-scorch-clauses.js'
 import {
   guardNames,
   guardValues,
@@ -30,7 +30,6 @@ import {
   wholeCutRanges,
 } from './cut-scorch-remnant.js'
 import { expandToQuote, wholeSpan } from './cut-scorch-quote.js'
-import { extendParentheticals } from './cut-scorch-parenthetical.js'
 import { lowercaseAfter } from './cut-text.js'
 import { mergeRanges, subtractRanges } from '../core/text.js'
 
@@ -49,10 +48,7 @@ function fallenQuoteRange(context, quoteStart, quoteEnd, matches) {
   const quoteMatches = matches.filter((match) => match.start >= quoteStart && match.end <= quoteEnd)
   if (quoteMatches.length === 0) return null
   const range = { start: quoteStart, end: quoteEnd }
-  const coordinated = extendCoordinators(quoteMatches, range, context)
-  const parenthetical = extendParentheticals(coordinated, range, context.masked, context.quotes)
-  const widened = extendPostCommaTails(parenthetical.matches, range, context)
-  const verdict = partialVerdict(range, context, widened, parenthetical.ranges)
+  const { verdict } = clauseVerdict(range, context, quoteMatches)
   if (!verdict.whole) return null
   const ranges = expandToQuote(
     context.masked,

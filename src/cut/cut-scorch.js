@@ -10,17 +10,11 @@
 /** @typedef {import('../core/types.js').ScorchWhy} ScorchWhy */
 /** @typedef {import('../core/types.js').Match} Match */
 /** @typedef {import('../core/types.js').ScorchContext} ScorchContext */
-/** @typedef {import('../core/types.js').PartialVerdict} PartialVerdict */
 
 import { overlapsGuarded } from './cut-text.js'
-import { extendParentheticals } from './cut-scorch-parenthetical.js'
 import { mergeRanges, subtractRanges } from '../core/text.js'
 import { scorchContext } from './cut-scorch-match.js'
-import {
-  extendCommaClauses,
-  extendCoordinators,
-  extendPostCommaTails,
-} from './cut-scorch-clauses.js'
+import { clauseVerdict } from './cut-scorch-clauses.js'
 import { fallenQuoteDecision } from './cut-scorch-fallen.js'
 import { wholeSpan } from './cut-scorch-quote.js'
 import {
@@ -30,33 +24,10 @@ import {
   guardValuesFrom,
   guardsOf,
   hudCapped,
-  partialVerdict,
   piecesIn,
   removedBy,
   wholeCutRanges,
 } from './cut-scorch-remnant.js'
-
-/**
- * Verdict for a sentence, retried with comma-led matches widened to their
- * clause end when a trailing dependent would otherwise force a whole cut.
- * @param {Sentence} sentence
- * @param {ScorchContext} context
- * @param {Match[]} matches
- * @returns {{ removed: Match[], verdict: PartialVerdict }}
- */
-function clauseVerdict(sentence, context, matches) {
-  const coordinated = extendCoordinators(matches, sentence, context)
-  const parenthetical = extendParentheticals(coordinated, sentence, context.masked, context.quotes)
-  const widened = extendPostCommaTails(parenthetical.matches, sentence, context)
-  const verdict = partialVerdict(sentence, context, widened, parenthetical.ranges)
-  if (!verdict.whole || !verdict.dangling || !verdict.commaTrim)
-    return { removed: widened, verdict }
-  const extended = extendCommaClauses(widened, sentence, context)
-  if (!extended.some((match, at) => match.end !== widened[at]?.end))
-    return { removed: widened, verdict }
-  const retried = partialVerdict(sentence, context, extended, parenthetical.ranges)
-  return retried.whole ? { removed: widened, verdict } : { removed: extended, verdict: retried }
-}
 
 /**
  * A falling quote goes whole before mixed-sentence checks. Overlapped
