@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { isSentenceOpening } from '../../src/cut/cut-capitalise.js'
 import { DEFAULTS, fingerprintOf } from '../../src/cut/cut.js'
 import { modelRun, scorch } from '../scorer.js'
 
@@ -90,12 +91,35 @@ test('a cut sealing a quote strips its seam-joined trailing comma mid-reply, an 
 test('a cut at an inline-tagged sentence opening capitalises the survivor', async () => {
   const long = 'put it back right now and keep walking all the way to the corner store today'
   const opts = { customWords: ['no no no'] }
-  for (const tag of ['em', 'i']) {
+  const expected = `"Put it back right now and keep walking all the way to the corner store today. She waits there quietly.`
+  for (const tag of ['em', 'i', 'span', 'q', 'font', 'pink']) {
     assert.equal(
       (await scorch(`"<${tag}>No no no</${tag}>, ${long}. She waits there quietly.`, opts)).text,
-      `"Put it back right now and keep walking all the way to the corner store today. She waits there quietly.`,
+      expected,
     )
   }
+  for (const tag of ['p', 'div', 'blockquote']) {
+    assert.equal(
+      (await scorch(`"<${tag}>No no no</${tag}>, ${long}. She waits there quietly."`, opts)).text,
+      `${expected}"`,
+    )
+  }
+})
+
+test('a block, inline, or paired custom tag before the cut reads as a sentence opening', () => {
+  /** @type {Array<[string, boolean]>} */
+  const cases = [
+    ['<p>No', true],
+    ['<div class="wide">No', true],
+    ['She froze.<br>No', true],
+    ['"<span>No</span>', true],
+    ['"<pink>No</pink>', true],
+    ['She said <span>No</span>', false],
+    ['She said <pink>No</pink>', false],
+    ['<sola_hud>No', false],
+  ]
+  for (const [text, expected] of cases)
+    assert.equal(isSentenceOpening(text, text.lastIndexOf('No')), expected, text)
 })
 
 test('orphaned comma inside a closing tag at the reply end is dropped, a tagged attribution keeps it', async () => {

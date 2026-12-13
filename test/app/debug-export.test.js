@@ -572,29 +572,30 @@ test('remainder: a cut sealing a quote previews the sealed quote', () => {
 })
 
 test('remainder: a cut at an inline-tagged opening previews the capitalised survivor', () => {
-  const original =
-    '"<em>No no no</em>, put it back right now and keep walking today. She waits there.'
   const removed = 'No no no'
-  const doc = exportWith([
-    item(0, 0, {
-      original,
-      result: '',
-      spans: [sentenceSpan(original, removed)],
-      cuts: [
-        {
-          kind: 'scorch',
-          removed,
-          span: sentenceSpan(original, removed),
-          why: {
-            hits: [{ text: removed, source: 'word', pack: 'custom' }],
-            verdict: 'partial',
-            guards: [],
+  for (const tag of ['em', 'q', 'font', 'pink']) {
+    const original = `"<${tag}>No no no</${tag}>, put it back right now and keep walking today. She waits there.`
+    const doc = exportWith([
+      item(0, 0, {
+        original,
+        result: '',
+        spans: [sentenceSpan(original, removed)],
+        cuts: [
+          {
+            kind: 'scorch',
+            removed,
+            span: sentenceSpan(original, removed),
+            why: {
+              hits: [{ text: removed, source: 'word', pack: 'custom' }],
+              verdict: 'partial',
+              guards: [],
+            },
           },
-        },
-      ],
-    }),
-  ])
-  assert.ok(doc.includes('→ ""Put it back right now and keep walking today.'), doc)
+        ],
+      }),
+    ])
+    assert.ok(doc.includes('→ ""Put it back right now and keep walking today.'), `${tag}\n${doc}`)
+  }
 })
 
 test('remainder: a dash after the cut previews the capitalised survivor', () => {

@@ -73,9 +73,7 @@ function bindSettingInputs(panel, options, deps) {
     if (input.type === 'checkbox') input.checked = /** @type {boolean} */ (options[name])
     else
       input.value = percent
-        ? /** @type {string} */ (
-            /** @type {unknown} */ (/** @type {number} */ (options[name]) * 100)
-          )
+        ? String(Math.round(Number(options[name]) * 100))
         : /** @type {string} */ (options[name])
     show()
     input.addEventListener('input', () => {

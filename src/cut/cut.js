@@ -132,7 +132,7 @@ function configOf(settings) {
  * @param {Range[]} dropped
  * @returns {Cut[]}
  */
-function reportCuts(text, model, scorchCuts, dropped) {
+function reportCuts(text, model, scorchCuts, dropped, opaqueTags) {
   const modelReport = model.flatMap((cut) =>
     cut.kind === 'both'
       ? cut.ranges.map(([start, end], at) =>
@@ -140,7 +140,7 @@ function reportCuts(text, model, scorchCuts, dropped) {
         )
       : [cutOf(text, cut.kind, cut.ranges[0], cut.score)],
   )
-  const masked = blankRanges(text, parseMarkup(text).lane(LANES.scorch).tokenRanges)
+  const masked = blankRanges(text, parseMarkup(text, { opaqueTags }).lane(LANES.scorch).tokenRanges)
   const scorchReport = scorchCuts.flatMap((cut) => {
     const span = /** @type {Range} */ (mapSpans(text, dropped, [cut.span])[0])
     const pieces = subtractRanges([span], dropped)
@@ -172,7 +172,9 @@ async function applyCuts(text, model, settings, priors, udParse) {
     cut.kind === 'head' || cut.kind === 'both' ? [cut.ranges[0]] : [],
   )
   const removal = modelRanges.length > 0 ? removeRanges(text, modelRanges) : null
-  const intermediate = removal ? capitaliseHeads(text, heads, modelRanges, removal) : text
+  const intermediate = removal
+    ? capitaliseHeads(text, heads, modelRanges, removal, settings.opaqueTags)
+    : text
   const dropped = removal?.dropped ?? []
   const planned = await plan(
     intermediate,
@@ -192,12 +194,17 @@ async function applyCuts(text, model, settings, priors, udParse) {
     const scorchRemoval = removeRanges(intermediate, scorchRanges)
     scorchDropped = scorchRemoval.dropped
     const attributed = capitaliseAttributions(intermediate, scorchRanges, scorchRemoval)
-    cutText = capitaliseScorchHeads(intermediate, scorchRanges, {
-      text: attributed,
-      dropped: scorchRemoval.dropped,
-    })
+    cutText = capitaliseScorchHeads(
+      intermediate,
+      scorchRanges,
+      {
+        text: attributed,
+        dropped: scorchRemoval.dropped,
+      },
+      settings.opaqueTags,
+    )
   }
-  const cuts = reportCuts(text, model, scorchCuts, dropped)
+  const cuts = reportCuts(text, model, scorchCuts, dropped, settings.opaqueTags)
   if (cuts.length === 0) return { text, cuts: [], spans: [], failed: false }
   const cutPoints = [
     ...dropped.map(([from]) => shiftedIndex(scorchDropped, shiftedIndex(dropped, from))),

@@ -127,7 +127,9 @@ async function gateKeysOfPrior(priorText, settings, repeatMatchers, lookup, at, 
     scorchOpaque: settings.scorchOpaque,
   }).lane(LANES.scorch)
   const { masked, labels } = lane
+  const needsWord = [...needed].some((key) => key.includes('|word:'))
   const active = repeatMatchers.filter((matcher) => {
+    if (matcher.source === 'word' && !needsWord) return false
     if (matcher.source !== 'regex' || !matcher.entry) return true
     const info = lookup.regexByEntry.get(matcher.entry)
     return info !== undefined && needed.has(`${info.pack}|${patternKey(matcher.entry)}`)

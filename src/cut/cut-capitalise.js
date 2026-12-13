@@ -6,6 +6,7 @@
 /** @typedef {import('../core/types.js').Range} Range */
 /** @typedef {import('../core/types.js').Removal} Removal */
 
+import { BLOCK_TAGS } from '../core/markup-scan.js'
 import { lowercaseAfter, trailingQuote } from './cut-text.js'
 
 /**
@@ -171,11 +172,12 @@ function capitaliseAttributions(text, ranges, removal) {
  * @param {Range[]} heads
  * @param {Range[]} ranges
  * @param {Removal} removal
+ * @param {ReadonlyArray<string> | ReadonlySet<string>} [opaqueTags]
  * @returns {string}
  */
-function capitaliseHeads(text, heads, ranges, removal) {
+function capitaliseHeads(text, heads, ranges, removal, opaqueTags) {
   return capitalise(heads, removal, (start, end) =>
-    isSentenceOpening(text, start)
+    isSentenceOpening(text, start, opaqueTags)
       ? skipIdentifier(
           text,
           lowercaseAfter(text, end, { newline: true, punctuation: true, ranges }),
@@ -187,25 +189,78 @@ function capitaliseHeads(text, heads, ranges, removal) {
 const INLINE_FORMATTING_TAGS = new Set([
   'a',
   'b',
+  'big',
+  'center',
+  'cite',
   'em',
+  'font',
   'i',
   'mark',
+  'q',
   's',
   'small',
+  'span',
+  'strike',
   'strong',
   'sub',
   'sup',
+  'tt',
   'u',
 ])
 const INLINE_TAG_NAME = /^<\/?([a-z][\w-]*)/iu
 
 /**
- * Only start, whitespace, emphasis, opening quote, or inline formatting tags may precede it, ending at a terminator, line break, or start. Other tags never qualify, so HUD content after `<sola_hud>` keeps its casing.
+ * A paired unknown tag wraps inline content like a colour or font tag, so the sentence can continue through it. An unpaired unknown tag stays opaque, so HUD content keeps its casing.
  * @param {string} text
- * @param {number} start
+ * @param {string} name
+ * @param {number} from
  * @returns {boolean}
  */
-function isSentenceOpening(text, start) {
+function hasMatchingClose(text, name, from) {
+  return new RegExp(`</${name}\\s*>`, 'iu').test(text.slice(from))
+}
+
+/**
+ * @param {string} name
+ * @param {ReadonlyArray<string> | ReadonlySet<string>} [opaqueTags]
+ * @returns {boolean}
+ */
+function isOpaqueName(name, opaqueTags) {
+  if (!opaqueTags) return false
+  for (const tag of opaqueTags) if (tag.toLowerCase() === name) return true
+  return false
+}
+
+/**
+ * Whether a tag before the cut continues the run, starts a line, or stops the walk.
+ * @param {string} text
+ * @param {number} open
+ * @param {number} close
+ * @param {ReadonlyArray<string> | ReadonlySet<string>} [opaqueTags]
+ * @returns {'skip' | 'opening' | 'stop'}
+ */
+function tagStep(text, open, close, opaqueTags) {
+  const name = INLINE_TAG_NAME.exec(text.slice(open, close + 1))?.[1]?.toLowerCase()
+  if (!name) return 'stop'
+  if (isOpaqueName(name, opaqueTags)) return 'stop'
+  if (BLOCK_TAGS.has(name)) return 'opening'
+  if (
+    INLINE_FORMATTING_TAGS.has(name) ||
+    text[open + 1] === '/' ||
+    hasMatchingClose(text, name, close + 1)
+  )
+    return 'skip'
+  return 'stop'
+}
+
+/**
+ * Only start, whitespace, emphasis, opening quote, block tags, or inline formatting and paired custom tags may precede it, ending at a terminator, line break, or start. An unpaired unknown tag never qualifies, so HUD content keeps its casing.
+ * @param {string} text
+ * @param {number} start
+ * @param {ReadonlyArray<string> | ReadonlySet<string>} [opaqueTags]
+ * @returns {boolean}
+ */
+function isSentenceOpening(text, start, opaqueTags) {
   let i = start - 1
   while (i >= 0) {
     const char = text[i]
@@ -223,9 +278,9 @@ function isSentenceOpening(text, start) {
     }
     if (char === '>') {
       const open = text.lastIndexOf('<', i)
-      const name =
-        open >= 0 ? INLINE_TAG_NAME.exec(text.slice(open, i + 1))?.[1]?.toLowerCase() : undefined
-      if (!name || !INLINE_FORMATTING_TAGS.has(name)) break
+      const step = open >= 0 ? tagStep(text, open, i, opaqueTags) : 'stop'
+      if (step === 'opening') return true
+      if (step !== 'skip') break
       i = open - 1
       continue
     }
@@ -249,11 +304,12 @@ function isSentenceOpening(text, start) {
  * @param {string} text
  * @param {Range[]} ranges
  * @param {Removal} removal
+ * @param {ReadonlyArray<string> | ReadonlySet<string>} [opaqueTags]
  * @returns {string}
  */
-function capitaliseScorchHeads(text, ranges, removal) {
+function capitaliseScorchHeads(text, ranges, removal, opaqueTags) {
   return capitalise(ranges, removal, (start, end) =>
-    isSentenceOpening(text, start)
+    isSentenceOpening(text, start, opaqueTags)
       ? skipIdentifier(
           text,
           lowercaseAfter(text, end, {
@@ -288,7 +344,6 @@ function capitaliseSliceOpening(text, { attribution = false } = {}) {
 }
 
 export {
-  INLINE_FORMATTING_TAGS,
   capitaliseAttributions,
   capitaliseHeads,
   capitaliseScorchHeads,

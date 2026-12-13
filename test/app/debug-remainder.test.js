@@ -27,6 +27,7 @@ test('remainder: a sentence ending before a closing quote keeps the quote', () =
     [cut],
     [span],
     true,
+    /** @type {import('../../src/core/types.js').Range[]} */ ([[0, quoteAt + 1]]),
   )
   assert.equal(text, 'Fingerprint, passcode, the works."')
 })

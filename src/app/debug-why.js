@@ -246,6 +246,7 @@ function whyLinesOf(reply, dictionary, fallback) {
       reply.numbered,
       reply.spans,
       cut.kind === 'scorch',
+      reply.quotes,
     )
     if (remainder === null) continue
     if (!alwaysRemainder && !WORD_CHAR.test(remainder)) continue

@@ -4,7 +4,6 @@
 // Slice local edge emphasis and opening capitalisation stay here. Shared cleanup primitives do the seam work.
 
 import {
-  INLINE_FORMATTING_TAGS,
   capitaliseSliceOpening,
   isSentenceOpening,
   quoteOpensSentence,
@@ -15,14 +14,12 @@ import { ANY_WHITESPACE } from '../cut/cut-tidy.js'
 import { BR_SENTINEL, overlapsSentence, sliceWalk } from './debug-stream.js'
 
 /** @typedef {import('../core/types.js').Range} Range */
+/** @typedef {import('../core/types.js').ReadonlyRange} ReadonlyRange */
 /** @typedef {import('../core/types.js').Sentence} Sentence */
 /** @typedef {import('./debug-export-types.js').TagPiece} TagPiece */
 /** @typedef {import('./debug-export-types.js').NumberedCut} NumberedCut */
 
-const INLINE_TAG_STRIP = new RegExp(
-  `<\\/?(?:${[...INLINE_FORMATTING_TAGS].join('|')})(?:\\s[^>]*)?>`,
-  'giu',
-)
+const TAG_STRIP = /<\/?[A-Za-z][\w:-]*(?:\s[^>]*)?>/gu
 const SPACE_OR_TAB = /[ \t]/u
 const OPENING_RUN = /^[ \t*_"“«]*$/u
 const EMPHASIS_BOUNDARY_BEFORE = /[.!?…[,;:]/u
@@ -82,20 +79,32 @@ function stripUnpairedMarker(text, marker) {
 }
 
 /**
+ * Whether a straight quote at `at` closes a pair in the masked lane, so an attribute quote in markup cannot invert parity.
+ * @param {string} original
+ * @param {ReadonlyArray<ReadonlyRange>} quotes
+ * @param {number} at
+ * @returns {boolean}
+ */
+function straightCloser(original, quotes, at) {
+  return quotes.some(([start, end]) => end === at + 1 && original[start] === '"')
+}
+
+/**
  * Closing quote just past a cut that crosses this sentence's end.
  * @param {string} original
  * @param {number} end
  * @param {ReadonlyArray<Range>} omit
+ * @param {ReadonlyArray<ReadonlyRange>} quotes
  * @returns {number}
  */
-function crossedQuoteAt(original, end, omit) {
+function crossedQuoteAt(original, end, omit, quotes) {
   let at = -1
   for (const [start, rangeEnd] of omit) {
     if (start >= end || rangeEnd <= end) continue
     at = Math.max(at, rangeEnd)
   }
   if (at < 0 || !CLOSING_QUOTE_CHARS.has(original[at] ?? '')) return -1
-  if (original[at] === '"' && !parityClosingQuotes(original).has(at)) return -1
+  if (original[at] === '"' && !straightCloser(original, quotes, at)) return -1
   return at
 }
 
@@ -110,16 +119,19 @@ function sealQuote(text, quote) {
 }
 
 /**
- * Whether a closing quote at `at` seals a sentence terminal just before it.
+ * Whether a closing quote at `at` seals a sentence terminal just before it. Emphasis may sit between the terminal and the quote.
  * @param {string} original
  * @param {number} at
+ * @param {ReadonlyArray<ReadonlyRange>} quotes
  * @returns {boolean}
  */
-function sealsTerminal(original, at) {
+function sealsTerminal(original, at, quotes) {
   const quote = original[at] ?? ''
   if (!CLOSING_QUOTE_CHARS.has(quote)) return false
-  if (!TERMINAL_BEFORE_QUOTE.test(original[at - 1] ?? '')) return false
-  return quote !== '"' || parityClosingQuotes(original).has(at)
+  let before = at - 1
+  while (before >= 0 && (original[before] === '*' || original[before] === '_')) before--
+  if (!TERMINAL_BEFORE_QUOTE.test(original[before] ?? '')) return false
+  return quote !== '"' || straightCloser(original, quotes, at)
 }
 
 /**
@@ -129,18 +141,19 @@ function sealsTerminal(original, at) {
  * @param {string} text
  * @param {number} sentenceStart
  * @param {Range[]} omit
+ * @param {ReadonlySet<string>} opaqueNames
  * @returns {string}
  */
-function capitaliseRemainder(original, text, sentenceStart, omit) {
+function capitaliseRemainder(original, text, sentenceStart, omit, opaqueNames) {
   const head = omit.find(([start, end]) => {
     if (start <= sentenceStart && sentenceStart < end) return true
     return (
       start > sentenceStart &&
-      isSentenceOpening(original, start) &&
-      OPENING_RUN.test(original.slice(sentenceStart, start).replace(INLINE_TAG_STRIP, ''))
+      isSentenceOpening(original, start, opaqueNames) &&
+      OPENING_RUN.test(original.slice(sentenceStart, start).replace(TAG_STRIP, ''))
     )
   })
-  if (!head || !isSentenceOpening(original, head[0])) return text
+  if (!head || !isSentenceOpening(original, head[0], opaqueNames)) return text
   return capitaliseSliceOpening(text)
 }
 
@@ -155,14 +168,25 @@ function capitaliseRemainder(original, text, sentenceStart, omit) {
  * @param {NumberedCut[]} numbered
  * @param {Range[]} spans
  * @param {boolean} [attribution]
+ * @param {ReadonlyArray<ReadonlyRange>} [quotes]
  * @returns {string | null}
  */
-function remainderOf(original, found, pieces, span, numbered, spans, attribution = false) {
+function remainderOf(
+  original,
+  found,
+  pieces,
+  span,
+  numbered,
+  spans,
+  attribution = false,
+  quotes = [],
+) {
   const sentence = found.find((candidate) => overlapsSentence(candidate, span))
   if (!sentence) return null
   const tagRanges = pieces.map((piece) => /** @type {Range} */ ([piece.start, piece.end]))
-  const first = sentenceSurvivor(original, sentence, pieces, tagRanges, numbered, spans)
-  const cleaned = capitaliseRemainder(original, first.text, sentence.start, first.omit)
+  const opaqueNames = new Set(pieces.filter((piece) => piece.opaque).map((piece) => piece.name))
+  const first = sentenceSurvivor(original, sentence, pieces, tagRanges, numbered, spans, quotes)
+  const cleaned = capitaliseRemainder(original, first.text, sentence.start, first.omit, opaqueNames)
   if (cleaned.trim() !== '') return cleaned
   if (!attribution) return cleaned
   const next = found[found.indexOf(sentence) + 1]
@@ -182,7 +206,7 @@ function remainderOf(original, found, pieces, span, numbered, spans, attribution
   }
   if (lowercaseAfter(original, quoteEnd, { spaced: true }) < 0) return cleaned
   return capitaliseSliceOpening(
-    sentenceSurvivor(original, next, pieces, tagRanges, numbered, spans).text,
+    sentenceSurvivor(original, next, pieces, tagRanges, numbered, spans, quotes).text,
     { attribution: true },
   )
 }
@@ -198,10 +222,10 @@ function remainderOf(original, found, pieces, span, numbered, spans, attribution
  * @param {Range[]} spans
  * @returns {{ text: string, omit: Range[] }}
  */
-function sentenceSurvivor(original, cand, pieces, tagRanges, numbered, spans) {
+function sentenceSurvivor(original, cand, pieces, tagRanges, numbered, spans, quotes) {
   let { end } = cand
   while (end < original.length && (original[end] === '*' || original[end] === '_')) end++
-  if (sealsTerminal(original, end)) end++
+  if (sealsTerminal(original, end, quotes)) end++
   /**
    * @param {Range} range
    * @returns {boolean}
@@ -228,7 +252,7 @@ function sentenceSurvivor(original, cand, pieces, tagRanges, numbered, spans) {
     omit,
     tagRanges,
   )
-  const quoteAt = crossedQuoteAt(original, end, omit)
+  const quoteAt = crossedQuoteAt(original, end, omit, quotes)
   const text = cleaned === '' || quoteAt < 0 ? cleaned : sealQuote(cleaned, original[quoteAt])
   return { text, omit }
 }
