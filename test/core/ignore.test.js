@@ -10,14 +10,16 @@ import {
   lemmaKey,
   mergeIgnore,
   normalizeWordKey,
+  patternIgnoreOverlaps,
   patternKey,
   stampEntry,
   tropeKey,
-  wordIgnoreMatchesText,
+  wordIgnoreOverlaps,
   wordKey,
 } from '../../src/core/ignore-store.js'
 import { assertSpanInvariant, scorch } from '../scorer.js'
 import { BODY_FIRST_PATTERNS } from '../../src/lists/list-body.js'
+import { matchIgnored } from '../../src/cut/cut-scorch-matchers.js'
 
 test('mergeIgnore keeps the newer stamp per key and gone wins a tie', () => {
   const a = { 'word:file': { gone: false, ts: 1 }, 'word:smell': { gone: true, ts: 5 } }
@@ -540,11 +542,166 @@ test('hit candidates cover irregular singular/plural pairs in both directions', 
     assert.ok(hitCandidateKeys(teethHit).includes(key), key)
 })
 
-test('word ignore phrases match contiguous tokens in text', () => {
-  assert.equal(wordIgnoreMatchesText(['word:At a food court.'], 'He waits. At a food court.'), true)
-  assert.equal(wordIgnoreMatchesText(['word:At a food court.'], 'He waits in court.'), false)
-  assert.equal(wordIgnoreMatchesText(['word:court'], 'He waits in court.'), false)
-  assert.equal(wordIgnoreMatchesText(['pattern:/court/'], 'He waits in court.'), false)
+/**
+ * @param {string} text
+ * @param {string} needle
+ * @param {import('../../src/core/types.js').MatchSource} [source]
+ * @returns {import('../../src/core/types.js').Match}
+ */
+const matchAt = (text, needle, source = 'word') => {
+  const start = text.indexOf(needle)
+  if (start < 0) throw new Error(`expected ${needle} in ${text}`)
+  return { start, end: start + needle.length, source, entry: wordKey(needle) }
+}
+
+const ignoreContext = (text) => ({ text, sentences: [{ start: 0, end: text.length }] })
+
+test('phrase and pattern ignores suppress only overlapping matches in one sentence', () => {
+  const text = 'At the food court, she logged it for the record.'
+  const context = ignoreContext(text)
+  const logged = matchAt(text, 'logged')
+  const court = matchAt(text, 'court')
+  const record = matchAt(text, 'record')
+  for (const ignored of [new Set(['word:food court']), new Set(['pattern:/food court/iu'])]) {
+    assert.equal(matchIgnored(logged, 'logged', ignored, new Set(), context), false)
+    assert.equal(matchIgnored(record, 'record', ignored, new Set(), context), false)
+    assert.equal(matchIgnored(court, 'court', ignored, new Set(), context), true)
+  }
+  const apart = new Set(['word:the court'])
+  assert.equal(matchIgnored(logged, 'logged', apart, new Set(), context), false)
+  assert.equal(
+    matchIgnored(matchAt(text, 'the food court'), 'the food court', apart, new Set(), context),
+    false,
+  )
+})
+
+test('phrase and pattern ignores overlap matches that cross sentence boundaries', () => {
+  const text = 'Nods there. She met his eyes across the room. Then the room falls quiet.'
+  const context = ignoreContext(text)
+  const met = matchAt(text, 'met his eyes')
+  const falls = matchAt(text, 'falls')
+  const phrase = new Set(['word:nods there she met his eyes'])
+  assert.equal(matchIgnored(met, 'met his eyes', phrase, new Set(), context), true)
+  assert.equal(matchIgnored(falls, 'falls', phrase, new Set(), context), false)
+  const heading = new Set(['pattern:/nods there\\.\\s+She met his eyes/iu'])
+  assert.equal(matchIgnored(met, 'met his eyes', heading, new Set(), context), true)
+  assert.equal(matchIgnored(falls, 'falls', heading, new Set(), context), false)
+  const joining = new Set(['pattern:/across the room\\.\\s+Then the room falls/iu'])
+  assert.equal(matchIgnored(met, 'met his eyes', joining, new Set(), context), false)
+  assert.equal(matchIgnored(falls, 'falls', joining, new Set(), context), true)
+})
+
+test('a phrase or pattern ignore overlapping a word hit suppresses only that hit', async () => {
+  const original = 'like a legal gray area, ledger waits there today now.'
+  const settings = { customWords: ['legal', 'ledger'] }
+  const plain = await scorch(original, settings)
+  assert.deepEqual(
+    plain.cuts.flatMap((cut) => cut.why?.hits ?? []).map((hit) => hit.entry),
+    ['word:legal', 'word:ledger'],
+  )
+  for (const ignoredKeys of [['word:legal gray area'], ['pattern:/legal gray area/']]) {
+    const kept = await scorch(original, { ...settings, ignoredKeys })
+    assert.deepEqual(
+      kept.cuts.flatMap((cut) => cut.why?.hits ?? []).map((hit) => hit.entry),
+      ['word:ledger'],
+    )
+  }
+  for (const ignoredKeys of [['word:gray area'], ['pattern:/gray area/']]) {
+    const kept = await scorch(original, { ...settings, ignoredKeys })
+    assert.deepEqual(
+      kept.cuts.flatMap((cut) => cut.why?.hits ?? []).map((hit) => hit.entry),
+      ['word:legal', 'word:ledger'],
+    )
+  }
+})
+
+test('a pattern ignore spanning a sentence boundary suppresses its overlapping hit', async () => {
+  const original = 'Her chest rises. Then falls before dawn today now.'
+  const settings = { customWords: ['/rises/'] }
+  const plain = await scorch(original, settings)
+  assert.deepEqual(
+    plain.cuts.flatMap((cut) => cut.why?.hits ?? []).map((hit) => hit.entry),
+    ['pattern:/rises/'],
+  )
+  for (const ignoredKeys of [
+    ['pattern:/rises\\.\\s+Then falls/iu'],
+    ['word:chest rises then falls'],
+  ]) {
+    const kept = await scorch(original, { ...settings, ignoredKeys })
+    assert.equal(kept.text, original)
+    assert.deepEqual(kept.cuts, [])
+  }
+})
+
+test('a cross-sentence pattern ignore suppresses a repeat-gated hit', async () => {
+  const text = 'He nods there. She met his eyes across the room. She sits down.'
+  const prior = ['He held a steady gaze. She met his eyes across the room once before.']
+  const repeat = {
+    ...DEFAULTS,
+    useDefaultWords: true,
+    customWords: '',
+    opaqueTags: [],
+    packClerical: false,
+    packLegal: false,
+    packCounting: false,
+    packQuips: false,
+    packMelodrama: false,
+    packBody: true,
+    packErotica: false,
+  }
+  const plain = await scorch(text, repeat, prior)
+  assert.equal(plain.text, 'He nods there. She sits down.')
+  assert.ok(plain.cuts.flatMap((cut) => cut.why?.hits ?? []).some((hit) => hit.repeatFrom === 0))
+  const ignored = await scorch(
+    text,
+    { ...repeat, ignoredKeys: ['pattern:/nods there\\.\\s+She met his eyes/iu'] },
+    prior,
+  )
+  assert.equal(ignored.text, text)
+  assert.deepEqual(ignored.cuts, [])
+})
+
+test('hitsIntersect locates phrase and pattern ignores overlapping recorded hits in the original', () => {
+  const original = 'At the food court, she logged it for the record.'
+  const logged = { text: 'logged', source: 'word', entry: 'word:logged' }
+  const court = { text: 'court', source: 'word', entry: 'word:court' }
+  assert.equal(hitsIntersect([court], ['word:food court']), false)
+  for (const changed of [['word:food court'], ['pattern:/food court/iu']]) {
+    assert.equal(hitsIntersect([court], changed, original), true)
+    assert.equal(hitsIntersect([logged], changed, original), false)
+    assert.equal(hitsIntersect([court], changed), false)
+  }
+  assert.equal(hitsIntersect([court], ['word:she logged'], original), false)
+  assert.equal(hitsIntersect([court], ['pattern:/for the record/'], original), false)
+})
+
+test('hitsIntersect finds every hit occurrence and cross-sentence pattern overlap', () => {
+  const repeated = 'She laughs breathless at the ceiling. Later breathless again.'
+  const hit = { text: 'breathless', source: 'word', entry: 'word:breathless' }
+  assert.equal(hitsIntersect([hit], ['word:laughs breathless'], repeated), true)
+  assert.equal(hitsIntersect([hit], ['word:breathless again'], repeated), true)
+  assert.equal(hitsIntersect([hit], ['word:at the ceiling'], repeated), false)
+  const crossing = 'Her chest rises. Then falls before dawn.'
+  const rises = { text: 'rises', source: 'regex', entry: 'pattern:/rises/' }
+  assert.equal(hitsIntersect([rises], ['pattern:/rises\\.\\s+Then falls/iu'], crossing), true)
+  const lip = { text: 'lip', source: 'word', entry: 'word:lip' }
+  const biting = 'She bites her lip today.'
+  for (const changed of [
+    ['word:her lip'],
+    ['pattern:/her lip/'],
+    ['pattern:/bites her lip today/'],
+  ])
+    assert.equal(hitsIntersect([lip], changed, biting), true)
+})
+
+test('word ignore phrases overlap only their contiguous token range', () => {
+  const text = 'He waits. At a food court.'
+  const court = text.indexOf('court')
+  assert.equal(wordIgnoreOverlaps(['word:At a food court.'], text, court, court + 5), true)
+  assert.equal(wordIgnoreOverlaps(['word:At a food court.'], text, 0, 8), false)
+  assert.equal(wordIgnoreOverlaps(['word:court'], text, court, court + 5), false)
+  assert.equal(patternIgnoreOverlaps(['pattern:/court/'], text, court, court + 5), true)
+  assert.equal(patternIgnoreOverlaps(['pattern:/court/'], text, 0, 8), false)
 })
 
 test('hit candidates never strip ss/us singular words to a shorter stem', () => {

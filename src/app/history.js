@@ -197,7 +197,7 @@ function recordsOf(chat) {
 
 /**
  * One recut target at `index`, or null when the message is ineligible, unrecorded, or hand edited since recording.
- * Outside a restored pass its recorded hits must also intersect `changed`.
+ * Outside a restored pass its recorded hits must also intersect `changed`, including phrases and patterns that only partly cover a hit in the recorded original.
  * @param {ChatMessage[]} chat
  * @param {number} index
  * @param {ReadonlySet<string>} changed
@@ -210,7 +210,9 @@ function recutTargetAt(chat, index, changed, restored) {
   const record = recordOf(message)
   if (!record || message.mes !== record.result) return null
   const hits = record.cuts.flatMap((cut) => cut.why?.hits ?? [])
-  return restored || hitsIntersect(hits, changed) ? { index, message, record } : null
+  return restored || hitsIntersect(hits, changed, record.original)
+    ? { index, message, record }
+    : null
 }
 
 /**

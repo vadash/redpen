@@ -235,7 +235,7 @@ async function drainRecutQueue() {
 }
 
 /**
- * Re-run recent recorded messages from each recorded original under current settings. Automatic re-cuts honor the master toggle, unlike the explicit whole chat commands, because `enabled` gates automatic work. A key addition scans the whole chat because only records whose hits mention it target; a removal bounds work to the newest ten records.
+ * Re-run recorded messages from each original under current settings. Automatic re-cuts honor the master toggle because `enabled` gates automatic work. Additions and removals scan the whole chat: a hit identifies an addition's target, but a removal's spared hit is absent, so a bound would leave older cuts stale.
  * @param {string[]} changedKeys
  * @param {number} epoch
  * @param {boolean} [restored]
@@ -246,13 +246,7 @@ async function recutKeys(changedKeys, epoch, restored = false, pinned = []) {
   const options = host?.settings()
   if (!current || !options) return
   if (!options.enabled) return
-  const targets = recutTargets(
-    current.chat,
-    changedKeys,
-    restored,
-    restored ? 10 : current.chat.length,
-    pinned,
-  )
+  const targets = recutTargets(current.chat, changedKeys, restored, current.chat.length, pinned)
   if (targets.length === 0) return
   const score = await host?.loadedScorer()
   if (score === undefined) return

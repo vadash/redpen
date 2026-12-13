@@ -382,45 +382,120 @@ function hitCandidateKeys(hit) {
 }
 
 /**
- * Whether a multi-word `word:` key names a contiguous phrase in text.
- * A single-word key already reaches its hit through hitCandidateKeys;
- * a phrase key names words around the hit, so only the containing
- * sentence can tell whether the user meant this occurrence.
- * @param {Iterable<string>} keys
+ * Character intervals of the normalized word tokens in text.
  * @param {string} text
+ * @returns {{ text: string, start: number, end: number }[]}
+ */
+function tokenSpans(text) {
+  WORD_TOKENS.lastIndex = 0
+  return [...text.matchAll(WORD_TOKENS)].map((match) => {
+    const start = match.index
+    return { text: normalizeWordKey(match[0]), start, end: start + match[0].length }
+  })
+}
+
+/**
+ * Whether one token phrase occurs in spans at an interval overlapping
+ * `[start, end)`.
+ * @param {{ text: string, start: number, end: number }[]} spans
+ * @param {string[]} phrase
+ * @param {number} start
+ * @param {number} end
  * @returns {boolean}
  */
-function wordIgnoreMatchesText(keys, text) {
-  /** @type {string[] | undefined} */
-  let found
+function phraseOverlaps(spans, phrase, start, end) {
+  for (let at = 0; at + phrase.length <= spans.length; at++) {
+    let matched = 0
+    while (matched < phrase.length && spans[at + matched].text === phrase[matched]) matched++
+    if (matched < phrase.length) continue
+    const from = spans[at].start
+    const to = spans[at + phrase.length - 1].end
+    if (from < end && start < to) return true
+  }
+  return false
+}
+
+/**
+ * Whether a multi-word `word:` key names a contiguous token phrase whose
+ * character interval overlaps `[start, end)`. A single-word key already
+ * reaches its hit through hitCandidateKeys; a phrase key names words
+ * around the hit, and only its own occurrence may spare that hit.
+ * @param {Iterable<string>} keys
+ * @param {string} text
+ * @param {number} start
+ * @param {number} end
+ * @returns {boolean}
+ */
+function wordIgnoreOverlaps(keys, text, start, end) {
+  if (end <= start) return false
+  /** @type {{ text: string, start: number, end: number }[] | undefined} */
+  let spans
   for (const key of keys) {
     if (!key.startsWith('word:')) continue
     const phrase = tokenizeWords(key.slice('word:'.length))
     if (phrase.length < 2) continue
-    found ??= tokenizeWords(text)
-    for (let start = 0; start + phrase.length <= found.length; start++) {
-      let at = 0
-      while (at < phrase.length && found[start + at] === phrase[at]) at++
-      if (at === phrase.length) return true
+    spans ??= tokenSpans(text)
+    if (phraseOverlaps(spans, phrase, start, end)) return true
+  }
+  return false
+}
+
+/**
+ * Whether a `pattern:` key matches text at an interval overlapping
+ * `[start, end)`, so a match crossing a sentence boundary still counts.
+ * Authored patterns stay entry-scoped through `skip`.
+ * @param {Iterable<string>} keys
+ * @param {string} text
+ * @param {number} start
+ * @param {number} end
+ * @param {ReadonlySet<string>} [skip]
+ * @returns {boolean}
+ */
+function patternIgnoreOverlaps(keys, text, start, end, skip) {
+  if (end <= start) return false
+  for (const key of keys) {
+    if (skip?.has(key)) continue
+    const pattern = patternIgnoreOf(key)
+    if (!pattern) continue
+    const flags = pattern.flags.includes('g') ? pattern.flags : `${pattern.flags}g`
+    for (const match of text.matchAll(new RegExp(pattern.source, flags))) {
+      const from = match.index
+      const to = from + match[0].length
+      if (from < end && start < to) return true
     }
   }
   return false
 }
 
 /**
- * Whether any hit used an entry behind `changedKeys`.
+ * Whether any hit used an entry behind `changedKeys`, or a changed phrase
+ * or pattern overlaps a recorded hit occurrence in `original`. The original
+ * locates hits whose text only partly covers a surrounding phrase or regex.
  * @param {WhyHit[]} hits
  * @param {Iterable<string>} changedKeys
+ * @param {string} [original]
  * @returns {boolean}
  */
-function hitsIntersect(hits, changedKeys) {
+function hitsIntersect(hits, changedKeys, original) {
   const changed = new Set(changedKeys)
   if (changed.size === 0) return false
-  return hits.some(
-    (hit) =>
+  return hits.some((hit) => {
+    if (
       hitCandidateKeys(hit).some((key) => changed.has(key)) ||
-      patternIgnoresSurface(changed, hit.text),
-  )
+      patternIgnoresSurface(changed, hit.text)
+    )
+      return true
+    if (!original || !hit.text) return false
+    for (let at = original.indexOf(hit.text); at >= 0; at = original.indexOf(hit.text, at + 1)) {
+      const end = at + hit.text.length
+      if (
+        wordIgnoreOverlaps(changed, original, at, end) ||
+        patternIgnoreOverlaps(changed, original, at, end)
+      )
+        return true
+    }
+    return false
+  })
 }
 
 /**
@@ -465,9 +540,10 @@ export {
   mergeIgnore,
   normalizeWordKey,
   patternIgnoresSurface,
+  patternIgnoreOverlaps,
   patternKey,
   stampEntry,
   tropeKey,
-  wordIgnoreMatchesText,
+  wordIgnoreOverlaps,
   wordKey,
 }

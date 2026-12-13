@@ -14,8 +14,9 @@ import {
   normalizeWordKey,
   patternKey,
   patternIgnoresSurface,
+  patternIgnoreOverlaps,
   tropeKey,
-  wordIgnoreMatchesText,
+  wordIgnoreOverlaps,
   wordKey,
 } from '../core/ignore-store.js'
 import { escapeLiteral, regexOf } from '../lists/lists.js'
@@ -221,10 +222,11 @@ function structuralEntry(span, surface) {
 }
 
 /**
- * Drop when ignored holds a candidate key from hitCandidateKeys,
- * so a typed word or phrase stops any source. A multi-word word key
- * or a pattern key names words around the hit, so its containing
- * sentence decides it. Authored patterns stay entry-scoped.
+ * Drop when ignored holds a candidate key from hitCandidateKeys, so a
+ * typed word or phrase stops any source. A multi-word word key or a
+ * pattern key names words around the hit, so only its own occurrence
+ * overlapping the match span decides it; a pattern may cross sentence
+ * boundaries. Authored patterns stay entry-scoped.
  * @param {Match} match
  * @param {string} surface
  * @param {ReadonlySet<string>} ignored
@@ -243,19 +245,12 @@ function matchIgnored(match, surface, ignored, authoredPatterns, context) {
     }).some((key) => ignored.has(key))
   )
     return true
-  if (context) {
-    const sentence = context.sentences.find(
-      (range) => match.start >= range.start && match.start < range.end,
-    )
-    if (sentence) {
-      const text = context.text.slice(sentence.start, sentence.end)
-      if (
-        wordIgnoreMatchesText(ignored, text) ||
-        patternIgnoresSurface(ignored, text, authoredPatterns)
-      )
-        return true
-    }
-  }
+  if (
+    context &&
+    (wordIgnoreOverlaps(ignored, context.text, match.start, match.end) ||
+      patternIgnoreOverlaps(ignored, context.text, match.start, match.end, authoredPatterns))
+  )
+    return true
   return patternIgnoresSurface(ignored, surface, authoredPatterns)
 }
 
