@@ -114,7 +114,7 @@ whether <person> like it or not	We are partners now, whether you like it or not.
 whether <person> was ready or not	Midnight arrived, whether he was ready or not.	whether he was ready or not
 
 ## plain
-like a moth to a flame	She was drawn to him like a moth to a flame.
+moth to a flame	She was drawn to him like a moth to a flame.
 moths to a flame	They circled like moths to a flame.
 lamb to the slaughter	He went like a lamb to the slaughter.
 deer in the headlights	She froze like a deer in the headlights.

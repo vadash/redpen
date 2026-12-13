@@ -7,6 +7,8 @@
 // and make lead subjects optional.
 const SUBJ = '(?:he|she|they|i|you)'
 const POSS = '(?:his|her|their|my|your)'
+const KNUCKLES_WHITE_VERB =
+  '(?:turn|turns|turned|turning|go|goes|went|going|grow|grows|grew|growing|bleach|bleaches|bleached|bleaching|blanch|blanches|blanched|blanching)'
 
 /** @type {string[]} */
 export const BODY_PATTERNS = [
@@ -131,9 +133,9 @@ export const BODY_FIRST_PATTERNS = [
   String.raw`/(?:,\s*(?:and\s+)?|\b(?:and\s+)?)(?:${SUBJ} )?(?:bite|bites|bit|bitten|biting|chew|chews|chewed|chewing|worry|worries|worried|worrying|gnaw|gnaws|gnawed|gnawing|nip|nips|nipped|nipping)\s+(?:down\s+)?(?:(?:at|on)\s+)?${POSS}\s+(?:own\s+)?(?:bottom\s+|lower\s+|upper\s+)?(?:lip|lips)\b/iu`,
   String.raw`/(?:,\s*(?:and\s+)?|\b(?:and\s+)?)(?:${SUBJ} )?(?:pinch|pinches|pinched|pinching)\s+the bridge of ${POSS} nose\b/iu`,
   String.raw`/(?:,\s*(?:and\s+)?|\b(?:and\s+)?)(?:${SUBJ} )?(?:swallow|swallows|swallowed|swallowing|gulp|gulps|gulped|gulping)\s+past the lump in ${POSS} throat\b/iu`,
-  String.raw`/,\s*(?:and\s+)?(?:${POSS}\s+)?knuckles\s+(?:that\s+)?(?:(?:had|has|have|is|are|was|were|be|been)\s+)?(?:turn|turns|turned|turning|go|goes|went|going|grow|grows|grew|growing|bleach|bleaches|bleached|bleaching|blanch|blanches|blanched|blanching)\s+(?:(?:dead|ghostly|chalk|stark)\s+)?(?:white|pale|bone-white|chalk-white|bone\s*-\s*(?:white|pale)|bone\s+(?:white|pale))(?:\s+(?:on|in|at|around|against|into|onto)\s+[\w'-]+(?:\s+[\w'-]+){0,2})?\b/iu`,
+  String.raw`/,\s*(?:and\s+)?(?:${POSS}\s+)?knuckles\s+(?:that\s+)?(?:(?:had|has|have|is|are|was|were|be|been)\s+)?${KNUCKLES_WHITE_VERB}\s+(?:(?:dead|ghostly|chalk|stark)\s+)?(?:white|pale|bone-white|chalk-white|bone\s*-\s*(?:white|pale)|bone\s+(?:white|pale))(?:\s+(?:on|in|at|around|against|into|onto)\s+[\w'-]+(?:\s+[\w'-]+){0,2})?\b/iu`,
   String.raw`/,\s*(?:and\s+)?(?:${POSS}\s+)?knuckles\s+(?:were|was|are|is)\s+(?:white|pale)(?:\s+(?:on|in|at|around|against|into|onto)\s+[\w'-]+(?:\s+[\w'-]+){0,2})?\b/iu`,
-  String.raw`/\b(?:and\s+)?(?:${POSS}\s+)?knuckles\s+(?:that\s+)?(?:(?:had|has|have|is|are|was|were|be|been)\s+)?(?:turn|turns|turned|turning|go|goes|went|going|grow|grows|grew|growing|bleach|bleaches|bleached|bleaching|blanch|blanches|blanched|blanching)\s+(?:(?:dead|ghostly|chalk|stark)\s+)?(?:white|pale|bone-white|chalk-white|bone\s*-\s*(?:white|pale)|bone\s+(?:white|pale))\b/iu`,
+  String.raw`/\b(?:and\s+)?(?:${POSS}\s+)?knuckles\s+(?:that\s+)?(?:(?:had|has|have|is|are|was|were|be|been)\s+)?${KNUCKLES_WHITE_VERB}\s+(?:(?:dead|ghostly|chalk|stark)\s+)?(?:white|pale|bone-white|chalk-white|bone\s*-\s*(?:white|pale)|bone\s+(?:white|pale))\b/iu`,
   String.raw`/\b(?:and\s+)?(?:${POSS}\s+)?knuckles\s+(?:were|was|are|is)\s+(?:white|pale)\b/iu`,
 ]
 /** @type {string[]} */

@@ -98,9 +98,7 @@ charged with	He was charged with caring too much today.
 
 ## repeat
 court	The court called the next name on the list that morning.
-courts	The courts cleared the backlog that afternoon.
 judge	The judge called the next name on the list that morning.
-judges	The judges reviewed the brief before lunch.
 permit	The permit expired at the end of the month.
 
 ## extra

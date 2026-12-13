@@ -118,7 +118,6 @@ export const MELODRAMA_FIRST_PATTERNS = [
 export const MELODRAMA_FIRST_PLAIN_WORDS = [
   'moth to a flame',
   'moths to a flame',
-  'like a moth to a flame',
   'time stood still',
   'deafening silence',
   'the mask slipped',
