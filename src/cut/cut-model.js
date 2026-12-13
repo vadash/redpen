@@ -284,7 +284,7 @@ function buildRemainderTexts(states) {
  */
 function wholeSentenceThreshold(state, settings) {
   return state.candidates.wordCount <= 6
-    ? Math.min(1, settings.threshold + 0.04)
+    ? settings.threshold + Math.min(0.04, 0.8 * (1 - settings.threshold))
     : settings.threshold
 }
 

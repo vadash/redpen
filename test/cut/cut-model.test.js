@@ -224,6 +224,28 @@ test('short whole sentences need stronger confidence than longer ones', async ()
   assert.equal((await modelRun(longText, [long.slice(0, -1)], {}, 0.98)).text, carrier)
 })
 
+test('short slop remains cuttable at every recommended and upper slider threshold', async () => {
+  for (const threshold of [0.94, 0.95, 0.96, 0.97, 0.98, 0.99]) {
+    for (const short of [
+      'Her breath hitches.',
+      'A smirk plays on his lips.',
+      'The sentence dies.',
+    ]) {
+      const text = `He waits there. ${short}`
+      assert.equal(
+        (await modelRun(text, [short.slice(0, -1)], { threshold }, 0.99924)).text,
+        'He waits there.',
+        `${threshold}: ${short}`,
+      )
+      assert.equal(
+        (await modelRun(text, [short.slice(0, -1)], { threshold }, threshold + 0.001)).text,
+        text,
+        `${threshold}: marginal confidence`,
+      )
+    }
+  }
+})
+
 test('a tail is kept when cutting it would leave fewer than three words', async () => {
   const text = 'He nods, jaw tight indeed. Then he opens the door and walks out into the rain.'
   assert.equal(await run(text, ['jaw tight']), text)
