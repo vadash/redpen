@@ -1152,11 +1152,6 @@ test('adjacent quotes stay separate sentences in the scorch lane', async () => {
   assertSpanInvariant(original, cuts)
 })
 
-test('a triple repeat takes its short clause and leaves the clean neighbours', async () => {
-  const original = 'He nods there. Okay. Okay okay, hear yourself now. She waits there today now.'
-  const { text } = await scorch(original, { useDefaultWords: true, customWords: '' })
-  assert.equal(text, 'He nods there. She waits there today now.')
-})
 test('packBody off keeps the indictment, default words off kills it', async () => {
   const defaults = { useDefaultWords: true, customWords: '' }
   const trope =

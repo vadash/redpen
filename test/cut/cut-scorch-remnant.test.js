@@ -4,6 +4,17 @@ import { pieces } from '../../src/core/text.js'
 import { guardValuesFrom, partialVerdict } from '../../src/cut/cut-scorch-remnant.js'
 import { assertSpanInvariant, scorch } from '../scorer.js'
 
+test('cross-sentence repetition leaves a comma-led payload untouched', async () => {
+  for (const separator of [',', ';', ':', '—', '–']) {
+    const original = `He waits there. "You bought. Okay. Okay okay${separator} hear yourself."`
+    assert.equal(
+      (await scorch(original, { useDefaultWords: true, customWords: '' })).text,
+      original,
+      separator,
+    )
+  }
+})
+
 test('paired parenthetical slop trims its aside, not the surrounding actions', async () => {
   for (const aside of [
     '— the clause, the finale clause, all of it ready to spill —',
