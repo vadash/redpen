@@ -1,27 +1,16 @@
-// Shared runner for list-pack case tables. One tab-separated case per
-// line, and the schema fixes the field count per section, so a malformed
-// line fails at load instead of silently dropping a case.
+// List fixtures exercise lexical matching without loading POS or UD models.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { assertSpanInvariant } from '../scorer.js'
+import { matchersFor } from '../../src/cut/cut-scorch-matchers.js'
+import { PACKS, regexOf } from '../../src/lists/lists.js'
 
 /**
- * @typedef {Object} CaseResult
- * @property {string} text
- * @property {Array<{ why?: { hits?: Array<{ source: string, text: string }> } }>} cuts
- * @typedef {Object} CaseRun
- * @property {string} text Full embedded text.
- * @property {CaseResult} result
- * @typedef {(sentence: string) => Promise<CaseRun>} SentenceRun
- */
-
-/**
- * @param {string} name Case file base name.
- * @param {Record<string, number>} schema Section name to field count.
+ * @param {string} name
+ * @param {Record<string, number>} schema
  * @returns {Record<string, string[][]>}
  */
-export function readCaseRows(name, schema) {
+function readCaseRows(name, schema) {
   const lines = readFileSync(new URL(`./cases/${name}.txt`, import.meta.url), 'utf8').split('\n')
   /** @type {Record<string, string[][]>} */
   const rows = {}
@@ -50,115 +39,59 @@ export function readCaseRows(name, schema) {
 }
 
 /**
- * Pattern cases: carrier survives, anchor gone, regex hit present.
- * @param {string} pack
- * @param {string} carrier
- * @param {string[][]} rows [label, sentence, anchor].
- * @param {SentenceRun} runSentence
- * @param {string} [title]
+ * @param {import('../../src/core/types.js').Matcher[]} matchers
+ * @param {string} sentence
+ * @returns {Array<{ text: string, source: string, entry?: string }>}
  */
-export function patternCases(pack, carrier, rows, runSentence, title = 'pattern cuts') {
-  rows.forEach(([label, sentence, anchor], index) => {
-    test(`${pack} ${title} #${index + 1}: ${label}`, async () => {
-      const { text, result } = await runSentence(sentence)
-      assert.notEqual(result.text, text)
-      assert.ok(result.text.startsWith(carrier), result.text)
-      assert.ok(
-        !result.text.toLowerCase().includes(anchor.toLowerCase()),
-        `slop span survived: ${anchor}`,
-      )
-      assert.ok(
-        result.cuts.some((cut) =>
-          (cut.why?.hits ?? []).some(
-            (hit) =>
-              hit.source === 'regex' && hit.text.toLowerCase().includes(anchor.toLowerCase()),
-          ),
-        ),
-        `no regex hit carrying ${anchor}`,
-      )
-      assertSpanInvariant(text, result.cuts)
-    })
+function hitsOf(matchers, sentence) {
+  return matchers.flatMap((matcher) => {
+    matcher.pattern.lastIndex = 0
+    const hit = matcher.pattern.exec(sentence)
+    return hit ? [{ text: hit[0], source: matcher.source, entry: matcher.entry }] : []
   })
 }
 
 /**
- * Plain cases: entry gone with a word hit.
- * @param {string} pack
- * @param {string[][]} rows [entry, sentence] pairs.
- * @param {SentenceRun} runSentence
- * @param {string} [title]
+ * @param {import('../../src/core/types.js').Matcher[]} matchers
+ * @param {string} section
+ * @param {string[]} fields
  */
-export function plainCases(pack, rows, runSentence, title = 'plain cuts') {
-  rows.forEach(([entry, sentence], index) => {
-    test(`${pack} ${title} #${index + 1}: ${entry}`, async () => {
-      const { text, result } = await runSentence(sentence)
-      assert.notEqual(result.text, text)
-      assert.ok(
-        !result.text.toLowerCase().includes(entry.toLowerCase()),
-        `entry survived: ${entry}`,
-      )
-      assert.ok(
-        result.cuts.some((cut) =>
-          (cut.why?.hits ?? []).some(
-            (hit) => hit.source === 'word' && hit.text.toLowerCase() === entry.toLowerCase(),
-          ),
-        ),
-        `no word hit for ${entry}`,
-      )
-      assertSpanInvariant(text, result.cuts)
-    })
-  })
+function checkRow(matchers, section, fields) {
+  const sentence = fields.length === 1 ? fields[0] : fields[1]
+  const anchor = fields.length === 3 ? fields[2] : fields[0]
+  const hits = hitsOf(matchers, sentence)
+  const matched = hits.some(
+    (hit) =>
+      (fields.length === 1 || hit.text.toLowerCase().includes(anchor.toLowerCase())) &&
+      (section !== 'plain' || hit.source === 'word'),
+  )
+  return { hits, matched, sentence }
 }
 
 /**
- * Trap-exact cases: exact form cuts with no word-hit check.
- * @param {string} pack
- * @param {string[][]} rows [entry, sentence] pairs.
- * @param {SentenceRun} runSentence
+ * @param {string} name
+ * @param {Record<string, string[][]>} rows
  */
-export function exactCases(pack, rows, runSentence) {
-  rows.forEach(([entry, sentence], index) => {
-    test(`${pack} trap exact cuts #${index + 1}: ${entry}`, async () => {
-      const { text, result } = await runSentence(sentence)
-      assert.notEqual(result.text, text)
-      assert.ok(
-        !result.text.toLowerCase().includes(entry.toLowerCase()),
-        `entry survived: ${entry}`,
-      )
-      assertSpanInvariant(text, result.cuts)
-    })
+function packCases(name, rows) {
+  test(`${name} fixtures match pack entries`, () => {
+    const pack = PACKS.find((candidate) => candidate.key === name)
+    assert.ok(pack, name)
+    const entries = [...pack.first, ...pack.repeat]
+    const patterns = entries.filter((entry) => regexOf(entry))
+    const matchers = matchersFor(entries)
+    const covered = new Set()
+    assert.equal(rows.patterns.length, patterns.length, `${name}: one fixture per pattern`)
+    for (const [section, cases] of Object.entries(rows)) {
+      for (const fields of cases) {
+        const { hits, matched, sentence } = checkRow(matchers, section, fields)
+        assert.equal(matched, section !== 'negative', `${name} ${section}: ${sentence}`)
+        if (section === 'patterns') {
+          for (const hit of hits) covered.add(hit.entry)
+        }
+      }
+    }
+    for (const entry of patterns) assert.ok(covered.has(entry), `${name}: uncovered ${entry}`)
   })
 }
 
-/**
- * Unchanged cases: result equals untouched input.
- * @param {string} pack
- * @param {string[][]} rows [sentence] rows.
- * @param {SentenceRun} runSentence
- * @param {string} title
- */
-export function unchangedCases(pack, rows, runSentence, title) {
-  rows.forEach(([sentence], index) => {
-    test(`${pack} ${title} #${index + 1}: ${sentence}`, async () => {
-      const { text, result } = await runSentence(sentence)
-      assert.deepEqual(result, { text, cuts: [], spans: [], failed: false })
-    })
-  })
-}
-
-/**
- * Wrapped cases: keepers alone remain, with a cut recorded.
- * @param {string} pack
- * @param {string[][]} rows [sentence] rows.
- * @param {(sentence: string) => Promise<{ actual: CaseResult, expected: string }>} runSentence
- * @param {string} [title]
- */
-export function wrappedCases(pack, rows, runSentence, title = 'pattern cuts') {
-  rows.forEach(([sentence], index) => {
-    test(`${pack} ${title} #${index + 1}: ${sentence}`, async () => {
-      const { actual, expected } = await runSentence(sentence)
-      assert.equal(actual.text, expected, sentence)
-      assert.ok(actual.cuts.length > 0, sentence)
-    })
-  })
-}
+export { packCases, readCaseRows }

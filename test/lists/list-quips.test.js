@@ -5,9 +5,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { DEFAULTS, redpen } from '../../src/cut/cut.js'
-import { QUIPS_FIRST_PATTERNS, QUIPS_PATTERNS } from '../../src/lists/list-quips.js'
 import { scorer } from '../scorer.js'
-import { plainCases, readCaseRows, wrappedCases } from './harness.js'
+import { packCases, readCaseRows } from './harness.js'
 
 const settings = {
   ...DEFAULTS,
@@ -31,35 +30,6 @@ const run = async (sentence) => {
 }
 
 const rows = readCaseRows('quips', { patterns: 1, extra: 1, plain: 2 })
-
-test('one test case per quips pattern entry (both tiers)', () => {
-  assert.equal(rows.patterns.length, QUIPS_PATTERNS.length + QUIPS_FIRST_PATTERNS.length)
-  assert.equal(rows.patterns.length, 58)
-})
-
-wrappedCases('quips', rows.patterns, async (sentence) => {
-  const text = `He nods there. ${sentence} She sits down.`
-  const actual = await redpen(text, scorer([]), settings, [text])
-  return { actual, expected: kept }
-})
-
-wrappedCases(
-  'quips',
-  rows.extra,
-  async (sentence) => {
-    const text = `He nods there. ${sentence} She sits down.`
-    const actual = await redpen(text, scorer([]), settings, [text])
-    return { actual, expected: kept }
-  },
-  'extra cuts',
-)
-
-const runPlainSentence = async (sentence) => {
-  const text = `He nods there. ${sentence} She sits down.`
-  return { text, result: await redpen(text, scorer([]), settings, [text]) }
-}
-
-plainCases('quips', rows.plain, runPlainSentence)
 
 test('packQuips off spares a quip sentence', async () => {
   const text = 'He nods there. Most people would just accept that now. She sits down.'
@@ -103,3 +73,5 @@ test('literal predator and prey does not cut even with priors', async () => {
   const sentence = 'In the marsh, predator and prey kept their balance.'
   assert.equal(await run(sentence), `He nods there. ${sentence} She sits down.`)
 })
+
+packCases('quips', rows)

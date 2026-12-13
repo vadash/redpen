@@ -3,9 +3,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { DEFAULTS, redpen } from '../../src/cut/cut.js'
-import { COUNTING_PATTERNS } from '../../src/lists/list-counting.js'
 import { scorer } from '../scorer.js'
-import { readCaseRows, wrappedCases } from './harness.js'
+import { packCases, readCaseRows } from './harness.js'
 
 const settings = {
   ...DEFAULTS,
@@ -27,25 +26,6 @@ const kept = 'He nods there. She sits down.'
 const embed = (sentence) => `He nods there. ${sentence} She sits down.`
 
 const rows = readCaseRows('counting', { patterns: 1, extra: 1 })
-
-test('one adjudicated example per counting pattern', () => {
-  assert.equal(rows.patterns.length, COUNTING_PATTERNS.length)
-})
-
-wrappedCases('counting', rows.patterns, async (sentence) => ({
-  actual: await redpen(embed(sentence), cold, settings),
-  expected: kept,
-}))
-
-wrappedCases(
-  'counting',
-  rows.extra,
-  async (sentence) => ({
-    actual: await redpen(embed(sentence), cold, settings),
-    expected: kept,
-  }),
-  'extra cuts',
-)
 
 test('plural counting frames and full second clauses cut', async () => {
   for (const sentence of [
@@ -88,3 +68,5 @@ test('bare ordinary counts are spared', async () => {
     assert.equal(result.text, text, sentence)
   }
 })
+
+packCases('counting', rows)

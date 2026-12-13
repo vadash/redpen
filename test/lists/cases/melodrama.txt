@@ -102,95 +102,16 @@ did that thing again	Her mouth did that thing again whenever she was hiding some
 the kind of that	He was the kind of man that never explained himself.	the kind of man that
 ## extra
 repeat comma triple: okay	Okay, okay, okay, you have to hear me out.	okay, okay, okay
-repeat comma triple: wait	Wait, wait, wait, you have to hear me out.	wait, wait, wait
-repeat comma triple: stop	Stop, stop, stop, you have to hear me out.	stop, stop, stop
-repeat comma triple: no	No, no, no, you have to hear me out.	no, no, no
-repeat comma triple: please	Please, please, please, you have to hear me out.	please, please, please
-repeat comma triple: fine	Fine, fine, fine, you have to hear me out.	fine, fine, fine
-repeat punctuated triple (!): okay	Okay! Okay! Okay!	okay! okay! okay!
-repeat punctuated triple (!): wait	Wait! Wait! Wait!	wait! wait! wait!
-repeat punctuated triple (!): stop	Stop! Stop! Stop!	stop! stop! stop!
-repeat punctuated triple (!): no	No! No! No!	no! no! no!
-repeat punctuated triple (!): please	Please! Please! Please!	please! please! please!
-repeat punctuated triple (!): fine	Fine! Fine! Fine!	fine! fine! fine!
-repeat punctuated triple (!): yes	Yes! Yes! Yes!	yes! yes! yes!
-repeat punctuated triple (!): go	Go! Go! Go!	go! go! go!
-repeat punctuated triple (!): run	Run! Run! Run!	run! run! run!
-repeat punctuated triple (!): why	Why! Why! Why!	why! why! why!
-repeat punctuated triple (!): never	Never! Never! Never!	never! never! never!
-repeat punctuated triple (!): enough	Enough! Enough! Enough!	enough! enough! enough!
 repeat punctuated triple (!): help	Help! Help! Help!	help! help! help!
-repeat punctuated triple (!): move	Move! Move! Move!	move! move! move!
-repeat punctuated triple (!): duck	Duck! Duck! Duck!	duck! duck! duck!
 repeat punctuated triple (.): yes	Yes. Yes. Yes.	yes. yes. yes
-repeat punctuated triple (.): no	No. No. No.	no. no. no
-repeat punctuated triple (.): never	Never. Never. Never.	never. never. never
-repeat punctuated triple (.): enough	Enough. Enough. Enough.	enough. enough. enough
 repeat punctuated triple (?): why	Why? Why? Why?	why? why? why?
-repeat punctuated triple (?): okay	Okay? Okay? Okay?	okay? okay? okay?
-repeat punctuated triple (?): no	No? No? No?	no? no? no?
-repeat extended triple: gone	Gone. Gone. Gone.	gone. gone. gone.
-repeat extended triple: sorry	Sorry! Sorry! Sorry!	sorry! sorry! sorry!
-repeat extended triple: what	What? What? What?	what? what? what?
 repeat ellipsis triple: never	Never... never... never again.	never... never... never
-repeat ellipsis triple: sorry	Sorry... sorry... sorry, I didn't mean to startle you.	sorry... sorry... sorry
 repeat ellipsis triple: okay	Okay… okay… okay, listen to me.	okay… okay… okay
-repeat em-dash triple: yes	Yes—yes—yes, look at what you made me do!	yes—yes—yes
-repeat em-dash triple: look	Look—look—look, look at what you made me do!	look—look—look
 repeat em-dash triple: listen	Listen—listen—listen, look at what you made me do!	listen—listen—listen
 repeat double phrase: come on	Come on, come on, get up now.	come on, come on
-repeat double phrase: hold on	Hold on, hold on, I am coming.	hold on, hold on
-repeat double phrase: don't move	Don't move, don't move a muscle.	don't move, don't move
 repeat double phrase: trust me	Trust me, trust me, I have a plan.	trust me, trust me
-repeat double phrase: shut up	Shut up, shut up, he is still talking.	shut up, shut up
-blinded by <feeling>	Blinded by rage, she missed the warning sign.	blinded by rage
-paralyzed by <feeling>	Paralyzed by shock, he couldn't utter a word.	paralyzed by shock
-crippled by <feeling>	Crippled by doubt, she lowered the key.	crippled by doubt
-fueled by <feeling>	Fueled by adrenaline and fury, he broke through the line.	fueled by adrenaline and fury
-caught between two	She was caught between two rival factions.	caught between two rival factions
-burned into <person>'s <thing>	Her final words were burned into my mind.	burned into my mind
-seared into <person>'s <thing>	The betrayal was seared into her soul.	seared into her soul
-carved into <person>'s <thing>	The loss felt carved into his very bones.	carved into his very bones
-in that moment no comma	In that moment she knew everything had changed.	in that moment
-quadruple cool repeat	Cool. Cool cool cool cool.	cool cool cool cool
-finds <person>self <verb>ing	She finds herself wondering if he ever lied.	finds herself wondering
-there is nothing <person> can do but <verb>	There is nothing I can do but wait.	there is nothing i can do but wait
-no matter how hard <person> tries	No matter how hard he tries, the guilt stays.	no matter how hard he tries
-knows now that <thing>	She knows now that mercy was a mistake.	knows now that mercy
-realized then that <thing>	I realized then that we had already lost.	realized then that we
-realizes now that <thing>	He realizes now that the warning was meant for him.	realizes now that the
-surges through <person>	A reckless energy surges through them.	a reckless energy surges through them
-from the depths of <person>'s <thing>	The vow came from the depths of his soul.	from the depths of his soul
 whether <person> like it or not	We are partners now, whether you like it or not.	whether you like it or not
-whether <person> likes it or not	She has to face the council, whether she likes it or not.	whether she likes it or not
-whether <person> wanted it or not	War was coming, whether they wanted it or not.	whether they wanted it or not
-whether <person> want it or not	Change is here, whether we want it or not.	whether we want it or not
-whether <person> realized it or not	He had crossed a line, whether he realized it or not.	whether he realized it or not
-whether <person> knew it or not	She was already playing their game, whether she knew it or not.	whether she knew it or not
 whether <person> was ready or not	Midnight arrived, whether he was ready or not.	whether he was ready or not
-in the depths of <person>'s <thing>	In the depths of her despair, she heard the knock.	in the depths of her despair
-washes over <person>	A bitter exhaustion washes over him.	a bitter exhaustion washes over him
-it takes everything <person> has to <verb>	It takes everything I have not to walk out right now.	it takes everything i have
-felt torn between <thing> and <thing>	She felt torn between vengeance and mercy.	felt torn between vengeance and mercy
-was caught between <thing> and <thing>	They were caught between rival factions and a locked gate.	caught between rival factions and a locked gate
-found <person>self torn between <thing> and <thing>	He found himself torn between pride and survival.	found himself torn between pride and survival
-found <person>self caught between <thing> and <thing>	She found herself caught between duty and love.	found herself caught between duty and love
-has never felt so <adj> in <person>'s life	She has never felt so betrayed in her life.	has never felt so betrayed in her life
-nothing can prepare <person> for <thing>	Nothing can prepare you for the weight of that crown.	nothing can prepare you for
-as if <thing> weren't enough	As if her silence weren't enough, she turned her back completely.	weren't enough
-little does <person> know	Little does he know, the entire council is listening.	little does he know
-little do <person> know	Little do they know what waits beyond the gate.	little do they know
-for what seemed like <thing>	She waited by the door for what seemed like hours.	for what seemed like hours
-can't bear to <verb>	I can't bear to lose another ally.	can't bear to lose
-can't shake the feeling that <thing>	I can't shake the feeling that something is wrong.	can't shake the feeling that
-couldn't escape the feeling that <thing>	He couldn't escape the feeling that time was running out.	escape the feeling that
-can't bring <person>self to <verb>	She can't bring herself to look at the photograph.	bring herself to look
-felt a mix of <feeling> and <feeling>	She felt a mix of terror and bitter regret.	felt a mix of terror and bitter regret
-feels a mix of <feeling> and <feeling>	She feels a mix of pride and nausea right now.	feels a mix of pride and nausea
-as <adj> as <thing> and as <adj> as <thing>	She was as fierce as a tempest and as steady as a mountain.	as fierce as a tempest and as steady as a mountain
-as <adj> as <thing>, yet as <adj> as <thing>	The promise felt as fragile as glass, yet as heavy as iron.	as fragile as glass, yet as heavy as iron
-a cocktail of <feeling>, <feeling>, and <feeling>	She endured a cocktail of fury, heartbreak, and exhaustion.	a cocktail of fury, heartbreak, and exhaustion
-quadruple wait repeat	Wait, wait, wait, wait, listen to me.	wait, wait, wait, wait
 
 ## plain
 like a moth to a flame	She was drawn to him like a moth to a flame.

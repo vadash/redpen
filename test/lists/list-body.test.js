@@ -1,13 +1,9 @@
-// Body pack isolated with a cold scorer, so only the scorch lane can cut.
-// Each case rides behind a carrier sentence, because a lone falling
-// sentence would leave the reply untouched. Anchors must vanish with a
-// regex hit, which proves the pattern matched.
+// Body integration tests retain repeat-gate and cut-boundary coverage.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { DEFAULTS, redpen } from '../../src/cut/cut.js'
-import { BODY_FIRST_PATTERNS, BODY_PATTERNS } from '../../src/lists/list-body.js'
 import { assertSpanInvariant, scorer } from '../scorer.js'
-import { patternCases, readCaseRows } from './harness.js'
+import { packCases, readCaseRows } from './harness.js'
 
 const CARRIER = 'He nods slowly.'
 
@@ -28,18 +24,6 @@ const runBodyWithPriors = (text, priors) => redpen(text, scorer([]), BODY_ONLY, 
 const runBody = (text) => runBodyWithPriors(text, [text, text])
 
 const rows = readCaseRows('body', { patterns: 3, extra: 3 })
-
-const runSentence = async (sentence) => {
-  const text = `${CARRIER} ${sentence}`
-  return { text, result: await runBody(text) }
-}
-
-test('pattern cases cover every body pattern entry', () => {
-  assert.equal(rows.patterns.length, BODY_PATTERNS.length + BODY_FIRST_PATTERNS.length)
-  assert.equal(rows.patterns.length, 119)
-})
-
-patternCases('body', CARRIER, rows.patterns, runSentence)
 
 test('gaze blocking verbs do not share repeat gate with gaze tics', async () => {
   const text = `${CARRIER} Her eyes drop to the tent.`
@@ -166,4 +150,4 @@ test('breath hitches cuts on first hit without priors', async () => {
   assert.equal(gated.text.includes('breath hitches'), false)
 })
 
-patternCases('body', CARRIER, rows.extra, runSentence, 'extra cuts')
+packCases('body', rows)

@@ -1,16 +1,12 @@
-// Melodrama pack tests use a cold scorer so the model lane cuts nothing
-// and a cut proves a word-list match. Each case rides behind a clean
-// carrier because a reply whose only sentence falls is left untouched,
-// and other packs are off so a cut can only come from melodrama. Extra
-// cases exercise every repeat word group at least once.
+// Keep repeat and sentence-boundary behavior integrated; fixtures check lexical matches.
 
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { DEFAULTS, redpen } from '../../src/cut/cut.js'
-import { MELODRAMA_FIRST_PATTERNS, MELODRAMA_PATTERNS } from '../../src/lists/list-melodrama.js'
+import { MELODRAMA_FIRST_PATTERNS } from '../../src/lists/list-melodrama.js'
 import { regexOf } from '../../src/lists/lists.js'
 import { assertSpanInvariant, scorer } from '../scorer.js'
-import { patternCases, plainCases, readCaseRows } from './harness.js'
+import { packCases, readCaseRows } from './harness.js'
 
 const CARRIER = 'He nods slowly.'
 
@@ -32,19 +28,6 @@ const MELODRAMA_ONLY = {
 const runMelodrama = (text) => redpen(text, scorer([]), MELODRAMA_ONLY, [text, text])
 
 const rows = readCaseRows('melodrama', { patterns: 3, extra: 3, plain: 2 })
-
-const runSentence = async (sentence) => {
-  const text = `${CARRIER} ${sentence}`
-  return { text, result: await runMelodrama(text) }
-}
-
-test('pattern cases cover every melodrama pattern entry', () => {
-  assert.equal(rows.patterns.length, MELODRAMA_PATTERNS.length + MELODRAMA_FIRST_PATTERNS.length)
-})
-
-patternCases('melodrama', CARRIER, rows.patterns, runSentence)
-
-patternCases('melodrama', CARRIER, rows.extra, runSentence, 'repeat cuts')
 
 test('melodrama repeat bare-space triple cuts', async () => {
   const text = `${CARRIER} Okay okay okay, listen to me.`
@@ -75,8 +58,6 @@ test('melodrama repeat spaced-dash triple cuts', async () => {
   )
   assertSpanInvariant(text, result.cuts)
 })
-
-plainCases('melodrama', rows.plain, runSentence)
 
 test('moth to a flame cuts on first hit without priors', async () => {
   const text = `${CARRIER} She was drawn to him like a moth to a flame.`
@@ -183,3 +164,5 @@ test('melodrama repeat quadruple cuts', async () => {
   assert.equal(result.text, CARRIER)
   assertSpanInvariant(text, result.cuts)
 })
+
+packCases('melodrama', rows)

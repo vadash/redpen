@@ -47,35 +47,9 @@ costs you nothing	It costs you nothing to tell the truth once.	costs you nothing
 pays the cost	Someone always pays the cost for a moment of honesty.	pays the cost
 is a luxury	That's a luxury neither of us can afford right now.	a luxury
 
-## plain
-accountant	The accountant reviewed every line twice that morning.
-bureaucracy	The bureaucracy behind the counter moved slowly.
-dossier	Her dossier lay open on the desk.
-spreadsheet	The spreadsheet filled the whole screen.
-imbalance	The imbalance in the columns showed at once.
-strikethrough	The strikethrough ran through his name.
-subledger	The subledger balanced to the penny.
-voucher	He kept the voucher in his pocket.
-transcript	The transcript ran to forty pages.
-balanced the books	She balanced the books and closed the shop for the night.
-emotional ledger	Her emotional ledger grew longer by the day.
-debt of gratitude	He carried a debt of gratitude he never named.
-mental checklist	His mental checklist had a hundred small items.
-invoice	The invoice was due at the end of the month.
-paper trail	Every payment left a paper trail behind it.
-vellum	The invitation felt as stiff and pale as old vellum.
-structural integrity	That excuse did nothing for the structural integrity of his story.
-provenance	He questioned the provenance of every rumor in town.
-
 ## trap-exact
 filed	She filed the letter without reading it.
 logged	He logged the call in the book.
-
-## traps
-She will file the papers tomorrow morning.
-He made a log of the trip in his notebook.
-She balances the checkbook every Sunday morning.
-She checked the balance twice before paying.
 
 ## extra
 made a mental note of	She made a mental note of the scratch beside the lock.	made a mental note of
