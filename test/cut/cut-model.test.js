@@ -131,6 +131,11 @@ test('a head cut leaving a participial first clause is left alone', async () => 
   )
 })
 
+test('a head cut leaving a past-tense absolute phrase after a present-tense clause is left alone', async () => {
+  const text = 'She holds there, trembling, her lips folded hot around you, one word from falling.'
+  assert.equal(await run(text, ['She holds there, trembling']), text)
+})
+
 test('a head cut leaving a copular clause is cut, a bare -ing opener and an absolute noun phrase are left', async () => {
   assert.equal(
     await run('Her breath hitches badly, it is legal here today now. She waits there.', [
@@ -516,7 +521,7 @@ test('the result reports tail, head, and both-ends cuts', async () => {
     ],
   )
 })
-test('the batch pre-score serves bodies and candidate remainders from its cache', async () => {
+test('the batch pre-score serves bodies, remainders, and cores from its cache', async () => {
   const score = batchedScorer(bothHot)
   const result = await redpen(bothText, score, {
     ...DEFAULTS,
@@ -525,12 +530,13 @@ test('the batch pre-score serves bodies and candidate remainders from its cache'
     maxCutFraction: 1,
   })
   assert.equal(result.text, 'She locked the door.')
-  assert.equal(score.calls.batch.length, 2)
-  const [bodies, remainders] = score.calls.batch
+  assert.equal(score.calls.batch.length, 3)
+  const [bodies, remainders, cores] = score.calls.batch
   assert.ok(bodies.every((body) => bothText.includes(body)))
   assert.ok(remainders.some((text) => text.includes('Heart hammering against her ribs')))
   assert.ok(remainders.some((text) => text.includes('letting out a breath')))
-  for (const text of remainders) assert.equal(score.calls.lone.includes(text), false)
+  assert.ok(cores.some((text) => text.toLowerCase().includes('she locked the door')))
+  for (const text of [...remainders, ...cores]) assert.equal(score.calls.lone.includes(text), false)
 })
 
 test('batch decisions equal lone decisions on the same inputs', async () => {
@@ -741,7 +747,31 @@ test('head remainder UD checks batch into one parse call', async () => {
   )
   assert.equal(result.text, 'She drops badly, it is legal here today now.')
   assert.equal(calls.length, 1)
-  assert.equal(calls[0]?.length, 2)
+  assert.equal(calls[0]?.length, 3)
+})
+
+test('head remainder UD checks batch across sentences into one parse call', async () => {
+  /** @type {string[][]} */
+  const calls = []
+  const counting = (/** @type {string[]} */ texts) => {
+    calls.push([...texts])
+    return realUdParse(texts)
+  }
+  const text =
+    'Her breath hitches badly, she drops her voice until she speaks again today. His chest heaves, he presses harder against you now.'
+  const result = await redpen(
+    text,
+    scorer(['Her breath hitches badly', 'His chest heaves'], 0.999, counting),
+    { ...DEFAULTS, useDefaultWords: false, customWords: '', maxCutFraction: 1 },
+  )
+  assert.equal(
+    result.text,
+    'She drops her voice until she speaks again today. He presses harder against you now.',
+  )
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0]?.length, 4)
+  assert.ok(calls[0]?.some((candidate) => candidate.startsWith('Her breath hitches')))
+  assert.ok(calls[0]?.some((candidate) => candidate.startsWith('His chest heaves')))
 })
 
 test('a tail at a bare with-opener is kept, after clause punctuation is cut', async () => {

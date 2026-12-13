@@ -186,13 +186,65 @@ function rootHasVerb(tokens, rootAt) {
   return auxLike || ING_BASE_VERBS.has(surface) || !surface.endsWith('ing')
 }
 
+const ED_BASE_VERBS = new Set([
+  'bleed',
+  'breed',
+  'embed',
+  'exceed',
+  'feed',
+  'impede',
+  'need',
+  'precede',
+  'proceed',
+  'recede',
+  'seed',
+  'shed',
+  'shred',
+  'sled',
+  'speed',
+  'succeed',
+  'wed',
+])
+
 /**
- * The MST may root several tokens, and punctuation roots never count.
+ * Finite tense of a root. An auxiliary or copula child carries the finite form; otherwise the root's surface does. Regular `-ed` and past-only surfaces are past, so a present-tense reply can reject a past-tense head remainder.
+ * @param {UdToken[]} tokens
+ * @param {number} rootAt
+ * @returns {'past' | 'present'}
+ */
+function rootTense(tokens, rootAt) {
+  const children = tokens.filter((token) => token.head === rootAt + 1)
+  const finite =
+    children.find((token) => token.deprel.startsWith('aux')) ??
+    children.find((token) => token.deprel === 'cop') ??
+    tokens[rootAt]
+  const surface = finite?.text.toLowerCase() ?? ''
+  if (PAST_ONLY_VERBS.has(surface)) return 'past'
+  if (surface.endsWith('ed') && !ED_BASE_VERBS.has(surface)) return 'past'
+  return 'present'
+}
+
+/**
+ * Whether the sentence's first finite root is present tense. A sentence with no finite root returns false, so the head check keeps its structural verdict.
  * @param {UdToken[]} tokens
  * @returns {boolean}
  */
-function tokensHaveVerb(tokens) {
-  return tokens.some((token, at) => token.head === 0 && rootHasVerb(tokens, at))
+function presentTenseSentence(tokens) {
+  const rootAt = tokens.findIndex((token, at) => token.head === 0 && rootHasVerb(tokens, at))
+  return rootAt >= 0 && rootTense(tokens, rootAt) === 'present'
+}
+
+/**
+ * The MST may root several tokens, and punctuation roots never count. `presentReply` rejects a past-tense root, which after a present-tense clause reads as a dangling absolute phrase.
+ * @param {UdToken[]} tokens
+ * @param {boolean} [presentReply]
+ * @returns {boolean}
+ */
+function tokensHaveVerb(tokens, presentReply = false) {
+  return tokens.some((token, at) => {
+    if (token.head !== 0 || !rootHasVerb(tokens, at)) return false
+    return !presentReply || rootTense(tokens, at) === 'present'
+  })
 }
 
 /**
@@ -215,16 +267,6 @@ function isClean(scored) {
 }
 
 /**
- * No word piece may reach the slop floor. A cached score answers without another scorer call.
- * @param {string} text
- * @param {Score} score
- * @returns {Promise<boolean>}
- */
-async function readsClean(text, score) {
-  return isClean(await score(text))
-}
-
-/**
  * @param {string} body
  * @param {Span} head
  * @param {ScoredPiece[]} rescored
@@ -242,39 +284,46 @@ function headCore(body, head, rescored, keptCredit) {
 }
 
 /**
- * When the head remainder still reads hot, strip a tail off the remainder and keep the core only when both cuts validate together, because slop at both ends defeats either cut alone.
- * @param {string} body
- * @param {Span} head
- * @param {Score} score
- * @param {number} keptCredit
- * @param {number} top
- * @returns {Promise<SentenceDecision | null>}
+ * Whether deleting the tail strands a kept token on a deleted one.
+ * @param {UdToken[]} bodyTokens
+ * @param {Span} span
+ * @returns {boolean}
  */
-async function modelHead(body, head, score, keptCredit, top) {
-  const remainder = body.slice(0, head.start) + body.slice(head.end)
-  const rescored = await score(remainder)
-  if (isClean(rescored)) return { kind: 'head', score: top, ...head }
-  const cut = headCore(body, head, rescored, keptCredit)
-  if (!cut) return null
-  if (!score.udParse)
-    throw new Error('redpen: score.udParse is required for a tail remainder check')
-  const [tokens = [], coreTokens = []] = await score.udParse([remainder, cut.coreText])
-  if (arcRule(tokens, tokensInSpan(tokens, cut.inner)).promote) return null
-  if (!tokensHaveVerb(coreTokens)) return null
-  if (!(await readsClean(cut.coreText, score))) return null
-  return { kind: 'both', score: top, head, tail: cut.tail }
+function tailStrands(bodyTokens, span) {
+  return arcRule(bodyTokens, tokensInSpan(bodyTokens, span)).promote
 }
 
 /**
- * Spans stay empty unless the body is partially hot at or over threshold with tail cuts on, and each candidate validates against its own isolated remainder. `udParse` is required whenever either candidate kind exists, for head-remainder root checks and tail-strand checks.
+ * Whether a stripped head core keeps its residue together and finite. The caller has already checked the head remainder's own verb and tense.
+ * @param {UdToken[]} remainderTokens
+ * @param {UdToken[]} coreTokens
+ * @param {Span} inner
+ * @param {boolean} [presentReply]
+ * @returns {boolean}
+ */
+function headCoreValid(remainderTokens, coreTokens, inner, presentReply = false) {
+  if (arcRule(remainderTokens, tokensInSpan(remainderTokens, inner)).promote) return false
+  return tokensHaveVerb(coreTokens, presentReply)
+}
+
+/**
+ * @param {UdToken[]} tokens
+ * @param {boolean} [presentReply]
+ * @returns {boolean}
+ */
+function headRemainderHasVerb(tokens, presentReply = false) {
+  return tokensHaveVerb(tokens, presentReply)
+}
+
+/**
+ * Candidate spans for one sentence before UD filtering. Split from the parse so callers can batch UD parses and remainder scores across a reply.
  * @param {string} body
  * @param {ScoredPiece[]} scored
  * @param {Settings} settings
- * @param {number} keptCredit
- * @param {UdParse} [udParse]
- * @returns {Promise<{ top: number, wordCount: number, hotCount: number, tails: Span[], heads: Span[] }>}
+ * @param {number} [keptCredit]
+ * @returns {{ top: number, wordCount: number, hotCount: number, tails: Span[], heads: Span[], headTexts: (string | null)[] }}
  */
-async function partialCuts(body, scored, settings, keptCredit, udParse) {
+function partialCandidates(body, scored, settings, keptCredit = 0) {
   const words = wordPieces(scored)
   const hotWords = words.filter(hot)
   const top = hotWords.length > 0 ? Math.max(...hotWords.map((piece) => piece.prob)) : 0
@@ -284,36 +333,20 @@ async function partialCuts(body, scored, settings, keptCredit, udParse) {
     top >= settings.threshold &&
     settings.cutTails
   const tails = partiallyHot ? tailCandidates(scored, keptCredit) : []
-  if (tails.length > 0 && !udParse)
-    throw new Error('redpen: score.udParse is required for a tail strand check')
-  const headSpans = partiallyHot ? headCandidates(scored) : []
-  const remainders = headSpans.map((span) => words.filter((w) => w.start >= span.end))
-  const texts = remainders.map((remainder) => {
-    const [first] = remainder
+  const heads = partiallyHot ? headCandidates(scored) : []
+  const headTexts = heads.map((span) => {
+    const [first] = words.filter((word) => word.start >= span.end)
     return first ? body.slice(first.start) : null
   })
-  /** @type {Map<number, UdToken[]>} */
-  const parses = new Map()
-  const live = texts.flatMap((text, at) => (text === null ? [] : [{ text, at }]))
-  if (tails.length > 0) live.push({ text: body, at: -1 })
-  /** @type {UdToken[]} */
-  let bodyTokens = []
-  if (live.length > 0) {
-    if (!udParse) throw new Error('redpen: score.udParse is required for a head remainder check')
-    const parsed = await udParse(live.map((entry) => entry.text))
-    live.forEach((entry, at) => {
-      if (entry.at < 0) bodyTokens = parsed[at] ?? []
-      else parses.set(entry.at, parsed[at] ?? [])
-    })
-  }
-  const heads = headSpans.filter((_, at) => {
-    const tokens = parses.get(at)
-    return tokens ? tokensHaveVerb(tokens) : false
-  })
-  const strandFreeTails = tails.filter(
-    (span) => !arcRule(bodyTokens, tokensInSpan(bodyTokens, span)).promote,
-  )
-  return { top, wordCount: words.length, hotCount: hotWords.length, tails: strandFreeTails, heads }
+  return { top, wordCount: words.length, hotCount: hotWords.length, tails, heads, headTexts }
 }
 
-export { modelHead, partialCuts, readsClean }
+export {
+  headCore,
+  headCoreValid,
+  headRemainderHasVerb,
+  isClean,
+  partialCandidates,
+  presentTenseSentence,
+  tailStrands,
+}
