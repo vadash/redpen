@@ -188,6 +188,7 @@ function whyLinesOf(reply, dictionary, fallback) {
     const alwaysRemainder =
       (cut.kind === 'scorch' && cut.why?.verdict === 'partial') ||
       cut.kind === 'tail' ||
+      cut.kind === 'middle' ||
       cut.kind === 'head' ||
       cut.kind === 'both'
     if (!alwaysRemainder) continue

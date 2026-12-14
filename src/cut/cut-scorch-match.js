@@ -13,6 +13,7 @@
 import { splitList, structuralPacks, tieredBuiltinWords } from '../lists/lists.js'
 import { LANES, parseMarkup } from '../core/markup.js'
 import { pieces as textPieces } from '../core/text.js'
+import { addAutomaticTics } from './cut-auto-tics.js'
 import { matchersFor, tierMaps } from './cut-scorch-matchers.js'
 import {
   bareLemmaOf,
@@ -198,6 +199,8 @@ async function scorchContext(text, settings, priors, udParse, audit) {
     masked,
     audit,
   })
+  if (packs.body)
+    await addAutomaticTics(kept, text, priorTexts, settings, lane, ignored, maps.authoredPatterns)
   if (kept.length === 0) return null
   const ud = await udForSentences(allSentences, ranges, kept, masked, udParse)
 

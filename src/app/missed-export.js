@@ -2,7 +2,7 @@
 
 import { redpen } from '../cut/cut.js'
 import { settingsLineOf } from './debug-export.js'
-import { eligible, priorTexts, swipeIndex } from './history.js'
+import { eligible, replyContext, swipeIndex } from './history.js'
 import { chatTics } from './tic.js'
 import { cutWhy, ticListsOf } from './ui-helpers.js'
 
@@ -89,8 +89,9 @@ export async function buildMissedExport({
     if (changed?.()) return null
     /** @type {CutAudit} */
     const audit = { near: [], gated: [], grammar: [], budget: [] }
+    const { options, priors } = replyContext(chat, index, settings)
     // biome-ignore lint/performance/noAwaitInLoops: stop scoring the previous chat as soon as the user switches
-    const result = await redpen(text, score, settings, priorTexts(chat, index), audit)
+    const result = await redpen(text, score, options, priors, audit)
     lines.push(
       '',
       `## Message ${index + 1}${swipe < 0 ? '' : ` · swipe ${swipe + 1}`}`,

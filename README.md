@@ -22,13 +22,17 @@ Neither half covers a whole reply on its own. The model spots generic purple nar
 
 ### Pass 1: model, narration only
 
-The model scores prose outside quotes. It skips bracketed status lines such as `[Morning]` and opaque tags such as `<sola_hud>`, `<details>`, and `<bond>`. By default it may remove at most 25% of the narration in a reply, with a small floor so a short reply can still lose one bad sentence. It removes whole slop sentences, or a slop clause at the start or end of a good sentence. "She crosses the room, chest heaving." becomes "She crosses the room."
+The model scores prose outside quotes. It skips bracketed status lines such as `[Morning]` and opaque tags such as `<sola_hud>`, `<details>`, and `<bond>`. By default it may remove at most 25% of the narration in a reply, with a small floor so a short reply can still lose one bad sentence. It can cut whole sentences, opening or closing clauses, and asides between commas, parentheses or em dashes. "He reaches over, a ghost of a smile playing on his lips, and turns off the radio." can become "He reaches over and turns off the radio."
+
+Redpen scores the remaining text before it accepts a partial cut. A familiar body tic or a phrase repeated in recent narration can qualify below your confidence setting if the remainder scores much lower and passes the grammar checks. Whole sentences still need full confidence. When cuts compete for space, Redpen favors partial cuts, then repeated gestures and filler over scene actions
 
 ### Pass 2: Scorch
 
 Scorch runs after the model, on narration and dialogue. It matches the built-in word packs, your custom words and regexes, and uses `wink-nlp` grammar rules plus the bundled UD parser (`redpen-ud-electra-small-q8`). Opaque tags stay untouched unless you turn on **Scorch inside opaque tags** under Advanced. That setting is off by default
 
 Scorch gives ordinary body tics one use. If a related beat appears earlier in the reply or in the previous five replies, Scorch can cut it. For example, "His breath hitched" counts toward "Her breath caught." Scorch checks the originals of earlier replies, even if Redpen already cut the first beat. The model can still cut a first use in narration
+
+With the Body pack on, Scorch also picks up recurring gestures such as "His thumb traces idle circles." If a gesture occurs in three of the previous five replies, Scorch can cut a new variation in narration. It skips this rule if you used the gesture recently. The rule expires when the repeats leave that window. It never adds anything to your custom words
 
 Legal and Counting also recognize short sequences. With "That's three times now. THREE. I counted. Stay here.", Scorch keeps "Stay here." The same rule leaves an unrelated number alone. Legal also catches invented rules and accusations split into fragments such as "You. In my kitchen. At three in the morning."
 

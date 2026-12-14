@@ -2,7 +2,7 @@ import { readFile, readdir, stat, writeFile } from 'node:fs/promises'
 import { glob } from 'node:fs/promises'
 import { join } from 'node:path'
 import { DEFAULTS, redpen } from '../src/cut/cut.js'
-import { priorTexts, recordOf } from '../src/app/history.js'
+import { recordOf, replyContext } from '../src/app/history.js'
 import { scanMarkup } from '../src/core/markup-scan.js'
 import { buildDebugExport, exportableCutCounts } from '../src/app/debug-export.js'
 import { loadScorer } from '../src/cut/model.js'
@@ -10,7 +10,7 @@ import process from 'node:process'
 const USAGE =
   'Usage: node scripts/lab.js <chat.jsonl|dir|glob> [...] [--threshold=N] [--max-frac=N] [--fallback=N] [--scorch-opaque] [--erotica] [--summary-only] [--originals] [--debug-out=path]'
 const SNIPPET = 120
-const KINDS = ['sentence', 'tail', 'head', 'both', 'scorch']
+const KINDS = ['sentence', 'tail', 'head', 'middle', 'both', 'scorch']
 const GLOB_CHARS = /[*?{[]/u
 const LINE_SPLIT = /\r?\n/u
 const WHITESPACE_RUN = /\s+/gu
@@ -183,12 +183,8 @@ try {
       for (const [index, text] of texts.entries()) {
         messages++
         const before = tagBalance(text)
-        const { text: after, cuts } = await redpen(
-          text,
-          score,
-          settings,
-          priorTexts(parsed, targets[index] ?? 0),
-        )
+        const { options, priors } = replyContext(parsed, targets[index] ?? 0, settings)
+        const { text: after, cuts } = await redpen(text, score, options, priors)
         const balance = tagBalance(after)
         if (after !== text) changed++
         if (originals) {

@@ -6,4 +6,6 @@
 
 **Use Scorch's active typed lemmas for listed-word suppression.** A noun-only builtin must not hide a repeated verb that Scorch deliberately leaves alone. Exact entries and regexes still suppress matching surface forms; inflections suppress only when Scorch emits the same noun or verb lemma.
 
-**Compile variants to regex instead of a second runtime lane.** Multi-variant tics compile into surface-aligned `/.../iu` regexes inside `customWords`, letting Scorch match inflections and minor variations directly without a separate runtime skeleton matcher.
+**Compile adopted variants to regex.** Multi-variant tics compile into surface-aligned `/.../iu` regexes inside `customWords`, letting Scorch match inflections and minor variations directly.
+
+**Automatic tics expire with the repeat window.** Only self-contained gestures in narration qualify. The Body pack requires three distinct prior replies with the same gesture. A recent user mention protects the gesture from this rule. Derive matches for the current reply without changing settings or storing user text in the cut record.

@@ -11,7 +11,7 @@ import {
   eligible,
   processAll,
   processMessage,
-  priorTexts,
+  replyContext,
   recordsOf,
   restoreMessage,
   restorableCounts,
@@ -97,18 +97,18 @@ async function onMessage(id, type, deps, refreshTics) {
   if (!options.enabled || type === 'first_message') return
   const { chat } = deps.context()
   const message = chat[id]
-  const priors = priorTexts(chat, id)
   if (!message || message.is_user || message.is_system || !message.mes) return
+  const context = replyContext(chat, id, options)
 
   try {
     const before = message.mes
     const status = await processMessage(
       message,
       await deps.loadedScorer(),
-      options,
+      context.options,
       id,
       type,
-      priors,
+      context.priors,
     )
     if (epoch !== deps.chatEpoch) return
     if (deps.context().chat[id] !== message) return

@@ -36,7 +36,7 @@ flowchart TD
 - `redpen(text, score, settings, priors, audit?)` in `src/cut/cut.js` is the pipeline seam. Callers provide the text, the scorer, effective settings, and recent eligible replies for repeat gates. It returns `{ text, cuts, spans, failed }`. Only the missed-slop export supplies a `CutAudit` to collect rejected candidates during a read-only replay.
 - `src/app/message-pipeline.js` drives history's per-message and batch runs, and owns popups, sweep, revert, and debug export around them.
 - `src/app/ignore-lifecycle.js` debounces ignore replicas and queues re-cuts. It drives history's `processMessage`; it does not own records.
-- Tics run beside the pipeline. Skeleton analysis produces rows, `tic.js` selects and adopts them, `tic-ui.js` renders them. Adoption feeds `customWords`.
+- `src/scorch/tic-skeleton.js` shares masked sentence analysis between temporary Body pack matches and manual suggestions. `replyContext` supplies recent user text for exclusions only. `tic.js` selects and adopts suggestions, and `tic-ui.js` renders them. Only manual adoption feeds `customWords`.
 
 ## Seams
 

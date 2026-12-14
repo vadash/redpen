@@ -10,7 +10,9 @@
 
 **Model partial cuts keep coordinated finite clauses.** Tail cuts and combined head-and-tail cuts apply the same clause guard. Copular predicates count through their copula child, including adjective and noun predicates; bare participial modifiers remain cuttable.
 
-**Model budgets prefer validated partial cuts.** Head and tail cuts preserve a checked remainder, so they consume the budget before whole sentences. Within each group, confidence wins, then source order.
+**Model modifiers need a clean remainder.** Paired punctuation can isolate a modifier inside a sentence. Check the dependencies of the original and the verb of the remainder before scoring the omission. A body tic or repeated narration can lower the threshold for a partial cut only when the remainder loses at least half a point of peak probability. Quotes and opaque regions split prior evidence just as they split scoring runs.
+
+**Model budgets prefer validated partial cuts.** A checked remainder preserves action, so partial cuts consume the budget before whole sentences. Within each group, favor generic physical reactions and repeated filler, then confidence and source order.
 
 **Two-tier Scorch gating.** Unambiguous bookkeeping, legal, counting and structural tropes cut on first hit. Ordinary physical beats and comparatives can carry scene detail, so Scorch requires an earlier occurrence in the same reply or in the previous five eligible replies (pre-cut originals when valid). Related entries such as a breath catching and a breath hitching share a gate. Overlapping matches describe one occurrence. `audit` stays repeat-gated because narration uses it figuratively in similes.
 

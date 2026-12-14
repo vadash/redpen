@@ -1,9 +1,9 @@
 // @ts-strict
 
 /** @typedef {import('../core/types.js').ChatMessage} ChatMessage */
-/** @typedef {import('./tic-skeleton.js').Occurrence} Occurrence */
-/** @typedef {import('./tic-skeleton.js').ContextReply} ContextReply */
-/** @typedef {import('./tic-skeleton.js').ContextSentence} ContextSentence */
+/** @typedef {import('../scorch/tic-skeleton.js').Occurrence} Occurrence */
+/** @typedef {import('../scorch/tic-skeleton.js').ContextReply} ContextReply */
+/** @typedef {import('../scorch/tic-skeleton.js').ContextSentence} ContextSentence */
 /** @typedef {{ opaqueTags?: string | string[], useDefaultOpaqueTags?: boolean, customOpaqueTags?: string | string[], dismissed?: Iterable<string>, adopted?: Iterable<string>, listed?: Iterable<string>, ignoredKeys?: Iterable<string> }} TicOptions */
 /** @typedef {{ key: string, phrase: string, surfaceForms: string[], count: number, context: ContextReply[], lastReply: number }} TicRow */
 /** @typedef {{ listedPatterns: RegExp[], plainPattern: RegExp | null, listedLemmas: Set<string> }} ListedMatchers */
@@ -20,7 +20,7 @@ import {
 import { pieces, segmentWords } from '../core/text.js'
 import { entryLemmas } from '../scorch/pos.js'
 import { englishTop3000 } from '../../3rdparty/english-top-3000-frequency.mjs'
-import { collectOccurrences } from './tic-skeleton.js'
+import { collectOccurrences } from '../scorch/tic-skeleton.js'
 
 const WINDOW = 10
 const MIN_REPLIES = 3
@@ -343,4 +343,4 @@ export function adoptionEntry(surfaceForms) {
 }
 
 // biome-ignore lint/performance/noBarrelFile: `clearTicCache` stays importable from this module per the public seam; its home is tic-skeleton.js
-export { clearTicCache } from './tic-skeleton.js'
+export { clearTicCache } from '../scorch/tic-skeleton.js'

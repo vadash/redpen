@@ -5,7 +5,7 @@
 /** @typedef {import('../core/types.js').Sentence} Sentence */
 /** @typedef {{ token: string, start: number, end: number }} RetainedToken */
 /** @typedef {{ start: number, end: number, tokens: RetainedToken[] }} AnalyzedSentence */
-/** @typedef {{ sentences: AnalyzedSentence[], masked: string }} AnalyzedMessage */
+/** @typedef {{ sentences: AnalyzedSentence[], masked: string, quotes: import('../core/types.js').Lane['quotes'] }} AnalyzedMessage */
 /** @typedef {import('../core/types.js').Span} Span */
 /** @typedef {{ key: string, length: number, start: number, end: number, whole: boolean }} Gram */
 /** @typedef {{ text: string, matches: Span[] }} ContextSentence */
@@ -14,8 +14,8 @@
 
 import { LANES, parseMarkup } from '../core/markup.js'
 import { isStopWord, segmentWords, sentences } from '../core/text.js'
-import { analyzeSentences } from '../scorch/pos.js'
-import { isProperNoun } from '../scorch/pos-tags.js'
+import { analyzeSentences } from './pos.js'
+import { isProperNoun } from './pos-tags.js'
 
 const CAPITALISED_POSSESSIVE = /^[\p{Lu}][\p{L}\p{M}]*['’](?:s|S)?$/u
 const CAPITAL_START = /^\p{Lu}/u
@@ -206,7 +206,7 @@ async function analyze(mes, opaqueTags) {
     split = next
   }
   if (quotes.length > 0) split = splitAtQuotes(split, quotes)
-  return { sentences: split, masked }
+  return { sentences: split, masked, quotes }
 }
 
 /**
@@ -429,3 +429,5 @@ export async function collectOccurrences(messages, indexes, opaqueTags) {
 export function clearTicCache() {
   cache.clear()
 }
+
+export { cachedAnalysis }

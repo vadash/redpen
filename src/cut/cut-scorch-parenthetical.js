@@ -66,7 +66,7 @@ function appendPairs(text, from, to, pairs) {
  * @param {ReadonlyArray<ReadonlyRange>} quotes
  * @returns {{ matches: Match[], ranges: Range[] }}
  */
-export function extendParentheticals(matches, sentence, text, quotes) {
+function extendParentheticals(matches, sentence, text, quotes) {
   /** @type {Range[]} */
   const pairs = []
   let from = sentence.start
@@ -95,3 +95,5 @@ export function extendParentheticals(matches, sentence, text, quotes) {
   })
   return { matches: widened, ranges }
 }
+
+export { appendPairs, extendParentheticals }

@@ -144,6 +144,7 @@ function cutWhy(cut) {
   const score = cut.score !== undefined ? ` (${Math.round(cut.score * 100)}%)` : ''
   if (cut.kind === 'sentence') return `Model whole sentence${score}`
   if (cut.kind === 'tail') return `Model tail${score}`
+  if (cut.kind === 'middle') return `Model middle${score}`
   if (cut.kind === 'head') return `Model head${score}`
   return `Cut${score}`
 }

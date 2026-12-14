@@ -22,7 +22,7 @@
 
 import {
   processMessage,
-  priorTexts,
+  replyContext,
   recordOf,
   recutTargets,
   swipeIndex,
@@ -319,13 +319,14 @@ async function recutOne(lifecycle, { index, message, record }, score, options, e
   const mesAtStart = message.mes
   const swipeAtStart = swipeIndex(message)
   const probe = { mes: record.original }
+  const context = replyContext(current.chat, index, options)
   const status = await processMessage(
     probe,
     score,
-    options,
+    context.options,
     index,
     undefined,
-    priorTexts(current.chat, index),
+    context.priors,
   )
   if (epoch !== lifecycle.deps.chatEpoch) return 'abort'
   if (current.chat[index] !== message) return 'skip'

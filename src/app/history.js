@@ -150,17 +150,32 @@ function priorText(message, record = recordOf(message)) {
  * A prior counts from its recorded original while its record is valid. Diverged, restored, unprocessed, and stale clone messages count from displayed text.
  * @param {ChatMessage[]} chat
  * @param {number} index
+ * @param {string[]} [users]
  * @returns {string[]}
  */
-function priorTexts(chat, index) {
+function priorTexts(chat, index, users) {
   /** @type {string[]} */
   const texts = []
   for (let at = Math.min(index, chat.length) - 1; at >= 0 && texts.length < PRIOR_WINDOW; at--) {
     const message = chat[at]
+    if (at > 0 && message?.is_user && !message.is_system && message.mes) users?.push(message.mes)
     if (!message || !eligible(message, at)) continue
     texts.push(priorText(message))
   }
   return texts.reverse()
+}
+
+/**
+ * User wording only protects temporary tics. Keep it out of saved settings and records.
+ * @param {ChatMessage[]} chat
+ * @param {number} index
+ * @param {Parameters<typeof redpen>[2]} settings
+ */
+function replyContext(chat, index, settings) {
+  /** @type {string[]} */
+  const users = []
+  const priors = priorTexts(chat, index, users)
+  return { priors, options: users.length > 0 ? { ...settings, ticExclusions: users } : settings }
 }
 
 /**
@@ -343,15 +358,9 @@ async function processAll(messages, score, settings, hooks) {
     }
     let status
     try {
+      const { options, priors } = replyContext(messages, index, settings)
       // biome-ignore lint/performance/noAwaitInLoops: messages process in order so cancellation and progress hooks observe each result before the next starts
-      status = await processMessage(
-        message,
-        score,
-        settings,
-        index,
-        undefined,
-        priorTexts(messages, index),
-      )
+      status = await processMessage(message, score, options, index, undefined, priors)
     } catch (error) {
       if (/** @type {CodedError} */ (error)?.code !== 'REDPEN_ASSET') throw error
       counts.stopped = true
@@ -429,6 +438,7 @@ export {
   writeRecord,
   clearRecord,
   priorTexts,
+  replyContext,
   stateOf,
   recordsOf,
   recutTargets,

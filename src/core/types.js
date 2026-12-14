@@ -10,8 +10,8 @@
 /** @typedef {{ start: number, end: number }} Sentence */
 /** @typedef {{ start: number, end: number }} Span */
 /** @typedef {{ start: number, end: number, lead: number, trail: number }} Core */
-/** @typedef {{ enabled?: boolean, threshold: number, maxCutFraction: number, scorchFallback: number, useDefaultWords: boolean, customWords: string | string[], ignoredKeys?: readonly string[], ignoreMap?: IgnoreMap, opaqueTags?: string | string[], useDefaultOpaqueTags?: boolean, customOpaqueTags?: string | string[], scorchOpaque?: boolean, packClerical?: boolean, packLegal?: boolean, packCounting?: boolean, packQuips?: boolean, packMelodrama?: boolean, packBody?: boolean, packErotica?: boolean }} Settings enabled absent counts as on; ignoredKeys and ignoreMap unset count as empty. */
-/** @typedef {{ kind: 'sentence' | 'tail' | 'head' | 'both', score: number, ranges: Range[] }} ModelDecision */
+/** @typedef {{ enabled?: boolean, threshold: number, maxCutFraction: number, scorchFallback: number, useDefaultWords: boolean, customWords: string | string[], ignoredKeys?: readonly string[], ignoreMap?: IgnoreMap, opaqueTags?: string | string[], useDefaultOpaqueTags?: boolean, customOpaqueTags?: string | string[], scorchOpaque?: boolean, packClerical?: boolean, packLegal?: boolean, packCounting?: boolean, packQuips?: boolean, packMelodrama?: boolean, packBody?: boolean, packErotica?: boolean, ticExclusions?: readonly string[] }} Settings ticExclusions holds recent user text only for the current cut. */
+/** @typedef {{ kind: 'sentence' | 'tail' | 'head' | 'middle' | 'both', score: number, ranges: Range[] }} ModelDecision */
 /** @typedef {{ near: { text: string, score: number }[], gated: string[], grammar: string[], budget: string[] }} CutAudit */
 /** @typedef {'word' | 'lemma' | 'regex' | 'structural'} MatchSource */
 /** @typedef {{ gone: boolean, ts: number }} IgnoreEntry */
@@ -42,7 +42,7 @@
  */
 /**
  * @typedef {{ kind: 'sentence', score: number }
- *   | { kind: 'tail' | 'head', score: number, start: number, end: number }
+ *   | { kind: 'tail' | 'head' | 'middle', score: number, start: number, end: number }
  *   | { kind: 'both', score: number, head: { start: number, end: number }, tail: { start: number, end: number } }} SentenceDecision
  */
 /**

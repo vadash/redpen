@@ -228,7 +228,7 @@ async function applyCuts(text, model, settings, priors, udParse, audit) {
   return { text: result, cuts, spans, failed: false }
 }
 
-const RULES_REVISION = 2
+const RULES_REVISION = 3
 
 /**
  * A UD asset failure aborts the operation because no fail-open parse exists. The caller supplies windowed prior replies. Repeats within the reply are eligible even without priors.
@@ -260,7 +260,7 @@ export async function redpen(text, score, settings, priors, audit) {
   /** @type {ModelDecision[]} */
   let model
   try {
-    model = await modelCuts(text, sharedScore, config, audit)
+    model = await modelCuts(text, sharedScore, config, priors ?? [], audit)
   } catch (error) {
     if (
       error !== null &&

@@ -6,7 +6,6 @@
 /** @typedef {import('../core/types.js').Score} Score */
 /** @typedef {import('../core/types.js').ScoredPiece} ScoredPiece */
 /** @typedef {import('../core/types.js').Span} Span */
-/** @typedef {import('../core/types.js').Settings} Settings */
 /** @typedef {import('../core/types.js').SentenceDecision} SentenceDecision */
 /** @typedef {import('../core/types.js').UdParse} UdParse */
 /** @typedef {import('../core/types.js').UdToken} UdToken */
@@ -365,16 +364,15 @@ function headRemainderHasVerb(tokens, presentReply = false) {
  * Candidate spans for one sentence before UD filtering. Split from the parse so callers can batch UD parses and remainder scores across a reply.
  * @param {string} body
  * @param {ScoredPiece[]} scored
- * @param {Settings} settings
+ * @param {number} threshold
  * @param {number} [keptCredit]
  * @returns {{ top: number, wordCount: number, hotCount: number, tails: Span[], heads: Span[], headTexts: (string | null)[] }}
  */
-function partialCandidates(body, scored, settings, keptCredit = 0) {
+function partialCandidates(body, scored, threshold, keptCredit = 0) {
   const words = wordPieces(scored)
   const hotWords = words.filter(hot)
   const top = hotWords.length > 0 ? Math.max(...hotWords.map((piece) => piece.prob)) : 0
-  const partiallyHot =
-    hotWords.length > 0 && hotWords.length < words.length && top >= settings.threshold
+  const partiallyHot = hotWords.length > 0 && hotWords.length < words.length && top >= threshold
   const tails = partiallyHot ? tailCandidates(scored, keptCredit) : []
   const heads = partiallyHot ? headCandidates(scored) : []
   const headTexts = heads.map((span) => {

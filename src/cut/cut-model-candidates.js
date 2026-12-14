@@ -380,4 +380,13 @@ function headCandidates(scored) {
   return found
 }
 
-export { FRAGMENT_SENTENCE, STILL_SLOP, headCandidates, hot, tailCandidates, tailOf, wordPieces }
+export {
+  FRAGMENT_SENTENCE,
+  STILL_SLOP,
+  headCandidates,
+  hot,
+  isHotRun,
+  tailCandidates,
+  tailOf,
+  wordPieces,
+}

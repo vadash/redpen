@@ -795,6 +795,25 @@ test('priorTexts takes the five nearest eligible replies before the target', () 
   assert.deepEqual(priorTexts(chat, 0), [])
 })
 
+test('temporary tics respect recent user phrasing during a whole-chat cut', async () => {
+  const reply = 'The train stopped. Her thumb traced small circles. The doors opened.'
+  for (const user of ['Her thumb traced idle circles.', 'The train slowed.']) {
+    const messages = [
+      { mes: 'Greeting.' },
+      { mes: 'His thumb traces idle circles.' },
+      { mes: 'Her thumb traced slow circles.' },
+      { mes: 'His thumb tracing absent circles.' },
+      { is_user: true, mes: user },
+      { mes: reply },
+    ]
+    await processAll(messages, scorer([]), DEFAULTS)
+    assert.equal(
+      messages[5].mes,
+      user.includes('thumb') ? reply : 'The train stopped. The doors opened.',
+    )
+  }
+})
+
 test('priorTexts counts a valid record original, displayed text otherwise', () => {
   const valid = {
     mes: 'cut result shown',

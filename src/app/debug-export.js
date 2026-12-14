@@ -26,7 +26,7 @@ const PROMPT = [
   'Partial-cut previews show raw omissions before live cleanup, not the final reply.',
   'Reply ONLY with the WRONG list first — `C#: <one-line reason>` — then `ok: <count>`. Cite C# exactly; invent no cuts.',
 ]
-const KIND_ORDER = ['sentence', 'tail', 'head', 'both', 'scorch']
+const KIND_ORDER = ['sentence', 'tail', 'head', 'middle', 'both', 'scorch']
 const PACK_ORDER = [...PACKS.map((pack) => pack.key), 'custom']
 const PACK_SETTING_KEYS = PACKS.map(
   (pack) => /** @type {readonly [keyof ExportSettings, string]} */ ([pack.settingKey, pack.key]),

@@ -15,7 +15,15 @@
 
 import { LANES, parseMarkup } from '../core/markup.js'
 import { HAS_WORD, mergeRanges, sentences, subtractRanges } from '../core/text.js'
-import { FRAGMENT_SENTENCE, STILL_SLOP } from './cut-model-candidates.js'
+import { STILL_SLOP } from './cut-model-candidates.js'
+import { budgetCuts } from './cut-model-budget.js'
+import {
+  bestOmission,
+  modifierFloor,
+  modifiersOf,
+  modifierValid,
+  narrationRepeats,
+} from './cut-model-modifiers.js'
 import {
   headCore,
   headCoreValid,
@@ -34,14 +42,8 @@ import { overlapsGuarded } from './cut-text.js'
  * @typedef {{
  *   sentence: Sentence,
  *   held: { inner: Core, body: string, keptCredit: number },
- *   candidates: {
- *     top: number,
- *     wordCount: number,
- *     hotCount: number,
- *     tails: Span[],
- *     heads: Span[],
- *     headTexts: (string | null)[],
- *   },
+ *   candidates: ReturnType<typeof partialCandidates>,
+ *   modifiers: ReturnType<typeof modifiersOf>,
  *   tails: Span[],
  *   heads: Span[],
  *   tailRemainders: string[],
@@ -143,6 +145,9 @@ function mapDecision(sentence, context, held, decision) {
     }
   }
   const at = offsetSpan(decision, inner.start)
+  if (decision.kind === 'middle') {
+    return { kind: 'middle', score: decision.score, ranges: [[at.start, at.end]] }
+  }
   const range =
     decision.kind === 'tail'
       ? tailRange(context.narration, at.start, at.end, stops)
@@ -177,9 +182,10 @@ async function scoreAll(texts, score) {
  * @param {ModelContext} context
  * @param {Settings} settings
  * @param {Score} score
+ * @param {(value: string) => boolean} repeated
  * @returns {Promise<SentenceState[]>}
  */
-async function sentenceStates(context, settings, score) {
+async function sentenceStates(context, settings, score, repeated) {
   const entries = context.sentences.flatMap((sentence) => {
     const held = modelBody(sentence, context)
     return held ? [{ sentence, held }] : []
@@ -191,9 +197,23 @@ async function sentenceStates(context, settings, score) {
   /** @type {SentenceState[]} */
   return entries.map((entry, at) => {
     const pieces = scored[at] ?? []
+    const { body, keptCredit } = entry.held
+    const candidates = partialCandidates(
+      body,
+      pieces,
+      modifierFloor(settings.threshold),
+      keptCredit,
+    )
+    const modifiers = modifiersOf(body, pieces, candidates, settings, repeated)
+    if (candidates.top < settings.threshold) {
+      candidates.tails = []
+      candidates.heads = []
+      candidates.headTexts = []
+    }
     return {
       ...entry,
-      candidates: partialCandidates(entry.held.body, pieces, settings, entry.held.keptCredit),
+      candidates,
+      modifiers,
       tails: [],
       heads: [],
       tailRemainders: [],
@@ -214,34 +234,32 @@ async function sentenceStates(context, settings, score) {
  * @returns {Promise<void>}
  */
 async function parseCandidates(states, score) {
-  /** @type {{ state: SentenceState, headAt?: number, body?: boolean, text: string }[]} */
+  /** @type {{ state: SentenceState, headAt?: number, modifier?: SentenceState['modifiers'][number], text: string }[]} */
   const live = []
   for (const state of states) {
     const { candidates, held } = state
     const parseableHeads = candidates.headTexts.filter((text) => text !== null)
-    if (candidates.tails.length > 0 || parseableHeads.length > 0)
-      live.push({ state, body: true, text: held.body })
+    if (candidates.tails.length > 0 || parseableHeads.length > 0 || state.modifiers.length > 0)
+      live.push({ state, text: held.body })
+    for (const modifier of state.modifiers) live.push({ state, modifier, text: modifier.remainder })
     candidates.headTexts.forEach((text, headAt) => {
       if (text !== null) live.push({ state, headAt, text })
     })
   }
-  const needsTailParse = states.some((state) => state.candidates.tails.length > 0)
-  const needsHeadParse = states.some((state) =>
-    state.candidates.headTexts.some((text) => text !== null),
-  )
-  const { udParse } = score
-  if (!udParse) {
-    if (needsTailParse) throw new Error('redpen: score.udParse is required for a tail strand check')
-    if (needsHeadParse)
-      throw new Error('redpen: score.udParse is required for a head remainder check')
-    return
-  }
   if (live.length === 0) return
+  const { udParse } = score
+  if (!udParse) throw new Error('redpen: score.udParse is required for a partial cut')
   const parsed = await udParse(live.map((entry) => entry.text))
   live.forEach((entry, at) => {
     const tokens = parsed[at] ?? []
-    if (entry.body) entry.state.bodyTokens = tokens
-    else entry.state.headTokens[entry.headAt ?? 0] = tokens
+    const { state, modifier, headAt } = entry
+    if (modifier) {
+      if (!modifierValid(modifier, state.bodyTokens, tokens)) {
+        state.modifiers = state.modifiers.filter((candidate) => candidate !== modifier)
+        state.rejectedPartial = true
+      }
+    } else if (headAt !== undefined) state.headTokens[headAt] = tokens
+    else state.bodyTokens = tokens
   })
   for (const state of states) {
     state.presentTense = presentTenseSentence(state.bodyTokens)
@@ -252,7 +270,7 @@ async function parseCandidates(states, score) {
       const tokens = state.headTokens[at]
       return tokens ? headRemainderHasVerb(tokens, state.presentTense) : false
     })
-    state.rejectedPartial =
+    state.rejectedPartial ||=
       state.tails.length < state.candidates.tails.length ||
       state.heads.length < state.candidates.heads.length
   }
@@ -298,6 +316,7 @@ function seedDecisions(states, settings) {
   for (const state of states) {
     const { candidates } = state
     state.whole = { kind: 'sentence', score: candidates.top }
+    if (state.decision) continue
     if (candidates.hotCount === 0 || candidates.top < settings.threshold) state.decision = null
     else if (candidates.hotCount === candidates.wordCount)
       state.decision =
@@ -462,13 +481,31 @@ function finaliseDecisions(states, settings) {
 }
 
 /**
- * Resolve each sentence against the prefetched remainders. Tails win in order; a clean head wins before a later head-core candidate; a head core needs its arc, verb, and core score checks.
+ * Compare omissions without parsing or scoring one candidate at a time.
+ * @param {SentenceState[]} states
+ * @param {Score} score
+ */
+async function resolveModifiers(states, score) {
+  const texts = states.flatMap((state) => state.modifiers.map((modifier) => modifier.remainder))
+  if (texts.length === 0) return
+  const scores = await scoreAll(texts, score)
+  let at = 0
+  for (const state of states) {
+    const best = bestOmission(state.modifiers, scores, at)
+    at += state.modifiers.length
+    if (best) state.decision = best
+  }
+}
+
+/**
+ * Test internal omissions before wider cuts. A clean head wins before a later head-core candidate.
  * @param {SentenceState[]} states
  * @param {Settings} settings
  * @param {Score} score
  * @returns {Promise<void>}
  */
 async function decideSentences(states, settings, score) {
+  await resolveModifiers(states, score)
   seedDecisions(states, settings)
   await resolveTails(states, score)
   await resolveHeads(states, score)
@@ -516,37 +553,6 @@ async function batchedScore(text, score, settings, context) {
 }
 
 /**
- * Extend over a stranded one-word fragment, the condemned sentence's other half. Never across guarded or token ranges or a fragment a planned cut already covers, so characters are never charged or reported twice.
- * @param {ModelDecision} cut
- * @param {ModelContext} context
- * @param {Sentence[]} allSentences
- * @param {ModelDecision[]} planned
- * @returns {void}
- */
-function extendSentenceOverFragment(cut, context, allSentences, planned) {
-  if (cut.kind !== 'sentence') return
-  const [range] = cut.ranges
-  if (!range) return
-  const at = allSentences.findIndex(
-    (sentence) => range[0] < sentence.end && sentence.start < range[1],
-  )
-  if (at < 0) return
-  const next = allSentences[at + 1]
-  if (!next || range[1] > next.start) return
-  const gap = context.narration.slice(range[1], next.start)
-  if (gap.includes('\n') || HAS_WORD.test(gap)) return
-  const stops = [...context.guarded, ...context.tokenRanges]
-  if (stops.some(([from, to]) => from < next.end && range[1] < to)) return
-  if (!FRAGMENT_SENTENCE.test(context.narration.slice(next.start, next.end))) return
-  const covered = planned.some(
-    (other) =>
-      other !== cut && other.ranges.some(([from, to]) => from < next.end && next.start < to),
-  )
-  if (covered) return
-  range[1] = next.end
-}
-
-/**
  * @param {SentenceState} state
  * @param {Settings} settings
  * @param {import('../core/types.js').CutAudit} [audit]
@@ -582,55 +588,29 @@ function planDecisions(states, context, settings, audit) {
   return planned
 }
 
-const BUDGET_FLOOR = 75
 /**
- * Floor keeps the allowance at 75 counted characters (letters and digits only), so a short reply can still afford one slop sentence. A rejected cut must not keep its extension, because later cuts judge fragment coverage against every planned range.
  * @param {string} text
  * @param {Score} score
  * @param {Settings} settings
+ * @param {string[]} priors
  * @param {import('../core/types.js').CutAudit} [audit]
  * @returns {Promise<ModelDecision[]>}
  */
-async function modelCuts(text, score, settings, audit) {
+async function modelCuts(text, score, settings, priors, audit) {
   const context = modelContext(text, settings)
   const scoreFn = await batchedScore(text, score, settings, context)
-  const states = await sentenceStates(context, settings, scoreFn)
+  const repeated = narrationRepeats(priors, settings)
+  const states = await sentenceStates(context, settings, scoreFn, repeated)
   await parseCandidates(states, scoreFn)
   buildRemainderTexts(states)
-  const remainders = states.flatMap((state) => [...state.tailRemainders, ...state.headRemainders])
+  const remainders = states.flatMap((state) => [
+    ...state.tailRemainders,
+    ...state.headRemainders,
+    ...state.modifiers.map((modifier) => modifier.remainder),
+  ])
   if (remainders.length > 0) await scoreFn.prefetch?.(remainders)
   await decideSentences(states, settings, scoreFn)
   const planned = planDecisions(states, context, settings, audit)
-  const allSentences = context.sentences
-
-  // Count letters and digits in the value.
-  const countChars = (/** @type {string} */ value) => (value.match(/[\p{L}\p{N}]/gu) ?? []).length
-  const size = countChars(context.narration)
-  const budget = Math.max(size * settings.maxCutFraction, BUDGET_FLOOR)
-  /** @type {ModelDecision[]} */
-  const accepted = []
-  let spent = 0
-  for (const cut of planned.sort(
-    (a, b) =>
-      Number(a.kind === 'sentence') - Number(b.kind === 'sentence') ||
-      b.score - a.score ||
-      a.ranges[0][0] - b.ranges[0][0],
-  )) {
-    const extendedFrom = cut.ranges[0]?.[1]
-    extendSentenceOverFragment(cut, context, allSentences, planned)
-    const cost = cut.ranges.reduce(
-      (total, [start, end]) => total + countChars(context.narration.slice(start, end)),
-      0,
-    )
-    if (spent + cost > budget) {
-      if (extendedFrom !== undefined && cut.ranges[0]) cut.ranges[0][1] = extendedFrom
-      for (const [start, end] of cut.ranges)
-        audit?.budget.push(context.narration.slice(start, end).trim())
-      continue
-    }
-    spent += cost
-    accepted.push(cut)
-  }
-  return accepted
+  return budgetCuts(planned, context, settings, audit, repeated)
 }
 export { modelCuts }

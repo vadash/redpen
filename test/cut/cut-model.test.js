@@ -96,9 +96,48 @@ test('a fully flagged sentence is removed with its spacing', async () => {
   )
 })
 
-test('a flagged span in the middle of a sentence is left alone', async () => {
+test('a flagged aside can separate a verb from its object', async () => {
   const mid = 'He sets, jaw tight, the cup down on the table.'
-  assert.equal(await run(mid, ['jaw tight']), mid)
+  assert.equal(await run(mid, ['jaw tight']), 'He sets the cup down on the table.')
+})
+
+test('a borderline body modifier needs a clean remainder and an active, unignored cue', async () => {
+  const text = 'He sets the cup down, jaw tight.'
+  const score = batchedScorer(['jaw tight'], 0.83)
+  const result = await redpen(text, score)
+  assert.equal(result.text, 'He sets the cup down.')
+  assert.equal(result.cuts[0].kind, 'tail')
+  for (const settings of [
+    { packBody: false },
+    { threshold: 0.99 },
+    { ignoredKeys: ['word:jaw'] },
+  ]) {
+    assert.equal((await redpen(text, score, settings)).text, text)
+  }
+  const warm = Object.assign(
+    (body) =>
+      scorer(
+        ['jaw tight'],
+        0.83,
+      )(body).map((piece) => ({
+        ...piece,
+        prob: piece.text === 'cup' ? 0.49 : piece.prob,
+      })),
+    { udParse: realUdParse },
+  )
+  assert.equal((await redpen(text, warm)).text, text)
+})
+
+test('prior narration can confirm a weak modifier, dialogue and opaque text cannot', async () => {
+  const text = 'She locks the door, smiling ever so faintly.'
+  const score = scorer(['smiling ever so faintly'], 0.91)
+  const settings = { useDefaultWords: false }
+  const beat = 'smiling ever so faintly'
+  for (const prior of ['', `"${beat}."`, `<details>${beat}</details>`]) {
+    assert.equal((await redpen(text, score, settings, [prior])).text, text)
+  }
+  const result = await redpen(text, score, settings, [`He waits, ${beat}.`])
+  assert.equal(result.text, 'She locks the door.')
 })
 
 test('a flagged leading clause is cut and the kept sentence is capitalised', async () => {
