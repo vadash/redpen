@@ -12,7 +12,7 @@
 
 **Model budgets prefer validated partial cuts.** Head and tail cuts preserve a checked remainder, so they consume the budget before whole sentences. Within each group, confidence wins, then source order.
 
-**Two-tier Scorch gating.** `audit` stays repeat-gated because narration uses it figuratively in similes. Unambiguous slop (bookkeeping, legal, counting, structural tropes, explicit AI tics) cuts on first hit. Ordinary physical beats and comparatives are repeat-gated over a 5-reply window (read from pre-cut originals when valid) because gating everything leaves obvious slop in history, while cutting habit phrases unconditionally guts legitimate prose.
+**Two-tier Scorch gating.** Unambiguous bookkeeping, legal, counting and structural tropes cut on first hit. Ordinary physical beats and comparatives can carry scene detail, so Scorch requires an earlier occurrence in the same reply or in the previous five eligible replies (pre-cut originals when valid). Related entries such as a breath catching and a breath hitching share a gate. Overlapping matches describe one occurrence. `audit` stays repeat-gated because narration uses it figuratively in similes.
 
 **UD dependency arcs over CoLA or tag heuristics.** Tag-walking strand rules broke on zero-derivation noun/verb homographs. A CoLA acceptability classifier was rejected because a whole-sentence score cannot identify which kept token a deletion strands and penalizes terse RP fragments. Scorch promotes partial prose cuts via UD arcs (`kept` hanging from `deleted`, deleted subject/copula/object, stranded particle) plus kept-word floors.
 

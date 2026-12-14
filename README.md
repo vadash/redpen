@@ -28,6 +28,10 @@ The model scores prose outside quotes. It skips bracketed status lines such as `
 
 Scorch runs after the model, on narration and dialogue. It matches the built-in word packs, your custom words and regexes, and uses `wink-nlp` grammar rules plus the bundled UD parser (`redpen-ud-electra-small-q8`). Opaque tags stay untouched unless you turn on **Scorch inside opaque tags** under Advanced. That setting is off by default
 
+Scorch gives ordinary body tics one use. If a related beat appears earlier in the reply or in the previous five replies, Scorch can cut it. For example, "His breath hitched" counts toward "Her breath caught." Scorch checks the originals of earlier replies, even if Redpen already cut the first beat. The model can still cut a first use in narration
+
+Legal and Counting also recognize short sequences. With "That's three times now. THREE. I counted. Stay here.", Scorch keeps "Stay here." The same rule leaves an unrelated number alone. Legal also catches invented rules and accusations split into fragments such as "You. In my kitchen. At three in the morning."
+
 Deleting one matched word in prose or dialogue can leave junk behind, such as "It's ." or "that's a  I just invented". When that happens, or when matched words pass 25% of the sentence (the Scorch fallback setting), Scorch cuts the whole sentence or quote instead
 
 A comma-led cut takes trailing modifiers up to the next comma or semicolon. A coordinated clause with its own finite verb blocks this widening, so Scorch does not absorb a separate action into the matched clause
@@ -54,6 +58,12 @@ The model was trained on English fiction and roleplay prose. Sentence splitting,
 - Repeated phrases checks your last 10 assistant replies for habits the model keeps reaching for. Add to list saves the phrase, or a regex covering its variants, to your custom words. Dismiss hides it for the current chat only
 - Opaque tags stay hidden from the model and are never pruned when empty, so an empty HUD block stays in the reply. The built-in list covers common HUD and status tags. Add your own under Advanced, one per line or separated by `|`, for example `sola_hud | scene_header`. Empty div bubbles are still pruned. If a tracker changed and you did not want that, check that **Scorch inside opaque tags** is off, and add the tag to the custom list if it is not already covered
 - The settings drawer has three buttons under the main toggle. **Cut whole chat** re-runs the current settings over existing replies, and the button turns into Cancel while it runs. **Restore (N)** puts cut messages back to their pre-Redpen text; messages you edited after the cut are skipped instead of overwritten. **Export debug** downloads a Markdown report of the cuts, which is the file to attach when you report a bad cut
+
+Use **Cut whole chat** after updating to apply the new rules to earlier replies. Redpen starts from the saved original and skips replies you have edited
+
+### Finding missed slop
+
+Open **Advanced** and select **Export missed** to download a Markdown report of what survived, including replies with no cuts. Redpen rechecks the displayed replies locally with your current settings. It lists repeated phrases and shows candidates held back by confidence, grammar, the cut budget or the repeat rule. The check leaves your chat unchanged. Review the file before sharing it because it contains reply text
 
 ## If something looks wrong
 

@@ -6,6 +6,19 @@ import { isNoun, isPossessive, isProperNoun, isVerb } from '../../src/scorch/pos
 
 const SINGLE_WORD = /^[\p{L}\p{N}]+$/u
 
+test('indictment fragments need adjacent sentence ranges even with warm annotations', async () => {
+  const text = 'You. In my kitchen. At dawn.'
+  const { structural } = await analyzeSentences(text)
+  assert.deepEqual(structural, [
+    { start: 0, end: text.length - 1, kind: 'legal', trope: 'indictment' },
+  ])
+  const partial = await analyzeSentences(text, [
+    { start: 0, end: 4 },
+    { start: 20, end: text.length },
+  ])
+  assert.deepEqual(partial.structural, [])
+})
+
 test('entry lemmas are typed, skip trap forms, and are cached by entry list', async () => {
   const words = ['smell', 'clauses', 'logged', 'noted', 'fined']
   const first = await entryLemmas(words)

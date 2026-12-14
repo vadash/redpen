@@ -3,6 +3,7 @@
 # Sections: patterns (3 fields), plain (2 fields), trap-exact (2 fields), traps (1 field).
 
 ## patterns
+filing fragments	Duly noted. For future reference. Permanently.	noted. for future reference. permanently
 that goes in my ledger	That goes in my ledger of grudges.	that goes in my ledger
 it's arithmetic	It's pure cold arithmetic, nothing more mysterious than that.	it's pure cold arithmetic
 mental note	She made a mental note of his ring.	mental note

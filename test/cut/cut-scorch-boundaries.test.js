@@ -200,6 +200,57 @@ test('an indictment ending in an ellipsis keeps its attribution', async () => {
   )
 })
 
+test('clerical fragments follow only their own filing cue', async () => {
+  const settings = { useDefaultWords: true, packLegal: false, packCounting: false }
+  for (const filing of [
+    'Duly noted. For future reference. Permanently.',
+    'Cataloged. In triplicate.',
+  ]) {
+    const original = `She waits. ${filing} He opens the door.`
+    const result = await scorch(original, settings)
+    assert.equal(result.text, 'She waits. He opens the door.')
+    assertSpanInvariant(original, result.cuts)
+  }
+})
+
+test('related fragments stop at new actions, different counts, speakers and markup', async () => {
+  for (const [original, expected] of [
+    ['That’s three times now. Four. She left.', 'Four. She left.'],
+    ['That’s 3 times now. 3.14 meters remained.', '3.14 meters remained.'],
+    ['That’s three times now. Three men arrived. She left.', 'Three men arrived. She left.'],
+    ['That’s three times now. He left. Three.', 'He left. Three.'],
+    ['That’s three times now.\nThree. She left.', 'Three. She left.'],
+    ['That’s three times now. <em>Three.</em> She left.', '<em>Three.</em> She left.'],
+    ['She waits. <em>Four times. Four.</em> She left.', 'She waits. She left.'],
+    ['“That’s three times now.” “Three.” She left.', '“Three.” She left.'],
+    ['New rule.\nI just made it. She left.', 'I just made it. She left.'],
+    ['New rule. I just made it home. She left.', 'I just made it home. She left.'],
+    ['Noted. For later we packed lunch. She left.', 'For later we packed lunch. She left.'],
+    [
+      'That’s three times now. Three. In under ten minutes she left.',
+      'In under ten minutes she left.',
+    ],
+  ]) {
+    const result = await scorch(original, { useDefaultWords: true })
+    assert.equal(result.text, expected, original)
+    assertSpanInvariant(original, result.cuts)
+  }
+})
+
+test('pack switches and ignores protect whole sequences and Scorch keeps a last reply', async () => {
+  for (const [sequence, off, ignored] of [
+    ['Four times. Four. In under ten minutes.', 'packCounting', 'four'],
+    ['New rule. You don’t get to do that.', 'packLegal', 'new rule'],
+    ['Duly noted. Permanently.', 'packClerical', 'noted'],
+  ]) {
+    const text = `${sequence} She left.`
+    const builtins = { useDefaultWords: true }
+    assert.equal((await scorch(text, { ...builtins, [off]: false })).text, text)
+    assert.equal((await scorch(text, { ...builtins, ignoredKeys: [`word:${ignored}`] })).text, text)
+    assert.ok((await scorch(sequence, builtins)).text.trim())
+  }
+})
+
 test('unmatched fragments survive beside cuts, across lines, and as the last reply content', async () => {
   for (const [original, customWords, expected] of [
     [`"That's three times now. THREE. I counted."`, 'three times now|counted', '"THREE."'],

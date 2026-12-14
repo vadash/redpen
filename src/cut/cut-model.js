@@ -15,7 +15,7 @@
 
 import { LANES, parseMarkup } from '../core/markup.js'
 import { HAS_WORD, mergeRanges, sentences, subtractRanges } from '../core/text.js'
-import { FRAGMENT_SENTENCE } from './cut-model-candidates.js'
+import { FRAGMENT_SENTENCE, STILL_SLOP } from './cut-model-candidates.js'
 import {
   headCore,
   headCoreValid,
@@ -546,15 +546,52 @@ function extendSentenceOverFragment(cut, context, allSentences, planned) {
   range[1] = next.end
 }
 
+/**
+ * @param {SentenceState} state
+ * @param {Settings} settings
+ * @param {import('../core/types.js').CutAudit} [audit]
+ */
+function recordRejection(state, settings, audit) {
+  if (!audit) return
+  const { top } = state.candidates
+  if (state.rejectedPartial) audit.grammar.push(state.held.body)
+  else if (top >= STILL_SLOP && top < wholeSentenceThreshold(state, settings))
+    audit.near.push({ text: state.held.body, score: top })
+}
+
+/**
+ * @param {SentenceState[]} states
+ * @param {ModelContext} context
+ * @param {Settings} settings
+ * @param {import('../core/types.js').CutAudit} [audit]
+ * @returns {ModelDecision[]}
+ */
+function planDecisions(states, context, settings, audit) {
+  /** @type {ModelDecision[]} */
+  const planned = []
+  for (const state of states) {
+    if (!state.decision) {
+      recordRejection(state, settings, audit)
+      continue
+    }
+    const decision = mapDecision(state.sentence, context, state.held, state.decision)
+    if (!decision || decision.ranges.length === 0) continue
+    if (overlapsGuarded(decision.ranges, context.guarded)) continue
+    planned.push(decision)
+  }
+  return planned
+}
+
 const BUDGET_FLOOR = 75
 /**
  * Floor keeps the allowance at 75 counted characters (letters and digits only), so a short reply can still afford one slop sentence. A rejected cut must not keep its extension, because later cuts judge fragment coverage against every planned range.
  * @param {string} text
  * @param {Score} score
  * @param {Settings} settings
+ * @param {import('../core/types.js').CutAudit} [audit]
  * @returns {Promise<ModelDecision[]>}
  */
-async function modelCuts(text, score, settings) {
+async function modelCuts(text, score, settings, audit) {
   const context = modelContext(text, settings)
   const scoreFn = await batchedScore(text, score, settings, context)
   const states = await sentenceStates(context, settings, scoreFn)
@@ -563,15 +600,7 @@ async function modelCuts(text, score, settings) {
   const remainders = states.flatMap((state) => [...state.tailRemainders, ...state.headRemainders])
   if (remainders.length > 0) await scoreFn.prefetch?.(remainders)
   await decideSentences(states, settings, scoreFn)
-  /** @type {ModelDecision[]} */
-  const planned = []
-  for (const state of states) {
-    if (!state.decision) continue
-    const decision = mapDecision(state.sentence, context, state.held, state.decision)
-    if (!decision || decision.ranges.length === 0) continue
-    if (overlapsGuarded(decision.ranges, context.guarded)) continue
-    planned.push(decision)
-  }
+  const planned = planDecisions(states, context, settings, audit)
   const allSentences = context.sentences
 
   // Count letters and digits in the value.
@@ -595,6 +624,8 @@ async function modelCuts(text, score, settings) {
     )
     if (spent + cost > budget) {
       if (extendedFrom !== undefined && cut.ranges[0]) cut.ranges[0][1] = extendedFrom
+      for (const [start, end] of cut.ranges)
+        audit?.budget.push(context.narration.slice(start, end).trim())
       continue
     }
     spent += cost

@@ -1,0 +1,59 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { redpen } from '../../src/cut/cut.js'
+import { scorer } from '../scorer.js'
+
+const modelOnly = { useDefaultWords: false }
+/** @returns {import('../../src/core/types.js').CutAudit} */
+const auditOf = () => ({ near: [], gated: [], grammar: [], budget: [] })
+
+test('missed slop includes borderline narration and excludes protected text', async () => {
+  const audit = auditOf()
+  const text = 'He sets the cup down, jaw tight. "Jaw tight." <hud>Jaw tight.</hud>'
+  const result = await redpen(
+    text,
+    scorer(['jaw tight', 'Jaw tight'], 0.83),
+    { ...modelOnly, opaqueTags: 'hud' },
+    [],
+    audit,
+  )
+  assert.equal(result.text, text)
+  assert.deepEqual(audit.near, [{ text: 'He sets the cup down, jaw tight.', score: 0.83 }])
+})
+
+test('missed slop accounts for the higher short sentence threshold', async () => {
+  const audit = auditOf()
+  await redpen(
+    'Her breath catches. She ties the rope.',
+    scorer(['Her breath catches'], 0.97),
+    modelOnly,
+    [],
+    audit,
+  )
+  assert.deepEqual(audit.near, [{ text: 'Her breath catches.', score: 0.97 }])
+})
+
+test('missed slop distinguishes protected actions from cuts over budget', async () => {
+  const audit = auditOf()
+  const action = 'She crosses the room, and stays there.'
+  const filler =
+    'His breath catches in his throat as he struggles to remember how to breathe again for the first time.'
+  const text = `${action} ${filler}`
+  const result = await redpen(text, scorer(['and stays there', filler]), modelOnly, [], audit)
+  assert.equal(result.text, text)
+  assert.deepEqual(audit.grammar, [action])
+  assert.deepEqual(audit.budget, [filler])
+})
+
+test('missed slop reports only the surviving first occurrence of a repeated tic', async () => {
+  const audit = auditOf()
+  const result = await redpen(
+    'She met his eyes. She met his eyes. He sat down.',
+    scorer([]),
+    {},
+    [],
+    audit,
+  )
+  assert.equal(result.text, 'She met his eyes. He sat down.')
+  assert.deepEqual(audit.gated, ['She met his eyes'])
+})

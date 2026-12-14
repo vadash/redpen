@@ -40,20 +40,23 @@ const LEADING_YOU = /^\s*["“«*_]*\s*(?:(?:and|no|so|well)[,\s]+)?you\b/iu
 const LOCATIVE_COMMA = /,\s*(?:in|on|at)\b/iu
 
 const SENTENCE_TERMINATOR = /[.!?…]/u
+const ACCUSATION = /\b(?:this|that|my|our)\b/iu
+const EMPHATIC_END = /^\s*[!?]/u
 const NON_SPACE = /\S/u
 
 /**
  * Whether the term at `at` is a locative for the indictment: an allowed
  * preposition led by a comma. Discourse phrases (`in fact`, `at least`)
- * and indefinite or possessive-led phrases (`in my arms`, `on a dare`)
- * never count.
+ * and indefinite phrases never count. Emphatic accusations can
+ * include personal locations such as `in my kitchen`.
  * @param {string} text
  * @param {Term[]} terms
  * @param {number} at
  * @param {ReadonlySet<string>} allowed
+ * @param {boolean} personal
  * @returns {boolean}
  */
-function isLocative(text, terms, at, allowed) {
+function isLocative(text, terms, at, allowed, personal) {
   const term = /** @type {Term} */ (terms[at])
   const word = term.text.toLowerCase()
   if (!allowed.has(word) || !isPreposition(terms, at)) return false
@@ -64,7 +67,8 @@ function isLocative(text, terms, at, allowed) {
   const nextWord = next.text.toLowerCase()
   if (word === 'in' && DISCARD_AFTER_IN.has(nextWord)) return false
   if (word === 'at' && DISCARD_AFTER_AT.has(nextWord)) return false
-  if (nextWord === 'a' || nextWord === 'an' || POSSESSIVE_WORDS.has(nextWord)) return false
+  if (nextWord === 'a' || nextWord === 'an' || (!personal && POSSESSIVE_WORDS.has(nextWord)))
+    return false
   return true
 }
 
@@ -74,14 +78,15 @@ function isLocative(text, terms, at, allowed) {
  * @param {string} text
  * @param {Term[]} terms
  * @param {number} verbAt
+ * @param {boolean} [personal]
  * @returns {number[]}
  */
-function locativeIndexes(text, terms, verbAt) {
+function locativeIndexes(text, terms, verbAt, personal = false) {
   /** @type {number[]} */
   const locatives = []
   for (let at = verbAt + 1; at < terms.length && locatives.length < 3; at++) {
     const allowed = locatives.length === 0 ? FIRST_LOCATIVE : SECOND_LOCATIVE
-    if (isLocative(text, terms, at, allowed)) locatives.push(at)
+    if (isLocative(text, terms, at, allowed, personal)) locatives.push(at)
   }
   return locatives
 }
@@ -105,9 +110,8 @@ function indictmentEndAt(text, terms, fromAt) {
 }
 
 /**
- * Courtroom-indictment span for one `you` match: `you` opens the
- * sentence, three comma-led locatives follow, and praise after `did`
- * spares the sentence.
+ * Two locations alone also describe ordinary actions. Require both
+ * an emphatic ending and a personal or pointing word in that case.
  * @param {string} text
  * @param {Term[]} terms
  * @param {Term[]} matched
@@ -126,9 +130,15 @@ function indictmentRange(text, terms, matched) {
     const afterDid = terms[terms.indexOf(did) + 1]?.text.toLowerCase()
     if (afterDid !== undefined && PRAISE_AFTER_DID.has(afterDid)) return null
   }
-  const locatives = locativeIndexes(text, terms, verbAt)
-  if (locatives.length < 3) return null
-  const endAt = indictmentEndAt(text, terms, /** @type {number} */ (locatives[2]))
+  const [, , third] = locativeIndexes(text, terms, verbAt)
+  const endAt = indictmentEndAt(text, terms, third ?? verbAt)
+  if (third === undefined) {
+    const { end } = /** @type {Term} */ (terms[endAt])
+    if (!EMPHATIC_END.test(text.slice(end)) || !ACCUSATION.test(text.slice(0, end))) return null
+    const [, second] = locativeIndexes(text, terms, verbAt, true)
+    if (second === undefined || second >= endAt) return null
+    if (CLAUSE_BOUNDARY.test(text.slice(/** @type {Term} */ (terms[second]).end, end))) return null
+  }
   return {
     start: /** @type {Term} */ (matched[0]).start,
     end: /** @type {Term} */ (terms[endAt]).end,
@@ -240,7 +250,7 @@ function extendOverPossessive(text, terms, span) {
 /** @type {string[]} */
 const STRUCTURAL_DESCRIPTIONS = [
   'goldfish mouth: mouth, lips or jaw followed by verbs that open then close, optionally opening again, within 10 terms with no new subject (he, she, they, i, we, you, it, or a determiner/noun phrase) between, except a noun phrase governed by a preposition after the open verb (opened in shock, closed); open/close must be verbs or predicative adjectives (after a verb or the mouth term); a trailing again is included and a preceding possessive is included',
-  'courtroom indictment: you plus a verb phrase opening the sentence (an and/no/so/well lead-in is allowed, adverbs and negations may follow you before the verb), followed by three comma-led prepositional locatives (first in, on or at; later ones at, on, before or after may lead with a determiner and not led by a pronoun, possessive or indefinite); discourse phrases such as in fact or at least do not count, and you did well, right, great, good, fine or best is spared',
+  'courtroom indictment: you plus a verb and three comma-led locations or times, or two with a personal or pointing word and a question or exclamation. Also catches a clipped accusation followed by two fragments giving the place, time or evidence and an optional “you expect me to…” question. Praise after did and discourse phrases such as in fact or at least are spared.',
 ]
 
 /**

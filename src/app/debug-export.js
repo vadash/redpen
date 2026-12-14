@@ -67,6 +67,7 @@ function dedupHits(hits) {
       hit.lemma ?? '',
       hit.pack ?? '',
       hit.repeatFrom ?? '',
+      hit.repeatInReply ?? false,
     ].join('\u0000')
     if (seen.has(key)) continue
     seen.add(key)
@@ -79,7 +80,7 @@ function dedupHits(hits) {
  * @param {ExportSettings} settings
  * @returns {string}
  */
-function settingsLineOf(settings) {
+export function settingsLineOf(settings) {
   const parts = [
     `thr=${numOr(settings.threshold, DEFAULTS.threshold).toFixed(2)}`,
     `maxFrac=${numOr(settings.maxCutFraction, DEFAULTS.maxCutFraction).toFixed(2)}`,

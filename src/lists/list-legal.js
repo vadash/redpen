@@ -1,6 +1,11 @@
 // @ts-strict
 
 // Legal pack: courtroom and statutory entries
+import { END, NEXT, START } from './list-sequence.js'
+
+const PROHIBITION = `you(?: don['‘’]t get to| can['‘’]t|['‘’]re not allowed to| are not allowed to) do (?:that|this|it)(?: again| anymore)?`
+const RULE_TAIL = `(?:${NEXT}(?:${PROHIBITION}|effective immediately|no exceptions|no appeals?|non-negotiable)){0,3}${END}`
+
 /** @type {string[]} */
 const LEGAL_PLAIN_WORDS = [
   'ruling',
@@ -683,7 +688,10 @@ const LEGAL_PATTERNS = [
   String.raw`/\b(?:we\s+have\s+(?:some\s+)?rules|we['‘’]ve\s+(?:got|have)\s+rules|rules\s+exist)\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(?:i|you|we)\s+(?:have|know)\s+(?:the\s+)?(?:rules|laws)\b(?=\s*(?:[.!?…,\u0022”»]|$))/iu`,
   String.raw`/\brules\s+are\s+rules\b(?=\s*(?:[.!?…,\u0022”»]|$))[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\b(?:new\s+)?rules?\b[^.!?\n…\u0022”»]*?(?:[.!?…;—-]\s*|,\s*|\s+)i\s+just\s+(?:made|invented|created)\s+(?:it|that|them|one)(?:\s+up)?(?!\s+(?:home|back|there|in|out)\b)/iu`,
+  String.raw`/\b(?:new )?rules?(?: now)?(?:${NEXT}|[,…;—-] ?| )i just (?:made|invented|created) (?:it|that|them|one)(?: up)?(?: today| tonight| just now)?${RULE_TAIL}/iu`,
+  `/${START}(?:(?:that|this|it)(?:['‘’]s| is) a (?:new )?rule now|new rules?)${RULE_TAIL}/iu`,
+  String.raw`/\bi(?:['‘’]m adding| am adding|['‘’]ll add| added) (?:that|this|it) to (?:the|my) list of things you(?:['‘’]re not allowed to| are not allowed to| can['‘’]t| don['‘’]t get to) do(?: anymore| again)?${RULE_TAIL}/iu`,
+  `/${START}(?:the )?verdict${NEXT}(?:guilty|innocent|denied|dismissed)(?:${NEXT}(?:on all counts|no appeals?|case closed)){0,2}${END}/iu`,
 ]
 
 /** @type {string[]} */

@@ -5,11 +5,11 @@
 /** @typedef {import('../core/types.js').RedpenDeps} RedpenDeps */
 
 import { patternKey, tokenizeWords, wordKey } from '../core/ignore-store.js'
-import { effectiveOpaqueTags, regexOf, splitList, tieredBuiltinWords } from '../lists/lists.js'
-import { adoptionEntry, findTics } from './tic.js'
+import { regexOf, splitList } from '../lists/lists.js'
+import { adoptionEntry, chatTics } from './tic.js'
 import { ensureTicListsOf, ticListsOf } from './ui-helpers.js'
 
-/** @typedef {{ busy: boolean, refreshTimer: ReturnType<typeof setTimeout> | undefined, refreshSeq: number, rows: Awaited<ReturnType<typeof findTics>>, phraseShown: number, wordShown: number, wordsOpen: boolean, wordsEl: HTMLDetailsElement | null }} TicUiState */
+/** @typedef {{ busy: boolean, refreshTimer: ReturnType<typeof setTimeout> | undefined, refreshSeq: number, rows: Awaited<ReturnType<typeof chatTics>>, phraseShown: number, wordShown: number, wordsOpen: boolean, wordsEl: HTMLDetailsElement | null }} TicUiState */
 const WRAPPED_PATTERN = /^\/(.*)\/[a-z]*$/isu
 const ROW_PAGE = 5
 const SCOPE_HINT = 'Add saves to every chat. Dismiss hides only here.'
@@ -59,7 +59,7 @@ function setTicButtonsDisabled(disabled, deps) {
 
 /**
  * A repeated word has one normalized key token. Phrase keys join their tokens with spaces.
- * @param {Awaited<ReturnType<typeof findTics>>[number]} row
+ * @param {Awaited<ReturnType<typeof chatTics>>[number]} row
  * @returns {boolean}
  */
 function isWordRow(row) {
@@ -104,7 +104,7 @@ function appendMarked(parent, text, matches) {
 
 /**
  * Context grouped by reply, oldest first, with every matching sentence in full and every detector span marked.
- * @param {Awaited<ReturnType<typeof findTics>>[number]} row
+ * @param {Awaited<ReturnType<typeof chatTics>>[number]} row
  * @returns {HTMLDivElement}
  */
 function ticContextEl(row) {
@@ -130,7 +130,7 @@ function ticContextEl(row) {
 }
 
 /**
- * @param {Awaited<ReturnType<typeof findTics>>[number]} row
+ * @param {Awaited<ReturnType<typeof chatTics>>[number]} row
  * @param {RedpenDeps} deps
  * @param {TicUiState} state
  * @param {(key: string, gone: boolean, messageIndex?: number) => void} editIgnore
@@ -182,7 +182,7 @@ function ticRowEl(row, deps, state, editIgnore) {
 
 /**
  * Rows up to the current page, then a control that raises the page before rendering again.
- * @param {Awaited<ReturnType<typeof findTics>>} rows
+ * @param {Awaited<ReturnType<typeof chatTics>>} rows
  * @param {number} shown
  * @param {() => void} onMore
  * @param {RedpenDeps} deps
@@ -221,7 +221,7 @@ function ticFooterEl(count, deps, state, editIgnore) {
 
 /**
  * Read the words disclosure before replacing it so paging and action refreshes keep the user's choice.
- * @param {Awaited<ReturnType<typeof findTics>>} rows
+ * @param {Awaited<ReturnType<typeof chatTics>>} rows
  * @param {RedpenDeps} deps
  * @param {TicUiState} state
  * @param {(key: string, gone: boolean, messageIndex?: number) => void} editIgnore
@@ -400,7 +400,6 @@ function scheduleTicRefresh(deps, state, editIgnore) {
 }
 
 /**
- * List only first hit builtins as listed. Repeat gated entries must not suppress suggestions for phrases scorch has not cut.
  * @param {RedpenDeps} deps
  * @param {TicUiState} state
  * @param {(key: string, gone: boolean, messageIndex?: number) => void} editIgnore
@@ -421,19 +420,10 @@ async function refreshTics(deps, state, editIgnore) {
     const panel = deps.ticsEl.closest('.rp-tab-panel')
     if (!panel?.checkVisibility()) return
     const lists = ticLists(deps)
-    /** @type {Awaited<ReturnType<typeof findTics>>} */
+    /** @type {Awaited<ReturnType<typeof chatTics>>} */
     let rows
     try {
-      rows = await findTics(deps.context().chat, {
-        opaqueTags: effectiveOpaqueTags(options),
-        dismissed: lists.dismissed,
-        adopted: lists.adopted,
-        ignoredKeys: options.ignoredKeys,
-        listed: [
-          ...tieredBuiltinWords(options).first.map(({ entry }) => entry),
-          ...splitList(options.customWords),
-        ],
-      })
+      rows = await chatTics(deps.context().chat, options, lists)
     } catch (error) {
       deps.reportError(error, 'Redpen could not look for repeated phrases:')
       if (epoch === deps.chatEpoch && seq === state.refreshSeq && options.enabled)
@@ -484,7 +474,7 @@ async function ticAction(message, toastText, action, deps, state, editIgnore) {
 }
 
 /**
- * @param {Awaited<ReturnType<typeof findTics>>[number]} row
+ * @param {Awaited<ReturnType<typeof chatTics>>[number]} row
  * @param {RedpenDeps} deps
  * @param {TicUiState} state
  * @param {(key: string, gone: boolean, messageIndex?: number) => void} editIgnore
@@ -514,7 +504,7 @@ async function addTicToList(row, deps, state, editIgnore) {
 }
 
 /**
- * @param {Awaited<ReturnType<typeof findTics>>[number]} row
+ * @param {Awaited<ReturnType<typeof chatTics>>[number]} row
  * @param {RedpenDeps} deps
  * @param {TicUiState} state
  * @param {(key: string, gone: boolean, messageIndex?: number) => void} editIgnore

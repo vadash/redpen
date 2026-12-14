@@ -9,6 +9,7 @@
 
 import { normalizeWordKey, patternKey } from '../core/ignore-store.js'
 import { tieredBuiltinWords } from '../lists/lists.js'
+import { needsWordMatcher, repeatFamily } from '../lists/repeat-families.js'
 import { LANES, parseMarkup } from '../core/markup.js'
 import { analyzeSentences, entryLemmas } from '../scorch/pos.js'
 import { pieces as textPieces, sentences } from '../core/text.js'
@@ -48,7 +49,13 @@ function bareLemmaOf(typed) {
   return typed.replace(TYPED_LEMMA_PREFIX, '')
 }
 
-const NO_GATE = new Map()
+/**
+ * @param {string} pack
+ * @param {string} entry
+ */
+function gateIdentity(pack, entry) {
+  return `${pack}|${repeatFamily(entry) ?? entry}`
+}
 
 /**
  * Resolves tier, pack, and identity in place from the key the match
@@ -58,9 +65,8 @@ const NO_GATE = new Map()
  * @param {Match} match
  * @param {string} surface
  * @param {TierLookup} lookup
- * @param {Map<string, number>} gate
  */
-function annotateTier(match, surface, lookup, gate) {
+function annotateTier(match, surface, lookup) {
   /** @type {TierInfo | undefined} */
   let info
   if (match.source === 'regex' && match.entry?.startsWith('pattern:')) {
@@ -75,14 +81,12 @@ function annotateTier(match, surface, lookup, gate) {
   info ??= { tier: 'first', pack: '' }
   match.tier = info.tier
   match.pack = info.pack
-  if (info.tier === 'repeat') {
-    match.gateKey =
-      match.source === 'lemma' && match.lemma
-        ? `${info.pack}|word:${bareLemmaOf(match.lemma)}`
-        : `${info.pack}|${match.entry ?? normalizeWordKey(surface)}`
-    const from = gate.get(match.gateKey)
-    if (from !== undefined) match.repeatFrom = from
-  }
+  if (info.tier === 'custom') return
+  const entry =
+    match.source === 'lemma' && match.lemma
+      ? `word:${bareLemmaOf(match.lemma)}`
+      : (match.entry ?? normalizeWordKey(surface))
+  if (info.tier === 'repeat' || repeatFamily(entry)) match.gateKey = gateIdentity(info.pack, entry)
 }
 
 /**
@@ -97,7 +101,7 @@ function annotateTier(match, surface, lookup, gate) {
  * @param {ReadonlySet<string>} [needed]
  */
 function noteGateKey(gate, match, at, surface, needed) {
-  if (match.tier !== 'repeat' || !match.gateKey) return
+  if (!match.gateKey) return
   if ((!needed || needed.has(match.gateKey)) && !gate.has(match.gateKey))
     gate.set(match.gateKey, at)
   if (match.source !== 'lemma' || !surface) return
@@ -113,13 +117,13 @@ function noteGateKey(gate, match, at, surface, needed) {
  * needed lemma never run.
  * @param {string} priorText
  * @param {Settings} settings
- * @param {Matcher[]} repeatMatchers
+ * @param {Matcher[]} active
  * @param {TierLookup} lookup
  * @param {number} at
  * @param {ReadonlySet<string>} needed
  * @returns {Promise<Map<string, number>>}
  */
-async function gateKeysOfPrior(priorText, settings, repeatMatchers, lookup, at, needed) {
+async function gateKeysOfPrior(priorText, settings, active, lookup, at, needed) {
   /** @type {Map<string, number>} */
   const gate = new Map()
   if (typeof priorText !== 'string' || !priorText.trim()) return gate
@@ -127,13 +131,6 @@ async function gateKeysOfPrior(priorText, settings, repeatMatchers, lookup, at, 
     opaqueTags: settings.opaqueTags,
     scorchOpaque: settings.scorchOpaque,
   }).lane(LANES.scorch)
-  const needsWord = [...needed].some((key) => key.includes('|word:'))
-  const active = repeatMatchers.filter((matcher) => {
-    if (matcher.source === 'word' && !needsWord) return false
-    if (matcher.source !== 'regex' || !matcher.entry) return true
-    const info = lookup.regexByEntry.get(matcher.entry)
-    return info !== undefined && needed.has(`${info.pack}|${patternKey(matcher.entry)}`)
-  })
   const neededLemmas = new Set(
     [...lookup.repeatLemmaPack]
       .filter(([lemma, pack]) => needed.has(`${pack}|word:${bareLemmaOf(lemma)}`))
@@ -232,8 +229,7 @@ function initialMatches(masked, labels, matchers, lookup, ignored) {
       },
     )
   })
-  for (const match of matches)
-    annotateTier(match, masked.slice(match.start, match.end), lookup, NO_GATE)
+  for (const match of matches) annotateTier(match, masked.slice(match.start, match.end), lookup)
   return matches
 }
 /**
@@ -244,20 +240,22 @@ function initialMatches(masked, labels, matchers, lookup, ignored) {
  * its first index.
  * @param {string[]} priors
  * @param {Settings} settings
- * @param {Matcher[]} repeatMatchers
+ * @param {Matcher[]} matchers
  * @param {TierLookup} lookup
  * @param {ReadonlySet<string>} needed
  * @returns {Promise<Map<string, number>>}
  */
-async function repeatGateKeys(priors, settings, repeatMatchers, lookup, needed) {
+async function repeatGateKeys(priors, settings, matchers, lookup, needed) {
   /** @type {Map<string, number>} */
   const gate = new Map()
-  if (needed.size === 0) return gate
-  if (repeatMatchers.length === 0 && lookup.repeatLemmaPack.size === 0) return gate
+  const needsWord = [...needed].some(needsWordMatcher)
+  const active = matchers.filter((matcher) => {
+    if (!matcher.entry) return needsWord
+    const info = lookup.regexByEntry.get(matcher.entry)
+    return info !== undefined && needed.has(gateIdentity(info.pack, patternKey(matcher.entry)))
+  })
   const perPrior = await Promise.all(
-    priors.map((priorText, at) =>
-      gateKeysOfPrior(priorText, settings, repeatMatchers, lookup, at, needed),
-    ),
+    priors.map((priorText, at) => gateKeysOfPrior(priorText, settings, active, lookup, at, needed)),
   )
   for (const [at, local] of perPrior.entries())
     for (const key of local.keys()) if (!gate.has(key)) gate.set(key, at)
@@ -291,6 +289,7 @@ async function scanScorchCandidates(
     packs,
     structural: needStructural,
     pieces: found,
+    lane,
   })
   const candidatesAt = matches.length
   /** @type {Match[]} */
@@ -315,7 +314,7 @@ async function scanScorchCandidates(
   if (prior) matches.push(...candidates)
   const kept = matches.filter((match, index) => {
     if (index < candidatesAt) return true
-    annotateTier(match, masked.slice(match.start, match.end), lookup, NO_GATE)
+    annotateTier(match, masked.slice(match.start, match.end), lookup)
     return !matchIgnored(
       match,
       masked.slice(match.start, match.end),

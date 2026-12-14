@@ -33,7 +33,7 @@ flowchart TD
   F --> G["result text + cuts/spans"]
 ```
 
-- `redpen(text, score, settings, priors)` in `src/cut/cut.js` is the pipeline seam. Callers provide the text, the scorer, effective settings, and recent eligible replies for repeat gates; it returns `{ text, cuts, spans, failed }`.
+- `redpen(text, score, settings, priors, audit?)` in `src/cut/cut.js` is the pipeline seam. Callers provide the text, the scorer, effective settings, and recent eligible replies for repeat gates. It returns `{ text, cuts, spans, failed }`. Only the missed-slop export supplies a `CutAudit` to collect rejected candidates during a read-only replay.
 - `src/app/message-pipeline.js` drives history's per-message and batch runs, and owns popups, sweep, revert, and debug export around them.
 - `src/app/ignore-lifecycle.js` debounces ignore replicas and queues re-cuts. It drives history's `processMessage`; it does not own records.
 - Tics run beside the pipeline. Skeleton analysis produces rows, `tic.js` selects and adopts them, `tic-ui.js` renders them. Adoption feeds `customWords`.

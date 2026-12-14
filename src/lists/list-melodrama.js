@@ -4,6 +4,9 @@
 // unambiguous, so a single use is the habit. Spoken doubles stay
 // repeat-gated because a double reads as natural speech; triples cut at
 // first sight.
+
+import { inFamily } from './repeat-families.js'
+
 const REPEAT_INTERJECTIONS =
   'okay|wait|stop|no|please|fine|come on|hold on|yes|yeah|hey|look|listen|stay|go|run|move|back|down|help|sorry|god|damn|shit|fuck|easy|slow|careful|calm|breathe|hold|enough|never|always|maybe|really|seriously|right|well|now|what|why|who|how|where|shh|hush|quiet|done|over|dead|gone|mine|hurry|faster|deeper|harder|closer|more|again|duck|cool|good|great|fantastic|wow|alright|ok'
 
@@ -27,7 +30,10 @@ export const MELODRAMA_PATTERNS = [
   String.raw`/\b${SUBJ}\s+(?:couldn['‘’]t|can['‘’]t)\s+bring\s+(?:himself|herself|themselves|myself|yourself|ourselves)\s+to\s+[\w'-]+\b${REST}/iu`,
   String.raw`/\b${SUBJ}\s+(?:couldn['‘’]t|can['‘’]t)\s+bear\s+to\s+[\w'-]+\b${REST}/iu`,
   String.raw`/\bunbeknownst\s+to\s+(?:him|her|them|me|us|you)\b${REST}/iu`,
-  String.raw`/\bfor\s+what\s+(?:felt|seemed)\s+like\s+[\w'-]+(?:\s+[\w'-]+){0,2}\b${REST}/iu`,
+  inFamily(
+    'temporal-padding',
+    String.raw`/\bfor\s+what\s+(?:felt|seemed)\s+like\s+[\w'-]+(?:\s+[\w'-]+){0,2}\b${REST}/iu`,
+  ),
   String.raw`/\b${SUBJ}\s+(?:(?:was|is|were|am|are)\s+(?:torn|caught)|felt\s+torn|found\s+(?:himself|herself|themselves|myself|yourself|ourselves)\s+(?:torn|caught))\s+between\s+(?:[\w'-]+(?:\s+[\w'-]+){0,2}\s+and\s+[\w'-]+(?:\s+[\w'-]+){0,2}|two\s+[\w'-]+(?:\s+[\w'-]+){0,2})\b${REST}/iu`,
   String.raw`/\bmuch\s+to\s+${POSS}\s+(?:utter\s+|great\s+|complete\s+|growing\s+)?(?:surprise|dismay|horror|shock|relief|delight|chagrin|annoyance|amusement|disbelief|embarrassment|frustration|regret|astonishment|credit|mortification)\b${REST}/iu`,
   String.raw`/\bas\s+if\s+[\w'-]+(?:\s+[\w'-]+){0,2}\s+(?:wasn['‘’]t|weren['‘’]t)\s+enough\b${REST}/iu`,
@@ -40,10 +46,22 @@ export const MELODRAMA_PATTERNS = [
   String.raw`/\bit\s+took\s+all\s+of\s+${POSS}\s+[\w'-]+(?:\s+[\w'-]+){0,1}\s+not\s+to\s+[\w'-]+\b${REST}/iu`,
   String.raw`/\b(?:from\s+the\s+(?:bottom|depths)|in\s+the\s+depths)\s+of\s+${POSS}\s+(?:heart|soul|stomach|gut|chest|mind|despair|grief)(?:\s+[\w'-]+){0,2}\b${REST}/iu`,
   String.raw`/\b${SUBJ}\s+(?:knew\s+then|knows\s+now|realized\s+then|realizes\s+now)\s+that\s+[\w'-]+(?:\s+[\w'-]+){0,2}\b${REST}/iu`,
-  String.raw`/\bin\s+that\s+moment,?\s+[\w'-]+(?:\s+[\w'-]+){0,2}\b${REST}/iu`,
-  String.raw`/\bat\s+that\s+exact\s+moment,?\s+[\w'-]+(?:\s+[\w'-]+){0,2}\b${REST}/iu`,
-  String.raw`/\bfor\s+one\s+brief,\s+[\w'-]+\s+moment,\s+[\w'-]+(?:\s+[\w'-]+){0,2}\b${REST}/iu`,
-  String.raw`/\bfor\s+a\s+fleeting\s+second,\s+[\w'-]+(?:\s+[\w'-]+){0,2}\b${REST}/iu`,
+  inFamily(
+    'temporal-padding',
+    String.raw`/\bin\s+that\s+moment,?\s+[\w'-]+(?:\s+[\w'-]+){0,2}\b${REST}/iu`,
+  ),
+  inFamily(
+    'temporal-padding',
+    String.raw`/\bat\s+that\s+exact\s+moment,?\s+[\w'-]+(?:\s+[\w'-]+){0,2}\b${REST}/iu`,
+  ),
+  inFamily(
+    'temporal-padding',
+    String.raw`/\bfor\s+one\s+brief,\s+[\w'-]+\s+moment,\s+[\w'-]+(?:\s+[\w'-]+){0,2}\b${REST}/iu`,
+  ),
+  inFamily(
+    'temporal-padding',
+    String.raw`/\bfor\s+a\s+fleeting\s+second,\s+[\w'-]+(?:\s+[\w'-]+){0,2}\b${REST}/iu`,
+  ),
   String.raw`/\bthe\s+weight\s+of\s+[\w'-]+(?:\s+[\w'-]+){0,2}\s+settled\s+over\s+(?:him|her|them|me|us|you)\b${REST}/iu`,
   String.raw`/\bthe\s+weight\s+of\s+[\w'-]+(?:\s+[\w'-]+){0,2}\s+crashed\s+down\s+on\s+(?:him|her|them|me|us|you)\b${REST}/iu`,
   String.raw`/\bthe\s+(?:[\w'-]+\s+)?reality\s+of\s+[\w'-]+(?:\s+[\w'-]+){0,2}\s+sank\s+in\b${REST}/iu`,
@@ -82,18 +100,46 @@ export const MELODRAMA_PATTERNS = [
   String.raw`/\b[\w'-]+(?:\s+[\w'-]+){0,2}\s+(?:threaten|threatens|threatened|threatening)\s+to\s+(?:consume|engulf|swallow)\s+(?:her|him|them|me|us)\b${REST}/iu`,
   String.raw`/\b(come on|hold on|hang on|slow down|calm down|back off|back up|step back|stay back|get out|get back|get down|let go|let me go|trust me|believe me|listen to me|look at me|talk to me|stay with me|forgive me|spare me|save me|don['‘’]t move|don['‘’]t go|don['‘’]t leave|not yet|not now|not here|not again|never again|I['‘’]m sorry|I know|I see|I get it|I understand|oh god|my god|thank god|of course|all right|shut up|wake up|hurry up)(?:,\s+)\1\b[.!?]?/iu`,
   String.raw`/\bshadows?\s+(?:dancing|dance|danced)\b/iu`,
-  String.raw`/\balmost\s+a\s+whisper\b/iu`,
+  inFamily('voice-change', String.raw`/\balmost\s+a\s+whisper\b/iu`),
   String.raw`/\bwith\s+the\s+particular\s+[\w'-]+(?:\s+[\w'-]+){0,2}\s+of\b${REST}/iu`,
   String.raw`/\bthe space between (?:them|us|him|her|me|you)\b${REST}/iu`,
   String.raw`/\b(?:scent|smell|sound|voice|presence)\s+(?:reached|preceded)\s+(?:him|her|them|me|us|you)\s+before\b${REST}/iu`,
   String.raw`/\b(?:like a stone (?:dropping|falling) into(?: still)? water|dropped like a stone)\b/iu`,
   String.raw`/\bhit\s+(?:him|her|them|me|us|you)\s+like a physical blow\b/iu`,
   String.raw`/\bsuck(?:ed|s|ing)?\s+(?:all\s+)?the air out of the room\b/iu`,
-  String.raw`/\b(?:voice|tone)\s+(?:went|gone|was|got)\s+flat\b/iu`,
+  inFamily('voice-change', String.raw`/\b(?:voice|tone)\s+(?:went|gone|was|got)\s+flat\b/iu`),
   String.raw`/\b(?:refused to name|have no name for|had no name for)\b${REST}/iu`,
   String.raw`/\bdressed(?:\s+up)? as\b${REST}/iu`,
   String.raw`/\bdid that thing (?:again|where)\b${REST}/iu`,
   String.raw`/\bthe kind of\s+(?:[\w'-]+\s+){1,3}?that\b${REST}/iu`,
+  inFamily(
+    'failed-speech',
+    String.raw`/\b(?:${SUBJ} )?(?:open|opens|opened|opening) ${POSS} mouth(?: to (?:speak|reply|answer|protest))?\b/iu`,
+  ),
+  inFamily(
+    'failed-speech',
+    String.raw`/\b(?:(?:${POSS}|the) )?words (?:died|die|caught|catch|stuck)(?: (?:in|on) ${POSS} (?:throat|lips|tongue))?\b/iu`,
+  ),
+  inFamily(
+    'failed-speech',
+    String.raw`/\b(?:${SUBJ} )?(?:(?:start|starts|started|began|begins?) to (?:speak|say something|reply|answer|protest)|(?:think|thinks|thought) better of it)\b/iu`,
+  ),
+  inFamily(
+    'voice-change',
+    String.raw`/\b(?:${POSS} )?(?:voice|tone) (?:(?:drops?|dropped|lowers?|lowered|breaks?|broke|cracks?|cracked|falters?|faltered)|(?:went|goes|came out|comes out|grew|grows) (?:quiet|soft|low|rough|hoarse|thin|raw|ragged|hollow))\b/iu`,
+  ),
+  inFamily(
+    'voice-change',
+    String.raw`/\b(?:${SUBJ} )?(?:lower|lowers|lowered|lowering|drop|drops|dropped|dropping) ${POSS} voice\b/iu`,
+  ),
+  inFamily(
+    'temporal-padding',
+    String.raw`/\b(?:briefly|for (?:a|one) (?:(?:long|brief|short|fleeting|split|quiet|single) )?(?:moment|second)|for a beat)\b/iu`,
+  ),
+  inFamily(
+    'involuntary-reaction',
+    String.raw`/\b(?:despite (?:himself|herself|themselves|myself|yourself|ourselves)|against ${POSS} will|before ${SUBJ} (?:can|could) stop (?:himself|herself|themselves|myself|yourself|ourselves))\b/iu`,
+  ),
 ]
 
 /** @type {string[]} */
@@ -102,7 +148,10 @@ export const MELODRAMA_FIRST_PATTERNS = [
   String.raw`/\b(yes|look|listen)(?:—|-)\1(?:—|-)\1(?:(?:—|-)\1)*\b[.!?]?/iu`,
   String.raw`/\b(come on|hold on|hang on|slow down|calm down|back off|back up|step back|stay back|get out|get back|get down|let go|let me go|trust me|believe me|listen to me|look at me|talk to me|stay with me|forgive me|spare me|save me|don['‘’]t move|don['‘’]t go|don['‘’]t leave|not yet|not now|not here|not again|never again|I['‘’]m sorry|I know|I see|I get it|I understand|oh god|my god|thank god|of course|all right|shut up|wake up|hurry up)(?:,\s+|[.!?]\s+|—\s*)\1(?:,\s+|[.!?]\s+|—\s*)\1(?:(?:,\s+|[.!?]\s+|—\s*)\1)*\b[.!?]?/iu`,
   String.raw`/\b(ok|okay|wow|alright|all right|cool|good|great|fantastic|fine|perfect)(?:[.!?,…—-]*\s+)(?!\1\b)(ok|okay|wow|alright|all right|cool|good|great|fantastic|fine|perfect)(?:[.!?,…—-]*\s+)(?!\1\b|\2\b)(?:ok|okay|wow|alright|all right|cool|good|great|fantastic|fine|perfect)(?:[.!?,…—-]*\s+(?:ok|okay|wow|alright|all right|cool|good|great|fantastic|fine|perfect))*\b[.!?]?(?=[,;:—–"”»]|\s|$)/iu`,
-  String.raw`/\bfor\s+(?:a\s+long\s+|a\s+quiet\s+|half\s+a\s+|one\s+|two\s+|three\s+)?beat\b/iu`,
+  inFamily(
+    'temporal-padding',
+    String.raw`/\bfor\s+(?:a\s+long\s+|a\s+quiet\s+|half\s+a\s+|one\s+|two\s+|three\s+)?beat\b/iu`,
+  ),
   String.raw`/\b(wait|stop|stay|don['‘’]t|listen|look)\s*(?:\.\.\.|…|\.)+\s*just\s*(?:\.\.\.|…)+\s*\1\b[.!?]?/iu`,
   String.raw`/\b(?:(?:felt|feels)\s+)?a\s+mix\s+of\s+[\w'-]+(?:\s+[\w'-]+){0,1}\s+and\s+[\w'-]+(?:\s+[\w'-]+){0,2}\b${REST}/iu`,
   String.raw`/\ba\s+cocktail\s+of\s+[\w'-]+(?:\s+[\w'-]+){0,1}(?:,\s+[\w'-]+(?:\s+[\w'-]+){0,1},\s+and\s+|\s+and\s+)[\w'-]+(?:\s+[\w'-]+){0,2}\b${REST}/iu`,
@@ -237,8 +286,8 @@ export const MELODRAMA_PLAIN_WORDS = [
   'in slow motion',
   'as if in slow motion',
   'silence stretched on',
-  'words failed',
-  'lost for words',
+  inFamily('failed-speech', 'words failed'),
+  inFamily('failed-speech', 'lost for words'),
   'no turning back',
   'there was no turning back',
   'all or nothing',

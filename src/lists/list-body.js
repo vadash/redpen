@@ -5,6 +5,9 @@
 // narrow their repeat-gated patterns to slop forms only. One beat reads as
 // real, so other tells stay repeat-gated. Include I/my and you/your forms,
 // and make lead subjects optional.
+
+import { inFamily } from './repeat-families.js'
+
 const SUBJ = '(?:he|she|they|i|you)'
 const POSS = '(?:his|her|their|my|your)'
 const KNUCKLES_WHITE_VERB =
@@ -12,8 +15,8 @@ const KNUCKLES_WHITE_VERB =
 
 /** @type {string[]} */
 export const BODY_PATTERNS = [
-  String.raw`/\bhitched breath\b/iu`,
-  String.raw`/\b(?:crescents|half-moons) into ${POSS} palms\b/iu`,
+  inFamily('breath-disruption', String.raw`/\bhitched breath\b/iu`),
+  inFamily('hand-tension', String.raw`/\b(?:crescents|half-moons) into ${POSS} palms\b/iu`),
   String.raw`/\bspine (?:straightens|straightened|stiffens|stiffened)\b/iu`,
   String.raw`/\b${POSS} (?:mouth|lips) (?:press|presses|pressed|pressing|pull|pulls|pulled|pucker|puckers|puckered|purse|purses|pursed|pursing|thin|thins|thinned|tighten|tightens|tightened) into a (?:thin|tight|hard|flat|grim) line\b/iu`,
   String.raw`/\b(?:${SUBJ} )?(?:bite|bites|bit|chew|chews|chewed|chewing|gnaw|gnaws|gnawed|gnawing)\s+(?:on\s+)?the inside of ${POSS} cheek\b/iu`,
@@ -21,14 +24,20 @@ export const BODY_PATTERNS = [
   String.raw`/\b${POSS} tongue (?:dart|darts|darted|darting|flick|flicks|flicked|flicking|sweep|sweeps|swept|trace|traces|traced|run|runs|ran|running)\s+(?:out\s+)?(?:across|over|against|along|to\s+(?:wet|lick|moisten))\s+${POSS}\s+(?:lips|teeth|cheek)\b/iu`,
   String.raw`/\b(?:${SUBJ} )?(?:click|clicks|clicked|clicking|cluck|clucks|clucked|tsk|tsks|tsked)\s+${POSS} tongue\b/iu`,
   String.raw`/\b(?:${SUBJ} )?(?:suck|sucks|sucked|sucking)\s+${POSS} teeth\b/iu`,
-  String.raw`/\b(?:${SUBJ} )?(?:grit|grits|gritted|gritting|grind|grinds|ground|grinding|gnash|gnashes|gnashed)\s+${POSS}\s+(?:teeth|molars)\b/iu`,
+  inFamily(
+    'jaw-tension',
+    String.raw`/\b(?:${SUBJ} )?(?:grit|grits|gritted|gritting|grind|grinds|ground|grinding|gnash|gnashes|gnashed)\s+${POSS}\s+(?:teeth|molars)\b/iu`,
+  ),
   String.raw`/\b${POSS} (?:mouth|throat)\s+(?:go|goes|went|run|runs|ran|turn|turns|turned|feel|feels|felt) dry\b/iu`,
   String.raw`/\b(?:${SUBJ} )?(?:force|forces|forced|forcing|paste|pastes|pasted|plaster|plasters|plastered|stretch|stretches|stretched)\s+a\s+(?:tight|thin|weak|brittle|hollow|fake|practiced)\s+smile\s+(?:onto|across)\s+${POSS}\s+(?:lips|face)\b/iu`,
   String.raw`/\b${POSS} (?:eyes|gaze)\s+(?:widen|widens|widened|widening|go|goes|went|grow|grows|grew|snap|snaps|snapped|flare|flares|flared)\s+(?:wide|round|big)\b/iu`,
   String.raw`/\b${POSS} eyes\s+(?:narrow|narrows|narrowed|narrowing|slit|slits|slitted|squint|squints|squinted|hood|hoods|hooded)\b/iu`,
   String.raw`/\b(?:${SUBJ} )?(?:squeeze|squeezes|squeezed|squeezing|screw|screws|screwed|clamp|clamps|clamped)\s+${POSS} eyes\s+(?:shut|tight|closed)\b/iu`,
   String.raw`/\b${POSS} (?:eyes|lids|eyelids)\s+(?:flutter|flutters|fluttered|fluttering|flicker|flickers|flickered|droop|droops|drooped|fall|falls|fell)\s+(?:shut|closed|open)\b/iu`,
-  String.raw`/\b${POSS} (?:eyes|gaze)\s+(?:dart|darts|darted|darting|flick|flicks|flicked|flicking|snap|snaps|snapped|fly|flies|flew|shoot|shoots|shot|whip|whips|whipped|cut|cuts)\s+(?:(?:up|down|back)\s+)?(?:to|toward|across|between|over|away)\b/iu`,
+  inFamily(
+    'eye-contact',
+    String.raw`/\b${POSS} (?:eyes|gaze)\s+(?:dart|darts|darted|darting|flick|flicks|flicked|flicking|snap|snaps|snapped|fly|flies|flew|shoot|shoots|shot|whip|whips|whipped|cut|cuts)\s+(?:(?:up|down|back)\s+)?(?:to|toward|across|between|over|away)\b/iu`,
+  ),
   String.raw`/\b${POSS} (?:eyes|gaze)\s+(?:drop|drops|dropped|dropping|fall|falls|fell|falling|wander|wanders|wandered|wandering|linger|lingers|lingered|lingering)\s+(?:(?:up|down|back)\s+)?(?:to|toward|across|between|over|away)\b/iu`,
   String.raw`/\b(?:${SUBJ} )?(?:blink|blinks|blinked|blinking)\s+(?:rapidly|hard|once|twice|slowly|away|back)\b(?:\s+(?:the\s+)?(?:tears|sting|moisture|surprise|shock))?\b/iu`,
   String.raw`/\b(?:tears|moisture|heat)\s+(?:prick|pricks|pricked|pricking|sting|stings|stung|well|wells|welled|pool|pools|pooled|threaten|threatens|threatened|brim|brims|brimmed|brimming)\s+(?:in|at|behind)\s+(?:the corners of\s+)?${POSS} eyes\b/iu`,
@@ -37,8 +46,14 @@ export const BODY_PATTERNS = [
   String.raw`/\b(?:${SUBJ} )?(?:rub|rubs|rubbed|rubbing|pinch|pinches|pinched|press|presses|pressed)\s+${POSS}\s+(?:eyes|temples|eyelids)\b/iu`,
   String.raw`/\b(?:${SUBJ} )?(?:furrow|furrows|furrowed|furrowing|knit|knits|knitted|knitting|crease|creases|creased|scrunch|scrunches|scrunched|pinch|pinches|pinched)\s+${POSS}\s+(?:brow|brows|forehead|eyebrows)\b/iu`,
   String.raw`/\b(?:${SUBJ} )?(?:arch|arches|arched|arching|raise|raises|raised|raising|quirk|quirks|quirked|quirking|lift|lifts|lifted|cock|cocks|cocked|hike|hikes|hiked)\s+(?:a|an|one)\s+(?:brow|eyebrow)\b/iu`,
-  String.raw`/\b(?:${SUBJ} )?(?:avert|averts|averted|averting|drop|drops|dropped|dropping|cast|casts|lower|lowers|lowered|lowering|tear|tears|tore|tearing)\s+${POSS}\s+(?:gaze|eyes)\b/iu`,
-  String.raw`/\b(?:${SUBJ} )?(?:lock|locks|locked|locking|hold|holds|held|catch|catches|caught|meet|meets|met)\s+${POSS}\s+(?:eyes|gaze)\b/iu`,
+  inFamily(
+    'eye-contact',
+    String.raw`/\b(?:${SUBJ} )?(?:avert|averts|averted|averting|drop|drops|dropped|dropping|cast|casts|lower|lowers|lowered|lowering|tear|tears|tore|tearing)\s+${POSS}\s+(?:gaze|eyes)\b/iu`,
+  ),
+  inFamily(
+    'eye-contact',
+    String.raw`/\b(?:${SUBJ} )?(?:lock|locks|locked|locking|hold|holds|held|catch|catches|caught|meet|meets|met)\s+${POSS}\s+(?:eyes|gaze)\b/iu`,
+  ),
   String.raw`/\b${POSS} nostrils\s+(?:flare|flares|flared|flaring|pinch|pinches|pinched|twitch|twitches|twitched)\b/iu`,
   String.raw`/\b(?:${SUBJ} )?(?:pinch|pinches|pinched|pinching|rub|rubs|rubbed|squeeze|squeezes|squeezed|massage|massages|massaged)\s+the bridge of ${POSS} nose\b/iu`,
   String.raw`/\b(?:${SUBJ} )?(?:scrunch|scrunches|scrunched|scrunching|wrinkle|wrinkles|wrinkled|wrinkling|crinkle|crinkles|crinkled)\s+${POSS} nose\b/iu`,
@@ -51,7 +66,10 @@ export const BODY_PATTERNS = [
   String.raw`/\b(?:${SUBJ} )?(?:tilt|tilts|tilted|tilting|cock|cocks|cocked|cocking|angle|angles|angled|tip|tips|tipped|cant|cants|canted)\s+${POSS} head(?:\s+(?:to the side|slightly|back))?\b/iu`,
   String.raw`/\b${POSS} head\s+(?:snap|snaps|snapped|whip|whips|whipped|jerk|jerks|jerked|shoot|shoots|shot|spin|spins|spun|drop|drops|dropped|hang|hangs|hung|sag|sags|sagged|fall|falls|fell)\s+(?:up|around|back|down|forward)\b/iu`,
   String.raw`/\b(?:the\s+)?(?:hairs|hair) on the back of ${POSS} neck\s+(?:stand|stands|stood|rise|rises|rose|prickle|prickles|prickled|tingle|tingles|tingled)\b/iu`,
-  String.raw`/\b${POSS} breath\s+(?:catch|catches|caught|catching|stutter|stutters|stuttered|stuttering|falter|falters|faltered|stall|stalls|stalled|snag|snags|snagged|stop|stops|stopped|freeze|freezes|froze|die|dies|died)\b/iu`,
+  inFamily(
+    'breath-disruption',
+    String.raw`/\b${POSS} breath\s+(?:catch|catches|caught|catching|stutter|stutters|stuttered|stuttering|falter|falters|faltered|stall|stalls|stalled|snag|snags|snagged|stop|stops|stopped|freeze|freezes|froze|die|dies|died)\b/iu`,
+  ),
   String.raw`/\b(?:${SUBJ} )?(?:suck|sucks|sucked|sucking|draw|draws|drew|drawing|pull|pulls|pulled|drag|drags|dragged|inhale|inhales|inhaled|gasp|gasps|gasped)\s+(?:in\s+)?a\s+(?:(?:sharp|ragged|shaky|deep|sudden|quiet|trembling|steeling|long|slow|heavy|tired|uneven)\s*,?\s*){0,2}breath\b/iu`,
   String.raw`/\b(?:${SUBJ} )?(?:let|lets|letting|blow|blows|blew|blowing|exhale|exhales|exhaled|release|releases|released|push|pushes|pushed|huff|huffs|huffed|breathe|breathes|breathed)\s+(?:out\s+)?a\s+(?:(?:long|slow|shaky|ragged|heavy|sharp|quiet|pent-up|trembling|deep|sudden|tired|uneven)\s*,?\s*){0,2}(?:breath|sigh|exhale)\b/iu`,
   String.raw`/\b(?:${SUBJ} )?(?:hold|holds|held|holding)\s+${POSS} breath\b/iu`,
@@ -68,10 +86,22 @@ export const BODY_PATTERNS = [
   String.raw`/\b(?:${SUBJ} )?(?:square|squares|squared|squaring|hunch|hunches|hunched|drop|drops|dropped|shrug|shrugs|shrugged|roll|rolls|rolled)\s+${POSS} shoulders\b/iu`,
   String.raw`/\b(?:(?:(?:a|an)\s+(?:(?:cold|warm|sharp|sudden|electric|violent|faint|involuntary)\s+)?)?(?:shiver|chill|tingle|jolt|spark|wave|tremor|shudder)\s+(?:run|runs|ran|shoot|shoots|shot|race|races|raced|crawl|crawls|crawled|creep|creeps|crept|travel|travels|traveled|ripple|ripples|rippled|skitter|skitters|skittered|cascade|cascades|cascaded)\s+(?:down|up)|(?:shivers|chills|tingles|jolts|sparks|waves|tremors|shudders)\s+(?:down|up))\s+${POSS} spine\b/iu`,
   String.raw`/\b${POSS} (?:spine|back|posture)\s+(?:go|goes|went|snap|snaps|snapped|pull|pulls|pulled|lock|locks|locked|turn|turns|turned|brace|braces|braced|arch|arches|arched)\s+(?:ramrod\s+)?(?:straight|rigid|stiff|taut)\b/iu`,
-  String.raw`/\b${POSS}\s+(?:fists\s+(?:ball|balls|balled|balling|curl|curls|curled|curling|clench|clenches|clenched|clenching|tighten|tightens|tightened|flex|flexes|flexed|twitch|twitches|twitched|tremble|trembles|trembled|shake|shakes|shook|hover|hovers|hovered)|(?:hands|fingers)\s+(?:ball|balls|balled|balling|curl|curls|curled|curling|clench|clenches|clenched|clenching|tighten|tightens|tightened|flex|flexes|flexed|twitch|twitches|twitched|tremble|trembles|trembled|shake|shakes|shook|hover|hovers|hovered)\s+(?:into\s+(?:a\s+)?(?:(?:tight|loose|white)\s+)?fists?|at\s+${POSS}\s+sides|in\s+(?:the|his|her|their|my|your)\s+sheets?|tight(?=\s*(?:[,;.!?…]|$|["”»]))))\b/iu`,
-  String.raw`/\b(?:${SUBJ} )?(?:ball|balls|balled|balling|curl|curls|curled|clench|clenches|clenched)\s+${POSS} hands into\s+(?:tight\s+)?fists\b/iu`,
-  String.raw`/\b(?:${SUBJ} )?(?:dig|digs|dug|digging|press|presses|pressed|bury|buries|buried|sink|sinks|sank)\s+${POSS}\s+(?:nails|fingernails) into ${POSS}\s+(?:palms|skin|flesh|arm)\b/iu`,
-  String.raw`/\b${POSS} knuckles\s+(?:creak|creaks|creaked|pop|pops|popped|crack|cracks|cracked|ache|aches|ached|strain|strains|strained|pale|pales|paled|blanch|blanches|blanched|burn|burns|burned)\b/iu`,
+  inFamily(
+    'hand-tension',
+    String.raw`/\b${POSS}\s+(?:fists\s+(?:ball|balls|balled|balling|curl|curls|curled|curling|clench|clenches|clenched|clenching|tighten|tightens|tightened|flex|flexes|flexed|twitch|twitches|twitched|tremble|trembles|trembled|shake|shakes|shook|hover|hovers|hovered)|(?:hands|fingers)\s+(?:ball|balls|balled|balling|curl|curls|curled|curling|clench|clenches|clenched|clenching|tighten|tightens|tightened|flex|flexes|flexed|twitch|twitches|twitched|tremble|trembles|trembled|shake|shakes|shook|hover|hovers|hovered)\s+(?:into\s+(?:a\s+)?(?:(?:tight|loose|white)\s+)?fists?|at\s+${POSS}\s+sides|in\s+(?:the|his|her|their|my|your)\s+sheets?|tight(?=\s*(?:[,;.!?…]|$|["”»]))))\b/iu`,
+  ),
+  inFamily(
+    'hand-tension',
+    String.raw`/\b(?:${SUBJ} )?(?:ball|balls|balled|balling|curl|curls|curled|clench|clenches|clenched)\s+${POSS} hands into\s+(?:tight\s+)?fists\b/iu`,
+  ),
+  inFamily(
+    'hand-tension',
+    String.raw`/\b(?:${SUBJ} )?(?:dig|digs|dug|digging|press|presses|pressed|bury|buries|buried|sink|sinks|sank)\s+${POSS}\s+(?:nails|fingernails) into ${POSS}\s+(?:palms|skin|flesh|arm)\b/iu`,
+  ),
+  inFamily(
+    'hand-tension',
+    String.raw`/\b${POSS} knuckles\s+(?:creak|creaks|creaked|pop|pops|popped|crack|cracks|cracked|ache|aches|ached|strain|strains|strained|pale|pales|paled|blanch|blanches|blanched|burn|burns|burned)\b/iu`,
+  ),
   String.raw`/\b(?:${SUBJ} )?(?:drum|drums|drummed|drumming|tap|taps|tapped|tapping|twitch|twitches|twitched|fidget|fidgets|fidgeted|flex|flexes|flexed|steeple|steeples|steepled|lace|laces|laced|interlace|interlaces|interlaced)\s+${POSS} fingers\b/iu`,
   String.raw`/\b(?:${SUBJ} )?(?:wring|wrings|wrung|wringing|rub|rubs|rubbed|wipe|wipes|wiped|smooth|smooths|smoothed)\s+${POSS}\s+(?:(?:sweaty|damp|clammy|wet)\s+)?(?:hands|palms)\b/iu`,
   String.raw`/\b(?:${SUBJ} )?(?:drag|drags|dragged|dragging|run|runs|ran|running|pull|pulls|pulled|rake|rakes|raked|wash|washes|washed)\s+a hand\s+(?:down|over|across)\s+${POSS} face\b/iu`,
@@ -95,7 +125,10 @@ export const BODY_PATTERNS = [
   String.raw`/\b(?:a|the)?\s*(?:vein|nerve|muscle)\s+(?:throb|throbs|throbbed|pulse|pulses|pulsed|twitch|twitches|twitched|jump|jumps|jumped)\s+(?:in|at|along)\s+${POSS}\s+(?:temple|forehead|neck|jaw|cheek)\b/iu`,
   String.raw`/\b${POSS} face\s+(?:fall|falls|fell|pale|pales|paled|drain|drains|drained|harden|hardens|hardened|crumple|crumples|crumpled|slacken|slackens|slackened|freeze|freezes|froze|twitch|twitches|twitched)\b/iu`,
   String.raw`/\b(?:every muscle|all the muscles)\s+in\s+${POSS}\s+(?:body|back|shoulders|jaw|face)\s+(?:tense|tenses|tensed|lock|locks|locked|stiffen|stiffens|stiffened|coil|coils|coiled|unwind|unwinds|unwound|relax|relaxes|relaxed)\b/iu`,
-  String.raw`/\b(?:(?:${SUBJ} )?(?:catch|catches|caught|catching) ${POSS} breath|(?:breaths?) (?:caught|catches|catching))\b/iu`,
+  inFamily(
+    'breath-disruption',
+    String.raw`/\b(?:(?:${SUBJ} )?(?:catch|catches|caught|catching) ${POSS} breath|(?:breaths?) (?:caught|catches|catching))\b/iu`,
+  ),
   String.raw`/\b(?:${SUBJ} )?(?:crack|cracks|cracked|cracking|pop|pops|popped|popping) ${POSS} knuckles\b/iu`,
   String.raw`/\b${POSS} (?:cheeks|ears) (?:flush|flushes|flushed|flushing|burn|burns|burned|burning) (?:pink|red)\b/iu`,
   String.raw`/\b(?:${SUBJ} )?(?:crick|cricks|cricked|cricking) ${POSS} neck\b/iu`,
@@ -113,23 +146,72 @@ export const BODY_PATTERNS = [
   String.raw`/\b(?:removed|removing|pulled|pulling|pried|prying|took|taking)\s+${POSS}\s+fingers(?:\s+off)?\s+one by one\b/iu`,
   String.raw`/\b${POSS}\s+thumb\s+(?:brush|brushes|brushed|brushing|trace|traces|traced|tracing|drag|drags|dragged)\s+(?:across|over|along)\s+${POSS}\s+(?:cheekbone|cheek|jaw|lower\s+lip|lips|mouth)\b/iu`,
   String.raw`/\bghost of a\s+(?:smile|smirk)\b/iu`,
+  inFamily(
+    'breath-disruption',
+    String.raw`/\b${POSS} breathing (?:stutters?|stuttered|hitches|hitched|falters?|faltered|stalls?|stalled|catches|caught|snags?|snagged|stops?|stopped)\b/iu`,
+  ),
+  inFamily(
+    'breath-disruption',
+    String.raw`/\b(?:(?:a|the) )?(?:sharp |shaky |ragged )?(?:inhale|inhalation) (?:caught|catches|snags?|snagged) in ${POSS} throat\b/iu`,
+  ),
+  inFamily(
+    'breath-disruption',
+    String.raw`/\b(?:${SUBJ} )?(?:forget|forgets|forgot) (?:how )?to breathe\b/iu`,
+  ),
+  inFamily(
+    'jaw-tension',
+    String.raw`/\b${POSS} (?:teeth|molars) (?:grind|ground|clench|clenched)(?: together)?\b/iu`,
+  ),
+  inFamily(
+    'jaw-tension',
+    String.raw`/\b(?:${SUBJ} )?(?:clench|clenches|clenched|set|sets|tighten|tightens|tightened) ${POSS} jaw\b/iu`,
+  ),
+  inFamily('jaw-tension', String.raw`/\b(?:${POSS} )?jaw (?:tight|taut|rigid)\b/iu`),
+  inFamily(
+    'eye-contact',
+    String.raw`/\b${POSS} (?:eyes|gaze) (?:flick|flicks|flicked|dart|darts|darted|snap|snaps|snapped) (?:up|down|back)\b(?!\s+(?:to|toward|across|between|over|away)\b)/iu`,
+  ),
+  inFamily('eye-contact', String.raw`/\b(?:${SUBJ} )?(?:lock|locks|locked|locking) eyes\b/iu`),
+  inFamily(
+    'hand-tension',
+    String.raw`/\b${POSS} grip (?:tightens?|tightened|tightening|clamps?|clamped)\b/iu`,
+  ),
+  inFamily(
+    'hand-tension',
+    String.raw`/\b${POSS} fingers (?:curl|curled|flex|flexed|clench|clenched|tighten|tightened)\b(?=\s*(?:[,;.!?…]|$|["”»]))/iu`,
+  ),
 ]
 /** @type {string[]} */
 export const BODY_PLAIN_WORDS = ['nail-biting']
 
 /** @type {string[]} */
 export const BODY_FIRST_PATTERNS = [
-  String.raw`/(?:,\s*(?:and\s+)?(?:${POSS}\s+)?|\b(?:(?:and\s+)?${POSS}\s+|and\s+)?)(?:breath|breaths) (?:hitches|hitched|hitching)\b/iu`,
-  String.raw`/(?:,\s*(?:and\s+)?(?:${POSS}\s+)?|\b(?:(?:and\s+)?${POSS}\s+|and\s+)?)(?:(?:muscle|nerve|vein|tic)(?: (?:in|along) ${POSS} jaw)?|jaw) (?:feathers|feathered|feathering|jumps|jumped|ticks|ticked|ticking|twitches|twitched|clenches|clenched|tightens|tightened|sets|set|setting|locks|locked|worked|works|working|flex|flexes|flexed|pulse|pulses|pulsed|slacken|slackens|slackened|drop|drops|dropped|dropping|sag|sags|sagged)(?:\s+(?:once|twice))?\b/iu`,
+  inFamily(
+    'breath-disruption',
+    String.raw`/(?:,\s*(?:and\s+)?(?:${POSS}\s+)?|\b(?:(?:and\s+)?${POSS}\s+|and\s+)?)(?:breath|breaths) (?:hitches|hitched|hitching)\b/iu`,
+  ),
+  inFamily(
+    'jaw-tension',
+    String.raw`/(?:,\s*(?:and\s+)?(?:${POSS}\s+)?|\b(?:(?:and\s+)?${POSS}\s+|and\s+)?)(?:(?:muscle|nerve|vein|tic)(?: (?:in|along) ${POSS} jaw)?|jaw) (?:feathers|feathered|feathering|jumps|jumped|ticks|ticked|ticking|twitches|twitched|clenches|clenched|tightens|tightened|sets|set|setting|locks|locked|worked|works|working|flex|flexes|flexed|pulse|pulses|pulsed|slacken|slackens|slackened|drop|drops|dropped|dropping|sag|sags|sagged)(?:\s+(?:once|twice))?\b/iu`,
+  ),
   String.raw`/(?:,\s*(?:and\s+)?(?:${POSS}\s+)?|\b(?:(?:and\s+)?${POSS}\s+|and\s+)?)Adam['‘’]s apple (?:bobs|bobbed|bobbing|jump|jumps|jumped|slide|slides|slid|jerk|jerks|jerked|work|works|worked)\b/iu`,
   String.raw`/\b(?:let(?:s|ting)?) out a breath ${SUBJ} didn['‘’]t know ${SUBJ} (?:was|were) holding\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/(?:,\s*(?:and\s+)?(?:${POSS}\s+)?|\b(?:(?:and\s+)?${POSS}\s+|and\s+)?)pupils (?:blown|blew|blow) wide\b/iu`,
-  String.raw`/(?:,\s*(?:and\s+)?(?:${POSS}\s+)?|\b(?:(?:and\s+)?${POSS}\s+|and\s+)?)clenched jaw\b/iu`,
-  String.raw`/\bwhite-knuckled\b/iu`,
-  String.raw`/(?:,\s*(?:and\s+)?(?:${POSS}\s+)?|\b(?:(?:and\s+)?${POSS}\s+|and\s+)?)knuckles\s+(?:whiten|whitens|whitened|whitening)\b/iu`,
+  inFamily(
+    'jaw-tension',
+    String.raw`/(?:,\s*(?:and\s+)?(?:${POSS}\s+)?|\b(?:(?:and\s+)?${POSS}\s+|and\s+)?)clenched jaw\b/iu`,
+  ),
+  inFamily('hand-tension', String.raw`/\bwhite-knuckled\b/iu`),
+  inFamily(
+    'hand-tension',
+    String.raw`/(?:,\s*(?:and\s+)?(?:${POSS}\s+)?|\b(?:(?:and\s+)?${POSS}\s+|and\s+)?)knuckles\s+(?:whiten|whitens|whitened|whitening)\b/iu`,
+  ),
   String.raw`/(?:,\s*(?:and\s+)?(?:${POSS}\s+)?|\b(?:(?:and\s+)?${POSS}\s+|and\s+)?)throat (?:bobs|bobbed|bobbing|worked|works|working)(?:\s+(?:once|twice))?\b/iu`,
   String.raw`/(?:,\s*(?:and\s+)?|\b(?:and\s+)?)(?:(?:the|his|her|their|my|your)\s+)?(?:corner|corners) of ${POSS} (?:mouth|lips)\s+(?:twitch|twitches|twitched|twitching|quirk|quirks|quirked|curl|curls|curled|tilt|tilts|tilted|turn|turns|turned|dip|dips|dipped)\b/iu`,
-  String.raw`/(?:,\s*(?:and\s+)?(?:${POSS}\s+)?|\b(?:(?:and\s+)?${POSS}\s+|and\s+)?)white knuckles\b/iu`,
+  inFamily(
+    'hand-tension',
+    String.raw`/(?:,\s*(?:and\s+)?(?:${POSS}\s+)?|\b(?:(?:and\s+)?${POSS}\s+|and\s+)?)white knuckles\b/iu`,
+  ),
   String.raw`/(?:,\s*(?:and\s+)?|\b(?:and\s+)?)(?:${SUBJ} )?(?:bite|bites|bit|bitten|biting|chew|chews|chewed|chewing|worry|worries|worried|worrying|gnaw|gnaws|gnawed|gnawing|nip|nips|nipped|nipping)\s+(?:down\s+)?(?:(?:at|on)\s+)?${POSS}\s+(?:own\s+)?(?:bottom\s+|lower\s+|upper\s+)?(?:lip|lips)\b/iu`,
   String.raw`/(?:,\s*(?:and\s+)?|\b(?:and\s+)?)(?:${SUBJ} )?(?:pinch|pinches|pinched|pinching)\s+the bridge of ${POSS} nose\b/iu`,
   String.raw`/(?:,\s*(?:and\s+)?|\b(?:and\s+)?)(?:${SUBJ} )?(?:swallow|swallows|swallowed|swallowing|gulp|gulps|gulped|gulping)\s+past the lump in ${POSS} throat\b/iu`,

@@ -40,6 +40,8 @@ const deps = {
   processButton: null,
   restoreButton: null,
   exportButton: null,
+  missedButton: null,
+  missedRunning: false,
   statusEl: null,
   ticsEl: null,
   ignoreCountEl: null,
@@ -157,7 +159,7 @@ function refreshCounts() {
   if (!deps.restoreButton) return
   const { restorable } = restorableCounts(context().chat)
   deps.restoreButton.textContent = `Restore (${restorable})`
-  deps.restoreButton.disabled = restorable === 0
+  deps.restoreButton.disabled = deps.missedRunning || restorable === 0
 }
 
 /**

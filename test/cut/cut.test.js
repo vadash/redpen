@@ -3,18 +3,12 @@ import { test } from 'node:test'
 import { DEFAULTS, fingerprintOf } from '../../src/cut/cut.js'
 import { modelRun, scorch } from '../scorer.js'
 
-test('settings fingerprint covers every default and normalizes list spellings', () => {
-  const expected =
-    '[0.95,0.25,0.25,true,["legal"],[],true,[],false,true,true,true,true,true,true,true,["script","style"]]'
+test('settings fingerprint tracks threshold changes and normalizes list spellings', () => {
   assert.equal(
     fingerprintOf({ ...DEFAULTS, customWords: 'legal', opaqueTags: 'style|script' }),
-    expected,
-  )
-  assert.equal(
     fingerprintOf({ ...DEFAULTS, customWords: ['legal'], opaqueTags: ['style', 'script'] }),
-    expected,
   )
-  assert.notEqual(fingerprintOf({ ...DEFAULTS, threshold: 0.9 }), expected)
+  assert.notEqual(fingerprintOf({ ...DEFAULTS, threshold: 0.9 }), fingerprintOf(DEFAULTS))
   assert.equal(
     fingerprintOf({ ...DEFAULTS, ignoredKeys: ['word:b', 'word:a'] }),
     fingerprintOf({ ...DEFAULTS, ignoredKeys: ['word:a', 'word:b'] }),

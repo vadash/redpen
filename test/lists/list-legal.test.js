@@ -45,4 +45,21 @@ test('repeat-gated legal entries need a prior hit', async () => {
   }
 })
 
+test('invented rules take their prohibition or verdict with them', async () => {
+  for (const rule of [
+    'That’s a rule now. I just made it.',
+    'New rule. You don’t get to do that.',
+    'I’m adding that to the list of things you’re not allowed to do.',
+    '“New rule. You can’t do that anymore. No exceptions.”',
+    'That’s a rule now. Effective immediately. No appeals.',
+    'The verdict. Guilty. On all counts.',
+  ]) {
+    assert.equal(
+      (await runLegal(`${CARRIER} ${rule} She left.`)).text,
+      `${CARRIER} She left.`,
+      rule,
+    )
+  }
+})
+
 packCases('legal', rows)

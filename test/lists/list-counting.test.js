@@ -40,6 +40,18 @@ test('plural counting frames and full second clauses cut', async () => {
   }
 })
 
+test('counting cuts an accusation and its matching echoes, time limits and verdicts', async () => {
+  for (const sentence of [
+    'That’s three times now. THREE. I counted. For the record.',
+    'Four times. Four. In under ten minutes.',
+    'That’s twice today. Twice.',
+    'Three separate occasions, actually.',
+    '“That’s 12 times today. 12! In less than an hour.”',
+  ]) {
+    assert.equal((await redpen(embed(sentence), cold, settings)).text, kept, sentence)
+  }
+})
+
 const spared = [
   'I counted forty seconds before the door opened.',
   'I counted on him today now, she said slowly.',
@@ -48,6 +60,10 @@ const spared = [
   'At that point one of the guards stepped forward.',
   'We count three horses in the field.',
   'She knocked three times.',
+  'He knocked three times. Three.',
+  'Four times. Five.',
+  'Three. Twice. In under ten minutes.',
+  'They met on three separate occasions, actually.',
   'He counted to ten just now.',
   'The score was four to two at halftime today.',
   'One more for the road, she said, pouring another cup.',

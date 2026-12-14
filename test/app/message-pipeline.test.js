@@ -14,6 +14,9 @@ globalThis.document = /** @type {Document} */ (
 const settings = { ...DEFAULTS, useDefaultWords: false, customWords: 'ledger', maxCutFraction: 1 }
 const worked = 'She crosses the room. Her breath hitches. He sets the cup down, jaw tight.'
 const workedResult = 'She crosses the room. He sets the cup down.'
+const MISSED_NAME = /^redpen-missed-.*\.md$/u
+const EXCLUDED_CONTENT = /Greeting|User secret|System secret|jaw tight/u
+const REPLAY_CUT = /Would cut.*Her breath hitches/u
 
 /** @param {string} text */
 const msg = (text) => ({
@@ -49,6 +52,8 @@ function onMessageDeps(chat) {
     processButton: null,
     restoreButton: null,
     exportButton: null,
+    missedButton: null,
+    missedRunning: false,
     statusEl: null,
     ticsEl: null,
     ignoreCountEl: null,
@@ -75,8 +80,52 @@ function onMessageDeps(chat) {
     refreshCounts: () => undefined,
   }
   const pipeline = createMessagePipeline(deps, async () => undefined)
-  return { pipeline, rendered, saves: () => saveCount }
+  return { pipeline, deps, rendered, saves: () => saveCount }
 }
+
+test('Export missed downloads displayed and uncut replies without touching chat or history', async () => {
+  const chat = [msg('Greeting.'), msg(worked)]
+  const { pipeline, saves, rendered } = onMessageDeps(chat)
+  await pipeline.onMessage(1, 'normal')
+  chat.push(
+    Object.assign(msg('User secret.'), { is_user: true }),
+    Object.assign(msg('System secret.'), { is_system: true }),
+    msg('Unprocessed. Her breath hitches. He waits.'),
+  )
+  const before = structuredClone(chat)
+  const previous = globalThis.document
+  const link = { href: '', download: '', click: () => undefined }
+  globalThis.document = /** @type {Document} */ (
+    /** @type {unknown} */ ({ createElement: () => link })
+  )
+  try {
+    await pipeline.exportMissed()
+    assert.match(link.download, MISSED_NAME)
+    const report = await (await fetch(link.href)).text()
+    assert.ok(report.includes(workedResult), report)
+    assert.ok(report.includes(chat[4].mes), report)
+    assert.doesNotMatch(report, EXCLUDED_CONTENT)
+    assert.ok(report.includes('Current-settings replay'), report)
+    assert.match(report, REPLAY_CUT)
+    assert.deepEqual(chat, before)
+    assert.deepEqual(rendered, [1])
+    assert.equal(saves(), 1)
+  } finally {
+    globalThis.document = previous
+  }
+})
+
+test('Export missed cancels when the chat changes while loading the model', async () => {
+  const { pipeline, deps } = onMessageDeps([msg('Greeting.'), msg(worked)])
+  let status = ''
+  deps.setStatus = (text) => {
+    status = text
+  }
+  const pending = pipeline.exportMissed()
+  deps.chatEpoch++
+  await pending
+  assert.equal(status, 'Nothing exported (chat changed).')
+})
 
 test('onMessage saves a clean record without re-rendering the unchanged block', async () => {
   const clean = 'She crosses the room and sets the cup down.'

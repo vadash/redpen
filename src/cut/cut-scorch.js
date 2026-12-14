@@ -126,6 +126,7 @@ function whyFor(planned, text, start, end, surface = (from, to) => text.slice(fr
       ...(match.lemma ? { lemma: match.lemma } : {}),
       ...(match.pack ? { pack: match.pack } : {}),
       ...(match.repeatFrom !== undefined ? { repeatFrom: match.repeatFrom } : {}),
+      ...(match.repeatInReply ? { repeatInReply: true } : {}),
     })),
     verdict: contributors.every((entry) => entry.whole) ? 'whole' : 'partial',
     guards,
@@ -158,12 +159,13 @@ function scorchPlanned(context) {
  * @param {string} text
  * @param {Settings} settings
  * @param {((start: number, end: number) => string)} [surface]
- * @param {string[]} [priors] Windowed by caller; absent means repeat entries never fire.
+ * @param {string[]} [priors] Windowed by caller.
  * @param {import('../core/types.js').UdParse} [udParse]
+ * @param {import('../core/types.js').CutAudit} [audit]
  * @returns {Promise<{ ranges: Range[], whys: ScorchWhy[] }>}
  */
-async function plan(text, settings, surface, priors, udParse) {
-  const context = await scorchContext(text, settings, priors, udParse)
+async function plan(text, settings, surface, priors, udParse, audit) {
+  const context = await scorchContext(text, settings, priors, udParse, audit)
   if (!context) return { ranges: [], whys: [] }
   const planned = scorchPlanned(context)
   let ranges = mergeRanges(planned.flatMap((entry) => entry.ranges))

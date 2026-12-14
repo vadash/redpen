@@ -8,6 +8,7 @@
 /** @typedef {import('../core/types.js').ScorchContext} ScorchContext */
 /** @typedef {import('../core/types.js').UdToken} UdToken */
 /** @typedef {import('../core/types.js').UdParse} UdParse */
+/** @typedef {import('../core/types.js').CutAudit} CutAudit */
 
 import { splitList, structuralPacks, tieredBuiltinWords } from '../lists/lists.js'
 import { LANES, parseMarkup } from '../core/markup.js'
@@ -62,12 +63,38 @@ async function udForSentences(allSentences, ranges, kept, masked, udParse) {
 }
 
 /**
- * Repeat-gate resolution after candidate detection and ignores.
- * Needed gate identities collect from this reply (word hits
- * also alias their tagged lemma), priors scan only for those, and
- * repeatFrom lands on survivors.
+ * @param {Map<string, number>} indices
+ * @param {string} key
+ * @param {string | undefined} alias
  */
-async function resolveGate({ matches, tagged, lookup, priorTexts, settings, repeatMatchers }) {
+function gateIndex(indices, key, alias) {
+  return indices.get(key) ?? (alias ? indices.get(alias) : undefined)
+}
+
+/**
+ * @param {Match} match
+ * @param {number | undefined} from
+ */
+function markRepeat(match, from) {
+  if (match.tier !== 'repeat') return
+  if (from === undefined) match.repeatInReply = true
+  else match.repeatFrom = from
+}
+
+/**
+ * First-hit family members count as evidence, but never wait for a repeat.
+ * A nested match of the first beat cannot make that same beat a repeat.
+ */
+async function resolveGate({
+  matches,
+  tagged,
+  lookup,
+  priorTexts,
+  settings,
+  matchers,
+  masked,
+  audit,
+}) {
   /** @type {Set<string>} */
   const neededGateKeys = new Set()
   /** @type {Map<Match, string>} */
@@ -84,18 +111,30 @@ async function resolveGate({ matches, tagged, lookup, priorTexts, settings, repe
     gateAliases.set(match, alias)
     neededGateKeys.add(alias)
   }
+  if (neededGateKeys.size === 0) return matches
   const gate =
-    priorTexts.length > 0 && neededGateKeys.size > 0
-      ? await repeatGateKeys(priorTexts, settings, repeatMatchers, lookup, neededGateKeys)
+    priorTexts.length > 0
+      ? await repeatGateKeys(priorTexts, settings, matchers, lookup, neededGateKeys)
       : new Map()
+  /** @type {Map<string, number>} */
+  const firstEnds = new Map()
+  matches.sort((a, b) => a.start - b.start || b.end - a.end)
   return matches.filter((match) => {
-    if (match.tier !== 'repeat') return true
+    const key = match.gateKey
+    if (!key) return true
     const alias = gateAliases.get(match)
-    const from =
-      (match.gateKey ? gate.get(match.gateKey) : undefined) ?? (alias ? gate.get(alias) : undefined)
-    if (from === undefined) return false
-    match.repeatFrom = from
-    return true
+    const from = gateIndex(gate, key, alias)
+    const end = gateIndex(firstEnds, key, alias)
+    if (from !== undefined || (end !== undefined && end <= match.start)) {
+      markRepeat(match, from)
+      return true
+    }
+    const through = Math.max(end ?? 0, match.end)
+    firstEnds.set(key, through)
+    if (alias) firstEnds.set(alias, through)
+    if (match.tier !== 'repeat') return true
+    if (end === undefined) audit?.gated.push(masked.slice(match.start, match.end))
+    return false
   })
 }
 
@@ -104,11 +143,12 @@ async function resolveGate({ matches, tagged, lookup, priorTexts, settings, repe
  * guard every partial cut below.
  * @param {string} text
  * @param {Settings} settings
- * @param {string[]} [priors] Windowed by caller; absent means repeat entries never fire.
+ * @param {string[]} [priors] Windowed by caller.
  * @param {UdParse} [udParse] Required when a deciding sentence holds a match.
+ * @param {CutAudit} [audit]
  * @returns {Promise<ScorchContext | null>}
  */
-async function scorchContext(text, settings, priors, udParse) {
+async function scorchContext(text, settings, priors, udParse, audit) {
   const priorTexts = priors ?? []
   const custom = splitList(settings.customWords)
   const tiers = tieredBuiltinWords(settings)
@@ -138,8 +178,9 @@ async function scorchContext(text, settings, priors, udParse) {
   /** @type {TierLookup} */
   const lookup = { ...maps, customLemmas, firstLemmaPack, repeatLemmaPack }
   const ignored = new Set(settings.ignoredKeys ?? [])
+  const matchers = [...customMatchers, ...firstMatchers, ...repeatMatchers]
   const scanned = await scanScorchCandidates(lane, found, {
-    matchers: [...customMatchers, ...firstMatchers, ...repeatMatchers],
+    matchers,
     lookup,
     unionLemmas,
     packs,
@@ -153,7 +194,9 @@ async function scorchContext(text, settings, priors, udParse) {
     lookup,
     priorTexts,
     settings,
-    repeatMatchers,
+    matchers,
+    masked,
+    audit,
   })
   if (kept.length === 0) return null
   const ud = await udForSentences(allSentences, ranges, kept, masked, udParse)

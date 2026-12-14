@@ -166,7 +166,7 @@ function reportCuts(text, model, scorchCuts, dropped, opaqueTags) {
 /**
  * Remove model ranges, capitalise head orphans, plan scorch on the remainder, remove those, capitalise quote orphans, run cleanup, and map scorch spans back. Collapse points mark where dropped segments landed after removals, and cleanup prunes only tags holding a point.
  */
-async function applyCuts(text, model, settings, priors, udParse) {
+async function applyCuts(text, model, settings, priors, udParse, audit) {
   const modelRanges = model.flatMap((cut) => cut.ranges)
   const heads = model.flatMap((cut) =>
     cut.kind === 'head' || cut.kind === 'both' ? [cut.ranges[0]] : [],
@@ -182,6 +182,7 @@ async function applyCuts(text, model, settings, priors, udParse) {
     originalSurface(text, dropped),
     priors,
     udParse,
+    audit,
   )
   const scorchCuts = planned.ranges
     .map((range, at) => ({ ...cutOf(intermediate, 'scorch', range), why: planned.whys[at] }))
@@ -227,15 +228,18 @@ async function applyCuts(text, model, settings, priors, udParse) {
   return { text: result, cuts, spans, failed: false }
 }
 
+const RULES_REVISION = 2
+
 /**
- * A UD asset failure aborts the operation because no fail-open parse exists. `priors` are previous eligible replies, already source-selected and windowed by caller; absent or empty means repeat-gated entries never fire.
+ * A UD asset failure aborts the operation because no fail-open parse exists. The caller supplies windowed prior replies. Repeats within the reply are eligible even without priors.
  * @param {string} text
  * @param {Score} score
  * @param {Partial<Settings>} [settings]
  * @param {string[]} [priors]
+ * @param {import('../core/types.js').CutAudit} [audit] Only the missed-slop export collects rejected candidates.
  * @returns {Promise<{ text: string, cuts: Cut[], spans: Range[], failed: boolean }>}
  */
-export async function redpen(text, score, settings = DEFAULTS, priors = []) {
+export async function redpen(text, score, settings, priors, audit) {
   const config = configOf(settings)
   const sharedScore = Object.assign((value) => score(value), score)
   if (score.udParse) {
@@ -256,7 +260,7 @@ export async function redpen(text, score, settings = DEFAULTS, priors = []) {
   /** @type {ModelDecision[]} */
   let model
   try {
-    model = await modelCuts(text, sharedScore, config)
+    model = await modelCuts(text, sharedScore, config, audit)
   } catch (error) {
     if (
       error !== null &&
@@ -268,7 +272,7 @@ export async function redpen(text, score, settings = DEFAULTS, priors = []) {
     console.error('redpen: scorer failed', error)
     return { text, cuts: [], spans: [], failed: true }
   }
-  return applyCuts(text, model, config, priors, sharedScore.udParse)
+  return applyCuts(text, model, config, priors, sharedScore.udParse, audit)
 }
 
 /** @type {Readonly<Settings>} */
@@ -298,10 +302,9 @@ export const DEFAULTS = Object.freeze({
  */
 export function fingerprintOf(settings) {
   const config = configOf(settings)
-  return JSON.stringify(
-    [...Object.keys(DEFAULTS), 'opaqueTags'].map((name) => {
-      const value = config[/** @type {keyof Settings} */ (name)]
-      return typeof value === 'string' || Array.isArray(value) ? splitList(value).sort() : value
-    }),
-  )
+  const values = [...Object.keys(DEFAULTS), 'opaqueTags'].map((name) => {
+    const value = config[/** @type {keyof Settings} */ (name)]
+    return typeof value === 'string' || Array.isArray(value) ? splitList(value).sort() : value
+  })
+  return `${RULES_REVISION}:${JSON.stringify(values)}`
 }

@@ -1,6 +1,27 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { recutTargets, writeRecord } from '../../src/app/history.js'
+import { processAll, recordOf, recutTargets, writeRecord } from '../../src/app/history.js'
+import { DEFAULTS } from '../../src/cut/cut.js'
+import { scorer } from '../scorer.js'
+
+test('a whole-chat sweep applies new repeat rules to an unedited old record once', async () => {
+  const text = 'She met his eyes. She met his eyes. She sat down.'
+  const message = { mes: text }
+  writeRecord(message, {
+    original: text,
+    result: text,
+    spans: [],
+    cuts: [],
+    fingerprint:
+      '[0.95,0.25,0.25,true,["legal"],[],true,[],false,true,true,true,true,true,true,true,["script","style"]]',
+  })
+  const chat = [{ mes: 'Greeting.' }, message]
+  const options = { ...DEFAULTS, customWords: 'legal', opaqueTags: 'style|script' }
+  await processAll(chat, scorer([]), options)
+  assert.equal(message.mes, 'She met his eyes. She sat down.')
+  assert.equal((await processAll(chat, scorer([]), options)).recorded, 1)
+  assert.equal(recordOf(message)?.original, text)
+})
 
 /**
  * @param {string} result

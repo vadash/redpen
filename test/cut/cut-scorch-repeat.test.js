@@ -5,6 +5,7 @@ import { patternKey } from '../../src/core/ignore-store.js'
 import { BODY_PATTERNS } from '../../src/lists/list-body.js'
 import { scorer } from '../scorer.js'
 
+/** @type {import('../../src/core/types.js').Settings} */
 const gateSettings = {
   ...DEFAULTS,
   useDefaultWords: true,
@@ -37,14 +38,17 @@ test('repeat-gated body entry passes without priors and cuts with one prior hit'
   assert.equal(hit.repeatFrom, 0)
 })
 
-test('repeat gate groups variants inside one entry, not distinct entries', async () => {
+test('a first-hit breath tic opens the gate for a different breath disruption', async () => {
   const herPrior = 'She met her eyes across the room once before.'
   const hisPrior = 'He met his eyes across the room once before.'
   assert.equal((await gatedRun(metEyes, [herPrior])).text, metKept)
   assert.equal((await gatedRun(metEyes, [herPrior, hisPrior])).text, metKept)
   const caught = 'He nods there. Her breath caught in her throat. She sits down.'
   const hitchedPrior = 'His breath hitched when the phone rang twice.'
-  assert.equal((await gatedRun(caught, [hitchedPrior, hitchedPrior])).text, caught)
+  assert.equal((await gatedRun(caught, [])).text, caught)
+  const result = await gatedRun(caught, ['He opened the door.', hitchedPrior])
+  assert.equal(result.text, metKept)
+  assert.equal(result.cuts[0].why?.hits[0].repeatFrom, 1)
   const caughtPrior = 'Her breath caught at the sound of the bell.'
   assert.equal((await gatedRun(caught, [caughtPrior])).text, metKept)
 })
@@ -78,10 +82,16 @@ test('repeat gate opens across tense and frame variants of one entry', async () 
   )
 })
 
-test('repeats inside the current reply alone never open the gate', async () => {
+test('same-reply repeats keep the first beat and have no prior message index', async () => {
   const twice =
     'He nods there. She met his eyes across the room. He met his eyes back. She sits down.'
-  assert.equal((await gatedRun(twice, [])).text, twice)
+  const result = await gatedRun(twice, [])
+  assert.equal(result.text, metEyes)
+  const hit = result.cuts[0].why?.hits[0]
+  assert.ok(hit)
+  assert.equal(hit.repeatFrom, undefined)
+  assert.equal(hit.repeatInReply, true)
+  assert.equal(hit.text, 'He met his eyes')
   const fiveClean = [
     'He lifted the cup slowly.',
     'She folded the letter once.',
@@ -90,6 +100,57 @@ test('repeats inside the current reply alone never open the gate', async () => {
     'He set the book down flat.',
   ]
   assert.equal((await gatedRun(metEyes, fiveClean)).text, metEyes)
+})
+
+for (const [prior, current] of [
+  ['Her breathing stuttered.', 'He forgot how to breathe.'],
+  ['A sharp inhale caught in his throat.', 'Her breath snagged.'],
+  ['His jaw clenched.', 'She ground her teeth.'],
+  ['A muscle jumped in his jaw.', 'Her teeth ground together.'],
+  ['She met his gaze.', 'His gaze flicked up.'],
+  ['She locked eyes with him.', 'Her eyes darted to the clock.'],
+  ['His knuckles whitened.', 'Her grip tightened.'],
+  ['Her fingers curled.', 'His fingers flexed.'],
+  ['She opened her mouth.', 'His words died in his throat.'],
+  ['She started to speak.', 'He thought better of it.'],
+  ['She was lost for words.', 'He started to speak.'],
+  ['Her voice dropped.', 'His voice went quiet.'],
+  ['His voice came out rough.', 'Her voice lowered.'],
+  ['She paused for a beat.', 'He paused for a long second.'],
+  ['He paused briefly.', 'She waited for a moment.'],
+  ['She smiled despite herself.', 'He moved against his will.'],
+]) {
+  test(`repeat family links ${prior} with ${current}`, async () => {
+    const settings = { ...gateSettings, packMelodrama: true }
+    const text = `He nods there. ${current} She sits down.`
+    assert.equal((await gatedRun(text, [], settings)).text, text)
+    assert.equal((await gatedRun(text, [prior], settings)).text, metKept)
+  })
+}
+
+test('nested hits count once and later family members follow source order', async () => {
+  const text = 'Her breath caught. He forgot how to breathe. His breath snagged. She sat down.'
+  assert.equal((await gatedRun(text)).text, 'Her breath caught. She sat down.')
+})
+
+test('same-reply repeats across word and lemma forms keep the first surface', async () => {
+  const settings = { ...gateSettings, packBody: false, packErotica: true }
+  const text = 'Her ministration eased his pain. His ministrations eased her pain. She sat down.'
+  assert.equal(
+    (await gatedRun(text, [], settings)).text,
+    'Her ministration eased his pain. She sat down.',
+  )
+})
+
+test('ignored and opaque beats cannot open a gate in the same reply', async () => {
+  const settings = {
+    ...gateSettings,
+    ignoredKeys: ['word:She met his gaze'],
+    opaqueTags: ['hud'],
+    scorchOpaque: false,
+  }
+  const text = 'She met his gaze. <hud>His gaze flicked up.</hud> Her eyes darted away.'
+  assert.equal((await gatedRun(text, [], settings)).text, text)
 })
 
 test('clerical entries and custom words cut on first hit without priors', async () => {

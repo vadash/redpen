@@ -88,6 +88,9 @@ rule colon	Rule one: don't lie.	rule one
 rule number colon	Rule number four: keep your hands to yourself.	rule number four
 we have rules	"We have rules in this house today."	we have rules
 new rule i just made it	"That's a new rule. I just made it today."	new rule. i just made it
+invented prohibition	New rule. You don’t get to do that.	new rule. you don’t get to do that
+forbidden list	I’m adding that to the list of things you’re not allowed to do.	adding that to the list of things you’re not allowed to do
+verdict fragments	The verdict. Guilty. On all counts.	verdict. guilty. on all counts
 you know the rules	"You know the rules."	you know the rules
 rules are rules	"Rules are rules, kid."	rules are rules
 

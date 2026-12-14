@@ -3,6 +3,16 @@
 # Sections: patterns (3 fields), extra (3 fields).
 
 ## patterns
+breathing stuttered	Her breathing stuttered.	breathing stuttered
+inhale caught	A sharp inhale caught in his throat.	inhale caught
+forgot to breathe	He forgot how to breathe.	forgot how to breathe
+teeth ground	Her teeth ground together.	teeth ground
+clenched jaw verb	He clenched his jaw.	clenched his jaw
+jaw tight	She stood there, jaw tight.	jaw tight
+gaze flicked up	His gaze flicked up.	gaze flicked up
+locked eyes	She locked eyes with him.	locked eyes
+grip tightened	Her grip tightened around the glass.	grip tightened
+fingers flexed	His fingers flexed.	fingers flexed
 breath hitches	His breath hitches when the phone rings.	breath hitches
 hitched breath	A hitched breath escaped before she answered.	hitched breath
 pupils blew wide	Her pupils blew wide in the lamplight.	pupils blew wide

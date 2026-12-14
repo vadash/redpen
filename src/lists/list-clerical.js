@@ -1,6 +1,8 @@
 // @ts-strict
 // Clerical pack: ledger, filing and bookkeeping entries.
 // Audit stays repeat-gated because narration uses it figuratively in similes.
+import { END, NEXT, START } from './list-sequence.js'
+
 /** @type {string[]} */
 export const CLERICAL_PLAIN_WORDS = [
   'invoice',
@@ -263,6 +265,7 @@ export const CLERICAL_REPEAT_PLAIN_WORDS = ['audit', 'audits']
 
 /** @type {string[]} */
 export const CLERICAL_PATTERNS = [
+  `/${START}(?:(?:duly )?noted|filed(?: away)?|logged|recorded|catalog(?:u)?ed)(?:${NEXT}(?:for (?:future reference|later|the record)|permanently|in triplicate|on file|in (?:the|my) (?:mental )?ledger)){1,3}${END}/iu`,
   String.raw`/\bthat\s+goes\s+in\s+my\s+ledger\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(?:it['‘’]s(?:\s+[\w'-]+){0,3}?|(?:that|there)['‘’]s(?:\s+[\w'-]+){1,3}?)\s+arithmetic\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(?:(?:made|makes|make|making|took|takes|take|taking)\s+a\s+(?:mental\s+)?note(?:\s+of)?|mental\s+note)\b[^.!?\n…\u0022”»]*/iu`,

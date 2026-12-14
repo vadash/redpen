@@ -2,6 +2,7 @@
 
 import { pieces as textPieces, sentences } from '../core/text.js'
 import { hasStructuralHint, structuralInSentence } from './pos-tropes.js'
+import { fragmentedIndictment, intactIndictment } from './pos-tropes-indictment.js'
 import { nlpFactory, termsOf, typedLemmaOf } from './pos-wink.js'
 
 /** @typedef {import('../core/types.js').Piece} Piece */
@@ -92,17 +93,15 @@ function analyzeSlice(nlp, slice, structural = true) {
  * @param {MatchRange[]} structural
  * @param {{ legal?: boolean, body?: boolean }} packs
  * @param {number} offset
+ * @param {import('../core/types.js').Lane} [lane]
  * @returns {void}
  */
-function pushStructural(cached, structural, packs, offset) {
+function pushStructural(cached, structural, packs, offset, lane) {
   for (const span of cached.structural) {
     if (span.kind && packs[span.kind] === false) continue
-    structural.push({
-      start: span.start + offset,
-      end: span.end + offset,
-      kind: span.kind,
-      ...(span.trope ? { trope: span.trope } : {}),
-    })
+    const match = { ...span, start: span.start + offset, end: span.end + offset }
+    if (span.trope === 'indictment' && !intactIndictment(match, lane)) continue
+    structural.push(match)
   }
 }
 
@@ -149,7 +148,7 @@ function annotateInRange(annotated, cached, range) {
  * Pieces outside the parsed ranges keep empty tags and lemma.
  * @param {string} text
  * @param {{ start: number, end: number }[]} [ranges]
- * @param {{ structural?: boolean, packs?: { legal?: boolean, body?: boolean }, pieces?: Piece[] }} [options]
+ * @param {{ structural?: boolean, packs?: { legal?: boolean, body?: boolean }, pieces?: Piece[], lane?: import('../core/types.js').Lane }} [options]
  * @returns {Promise<{ pieces: AnnotatedPiece[], structural: MatchRange[] }>}
  */
 async function analyzeSentences(text, ranges = sentences(text), options = {}) {
@@ -166,12 +165,17 @@ async function analyzeSentences(text, ranges = sentences(text), options = {}) {
   const wantStructural =
     options.structural !== false && (packs.legal !== false || packs.body !== false)
   const nlp = await nlpFactory()
-  for (const range of ranges) {
+  for (const [at, range] of ranges.entries()) {
     const slice = text.slice(range.start, range.end)
     if (!slice.trim()) continue
     const cached = analyzeSlice(nlp, slice, wantStructural)
     annotateInRange(annotated, cached, range)
-    if (options.structural !== false) pushStructural(cached, structural, packs, range.start)
+    if (!wantStructural) continue
+    pushStructural(cached, structural, packs, range.start, options.lane)
+    if (packs.legal !== false) {
+      const span = fragmentedIndictment(text, ranges, at, options.lane)
+      if (span) structural.push(span)
+    }
   }
   return { pieces: annotated, structural }
 }

@@ -85,6 +85,24 @@ const settings = {
   packErotica: false,
 }
 
+test('repeat-source export shows the earlier wording when a related tic opened the gate', async () => {
+  const prior = { mes: 'His breath hitched when the phone rang twice.' }
+  const reply = { mes: 'Her breath caught in her throat. He sat down.' }
+  const chat = [{ mes: 'Greeting.' }, prior, reply]
+  await processMessage(reply, scorer([]), settings, 2, undefined, priorTexts(chat, 2))
+  const doc = buildDebugExport({ items: recordsOf(chat), settings, messages: 2 })
+  assert.ok(doc.includes('body/repeat@msg1 pattern:'), doc)
+  assert.ok(doc.includes('← "His breath hitched'), doc)
+})
+
+test('repeat-source export distinguishes a repeat in the same reply', async () => {
+  const reply = { mes: 'She met his eyes. She met his eyes. He sat down.' }
+  const chat = [{ mes: 'Greeting.' }, reply]
+  await processMessage(reply, scorer([]), settings, 1)
+  const doc = buildDebugExport({ items: recordsOf(chat), settings, messages: 1 })
+  assert.ok(doc.includes('body/repeat@same-reply pattern:'), doc)
+})
+
 for (const state of ['unprocessed', 'restored', 'diverged', 'valid']) {
   test(`repeat-source export quotes the ${state} prior used by the gate`, async () => {
     const prior = { mes: original }

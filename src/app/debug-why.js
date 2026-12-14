@@ -3,6 +3,7 @@
 // Why lines and the export tally: one line per cut in C# order, each with its remainder preview where one survives.
 
 import { regexOf } from '../lists/lists.js'
+import { familyEntries } from '../lists/repeat-families.js'
 import { remainderOf } from './debug-remainder.js'
 
 /** @typedef {import('../core/types.js').WhyHit} WhyHit */
@@ -35,10 +36,15 @@ function priorSnippetOf(prior, hit) {
     if (at < 0) continue
     return snippetWindow(plain, at, needle.length)
   }
-  if (hit.entry?.startsWith('pattern:')) {
-    const pattern = regexOf(hit.entry.slice('pattern:'.length), false)
-    const match = pattern?.exec(plain)
-    if (match) return snippetWindow(plain, match.index, match[0].length)
+  for (const entry of [hit.entry, ...familyEntries(hit.entry)]) {
+    if (entry?.startsWith('pattern:')) {
+      const match = regexOf(entry.slice('pattern:'.length), false)?.exec(plain)
+      if (match) return snippetWindow(plain, match.index, match[0].length)
+    } else if (entry?.startsWith('word:')) {
+      const word = entry.slice('word:'.length)
+      const at = plain.toLowerCase().indexOf(word)
+      if (at >= 0) return snippetWindow(plain, at, word.length)
+    }
   }
   return ''
 }
@@ -82,18 +88,18 @@ function hitText(hit, dictionary, priorMessages, priorOriginals) {
   } else {
     entry = hit.entry ?? hit.text
   }
-  let head = ''
+  let head = hit.pack ?? ''
   let source = ''
   if (hit.repeatFrom !== undefined) {
     const from = priorMessages?.[hit.repeatFrom]
     const suffix = from !== undefined ? `@msg${from}` : `(from=${hit.repeatFrom})`
-    head = hit.pack ? `${hit.pack}/repeat${suffix}` : `/repeat${suffix}`
+    head += `/repeat${suffix}`
     const prior = priorOriginals?.[hit.repeatFrom]
     if (prior) {
       const snippet = priorSnippetOf(prior, hit)
       if (snippet) source = ` ← "${snippet}"`
     }
-  } else if (hit.pack) head = hit.pack
+  } else if (hit.repeatInReply) head += '/repeat@same-reply'
   return `${head ? `${head} ${entry}` : entry}${source}`
 }
 
@@ -251,7 +257,7 @@ function tallyCut(tally, cut, patternCounts) {
   for (const guard of cut.why?.guards ?? []) {
     tally.guardCounts.set(guard, (tally.guardCounts.get(guard) ?? 0) + 1)
   }
-  if (cut.hits.some((hit) => hit.repeatFrom !== undefined)) tally.repeatGated++
+  if (cut.hits.some((hit) => hit.repeatFrom !== undefined || hit.repeatInReply)) tally.repeatGated++
   /** @type {Set<string>} */
   const packs = new Set()
   for (const hit of cut.hits) if (hit.pack) packs.add(hit.pack)

@@ -2,11 +2,15 @@
 // Counting pack: scorekeeping frames from wordlist adjudication.
 // `I counted` bundles subject and verb; the pattern carries the counted
 // complement it names and leaves the rest of the sentence to Scorch guards.
+import { END, NEXT, START } from './list-sequence.js'
+
 const REST = String.raw`[^.!?\n…\u0022”»]*`
 const SUBJ = '(?:she|he|they|we|i|you)'
 const NUM = String.raw`(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)`
 const COUNT_NUM = String.raw`(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|dozen|\d+)`
 const SCORE_NUM = String.raw`(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|\d+)`
+const WINDOW = `in (?:under |less than |just )?(?:${COUNT_NUM}|an?) (?:seconds?|minutes?|hours?|days?)`
+const TAIL = `(?:${NEXT}(?:i counted|for the record|${WINDOW})){0,3}${END}`
 
 /** @type {string[]} */
 export const COUNTING_PLAIN_WORDS = [
@@ -61,6 +65,10 @@ export const COUNTING_PLAIN_WORDS = [
 ]
 /** @type {string[]} */
 export const COUNTING_PATTERNS = [
+  String.raw`/${START}that(?:['‘’]s| is) (${COUNT_NUM}) times?(?: now| today| already| ${WINDOW})?(?:${NEXT}\1(?: times?)?)?${TAIL}/iu`,
+  String.raw`/${START}(${COUNT_NUM}) times${NEXT}\1(?: times)?${TAIL}/iu`,
+  String.raw`/${START}that(?:['‘’]s| is) (twice|thrice)(?: now| today| already| ${WINDOW})?(?:${NEXT}\1)?${TAIL}/iu`,
+  String.raw`/${START}(${COUNT_NUM}) separate occasions(?:,? actually)?(?:${NEXT}\1)?${TAIL}/iu`,
   String.raw`/\bstrike\s+(?:one|two|three)(?:\s+for\b|(?=\s*[".!?…\n]))${REST}/iu`,
   String.raw`/\bcount:\s*${NUM}\b${REST}/iu`,
   String.raw`/\b(?<![,;]\s)(?<![,;]\s\s)(?<![,;])i\s+counted\b(?:\s*(?:—|:|,)?\s*${COUNT_NUM}\b|\s+(?:every|all|them|down)\b|\s+the\s+(?:seconds|pennies|steps|beats|lies|breaths|glances|heartbeats)\b|\s*[,—:]|\s*(?=[.!?]))/iu`,

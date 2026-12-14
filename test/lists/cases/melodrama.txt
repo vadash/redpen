@@ -3,6 +3,13 @@
 # Sections: patterns (3 fields), extra (3 fields), plain (2 fields).
 
 ## patterns
+failed speech	She opened her mouth to speak.	opened her mouth
+dying words	The words died on his lips.	words died
+started to speak	He started to speak.	started to speak
+voice changed	His voice came out rough.	voice came out rough
+lowered voice	He lowered his voice.	lowered his voice
+moment	She waited for a moment.	for a moment
+involuntary	She smiled despite herself.	despite herself
 triple punctuated repeat	Go! Go! Go!	go! go! go!
 triple em-dash repeat	Yes—yes—yes!	yes—yes—yes
 double phrase repeat	Listen to me, listen to me, you have to hear this.	listen to me, listen to me

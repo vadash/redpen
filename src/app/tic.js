@@ -10,7 +10,13 @@
 
 import { eligible } from './history.js'
 import { hitMatchesIgnore, normalizeWordKey, patternIgnoresSurface } from '../core/ignore-store.js'
-import { effectiveOpaqueTags, escapeLiteral, regexOf } from '../lists/lists.js'
+import {
+  effectiveOpaqueTags,
+  escapeLiteral,
+  regexOf,
+  splitList,
+  tieredBuiltinWords,
+} from '../lists/lists.js'
 import { pieces, segmentWords } from '../core/text.js'
 import { entryLemmas } from '../scorch/pos.js'
 import { englishTop3000 } from '../../3rdparty/english-top-3000-frequency.mjs'
@@ -263,6 +269,24 @@ async function rowsFrom(candidates, options) {
       lastReply: occurrence.lastReply,
     }))
   return rankedRows(rows)
+}
+
+/**
+ * Repeat-gated entries can still survive, so only first-hit entries suppress suggestions.
+ * @param {ChatMessage[]} chat
+ * @param {import('../core/types.js').Settings} settings
+ * @param {{ dismissed: string[], adopted: string[] }} [lists]
+ */
+export function chatTics(chat, settings, lists) {
+  return findTics(chat, {
+    ...lists,
+    opaqueTags: effectiveOpaqueTags(settings),
+    ignoredKeys: settings.ignoredKeys,
+    listed: [
+      ...tieredBuiltinWords(settings).first.map(({ entry }) => entry),
+      ...splitList(settings.customWords),
+    ],
+  })
 }
 
 /**
