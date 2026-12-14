@@ -9,13 +9,43 @@ import {
 } from '../../src/app/ui-helpers.js'
 import { DEFAULT_OPAQUE, effectiveOpaqueTags } from '../../src/lists/lists.js'
 
-const INITIAL = { enabled: true, threshold: 0.95, useDefaultWords: true, customWords: '' }
+const SLIDERS = { threshold: 0.95, maxCutFraction: 0.25, scorchFallback: 0.35 }
+const INITIAL = { enabled: true, ...SLIDERS, useDefaultWords: true, customWords: '' }
 
 test('applySettings merges stored values over defaults', () => {
-  const merged = applySettings({ customWords: 'y', threshold: 0.5 }, { ...INITIAL })
+  const merged = applySettings({ customWords: 'y', threshold: 0.96 }, { ...INITIAL })
   assert.equal(merged.customWords, 'y')
-  assert.equal(merged.threshold, 0.5)
+  assert.equal(merged.threshold, 0.96)
   assert.equal(merged.enabled, true)
+})
+
+test('applySettings brings old slider values to the nearest available step in place', () => {
+  const saved = { threshold: 0.7, maxCutFraction: 0.4, scorchFallback: 0.25 }
+  applySettings(saved, SLIDERS)
+  assert.deepEqual(saved, { threshold: 0.94, maxCutFraction: 0.35, scorchFallback: 0.25 })
+  Object.assign(saved, { threshold: 0.99, maxCutFraction: 0.05, scorchFallback: 0.4 })
+  applySettings(saved, SLIDERS)
+  assert.deepEqual(saved, { threshold: 0.97, maxCutFraction: 0.25, scorchFallback: 0.35 })
+  Object.assign(saved, { threshold: 0.955, maxCutFraction: 0.275, scorchFallback: 0.324 })
+  applySettings(saved, SLIDERS)
+  assert.deepEqual(saved, { threshold: 0.96, maxCutFraction: 0.3, scorchFallback: 0.3 })
+})
+
+test('applySettings restores defaults for missing or malformed sliders', () => {
+  assert.deepEqual(applySettings({}, SLIDERS), SLIDERS)
+  for (const value of [null, '', 'bad', true, [], {}, Number.NaN, Infinity, -Infinity]) {
+    const saved = { threshold: value, maxCutFraction: value, scorchFallback: value }
+    assert.deepEqual(applySettings(saved, SLIDERS), SLIDERS)
+  }
+})
+
+test('applySettings keeps valid numeric preferences from string storage', () => {
+  const saved = { threshold: '0.97', maxCutFraction: '0.30', scorchFallback: '0.25' }
+  assert.deepEqual(applySettings(saved, SLIDERS), {
+    threshold: 0.97,
+    maxCutFraction: 0.3,
+    scorchFallback: 0.25,
+  })
 })
 
 test('applySettings drops undefined shadows', () => {

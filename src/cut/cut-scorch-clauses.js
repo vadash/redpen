@@ -4,6 +4,7 @@
 /** @typedef {import('../core/types.js').Sentence} Sentence */
 /** @typedef {import('../core/types.js').Match} Match */
 /** @typedef {import('../core/types.js').ScorchContext} ScorchContext */
+/** @typedef {import('../core/types.js').UdToken} UdToken */
 
 import { arcRule } from '../scorch/ud-arcs.js'
 import { tailDropsClause } from './cut-model-validate.js'
@@ -162,6 +163,127 @@ function extendPostCommaTails(matches, sentence, context) {
 }
 
 /**
+ * @param {UdToken[]} tokens
+ * @param {number} at
+ * @param {number} head
+ */
+function underHead(tokens, at, head) {
+  let index = at
+  for (let left = tokens.length; left > 0 && index >= 0; left--) {
+    if (index === head) return true
+    index = (tokens[index]?.head ?? 0) - 1
+  }
+  return false
+}
+
+/**
+ * @param {UdToken[]} tokens
+ * @param {number} at
+ * @param {Match} match
+ */
+function tailHead(tokens, at, match) {
+  const marker = tokens[at]
+  const head = marker.head - 1
+  const predicate = tokens[head]
+  if (head <= at || !predicate) return -1
+  if (
+    marker.text.toLowerCase() === 'like' &&
+    (marker.deprel === 'case' || marker.deprel === 'mark')
+  )
+    return head
+  if (marker.deprel !== 'cc' || (match.pack !== 'body' && match.pack !== 'melodrama')) return -1
+  if (deprelBase(predicate) !== 'conj' || predicate.upos !== 'VERB') return -1
+  return predicate.start >= match.start && predicate.end <= match.end ? head : -1
+}
+
+/**
+ * @param {UdToken[]} tokens
+ * @param {number} at
+ * @param {number} head
+ * @param {number} ceiling
+ */
+function subtreeEnd(tokens, at, head, ceiling) {
+  let { end } = tokens[at]
+  for (let i = at + 1; i < tokens.length; i++) {
+    const token = tokens[i]
+    if (token.end > ceiling || !underHead(tokens, i, head)) break
+    if (
+      i > head &&
+      token.deprel === 'cc' &&
+      tailDropsClause(tokens, { start: token.start, end: ceiling })
+    )
+      break
+    if (token.upos !== 'PUNCT') ({ end } = token)
+  }
+  return end
+}
+
+/**
+ * Only a contiguous modifier can be detached without moving words.
+ * @param {UdToken[]} tokens
+ * @param {Sentence} sentence
+ * @param {ScorchContext} context
+ * @param {Match} match
+ */
+function detachableTail(tokens, sentence, context, match) {
+  if (!match.pack || match.tier === 'custom') return match
+  for (let at = tokens.length - 1; at >= 0; at--) {
+    const marker = tokens[at]
+    if (marker.start > match.start || marker.start < sentence.start) continue
+    const head = tailHead(tokens, at, match)
+    if (head < 0) continue
+    if (
+      !tokens.some(
+        (token) =>
+          token.start >= sentence.start &&
+          token.end <= marker.start &&
+          token.upos === 'VERB' &&
+          token.head === 0,
+      )
+    )
+      continue
+    const end = subtreeEnd(tokens, at, head, sentence.end)
+    const comma = tokens[at - 1]
+    const start = comma?.text === ',' && comma.start >= sentence.start ? comma.start : marker.start
+    if (
+      end < match.end ||
+      end < tokens[head].end ||
+      tailDropsClause(tokens, { start: marker.end, end })
+    )
+      continue
+    if (context.quotes.some(([a, b]) => a < end && start < b && (a > start || b < end))) continue
+    return { ...match, start, end }
+  }
+  return match
+}
+
+/**
+ * A widened reaction may carry a participle, but a second predicate with its own subject carries scene detail.
+ * @param {UdToken[]} tokens
+ * @param {Match[]} matches
+ * @param {Match[]} removed
+ */
+function losesAction(tokens, matches, removed) {
+  return tokens.some((token, index) => {
+    if (token.upos !== 'VERB' || !removedBy(token, removed) || removedBy(token, matches))
+      return false
+    if (deprelBase(token) === 'conj') {
+      const coordinated = tokens.some((child) => child.head === index + 1 && child.deprel === 'cc')
+      return (
+        coordinated &&
+        tokens.some(
+          (child) => child.head === index + 1 && (child.deprel === 'obj' || child.deprel === 'obl'),
+        )
+      )
+    }
+    return (
+      deprelBase(token) === 'advcl' &&
+      tokens.some((child) => child.head === index + 1 && deprelBase(child) === 'nsubj')
+    )
+  })
+}
+
+/**
  * Shared sentence and quote verdict. Comma-led matches take their modifiers before remnant guards run.
  * @param {Sentence} sentence
  * @param {ScorchContext} context
@@ -169,11 +291,63 @@ function extendPostCommaTails(matches, sentence, context) {
  * @returns {{ removed: Match[], verdict: import('../core/types.js').PartialVerdict }}
  */
 function clauseVerdict(sentence, context, matches) {
+  if (matches.some((match) => match.safeTrim)) return protectedVerdict(sentence, context, matches)
   const coordinated = extendCoordinators(matches, sentence, context)
   const parenthetical = extendParentheticals(coordinated, sentence, context.masked, context.quotes)
   const tails = extendPostCommaTails(parenthetical.matches, sentence, context)
   const removed = extendCommaClauses(tails, sentence, context)
-  return { removed, verdict: partialVerdict(sentence, context, removed, parenthetical.ranges) }
+  const verdict = partialVerdict(sentence, context, removed, parenthetical.ranges)
+  if (!matches.every((match) => match.pack && match.tier !== 'custom')) return { removed, verdict }
+  const tokens = sentenceTokens(context, sentence)
+  const preserve = { removed: [], verdict: { ...verdict, whole: false } }
+  if (!verdict.whole) return losesAction(tokens, matches, removed) ? preserve : { removed, verdict }
+  const detached = matches.map((match, index) => {
+    const tail = detachableTail(tokens, sentence, context, match)
+    if (tail === match) return removed[index]
+    parenthetical.ranges.push([tail.start, tail.end])
+    return tail
+  })
+  if (detached.some((match, index) => match !== removed[index])) {
+    if (losesAction(tokens, matches, detached)) return preserve
+    const partial = partialVerdict(sentence, context, detached, parenthetical.ranges)
+    if (!partial.whole) return { removed: detached, verdict: partial }
+  }
+  if (losesAction(tokens, matches, [sentence]) && !belowFloors(verdict.counts)) return preserve
+  return { removed, verdict }
+}
+
+/**
+ * Detector-validated deletions keep their anchor even when other hits would promote the sentence.
+ * @param {Sentence} sentence
+ * @param {ScorchContext} context
+ * @param {Match[]} matches
+ * @returns {{ removed: Match[], verdict: import('../core/types.js').PartialVerdict }}
+ */
+function protectedVerdict(sentence, context, matches) {
+  const ordinary = matches.filter((match) => !match.safeTrim)
+  if (ordinary.length === 0) {
+    const counts = remnant(sentence, context, matches)
+    counts.fractionHit = false
+    return {
+      removed: matches,
+      verdict: {
+        counts,
+        commaTrim: false,
+        below: false,
+        dangling: false,
+        falls: false,
+        remainderFails: false,
+        whole: false,
+      },
+    }
+  }
+  const safe = matches.filter((match) => match.safeTrim)
+  const widened = clauseVerdict(sentence, context, ordinary).removed
+  const removed = widened.map((match, index) =>
+    safe.some((trim) => trim.start < match.end && match.start < trim.end) ? ordinary[index] : match,
+  )
+  removed.push(...safe)
+  return { removed, verdict: { ...partialVerdict(sentence, context, removed), whole: false } }
 }
 
 export { clauseVerdict, extendCommaClauses }

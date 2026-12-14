@@ -11,6 +11,20 @@ import { hitMatchesIgnore } from '../core/ignore-store.js'
 import { DEFAULT_OPAQUE, splitList } from '../lists/lists.js'
 
 /**
+ * @param {unknown} raw
+ * @param {number} fallback
+ * @param {number} min
+ * @param {number} max
+ * @param {number} step
+ */
+function sliderValue(raw, fallback, min, max, step) {
+  const value = typeof raw === 'string' && raw.trim() ? Number(raw) : raw
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback
+  const rounded = Math.round((value * 100) / step) * step
+  return Math.max(min, Math.min(max, rounded)) / 100
+}
+
+/**
  * Merge stored settings over defaults in place. Drop stored undefined values that would shadow defaults, then assign defaults under stored values.
  * Migrate legacy fields once, with stored new fields winning. Drop legacy keys afterward so drawer controls govern again.
  * @param {Record<string, any>} current
@@ -36,7 +50,14 @@ function applySettings(current, initial) {
   for (const key of Object.keys(initial)) {
     if (current[key] === undefined) delete current[key]
   }
-  return Object.assign(current, { ...initial, ...current })
+  Object.assign(current, { ...initial, ...current })
+  if (current.threshold !== undefined)
+    current.threshold = sliderValue(current.threshold, initial.threshold, 94, 97, 1)
+  for (const key of ['maxCutFraction', 'scorchFallback']) {
+    if (current[key] !== undefined)
+      current[key] = sliderValue(current[key], initial[key], 25, 35, 5)
+  }
+  return current
 }
 
 /**

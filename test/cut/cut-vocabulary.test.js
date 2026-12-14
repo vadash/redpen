@@ -4,7 +4,7 @@ import { DEFAULTS, redpen } from '../../src/cut/cut.js'
 import { scorer } from '../scorer.js'
 
 const carrier = 'She waits outside.'
-const ledger = 'He opens the ledger and checks the last entry.'
+const ledger = 'He opens the ledger.'
 
 function cut(sentence, user, priors = [], customWords = '') {
   return redpen(
@@ -31,6 +31,13 @@ test('opaque user content and figurative mentions do not introduce a prop', asyn
   for (const user of ['<div>I hand him the ledger.</div>', 'I keep a mental ledger.']) {
     assert.equal((await cut(ledger, user)).text, carrier, user)
   }
+})
+
+test('a second action survives even when the user did not introduce the ledger', async () => {
+  const actions = 'He opens the ledger and checks the last entry.'
+  const user = '<div>I hand him the ledger.</div>'
+  assert.equal((await cut(actions, user)).text, `${carrier} ${actions}`)
+  assert.equal((await cut(actions, user, [], 'ledger')).text, carrier)
 })
 
 test('a custom hit still cuts a user prop', async () => {

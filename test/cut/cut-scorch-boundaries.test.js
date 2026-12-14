@@ -25,7 +25,10 @@ test('audit in a simile survives first hit and cuts once it repeats', async () =
   const text =
     "He nods there. Then she walks past him into his own living room like it's a clinic she's auditing, heels loud on the floor between the boxes, and sets something on the coffee table with a clunk."
   assert.equal((await scorch(text, defaults)).text, text)
-  assert.equal((await scorch(text, defaults, ['She audits the room.'])).text, 'He nods there.')
+  assert.equal(
+    (await scorch(text, defaults, ['She audits the room.'])).text,
+    'He nods there. Then she walks past him into his own living room, heels loud on the floor between the boxes, and sets something on the coffee table with a clunk.',
+  )
 })
 
 test('everyday balance and claim are spared by default, condition spared', async () => {

@@ -144,7 +144,7 @@ function fallenQuoteDecision(sentence, context, inSentence) {
       insideRanges(context.opaqueRanges, labelStart, labelEnd),
   )
   const cutLabels = mergeRanges([...keptLabels, ...context.guarded, ...context.tokenRanges])
-  if (remainder.remainderFails) {
+  if (remainder.remainderFails && !outside.some((match) => match.safeTrim)) {
     const wholeRanges = wholeSpan(sentence, context, true, inSentence)
     const wholeStart = wholeRanges[0]?.[0] ?? sentence.start
     const wholeEnd = wholeRanges.at(-1)?.[1] ?? sentence.end

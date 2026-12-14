@@ -48,6 +48,11 @@ test('repeat-gated legal entries need a prior hit', async () => {
 test('invented rules take their prohibition or verdict with them', async () => {
   for (const rule of [
     'That’s a rule now. I just made it.',
+    'I don’t make the rules, I just witness them.',
+    '“I literally do not make the rules. I do make the rules.”',
+    'That’s the law, I made it in the car.',
+    'That’s the rule now, I just decided.',
+    'I just made it a rule, so...',
     'New rule. You don’t get to do that.',
     'I’m adding that to the list of things you’re not allowed to do.',
     '“New rule. You can’t do that anymore. No exceptions.”',
@@ -60,6 +65,11 @@ test('invented rules take their prohibition or verdict with them', async () => {
       rule,
     )
   }
+})
+
+test('ordinary rules and explanations survive without a punchline', async () => {
+  const text = 'I don’t make the rules. I do make the schedules. That’s the law in Rome.'
+  assert.equal((await runLegal(text)).text, text)
 })
 
 packCases('legal', rows)

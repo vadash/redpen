@@ -4,8 +4,25 @@
 // formula; repeats across replies show the habit. Tight-contrast token
 // classes hold word characters, apostrophes and hyphens only; a nested
 // class fails under the `u` flag.
+import { END, NEXT, START } from './list-sequence.js'
+
+const EMOTION =
+  '(?:fear|terror|panic|awe|reverence|wonder|anger|rage|fury|grief|sadness|joy|relief|surprise|shock|disbelief|horror|disgust|amusement|affection|fondness|tenderness|desire|hunger|need|love|lust|hate|jealousy|shame|guilt|pride|defiance|desperation|resignation|acceptance|recognition|understanding|respect|admiration|curiosity|concern|confusion|conviction|certainty|pain|pleasure|adoration|devotion)'
+const DECLARATION =
+  'a (?:threat|warning|promise|question|statement|declaration|command|request|demand|plea|challenge|fact|verdict|confession)'
+const DRAMA =
+  'a (?:rescue|kidnapping|betrayal|sacrifice|surrender|victory|defeat|punishment|reward|miracle|disaster|tragedy)'
+const REFRAME = String.raw`[ \t]*[,;—-][ \t]*(?:that['‘’]s|it(?:['‘’]s| is| was)) `
+
+/** @param {string} separator */
+const parallel = (separator) =>
+  `(?:${EMOTION}${separator}${EMOTION}|${DECLARATION}${separator}${DECLARATION}|${DRAMA}${separator}${DRAMA})`
+
+export const CANON = `/(?:${START}|[,;—] ?)(?:(?:that|it)['‘’]s (?:just )?canon|new canon)(?: (?:forever )?now)?(?:, i (?:just )?made it up(?: just now)?)?${END}/iu`
+
 /** @type {string[]} */
 export const QUIPS_PATTERNS = [
+  CANON,
   String.raw`/\bmost\s+(?:(?:people|men|women|guys|girls|folks)\s+(?:wouldn['‘’]t(?:\s+even)?|couldn['‘’]t|can['‘’]t|won['‘’]t|don['‘’]t|didn['‘’]t|never|just|only|aren['‘’]t|are\s+too\s+(?:\w+\s+){1,3}?to)|folks\s+would)\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bfor\s+most\s+(?:people|men|women|guys|girls|folks)\s*,[^.!?\n…\u0022”»]*\b(?:is|would\s+be)\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bany(?:one|body)\s+(?:in\s+(?:(?:his|her|their|your|my)\s+shoes|their\s+right\s+mind)\s+would|with\s+(?:\w+\s+){1,3}?(?:would|could))\b[^.!?\n…\u0022”»]*/iu`,
@@ -88,11 +105,13 @@ export const QUIPS_PLAIN_WORDS = [
 
 /** @type {string[]} */
 export const QUIPS_FIRST_PATTERNS = [
+  `/${START}not ${parallel(NEXT)}${END}/iu`,
+  `/${START}it['‘’]s not ${parallel(REFRAME)}${END}/iu`,
   String.raw`/\bmost\s+(?:people|men|women|guys|girls)\s+would\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\banyone\s+else\s+would\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\banybody\s+else\s+would\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\b(?:(?:it['‘’]s\s+)?not\s+just|(?:is|was)n['‘’]t\s+just)\s+(?:[\w'‘’-]+\s+){0,3}[\w'‘’-]+\s*[,;—-]\s*it(?:['‘’]s|\s+(?:is|was))\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\b(?:(?:is|was|are|were)n['‘’]t|that['‘’]s\s+not|that\s+isn['‘’]t)\s+(?:[\w'‘’-]+\s+){0,3}[\w'‘’-]+\s*[,;—-]\s*(?:that['‘’]s|it(?:['‘’]s|\s+(?:is|was)))\b/iu`,
+  `/${START}(?:(?:it['‘’]s )?not|(?:it|that|this) (?:is|was)n['‘’]t) just ${parallel(REFRAME)}${END}/iu`,
+  `/${START}(?:(?:it|that|this) (?:is|was)n['‘’]t|that['‘’]s not) ${parallel(REFRAME)}${END}/iu`,
   String.raw`/\bless\s+(?:like\s+|about\s+|of\s+a\s+)?(?:a\s+)?(?:[\w'‘’-]+\s+){0,2}[\w'‘’-]+\s*(?:,\s*|\s+and\s+)more\s+(?:like\s+|about\s+|of\s+a\s+)?(?:a\s+)?(?:[\w'‘’-]+\s+){0,2}[\w'‘’-]+\b/iu`,
   String.raw`/\bnot\s+so\s+much\s+(?:[\w'‘’-]+\s+){0,3}[\w'‘’-]+\s+as\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bnothing\s+like\s+(?:[\w'‘’-]+\s+){0,3}[\w'‘’-]+\s*,\s*everything\s+like\b[^.!?\n…\u0022”»]*/iu`,

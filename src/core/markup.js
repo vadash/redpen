@@ -9,13 +9,14 @@
 /** @typedef {import('./types.js').MarkupOptions} MarkupOptions */
 /** @typedef {import('./types.js').Removal} Removal */
 /** @typedef {import('./types.js').Lanes} Lanes */
-/** @typedef {{ modelMasked: string, scorchMasked: string, modelGuarded: ReadonlyArray<ReadonlyRange>, scorchGuarded: ReadonlyArray<ReadonlyRange>, tokenRanges: ReadonlyArray<ReadonlyRange>, opaqueRanges: ReadonlyArray<ReadonlyRange> }} LaneShared */
+/** @typedef {{ modelMasked: string, scorchMasked: string, modelGuarded: ReadonlyArray<ReadonlyRange>, scorchGuarded: ReadonlyArray<ReadonlyRange>, tokenRanges: ReadonlyArray<ReadonlyRange>, opaqueRanges: ReadonlyArray<ReadonlyRange>, chat: ReturnType<typeof chatRanges> }} LaneShared */
 
 import { blankRanges, mergeRanges, statusRanges, subtractRanges } from './text.js'
 import { BLOCK_TAGS, HAS_CONTENT, TECHNICAL_TAGS, dropRanges, scanMarkup } from './markup-scan.js'
 import {
   adjacentQuoteBreaks,
   cappedRangesFor,
+  chatRanges,
   frozenRanges,
   labelRanges,
   quoteRanges,
@@ -62,28 +63,33 @@ function buildLaneView(policy, shared) {
   const baseMasked = policy.base === 'scorch' ? scorchMasked : modelMasked
   const baseGuarded = policy.base === 'scorch' ? scorchGuarded : modelGuarded
   const statuses = statusRanges(baseMasked)
+  const { prefixes, bodies } = shared.chat
   const masked = blankRanges(
     baseMasked,
-    policy.blankStatuses ? statuses : [],
-    policy.adjacentQuoteBreaks ? adjacentQuoteBreaks(baseMasked, quoteRanges(baseMasked)) : [],
+    policy.blankStatuses ? [...statuses, ...prefixes] : prefixes,
+    policy.adjacentQuoteBreaks
+      ? adjacentQuoteBreaks(baseMasked, quoteRanges(baseMasked, [], bodies))
+      : [],
   )
-  const quotes = quoteRanges(masked, statuses)
+  const quotes = quoteRanges(masked, statuses, bodies)
   const labels = policy.labels ? labelRanges(masked, opaqueRanges) : []
   return Object.freeze({
     masked,
     narration: policy.narration ? blankRanges(masked, [...statuses, ...quotes]) : masked,
     statuses: frozenRanges(statuses),
     quotes: frozenRanges(quotes),
+    chatBodies: frozenRanges(bodies),
     labels: frozenRanges(labels),
     cappedRanges: frozenRanges(policy.labels ? cappedRangesFor(masked, opaqueRanges, labels) : []),
     guarded: frozenRanges([
       ...baseGuarded,
+      ...prefixes,
       ...(policy.guardQuotes ? quotes : []),
       ...(policy.guardStatuses ? statuses : []),
     ]),
     tokenRanges,
     opaqueRanges,
-    skipRanges: frozenRanges([...tokenRanges, ...baseGuarded]),
+    skipRanges: frozenRanges([...tokenRanges, ...baseGuarded, ...prefixes]),
   })
 }
 
@@ -139,6 +145,7 @@ function parseMarkup(text, { opaqueTags = [], scorchOpaque = false } = {}) {
   ])
   const tokenRanges = frozenRanges([...markupRanges, ...rawRanges])
   const shared = {
+    chat: chatRanges(modelMasked),
     modelMasked,
     scorchMasked,
     modelGuarded,

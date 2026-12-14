@@ -74,4 +74,65 @@ test('literal predator and prey does not cut even with priors', async () => {
   assert.equal(await run(sentence), `He nods there. ${sentence} She sits down.`)
 })
 
+test('canon punchlines share a gate and keep the preceding claim', async () => {
+  const text = 'She gets the blue bicycle, that’s just canon forever now. He waves.'
+  assert.equal((await redpen(text, scorer([]), settings)).text, text)
+  assert.equal(
+    (await redpen(text, scorer([]), settings, ['New canon.'])).text,
+    'She gets the blue bicycle. He waves.',
+  )
+  for (const line of [
+    'New canon.',
+    'It’s canon.',
+    'That’s canon now.',
+    '“It’s just canon forever now.”',
+  ]) {
+    assert.equal(
+      (await redpen(`He nods there. ${line} She sits down.`, scorer([]), settings, [text])).text,
+      kept,
+      line,
+    )
+  }
+  for (const literal of [
+    'The new canon arrived.',
+    'It’s canon law.',
+    'That’s canon in the sequel.',
+  ]) {
+    assert.equal(await run(literal), `He nods there. ${literal} She sits down.`)
+  }
+})
+
+test('parallel emotional labels cut without swallowing corrections and refusals', async () => {
+  for (const line of [
+    'Not fear. Reverence.',
+    'It’s not anger, it’s grief.',
+    'Not a threat. A promise.',
+  ]) {
+    assert.equal(
+      (await redpen(`He nods there. ${line} She sits down.`, scorer([]), settings)).text,
+      kept,
+      line,
+    )
+  }
+  for (const line of [
+    'Not now. Please.',
+    'Not Tuesday. Thursday.',
+    'It’s not salt, it’s sugar.',
+    'That’s not salt, it’s sugar.',
+    'It isn’t salt, it’s sugar.',
+    'Not fear. She grabs the rope.',
+    '“Not fear.” “Reverence.”',
+  ]) {
+    assert.equal(await run(line), `He nods there. ${line} She sits down.`, line)
+  }
+})
+
+test('a repeated canon tail keeps short dialogue and its action', async () => {
+  const text = '“You win, that’s canon.” He bows.'
+  assert.equal(
+    (await redpen(text, scorer([]), settings, ['New canon.'])).text,
+    '“You win.” He bows.',
+  )
+})
+
 packCases('quips', rows)

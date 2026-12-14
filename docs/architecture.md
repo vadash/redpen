@@ -37,7 +37,7 @@ flowchart TD
 - `src/app/message-pipeline.js` drives history's per-message and batch runs, and owns popups, sweep, revert, and debug export around them.
 - `src/app/ignore-lifecycle.js` debounces ignore replicas and queues re-cuts. It drives history's `processMessage`; it does not own records.
 - `src/scorch/tic-skeleton.js` shares masked sentence analysis between temporary Body pack matches, survivor counts and manual suggestions. `replyContext` supplies recent user wording for literal noun and gesture protection, and distinct inactive swipes for repeat gates. Only manual adoption feeds `customWords`.
-- `src/app/missed-export.js` replays displayed replies. `survivor-review.js` counts remaining phrases and compares narration with reference vectors through `score.embed`. Only the export requests hidden states. Live inference fetches logits. The lab uses labeled synthetic replies for independent quality metrics.
+- `src/app/missed-export.js` replays displayed replies. `survivor-review.js` groups remaining phrases by dialogue, narration, reaction and scene vocabulary. It uses user messages only for overlap counts. The lab uses labeled synthetic replies for independent quality metrics.
 
 ## Seams
 

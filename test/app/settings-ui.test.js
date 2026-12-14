@@ -1,9 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { bindSettingsTabs, thresholdHint } from '../../src/app/settings-ui.js'
-
-const BELOW_FLOOR = /Below 0\.92/u
-const DEFAULT_HINT = /Default 0\.95/u
+import { bindSettingsTabs } from '../../src/app/settings-ui.js'
 
 class FakeEl {
   constructor() {
@@ -80,13 +77,6 @@ function keydown(key) {
     },
   }
 }
-
-test('threshold hint warns below the documented 0.92 floor', () => {
-  assert.match(thresholdHint(0.91), BELOW_FLOOR)
-  assert.match(thresholdHint(0), BELOW_FLOOR)
-  assert.match(thresholdHint(0.92), DEFAULT_HINT)
-  assert.match(thresholdHint(0.95), DEFAULT_HINT)
-})
 
 test('bindSettingsTabs seeds roving tabindex from the selected tab', () => {
   const { tabButtons } = makeTabs()

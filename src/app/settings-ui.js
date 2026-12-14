@@ -7,18 +7,6 @@
 import { PACKS } from '../lists/lists.js'
 
 const PACK_KEYS = PACKS.map((pack) => pack.settingKey)
-const LOW_THRESHOLD = 0.92
-const THRESHOLD_HINT = 'Higher cuts less. Default 0.95.'
-const LOW_THRESHOLD_HINT = 'Below 0.92 starts cutting real action and sensory detail.'
-
-/**
- * Drawer hint for the confidence slider; warns under the documented floor.
- * @param {number} threshold
- * @returns {string}
- */
-function thresholdHint(threshold) {
-  return threshold < LOW_THRESHOLD ? LOW_THRESHOLD_HINT : THRESHOLD_HINT
-}
 
 /**
  * @param {HTMLInputElement} input
@@ -60,14 +48,6 @@ function bindSettingInputs(panel, options, deps, ticUi) {
         label.textContent = percent
           ? `${Math.round(/** @type {number} */ (options[name]) * 100)}%`
           : Number(options[name]).toFixed(2)
-      if (name === 'threshold') {
-        const hint = panel.querySelector('[data-redpen-hint="threshold"]')
-        const low = Number(options[name]) < LOW_THRESHOLD
-        if (hint) {
-          hint.textContent = thresholdHint(Number(options[name]))
-          hint.classList.toggle('rp-hint--warn', low)
-        }
-      }
     }
     if (input.type === 'checkbox') input.checked = /** @type {boolean} */ (options[name])
     else
@@ -244,4 +224,4 @@ async function mountSettings(deps, { pipeline, ticUi, syncIgnoreReplicas }) {
   ticUi.renderIgnoreRows()
 }
 
-export { bindSettingsTabs, mountSettings, thresholdHint }
+export { bindSettingsTabs, mountSettings }

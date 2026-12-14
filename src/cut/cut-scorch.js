@@ -156,6 +156,30 @@ function scorchPlanned(context) {
 }
 
 /**
+ * Separate cuts can empty a container together. Only explicit custom cuts may leave a bare speaker name.
+ * @param {ScorchContext} context
+ * @param {ScorchDecision[]} planned
+ * @param {Range[]} initialRanges
+ * @param {'chatBodies' | 'opaqueRanges'} kind
+ */
+function keepContainerWords(context, planned, initialRanges, kind) {
+  let ranges = initialRanges
+  for (const [from, to] of context[kind]) {
+    const inside = context.found.filter((piece) => piece.start >= from && piece.end <= to)
+    if (inside.length === 0 || !coversAll(ranges, inside)) continue
+    for (let i = planned.length - 1; i >= 0; i--) {
+      const entry = planned[i]
+      if (!entry.ranges.some(([start, end]) => start < to && from < end)) continue
+      if (kind === 'chatBodies' && entry.matches.some((match) => match.tier === 'custom')) continue
+      entry.ranges = []
+      ranges = mergeRanges(planned.flatMap((decision) => decision.ranges))
+      if (!coversAll(ranges, inside)) break
+    }
+  }
+  return ranges
+}
+
+/**
  * Never empty the whole reply or an opaque element: clear the last decision until a word survives.
  * @param {string} text
  * @param {Settings} settings
@@ -170,21 +194,8 @@ async function plan(text, settings, surface, priors, udParse, audit) {
   if (!context) return { ranges: [], whys: [] }
   const planned = scorchPlanned(context)
   let ranges = mergeRanges(planned.flatMap((entry) => entry.ranges))
-  for (const [opaqueStart, opaqueEnd] of context.opaqueRanges) {
-    const inside = context.found.filter(
-      (piece) => piece.start >= opaqueStart && piece.end <= opaqueEnd,
-    )
-    while (inside.length > 0 && coversAll(ranges, inside)) {
-      const last = [...planned]
-        .reverse()
-        .find((entry) =>
-          entry.ranges.some(([start, end]) => start < opaqueEnd && opaqueStart < end),
-        )
-      if (!last) break
-      last.ranges = []
-      ranges = mergeRanges(planned.flatMap((entry) => entry.ranges))
-    }
-  }
+  ranges = keepContainerWords(context, planned, ranges, 'chatBodies')
+  ranges = keepContainerWords(context, planned, ranges, 'opaqueRanges')
   let covered = coversAll(ranges, context.found)
   let guardLeft = planned.length + 1
   while (covered && guardLeft-- > 0) {

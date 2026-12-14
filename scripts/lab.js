@@ -124,7 +124,7 @@ function textsOf(source, useOriginals = false) {
       skipped++
       continue
     }
-    if (!message || typeof message !== 'object') {
+    if (!message || typeof message !== 'object' || typeof message.mes !== 'string') {
       skipped++
       continue
     }
@@ -162,6 +162,7 @@ let files = 0
 let messages = 0
 let changed = 0
 let unbalanced = 0
+let newlyUnbalanced = 0
 /** @type {{ messageIndex: number, swipeIndex: number, priorText: string, record: { original: string, result: string, cuts: unknown[], spans: unknown[] } }[]} */
 const debugItems = []
 let skippedTotal = 0
@@ -199,6 +200,7 @@ try {
           labelledActualCuts += cuts.length
         }
         if (!balance.balanced) unbalanced++
+        if (before.balanced && !balance.balanced) newlyUnbalanced++
         if (debugOut) {
           debugItems.push({
             messageIndex: messages - 1,
@@ -268,7 +270,9 @@ if (!survival) {
   console.log(
     `  kinds: ${bump(byKind) || 'none'} | model ${modelCuts} vs scorch ${byKind.get('scorch') ?? 0} | whole ${whole} vs partial ${partial}`,
   )
-  console.log(`  ${unbalanced} unbalanced after, ${skippedTotal} lines skipped`)
+  console.log(
+    `  ${unbalanced} unbalanced after (${newlyUnbalanced} new), ${skippedTotal} lines skipped`,
+  )
   if (originals) {
     const diff = labelledActualCuts - labelledStoredCuts
     console.log(

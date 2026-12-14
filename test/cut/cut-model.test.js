@@ -35,10 +35,15 @@ test('a whole-sentence cut extends over a stranded one-word fragment', async () 
   assertSpanInvariant(original, cuts)
 })
 
+test('a whole-sentence cut keeps the subject of a following action', async () => {
+  const text = 'Vanilla. Her mouth opens today. She closes it slowly.'
+  assert.equal(await run(text, ['Her mouth opens today']), text)
+})
+
 test('a whole-sentence cut spares multi-word, question, new-line, and quoted fragments', async () => {
   assert.equal(
-    await run('Vanilla. Her mouth opens today. She closes it slowly.', ['Her mouth opens today']),
-    'Vanilla. She closes it slowly.',
+    await run('Vanilla. Her mouth opens today. She walks away.', ['Her mouth opens today']),
+    'Vanilla. She walks away.',
   )
   assert.equal(
     await run('Vanilla. Her mouth opens today. Closes?', ['Her mouth opens today']),

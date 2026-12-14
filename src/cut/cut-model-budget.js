@@ -7,6 +7,7 @@
 
 import { HAS_WORD } from '../core/text.js'
 import { FRAGMENT_SENTENCE } from './cut-model-candidates.js'
+import { INSTRUCTION } from './cut-model-actions.js'
 
 const BUDGET_FLOOR = 75
 const BODY_BEAT =
@@ -60,7 +61,8 @@ function extendSentenceOverFragment(cut, context, planned) {
   if (!next || range[1] > next.start) return
   const gap = context.narration.slice(range[1], next.start)
   if (gap.includes('\n') || HAS_WORD.test(gap)) return
-  if (!FRAGMENT_SENTENCE.test(context.narration.slice(next.start, next.end))) return
+  const fragment = context.narration.slice(next.start, next.end)
+  if (!FRAGMENT_SENTENCE.test(fragment) || INSTRUCTION.test(fragment)) return
   const stops = [...context.guarded, ...context.tokenRanges]
   if (stops.some(([from, to]) => from < next.end && range[1] < to)) return
   const covered = planned.some(

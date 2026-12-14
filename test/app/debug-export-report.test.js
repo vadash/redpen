@@ -298,7 +298,7 @@ test('summary: model-only export still enumerates every pack at zero', () => {
 
 test('settings: defaults render numerics only', () => {
   const doc = exportWith([], 0, {})
-  assert.ok(doc.includes('settings (export-time): thr=0.95 maxFrac=0.25 fallback=0.25\n'))
+  assert.ok(doc.includes('settings (export-time): thr=0.95 maxFrac=0.25 fallback=0.35\n'))
   assert.equal(doc.includes('packsOff'), false)
 })
 
@@ -313,7 +313,7 @@ test('settings: non-default exceptions render in fixed order', () => {
   })
   assert.ok(
     doc.includes(
-      'settings (export-time): thr=0.95 maxFrac=0.25 fallback=0.25 packsOff:legal,erotica useDefaultWords=false scorchOpaque=true defaultOpaque=false customOpaque=bond|hud',
+      'settings (export-time): thr=0.95 maxFrac=0.25 fallback=0.35 packsOff:legal,erotica useDefaultWords=false scorchOpaque=true defaultOpaque=false customOpaque=bond|hud',
     ),
   )
 })

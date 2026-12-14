@@ -8,11 +8,11 @@ const action = 'She handed the brass key to the guard at the eastern gate.'
 const breath = 'Her breath hitched and her heart hammered against her ribs.'
 const pause = 'For a long moment the silence stretched between them.'
 
-test('a tight budget spends equal model confidence on a body beat before a transfer', async () => {
+test('a transfer is protected before budget ranking', async () => {
   const audit = { near: [], gated: [], grammar: [], budget: [] }
   const result = await redpen(`${action} ${breath}`, scorer([action, breath]), settings, [], audit)
   assert.equal(result.text, action)
-  assert.deepEqual(audit.budget, [action])
+  assert.deepEqual(audit.budget, [])
 })
 
 test('a tight budget removes a generic pause before a concrete action', async () => {

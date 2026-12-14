@@ -130,24 +130,118 @@ test('a quoted comma clause with a coordinator keeps the quote', async () => {
   assertSpanInvariant(text, result.cuts)
 })
 
-test('first-person bite-lip tell cuts on first hit without priors', async () => {
-  const text = `${CARRIER} I bit my lip as the letter ended today now.`
-  const result = await redpen(text, scorer([]), BODY_ONLY, [])
-  assert.equal(result.text.includes('bit my lip'), false)
-  assertSpanInvariant(text, result.cuts)
-})
-
-test('second-person bite-lip tell cuts on first hit without priors', async () => {
-  const text = `${CARRIER} You bit your lip as the letter ended today now.`
-  const result = await redpen(text, scorer([]), BODY_ONLY, [])
-  assert.equal(result.text.includes('bit your lip'), false)
-  assertSpanInvariant(text, result.cuts)
+test('first and second person lip bites cut unless the sentence carries another event', async () => {
+  for (const lead of ['I bit my lip', 'You bit your lip']) {
+    const text = `${CARRIER} ${lead}.`
+    const result = await runBodyWithPriors(text, [])
+    assert.equal(result.text, CARRIER)
+    assertSpanInvariant(text, result.cuts)
+    const mixed = `${CARRIER} ${lead} as the letter ended today now.`
+    assert.equal((await runBodyWithPriors(mixed, [])).text, mixed)
+  }
 })
 
 test('breath hitches cuts on first hit without priors', async () => {
   const text = `${CARRIER} Her breath hitches in her chest today.`
   const gated = await redpen(text, scorer([]), BODY_ONLY, [])
   assert.equal(gated.text.includes('breath hitches'), false)
+})
+
+test('empty reactions and pauses cut on first sight', async () => {
+  for (const line of [
+    'Her whole face changes.',
+    'Her entire body does something complicated.',
+    'His whole body did several things at once.',
+    'His expression did something complicated.',
+    'Her whole face rearranges.',
+    'Her whole face doing several things at once.',
+    'Several things happen across her face at once.',
+    'Something complicated crosses her face.',
+    'Her face goes through three different emotions.',
+    'A beat.',
+  ]) {
+    assert.equal(
+      (await runBodyWithPriors(`${CARRIER} ${line} She left.`, [])).text,
+      `${CARRIER} She left.`,
+      line,
+    )
+  }
+  for (const line of [
+    'Her whole face changes color.',
+    'He missed a beat.',
+    'Her face rearranges into a grin.',
+    'Her whole body blocked the door.',
+  ]) {
+    const text = `${CARRIER} ${line}`
+    assert.equal((await runBody(text)).text, text, line)
+  }
+})
+
+test('a dangling chest modifier keeps even a short action', async () => {
+  const text = 'She runs, chest heaving. He follows.'
+  assert.equal((await runBodyWithPriors(text, [])).text, 'She runs. He follows.')
+})
+
+test('repeated whole-body intensifiers keep actions and precise reactions', async () => {
+  const prior = 'His entire body stiffens.'
+  const text = 'She checks the receipt and her whole face sours.'
+  assert.equal((await runBodyWithPriors(text, [])).text, text)
+  assert.equal(
+    (await runBodyWithPriors(text, [prior])).text,
+    'She checks the receipt and her face sours.',
+  )
+  const specific = 'Her whole face turns bright orange. His entire body blocks the exit.'
+  assert.equal((await runBodyWithPriors(specific, [prior])).text, specific)
+})
+
+test('repeated once, twice cadence keeps the action and meaningful counts', async () => {
+  const prior = 'She nods once, twice.'
+  const text = 'He blinks once, twice. She waits.'
+  assert.equal((await runBodyWithPriors(text, [])).text, text)
+  assert.equal((await runBodyWithPriors(text, [prior])).text, 'He blinks. She waits.')
+  for (const line of [
+    'He knocks once, twice.',
+    'She blinks once, twice, then three times.',
+    'He taps once, twice to signal danger.',
+  ]) {
+    assert.equal((await runBodyWithPriors(line, [prior])).text, line)
+  }
+})
+
+test('vocalization frames keep new events and their consequences', async () => {
+  const text = 'The squeal that comes out of her could strip wallpaper. He waits.'
+  assert.equal(
+    (await runBodyWithPriors(text, [])).text,
+    'The squeal could strip wallpaper. He waits.',
+  )
+  for (const line of [
+    'The scream that comes out of her wakes the baby.',
+    'The key that comes out of her pocket is brass.',
+    'The noise she makes alerts the guard.',
+  ]) {
+    const novel = `${CARRIER} ${line}`
+    assert.equal((await runBody(novel)).text, novel, line)
+  }
+})
+
+test('precise trims respect body settings, ignores and protected ranges', async () => {
+  const text = 'She runs, chest heaving. He follows.'
+  const [hit] = (await runBodyWithPriors(text, [])).cuts[0].why?.hits ?? []
+  assert.ok(hit?.entry)
+  assert.equal(
+    (await redpen(text, scorer([]), { ...BODY_ONLY, ignoredKeys: [hit.entry] })).text,
+    text,
+  )
+  assert.equal((await redpen(text, scorer([]), { ...BODY_ONLY, packBody: false })).text, text)
+  for (const line of [
+    '<div>She runs, chest heaving.</div>',
+    'Her whole <b>face</b> changes.',
+    '“A” beat.',
+    'The squeal that comes <i>out</i> of her could strip wallpaper.',
+  ]) {
+    const protectedText = `${CARRIER} ${line}`
+    assert.equal((await runBody(protectedText)).text, protectedText, line)
+  }
 })
 
 packCases('body', rows)

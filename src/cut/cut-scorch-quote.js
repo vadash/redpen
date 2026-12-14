@@ -7,7 +7,7 @@
 /** @typedef {import('../core/types.js').ScorchContext} ScorchContext */
 
 import { core, coreSpan } from './cut-span.js'
-import { CLOSING_QUOTES } from '../core/markup.js'
+import { CLOSING_QUOTES, OPENING_QUOTES } from '../core/markup.js'
 import { sentences } from '../core/text.js'
 
 /**
@@ -81,12 +81,18 @@ function multiQuoteRanges(ranges, sentence, quoteStart, quoteEnd, text, statuses
    * @returns {boolean}
    */
   const insideStatus = (at) => statuses.some(([from, to]) => at >= from && at < to)
-  if (sentence.start === quoteStart)
+  if (sentence.start === quoteStart) {
+    const opener = text[quoteStart]
+    const keepOpener = opener === '"' || OPENING_QUOTES.has(opener)
     out = out.map(([rangeStart, rangeEnd]) => {
       let end = rangeEnd
-      while (isSpace(text[end]) && !insideStatus(end)) end++
-      return /** @type {Range} */ ([rangeStart <= quoteStart ? quoteStart + 1 : rangeStart, end])
+      while (end < quoteEnd && isSpace(text[end]) && !insideStatus(end)) end++
+      return /** @type {Range} */ ([
+        keepOpener && rangeStart <= quoteStart ? quoteStart + 1 : rangeStart,
+        end,
+      ])
     })
+  }
   if (sentence.end === quoteEnd)
     out = out.map(([rangeStart, rangeEnd]) => {
       let start = rangeStart

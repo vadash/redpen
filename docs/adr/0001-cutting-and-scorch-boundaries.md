@@ -20,6 +20,10 @@
 
 **Writing rhythm.** Melodrama preserves the anchor of an emphatic echo or a sequence of short fragments. An ambiguous pair needs the same cadence in two earlier replies. Quotes, markup and protected ranges break a sequence.
 
+**Preserve scene changes and conditions.** A high score can also cover an object transfer, device state change or the antecedent of the next sentence. Check those before whole removal. An internal omission must keep the punctuation needed by the following clause. Scorch can widen a hit to a detachable comparison or reaction before escalating to a whole sentence.
+
+**Keep objections intact.** A repeated refusal still has meaning. A validated `safeTrim` removes only duplicate words or a detachable formula. Escalating the cut to the surrounding quote could reverse its meaning. Simulated chat blocks also keep speaker boundaries and stay out of model scoring.
+
 **UD dependency arcs over CoLA or tag heuristics.** Tag-walking strand rules broke on zero-derivation noun/verb homographs. A CoLA acceptability classifier was rejected because a whole-sentence score cannot identify which kept token a deletion strands and penalizes terse RP fragments. Scorch promotes partial prose cuts via UD arcs (`kept` hanging from `deleted`, deleted subject/copula/object, stranded particle) plus kept-word floors.
 
 **Complete comma tails trim before whole fallback.** A comma-led match takes trailing modifiers up to the next comma or semicolon before remnant guards run, unless the extension contains a coordinated finite clause. A match that consumes the rest of a comma clause takes its leading comma when the surviving prefix meets the kept-word and content-word floors. A match spanning later sentences leaves the kept sentence's terminal punctuation. The same check applies inside dialogue before quote promotion. The fallback fraction excludes complete trims and still applies to unrelated matches in the remaining text, but a complete leading comma clause can trim without a prefix.

@@ -3,6 +3,13 @@
 # Sections: patterns (3 fields), extra (3 fields).
 
 ## patterns
+vague expression	Her whole face does something complicated.	face does something complicated
+vague emotions	Several things happen across his face at once.	several things happen
+pause	A beat.	a beat
+chest tail	He stood, chest heaving.	chest heaving
+intensifier	Her entire body stiffens.	entire
+cadence	She nods once, twice.	once, twice
+vocalization	The squeal that comes out of her could strip wallpaper.	that comes out of her
 breathing stuttered	Her breathing stuttered.	breathing stuttered
 inhale caught	A sharp inhale caught in his throat.	inhale caught
 forgot to breathe	He forgot how to breathe.	forgot how to breathe

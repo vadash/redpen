@@ -7,14 +7,33 @@
 // and make lead subjects optional.
 
 import { inFamily } from './repeat-families.js'
+import { END, START } from './list-sequence.js'
 
 const SUBJ = '(?:he|she|they|i|you)'
 const POSS = '(?:his|her|their|my|your)'
+const FACE = `${POSS} (?:(?:whole|entire) )?(?:face|expression)`
+const VAGUE_GESTURE = `(?:${FACE}|${POSS} (?:whole|entire) body) (?:does|did|doing) (?:something (?:complicated|complex|indescribable)|several things at once)`
+const REACTION =
+  '(?:body (?:stiffens?|stiffened|tenses?|tensed|shudders?|shuddered|trembles?|trembled|shakes?|shook|jerks?|jerked|freezes?|froze|goes? (?:still|rigid|limp)|went (?:still|rigid|limp))|face (?:sours?|soured|falls?|fell|crumples?|crumpled|softens?|softened|lights? up|lit up|scrunches up|scrunched up))'
+const VOICE =
+  '(?:squeal|squeak|cackle|sound|noise|moan|scream|laugh|giggle|snort|groan|whimper|shriek|gasp|chuckle|sob)'
+const PERSON = '(?:her|him|them|me|you)'
+const FRAME = `(?:that (?:comes? out of|came out of|escapes?|escaped) ${PERSON}|(?:that )?${SUBJ} (?:makes?|made|lets? out))`
+const HYPERBOLE = `(?:(?:could|can) (?:strip (?:the )?wallpaper|wake the dead|shatter glass|peel paint)|(?:is|was) (?:somewhere )?between (?:a )?${VOICE} and (?:a )?${VOICE})`
+
+const BODY_TRIMS = {
+  chest: `/, chest heaving${END}/iu`,
+  intensity: String.raw`/(?<=\b${POSS} )(?:whole|entire)(?= ${REACTION}${END})/iu`,
+  cadence: String.raw`/(?<=\b(?:blinks?|blinked|nods?|nodded|swallows?|swallowed|gulps?|gulped|flinches|flinched|stammers?|stammered)),? once, twice${END}/iu`,
+  voice: String.raw`/(?<=\b(?:the|a) ${VOICE} )${FRAME}(?= ${HYPERBOLE}${END})/iu`,
+}
 const KNUCKLES_WHITE_VERB =
   '(?:turn|turns|turned|turning|go|goes|went|going|grow|grows|grew|growing|bleach|bleaches|bleached|bleaching|blanch|blanches|blanched|blanching)'
 
 /** @type {string[]} */
 export const BODY_PATTERNS = [
+  BODY_TRIMS.intensity,
+  BODY_TRIMS.cadence,
   inFamily('breath-disruption', String.raw`/\bhitched breath\b/iu`),
   inFamily('hand-tension', String.raw`/\b(?:crescents|half-moons) into ${POSS} palms\b/iu`),
   String.raw`/\bspine (?:straightens|straightened|stiffens|stiffened)\b/iu`,
@@ -39,7 +58,7 @@ export const BODY_PATTERNS = [
     String.raw`/\b${POSS} (?:eyes|gaze)\s+(?:dart|darts|darted|darting|flick|flicks|flicked|flicking|snap|snaps|snapped|fly|flies|flew|shoot|shoots|shot|whip|whips|whipped|cut|cuts)\s+(?:(?:up|down|back)\s+)?(?:to|toward|across|between|over|away)\b/iu`,
   ),
   String.raw`/\b${POSS} (?:eyes|gaze)\s+(?:drop|drops|dropped|dropping|fall|falls|fell|falling|wander|wanders|wandered|wandering|linger|lingers|lingered|lingering)\s+(?:(?:up|down|back)\s+)?(?:to|toward|across|between|over|away)\b/iu`,
-  String.raw`/\b(?:${SUBJ} )?(?:blink|blinks|blinked|blinking)\s+(?:rapidly|hard|once|twice|slowly|away|back)\b(?:\s+(?:the\s+)?(?:tears|sting|moisture|surprise|shock))?\b/iu`,
+  String.raw`/\b(?:${SUBJ} )?(?:blink|blinks|blinked|blinking)\s+(?:rapidly|hard|once(?!, twice)|twice|slowly|away|back)\b(?:\s+(?:the\s+)?(?:tears|sting|moisture|surprise|shock))?\b/iu`,
   String.raw`/\b(?:tears|moisture|heat)\s+(?:prick|pricks|pricked|pricking|sting|stings|stung|well|wells|welled|pool|pools|pooled|threaten|threatens|threatened|brim|brims|brimmed|brimming)\s+(?:in|at|behind)\s+(?:the corners of\s+)?${POSS} eyes\b/iu`,
   String.raw`/\b${POSS} eyes\s+(?:darken|darkens|darkened|flash|flashes|flashed|glint|glints|glinted|gleam|gleams|gleamed|soften|softens|softened|harden|hardens|hardened|burn|burns|burned)\b/iu`,
   String.raw`/\b(?:${SUBJ} )?(?:roll|rolls|rolled|rolling)\s+${POSS} eyes(?:\s+(?:heavenward|skyward|upward))?\b/iu`,
@@ -186,6 +205,11 @@ export const BODY_PLAIN_WORDS = ['nail-biting']
 
 /** @type {string[]} */
 export const BODY_FIRST_PATTERNS = [
+  `/${START}(?:${VAGUE_GESTURE}|${FACE} (?:changes?|changed|rearranges?|rearranged|(?:goes|went) through (?:three|several|a dozen) (?:different )?emotions))${END}/iu`,
+  `/${START}(?:something complicated (?:crosses|crossed) ${FACE}|several things (?:happen|happened) (?:across|on) ${FACE} at once)${END}/iu`,
+  String.raw`/${START}a beat(?=\.(?!\.))/iu`,
+  BODY_TRIMS.chest,
+  BODY_TRIMS.voice,
   inFamily(
     'breath-disruption',
     String.raw`/(?:,\s*(?:and\s+)?(?:${POSS}\s+)?|\b(?:(?:and\s+)?${POSS}\s+|and\s+)?)(?:breath|breaths) (?:hitches|hitched|hitching)\b/iu`,
@@ -222,3 +246,5 @@ export const BODY_FIRST_PATTERNS = [
 ]
 /** @type {string[]} */
 export const BODY_FIRST_PLAIN_WORDS = []
+
+export { BODY_TRIMS }

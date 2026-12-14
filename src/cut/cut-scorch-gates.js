@@ -12,7 +12,7 @@ import { tieredBuiltinWords } from '../lists/lists.js'
 import { needsWordMatcher, repeatFamily } from '../lists/repeat-families.js'
 import { LANES, parseMarkup } from '../core/markup.js'
 import { analyzeSentences, entryLemmas } from '../scorch/pos.js'
-import { pieces as textPieces, sentences } from '../core/text.js'
+import { contains, overlaps, pieces as textPieces, sentences } from '../core/text.js'
 import {
   TYPED_LEMMA_PREFIX,
   TROPE_TIERS,
@@ -275,6 +275,7 @@ async function repeatGateKeys(priors, settings, matchers, lookup, needed) {
 /**
  * Current replies and priors share detection; priors omit ignores and structural spans.
  * Priors keep lemma candidates separate so word-span deduplication cannot hide cross-inflection repeat keys.
+ * Reject matches across speakers because regexes see masked handles as whitespace.
  * @param {import('../core/types.js').Lane} lane
  * @param {import('../core/types.js').Piece[]} found
  * @param {{ matchers: Matcher[], lookup: TierLookup, unionLemmas: ReadonlySet<string>, packs?: import('../core/types.js').StructuralPacks, ignored?: ReadonlySet<string>, prior?: boolean }} options
@@ -323,6 +324,14 @@ async function scanScorchCandidates(
     )
   if (prior) matches.push(...candidates)
   const kept = matches.filter((match, index) => {
+    if (
+      lane.chatBodies.some(
+        ([start, end]) =>
+          overlaps(match.start, match.end, start, end) &&
+          !contains(match.start, match.end, start, end),
+      )
+    )
+      return false
     if (index < candidatesAt) return true
     annotateTier(match, masked.slice(match.start, match.end), lookup)
     return !matchIgnored(

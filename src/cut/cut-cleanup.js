@@ -121,27 +121,30 @@ function cleanWindowEdges(
 }
 
 /**
- * Seal only quoted commas touching a cut; parts preserve seam coordinates for punctuation cleanup.
+ * Repair only quote seams touching a cut. Parts preserve offsets for subsequent punctuation cleanup.
  * @param {string} fragment
  * @param {number} start
  * @param {number[]} cutPoints
+ * @param {ReadonlySet<number>} closingStraight
  * @returns {{ text: string, cuts: number[] }}
  */
-function sealQuotedCommas(fragment, start, cutPoints) {
+function cleanQuoteSeams(fragment, start, cutPoints, closingStraight) {
   /** @type {TextPart[]} */
   const parts = []
   let at = 0
   for (const match of fragment.matchAll(
-    /,[ \t]*([”’»"])(\s+)(?=[*_]*[\p{Lu}\d“"«'‘’.\-—–[(…])/gu,
+    /,[ \t]*([”’»"])(\s+)(?=[*_]*[\p{Lu}\d“"«'‘’.\-—–[(…])|(["“«])[ \t]+/gu,
   )) {
     const from = match.index
     const to = from + match[0].length
     if (!cutPoints.some((point) => point > start + from && point <= start + to)) continue
+    if (match[3] === '"' && closingStraight.has(start + from)) continue
     parts.push({ from: at, to: from, out: fragment.slice(at, from) })
     parts.push({
       from,
       to,
-      out: sealedQuote(fragment.slice(0, from), match[1], fragment.slice(to)) + match[2],
+      out:
+        match[3] ?? sealedQuote(fragment.slice(0, from), match[1], fragment.slice(to)) + match[2],
     })
     at = to
   }
@@ -286,7 +289,7 @@ function clean(text, opaqueTags = [], scorchOpaque = false, cutPoints = []) {
       cutPoints.some((point) => (atOrAfter ? point >= from : point > from) && point <= to)
     const rawTrailing = FRAGMENT_TRAILING_QUOTED_COMMA.exec(fragment)
     const orphanAtEnd = rawTrailing !== null && atCut(start + rawTrailing.index, end)
-    const sealed = sealQuotedCommas(fragment, start, cutPoints)
+    const sealed = cleanQuoteSeams(fragment, start, cutPoints, closingStraight)
     let out = scrubSeamPunctuation(sealed.text, 0, (from, to, atOrAfter = false) =>
       sealed.cuts.some((point) => (atOrAfter ? point >= from : point > from) && point <= to),
     )
@@ -410,7 +413,8 @@ function orphanRuns(runs) {
  */
 function stripOrphanEmphasis(text, opaqueTags = [], cutPoints = []) {
   if (cutPoints.length === 0) return text
-  const masked = blankRanges(text, parseMarkup(text, { opaqueTags }).lane(LANES.model).tokenRanges)
+  const lane = parseMarkup(text, { opaqueTags }).lane(LANES.model)
+  const masked = lane.chatBodies.length > 0 ? lane.masked : blankRanges(text, lane.tokenRanges)
   const orphans = orphanRuns(collectMarkerRuns(masked))
   const windows = mergedWindows(text, 0, text.length, cutPoints)
   // True when the offset lies in a cut window.

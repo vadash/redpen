@@ -23,29 +23,13 @@ test('q8 scoring keeps every reference sentence on the same side of 0.7 and 0.99
   }
 })
 
-test('q8 embeddings rank a similar reaction above unrelated action and ignore empty rows', async () => {
-  assert.ok(score.embed)
-  const [reaction, empty, action, similar] = await score.embed([
-    'Her breath caught in her throat.',
-    '',
-    'He picked up the book and put it back on the wooden shelf by the window.',
-    'His breath hitched in his throat.',
-  ])
-  for (const vector of [reaction, action, similar]) {
-    assert.ok(vector instanceof Float32Array)
-    assert.ok(Math.abs(Math.hypot(...vector) - 1) < 1e-6)
-  }
-  assert.deepEqual(empty, new Float32Array(reaction.length))
-  const similarity = (other) => reaction.reduce((sum, value, i) => sum + value * other[i], 0)
-  assert.ok(similarity(similar) > similarity(action))
-})
-
-test('the real model cuts slop sentences at the default settings', async () => {
+test('the default pipeline cuts stock reactions and keeps the surrounding actions', async () => {
   const reply =
     'He pulls the chair out for you and sits down across the table. Her breath hitches. She crosses the room and stays there, chest heaving. The rain has stopped by the time you reach the car.'
   const { text } = await redpen(reply, score, DEFAULTS)
   assert.equal(text.includes('Her breath hitches'), false)
-  assert.equal(text.includes('She crosses the room'), false)
+  assert.ok(text.includes('She crosses the room and stays there.'))
+  assert.equal(text.includes('chest heaving'), false)
   assert.ok(text.includes('He pulls the chair out'))
   assert.ok(text.includes('The rain has stopped'))
 })

@@ -21,6 +21,7 @@ const NEGATIVE =
   /^(?:(he|she|they|i|you|we) )?(does|do|did)(?:n't| not) (?:even )?(?:move|speak|blink|breathe|flinch|react|respond|answer|stir|budge|hesitate|look away|say a word)$/u
 const EMPHASIS = /^(?:very|really|utterly|absolutely|completely|[a-z]+ly) ([a-z]+)$/u
 const REQUIRED_PRIORS = 2
+const THEN_OPENER = /^Then[ \t]+(?=(?:he|she|they|we|you|it|the|a|an|her|his|their|your)\b)/u
 
 /**
  * Check the gap too. Masked status lines and tags can disappear between beats.
@@ -59,15 +60,15 @@ function fingerprint(anchor, next) {
   if (EMPHASIS.exec(next)?.[1] === anchor) return 'escalation'
 }
 
-/** @param {Lane} lane */
-function rhythms(lane) {
+/** @param {Lane} lane @param {Sentence[]} ranges */
+function rhythms(lane, ranges) {
   /** @type {Rhythm[]} */
   const found = []
   /** @type {Beat | undefined} */
   let anchor
   /** @type {Rhythm | undefined} */
   let run
-  for (const { start, end } of sentences(lane.masked)) {
+  for (const { start, end } of ranges) {
     if (lane.masked[end - 1] !== '.' || end - start > 48) {
       anchor = undefined
       run = undefined
@@ -117,7 +118,7 @@ function priorEvidence(current, priors, settings) {
   for (const [at, prior] of priors.entries()) {
     if (wanted.size === 0) break
     const lane = parseMarkup(prior, { opaqueTags: settings.opaqueTags }).lane(LANES.scorch)
-    for (const { key } of rhythms(lane)) {
+    for (const { key } of rhythms(lane, sentences(lane.masked))) {
       const votes = wanted.get(key)
       if (!votes || votes.at(-1) === at) continue
       votes.push(at)
@@ -156,6 +157,28 @@ async function ignoredBeats(current, text, ignored) {
 }
 
 /**
+ * The opener is expendable only when another cut cannot take the action after it.
+ * @param {Match[]} kept
+ * @param {Sentence[]} ranges
+ * @param {Lane} lane
+ * @param {ReadonlySet<string>} ignored
+ * @param {ReadonlySet<string>} authoredPatterns
+ */
+function trimThen(kept, ranges, lane, ignored, authoredPatterns) {
+  const openers = ranges.filter(
+    ({ start, end }) =>
+      THEN_OPENER.test(lane.masked.slice(start, end)) && !protectedSpan(lane, start, end),
+  )
+  if (openers.length < 3) return
+  for (const { start, end } of openers.slice(1)) {
+    if (kept.some((match) => match.start < end && start < match.end)) continue
+    const hit = matcherHit(start, start + 4, 'word', undefined, 'Then')
+    if (matchIgnored(hit, 'Then', ignored, authoredPatterns, { text: lane.masked })) continue
+    kept.push({ ...hit, pack: 'melodrama', tier: 'repeat', safeTrim: true, repeatInReply: true })
+  }
+}
+
+/**
  * @param {Match[]} kept
  * @param {Lane} lane
  * @param {import('../core/types.js').Settings} settings
@@ -164,7 +187,9 @@ async function ignoredBeats(current, text, ignored) {
  * @param {ReadonlySet<string>} authoredPatterns
  */
 export async function addRhythmMatches(kept, lane, settings, priors, ignored, authoredPatterns) {
-  const current = rhythms(lane)
+  const ranges = sentences(lane.masked)
+  trimThen(kept, ranges, lane, ignored, authoredPatterns)
+  const current = rhythms(lane, ranges)
   if (current.length === 0) return
   const evidence = priorEvidence(current, priors, settings)
   const skipped = await ignoredBeats(current, lane.masked, ignored)

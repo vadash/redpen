@@ -246,7 +246,7 @@ function contextKey(settings) {
   return hash
 }
 
-const RULES_REVISION = 4
+const RULES_REVISION = 5
 
 /**
  * A UD asset failure aborts the operation because no fail-open parse exists. The caller supplies windowed prior replies. Repeats within the reply are eligible even without priors.
@@ -297,7 +297,7 @@ export async function redpen(text, score, settings, priors, audit) {
 export const DEFAULTS = Object.freeze({
   threshold: 0.95,
   maxCutFraction: 0.25,
-  scorchFallback: 0.25,
+  scorchFallback: 0.35,
   useDefaultWords: true,
   customWords: '',
   ignoredKeys: Object.freeze([]),

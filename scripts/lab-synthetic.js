@@ -29,6 +29,68 @@ const syntheticChats = {
       action: ['She wrapped the parcel.'],
     },
   ],
+  cafe: [
+    { mes: 'The sign says OPEN.' },
+    {
+      mes: 'viewer_1: Her breath hitches.\nviewer_2: Keep the lamp.\nviewer_1: All good.\n\nHe turns the sign around.',
+      dialogue: [
+        'viewer_1: Her breath hitches.',
+        'viewer_2: Keep the lamp.',
+        'viewer_1: All good.',
+      ],
+      action: ['He turns the sign around.'],
+    },
+    { is_user: true, mes: 'I ask them to wait for me.' },
+    {
+      mes: 'The doorbell sticks halfway and clunks instead of chiming. She waves from the booth.',
+      action: [
+        'The doorbell sticks halfway and clunks instead of chiming.',
+        'She waves from the booth.',
+      ],
+    },
+    {
+      mes: 'He sets the menus down and waits with the patience of a man who has seen every excuse. He collects the menus and calls to the kitchen.',
+      action: ['He sets the menus down', 'He collects the menus and calls to the kitchen.'],
+      slop: ['with the patience of a man who has seen every excuse'],
+    },
+    {
+      mes: 'Her phone buzzes. She picks it up with two fingers like evidence. She reads it.',
+      action: ['Her phone buzzes.', 'She picks it up with two fingers', 'She reads it.'],
+      slop: ['like evidence'],
+      broken: ['fingers like.', 'buzzes. She reads it.'],
+    },
+    {
+      mes: '"No no no, wait for me!" She runs to the door.',
+      dialogue: ['"No', ', wait for me!"'],
+      slop: ['no no,'],
+      action: ['She runs to the door.'],
+    },
+    {
+      mes: '"Tips don’t count, that’s a rule I just invented, it’s binding." The cashier hands back the change.',
+      dialogue: ['Tips don’t count'],
+      slop: ['that’s a rule I just invented, it’s binding'],
+      action: ['The cashier hands back the change.'],
+    },
+    {
+      mes: '"Rules recap. Nobody else ever sees the recording." She switches off the camera.',
+      dialogue: ['"Rules recap. Nobody else ever sees the recording."'],
+      action: ['She switches off the camera.'],
+    },
+    {
+      mes: 'The word starts with a P. It gets halfway out before the phone rings.',
+      action: ['The word starts with a P.', 'It gets halfway out before the phone rings.'],
+    },
+    {
+      mes: 'She slides the tray forward in tiny pushes, not daring to proceed without his word, the glasses rattling.',
+      action: ['not daring to proceed without his word'],
+      broken: ['pushes the glasses'],
+    },
+    {
+      mes: 'The lock clicks. Her whole face does something complicated. A beat. She tries the handle.',
+      slop: ['Her whole face does something complicated.', 'A beat.'],
+      action: ['The lock clicks.', 'She tries the handle.'],
+    },
+  ],
   station: [
     { mes: 'The station clock strikes six.' },
     { is_user: true, mes: 'I look for the conductor.' },

@@ -3,6 +3,9 @@
 # Sections: patterns (3 fields), plain (2 fields), extra (3 fields), trap-exact (2 fields), traps (1 field).
 
 ## patterns
+rules reversal	I literally do not make the rules. I do make the rules.	make the rules. I do make the rules
+invented law	That’s the law, I made it in the car.	the law, I made it
+instant rule	I just made it a rule, so...	made it a rule, so
 exhibit letter	Exhibit C: the muddy footprints trailing all the way to the fridge.	exhibit c
 there are rules	There are rules in this house, young man.	there are rules
 for future reference	She filed it for future reference in the blue folder.	for future reference

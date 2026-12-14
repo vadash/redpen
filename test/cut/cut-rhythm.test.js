@@ -4,6 +4,19 @@ import { assertSpanInvariant, scorch } from '../scorer.js'
 
 const settings = { useDefaultWords: true, packMelodrama: true }
 
+test('a run of Then openers keeps the first and all actions, without borrowing dialogue', async () => {
+  const lead = 'Then he opens the gate. Then she lifts the latch.'
+  assert.equal((await scorch(lead, settings)).text, lead)
+  const input = `${lead} Then the dog escapes. "Then you leave."`
+  assert.equal(
+    (await scorch(input, settings)).text,
+    'Then he opens the gate. She lifts the latch. The dog escapes. "Then you leave."',
+  )
+  assert.equal((await scorch(input, { ...settings, ignoredKeys: ['word:then'] })).text, input)
+  const mixed = `${lead} "Then you leave." Then and only then does he call.`
+  assert.equal((await scorch(mixed, settings)).text, mixed)
+})
+
 test('Scorch keeps the anchor and removes only its emphatic echo across paragraph breaks', async () => {
   const text = 'He laughs.\n\nActually laughs.\n\nShe hands him the key.'
   const result = await scorch(text, settings)

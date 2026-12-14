@@ -134,7 +134,8 @@ function tidy(text, cutPoints = []) {
     const from = lineStart
     const to = from + line.length
     const touched = cutPoints.some((point) => point >= from && point <= to)
-    lineParts.push({ from, to, out: touched ? line.trimEnd() : line })
+    const crlf = at < lines.length - 1 && line.endsWith('\r')
+    lineParts.push({ from, to, out: touched ? line.trimEnd() + (crlf ? '\r' : '') : line })
     if (at < lines.length - 1) lineParts.push({ from: to, to: to + 1, out: '\n' })
     lineStart = to + 1
   })

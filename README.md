@@ -40,7 +40,11 @@ Melodrama keeps the first beat of narration such as "He laughs. Actually laughs.
 
 Legal and Counting also recognize short sequences. With "That's three times now. THREE. I counted. Stay here.", Scorch keeps "Stay here." The same rule leaves an unrelated number alone. Legal also catches invented rules and accusations split into fragments such as "You. In my kitchen. At three in the morning."
 
-Deleting one matched word in prose or dialogue can leave junk behind, such as "It's ." or "that's a  I just invented". When that happens, or when matched words pass 25% of the sentence (the Scorch fallback setting), Scorch cuts the whole sentence or quote instead
+Scorch trims repeated objections such as "No no no, wait!" to "No, wait!" and protects instructions about permission and recording. It also watches for invented rules, repeated declarations like "That's canon", vague facial reactions and descriptions of sounds that repeat what the dialogue already says
+
+Scorch tries to keep the action when a cliché is part of a sentence. "She picks it up with two fingers like evidence." can become "She picks it up with two fingers." If a deletion would leave a fragment or matched words reach the Scorch fallback share (35% by default), Scorch can remove the whole sentence or quote
+
+Redpen recognizes simulated conversations with at least three consecutive chat lines and two distinct speakers. This keeps those messages out of neural scoring. Built-in Scorch rules can trim each message but leave at least one word. Your custom rules can remove the entire message body
 
 A comma-led cut takes trailing modifiers up to the next comma or semicolon. A coordinated clause with its own finite verb blocks this widening, so Scorch does not absorb a separate action into the matched clause
 
@@ -58,7 +62,7 @@ The model was trained on English fiction and roleplay prose. Sentence splitting,
 
 ## Features and settings
 
-- The confidence slider defaults to 0.95, and 0.94 to 0.97 is the sane range. Higher cuts less. At 0.95, 92% of what the model flags is slop; at 0.99, 97% is. Below 0.92 it starts eating real action and sensory detail, so if you want more cuts, turn on a Scorch pack or adopt a repeated phrase instead of dropping the confidence
+- Model confidence ranges from 0.94 to 0.97 and defaults to 0.95. Higher cuts less. The narration budget and Scorch fallback each offer 25%, 30% and 35%. The defaults are 25% for narration and 35% for Scorch. Redpen keeps valid saved values, including an earlier 25% fallback. Older values outside these ranges move to the nearest available step
 - The model may remove at most 25% of the narration in a reply by default, with a small floor so short replies can still lose one sentence. Sentence removal and tail trimming are always on; there are no toggles for them
 - All seven built-in packs are on by default: Clerical, Legal, Counting, Quips, Melodrama, Body tics, and Erotica. Clerical covers ledger and filing talk, Legal covers courtroom language, Counting covers "strike one" and "point one", Quips covers formulas like "most people would", Body tics covers "breath hitches" and "white knuckles", Erotica covers phrases like "velvet-wrapped steel" and "furnace of his chest", and Melodrama covers triple repeats like "wait, wait, wait". Use **View list** to read the actual words before you blame a pack. Turn off the master **Built-in word packs** switch and every pack goes with it
 - Custom words go one per line or separated by `|`. Matching is case-insensitive and whole-word, and a word also matches by lemma, so "ledgers" still hits a "ledger" entry. Wrap an entry in `/.../flags` to match it as a regex instead, such as `/strike one/iu`
@@ -73,7 +77,7 @@ Use **Cut whole chat** after updating to apply the new rules to earlier replies.
 
 Open **Advanced** and select **Export missed** to download a Markdown report of what survived, including replies with no cuts. Redpen rechecks the displayed replies locally with your current settings. It lists repeated phrases and shows candidates held back by confidence, grammar, the cut budget or the repeat rule. The check leaves your chat unchanged. Review the file before sharing it because it contains reply text
 
-The report shows the cleaned result when replay would make another cut. It counts frequent phrases across all replay results. The frozen model also compares surviving narration with example clichés. A cosine score of 0.900 or higher puts the closest match in the report for manual review. Similarity alone never removes text
+The report shows the cleaned result when replay would make another cut. It groups frequent phrases across all replay results into narration, dialogue, physical reactions and scene vocabulary. It ranks recent habits higher and shows how often you used the same wording, without including your messages. Shorter phrases with the same coverage as a longer phrase appear only once. These suggestions have no effect on live cuts
 
 ### Measuring removal quality
 

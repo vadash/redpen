@@ -17,6 +17,7 @@ import { LANES, parseMarkup } from '../core/markup.js'
 import { HAS_WORD, mergeRanges, sentences, subtractRanges } from '../core/text.js'
 import { STILL_SLOP } from './cut-model-candidates.js'
 import { budgetCuts } from './cut-model-budget.js'
+import { carriesReference, commentaryTail, dropsEvent, hasAntecedent } from './cut-model-actions.js'
 import {
   bestOmission,
   modifierFloor,
@@ -231,15 +232,21 @@ async function sentenceStates(context, settings, score, repeated) {
  * One UD batch for every head remainder and every body that needs a tail or verb check, then filter the candidates.
  * @param {SentenceState[]} states
  * @param {Score} score
+ * @param {Settings} settings
  * @returns {Promise<void>}
  */
-async function parseCandidates(states, score) {
+async function parseCandidates(states, score, settings) {
   /** @type {{ state: SentenceState, headAt?: number, modifier?: SentenceState['modifiers'][number], text: string }[]} */
   const live = []
   for (const state of states) {
     const { candidates, held } = state
     const parseableHeads = candidates.headTexts.filter((text) => text !== null)
-    if (candidates.tails.length > 0 || parseableHeads.length > 0 || state.modifiers.length > 0)
+    if (
+      candidates.tails.length > 0 ||
+      parseableHeads.length > 0 ||
+      state.modifiers.length > 0 ||
+      (candidates.top >= wholeSentenceThreshold(state, settings) && wholeIsHot(state))
+    )
       live.push({ state, text: held.body })
     for (const modifier of state.modifiers) live.push({ state, modifier, text: modifier.remainder })
     candidates.headTexts.forEach((text, headAt) => {
@@ -248,7 +255,7 @@ async function parseCandidates(states, score) {
   }
   if (live.length === 0) return
   const { udParse } = score
-  if (!udParse) throw new Error('redpen: score.udParse is required for a partial cut')
+  if (!udParse) throw new Error('redpen: score.udParse is required for a model cut')
   const parsed = await udParse(live.map((entry) => entry.text))
   live.forEach((entry, at) => {
     const tokens = parsed[at] ?? []
@@ -263,6 +270,10 @@ async function parseCandidates(states, score) {
   })
   for (const state of states) {
     state.presentTense = presentTenseSentence(state.bodyTokens)
+    if (state.candidates.hotCount === state.candidates.wordCount && state.bodyTokens.length > 0) {
+      const tail = commentaryTail(state.held.body, state.bodyTokens)
+      if (tail) state.candidates.tails.push(tail)
+    }
     state.tails = state.candidates.tails.filter(
       (span) => !tailStrands(state.bodyTokens, span) && !tailDropsClause(state.bodyTokens, span),
     )
@@ -318,7 +329,7 @@ function seedDecisions(states, settings) {
     state.whole = { kind: 'sentence', score: candidates.top }
     if (state.decision) continue
     if (candidates.hotCount === 0 || candidates.top < settings.threshold) state.decision = null
-    else if (candidates.hotCount === candidates.wordCount)
+    else if (candidates.hotCount === candidates.wordCount && state.tails.length === 0)
       state.decision =
         candidates.top >= wholeSentenceThreshold(state, settings) ? state.whole : null
   }
@@ -565,6 +576,41 @@ function recordRejection(state, settings, audit) {
     audit.near.push({ text: state.held.body, score: top })
 }
 
+/** @param {SentenceState} state */
+function dropsPayload({ decision, bodyTokens, held: { body } }) {
+  if (!decision) return false
+  if (decision.kind === 'both')
+    return (
+      dropsEvent(bodyTokens, decision.head, body) || dropsEvent(bodyTokens, decision.tail, body)
+    )
+  const span = decision.kind === 'sentence' ? { start: 0, end: body.length } : decision
+  return dropsEvent(bodyTokens, span, body)
+}
+
+/**
+ * A stock beat between an antecedent and a reference can itself disappear.
+ * A dialogue or HUD boundary ends the chain.
+ * @param {SentenceState[]} states
+ * @param {ModelContext} context
+ */
+function guardDecisions(states, context) {
+  /** @type {SentenceState | undefined} */
+  let antecedent
+  for (const state of states) {
+    if (dropsPayload(state)) state.decision = null
+    if (
+      antecedent &&
+      carriesReference(state.held.body, state.bodyTokens) &&
+      !overlapsGuarded([[antecedent.sentence.end, state.sentence.start]], context.guarded)
+    ) {
+      antecedent.decision = null
+      if (state.decision?.kind === 'sentence') state.decision = null
+    }
+    if (state.decision?.kind !== 'sentence') antecedent = undefined
+    else if (hasAntecedent(state.bodyTokens)) antecedent = state
+  }
+}
+
 /**
  * @param {SentenceState[]} states
  * @param {ModelContext} context
@@ -601,7 +647,7 @@ async function modelCuts(text, score, settings, priors, audit) {
   const scoreFn = await batchedScore(text, score, settings, context)
   const repeated = narrationRepeats(priors, settings)
   const states = await sentenceStates(context, settings, scoreFn, repeated)
-  await parseCandidates(states, scoreFn)
+  await parseCandidates(states, scoreFn, settings)
   buildRemainderTexts(states)
   const remainders = states.flatMap((state) => [
     ...state.tailRemainders,
@@ -610,17 +656,9 @@ async function modelCuts(text, score, settings, priors, audit) {
   ])
   if (remainders.length > 0) await scoreFn.prefetch?.(remainders)
   await decideSentences(states, settings, scoreFn)
+  guardDecisions(states, context)
   const planned = planDecisions(states, context, settings, audit)
   return budgetCuts(planned, context, settings, audit, repeated)
-}
-
-/**
- * The export must split around dialogue and opaque ranges exactly as live scoring does.
- * @param {string} text
- * @param {Settings} settings
- */
-export function narrationBodies(text, settings) {
-  return modelBodies(modelContext(text, settings)).map(({ body }) => body)
 }
 
 export { modelCuts }

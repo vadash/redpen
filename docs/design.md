@@ -77,7 +77,9 @@ Action buttons (Cut whole chat / Restore / Export debug) deliberately carry **no
 
 ## Copy rules
 
-Title + one short hint line per control: direction and default only (e.g. threshold `Higher cuts less. Default 0.95.`, which swaps for a warning under the documented 0.92 floor). Measured tuning lives in code comments and sweep results, not drawer copy. Section glosses keep the old fieldset legends' qualifiers (`narration only`, `listed words & tropes`) so the model/deterministic split stays stated at the top of each panel. Pack toggles moved their parentheticals into hints (title names the pack, hint names its contents), which is what lets them grid two-across. Sentence and tail trimming are always on and have no settings or controls. The two percent sliders share range 5–40% step 5 (defaults 25%); the threshold slider steps 0.01 and displays two decimals.
+Give each control a title and a short hint with the direction and default, such as `Higher cuts less. Default 0.95.` Section glosses (`narration only`, `listed words & tropes`) distinguish Model from Scorch. Pack titles name the pack and hints describe its contents so two toggles fit side by side. Sentence and tail trimming are always on.
+
+The model cap and Scorch fallback sliders offer 25%, 30% and 35%. The model cap defaults to 25% and Scorch fallback defaults to 35%. Confidence ranges from 0.94 to 0.97 in steps of 0.01 and defaults to 0.95. Display confidence with two decimals. Round saved values to the nearest available step, keep valid preferences including a 25% Scorch fallback, and use the default for a missing or malformed value.
 
 ## Binding contract (do not rename)
 
@@ -87,7 +89,7 @@ Title + one short hint line per control: direction and default only (e.g. thresh
 - `data-redpen-value="<key>"` spans for slider readouts; ids `redpen_threshold`, `redpen_budget`, `redpen_scorch`, `redpen_words`, `redpen_opaque` for the `label for=` pairs.
 - `data-redpen-process`, `data-redpen-restore`, `data-redpen-export`, `data-redpen-missed`, `data-redpen-status`, `data-redpen-tics`, `data-redpen-viewlist`.
 - Ignore hooks: `data-redpen-ignore-count`, `data-redpen-ignore-input` (id `redpen_ignore_input`), `data-redpen-ignore-add`, `data-redpen-ignore-rows`; rows carry `data-redpen-ignore-remove="<key>"`, popup buttons `data-redpen-ignore-entry="<key>"`.
-- Hint/status hooks: `data-redpen-hint="threshold"` on the confidence hint; `data-redpen-cuts-popup="<mesid>"` wraps the cuts popup body, with `data-redpen-cuts-status` on its pending line.
+- `data-redpen-cuts-popup="<mesid>"` wraps the cuts popup body, with `data-redpen-cuts-status` on its pending line.
 - Tabs: `data-rp-tab="<panel id>"` on tab buttons, `rp-panel-model|scorch|advanced` ids, `.active` as the visibility class.
 
 Renaming any of these requires changing the binding code in `src/app/settings-ui.js` and `src/app/tic-ui.js` in the same edit.

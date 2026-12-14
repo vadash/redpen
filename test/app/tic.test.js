@@ -534,6 +534,18 @@ test('adopts the plain phrase when every occurrence surfaces identically', async
   assert.equal(adoptionEntry(rows[0].surfaceForms), rows[0].phrase)
 })
 
+test('common intensifiers remain optional suggestions when the phrasing varies', async () => {
+  const chat = [
+    { mes: 'Hello.' },
+    ...['cold', 'dark', 'loud', 'late', 'warm', 'quiet'].map((word) => ({
+      mes: `"It’s literally ${word}."`,
+    })),
+  ]
+  const rows = await findTics(chat)
+  assert.equal(rows.find((item) => item.phrase === 'literally')?.count, 6)
+  assert.deepEqual(await findTics(chat, { dismissed: ['literally'] }), [])
+})
+
 test('a single surface form containing a pipe adopts as one regex entry', () => {
   const entry = adoptionEntry(['this | that'])
   assert.ok(entry.startsWith('/'))

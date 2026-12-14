@@ -27,6 +27,60 @@ const CLOSING_QUOTES = new Set(['”', '»'])
 
 const SMALL_LABEL_WORDS = new Set(['of', 'the', 'and', 'for', 'at', 'in', 'on', 'a', 'an', 'de'])
 
+const CHAT_PREFIX =
+  /^\s*(?:>\s*)?(?:(\[?\d{1,2}:\d{2}(?::\d{2})?(?:\s?[ap]m)?\]?)\s+)?(?:[*_`]{1,3})?(@?[\p{L}\p{N}_][\p{L}\p{M}\p{N}_.-]{0,39})\s*(?:[*_`]{1,3}\s*)?:(?:[*_`]{1,3})?\s*/iu
+const TRACKER_KEY =
+  /^(?:time|date|location|place|weather|mood|status|health|hp|mp|xp|energy|inventory|goal|objective|relationship|affection|trust|level|day|scene|chapter|summary|note|notes|warning|title|description|name|age|appearance|outfit|thoughts|action|result|reason|plan|rule|condition|task|progress)$/iu
+const HANDLE_SIGNAL = /[@_\d]|^\p{Ll}/u
+const CHAT_SPEECH = /\b(?:i|i'm|we|you|hey|hi|lol)\b|[?!]/iu
+
+/**
+ * Require a run of speakers with evidence beyond a colon. Ordinary headings and
+ * tracker fields also use colons. Work on the model mask so hidden HUDs stay hidden.
+ * @param {string} text
+ */
+function chatRanges(text) {
+  /** @type {Range[]} */
+  const prefixes = []
+  /** @type {Range[]} */
+  const bodies = []
+  let first = 0
+  let firstBody = 0
+  let signal = false
+  const speakers = new Set()
+  // A whole-message cut can leave a prefix without a body, so each list needs its own rollback point.
+  const finish = () => {
+    if (prefixes.length - first < 3 || speakers.size < 2 || !signal) {
+      prefixes.length = first
+      bodies.length = firstBody
+    }
+    first = prefixes.length
+    firstBody = bodies.length
+    signal = false
+    speakers.clear()
+  }
+  if (text.includes(':') && text.includes('\n')) {
+    eachLine(text, (line, start) => {
+      const match = CHAT_PREFIX.exec(line)
+      if (!match || TRACKER_KEY.test(match[2])) {
+        finish()
+        return
+      }
+      const body = start + match[0].length
+      signal ||= speakers.has(match[2])
+      speakers.add(match[2])
+      signal ||=
+        Boolean(match[1]) ||
+        HANDLE_SIGNAL.test(match[2]) ||
+        CHAT_SPEECH.test(line.slice(match[0].length))
+      prefixes.push([start, body])
+      if (match[0].length < line.length) bodies.push([body, start + line.trimEnd().length])
+    })
+    finish()
+  }
+  return { prefixes, bodies }
+}
+
 /**
  * Whether a `FIELD_LABEL` match is a field label, not prose with a colon.
  * Inside opaque blocks any colon shape is a HUD key. Outside one only structural or HUD-shaped names count. A sentence-case opener is narration, so slop words before its colon stay scorchable.
@@ -240,17 +294,26 @@ function paragraphCarriesQuote(text, at) {
 }
 
 /**
- * Quote ranges over the whole text.
- * Dialogue spans paragraphs, so the scan stays whole-text. A quote left open at EOF names no range, so a stray mark cannot turn the narration tail into dialogue.
+ * Dialogue can span paragraphs and blanked status lines. Discard an unmatched opener at EOF so it cannot hide narration.
  * @param {string} text
- * @param {ReadonlyArray<ReadonlyRange>} [statuses] A blanked status line reads as a space-filled blank line, but a quote spanning it stays open.
+ * @param {ReadonlyArray<ReadonlyRange>} [statuses]
+ * @param {Range[]} [chat] Each chat message is dialogue regardless of its quote marks.
  * @returns {Range[]}
  */
-function quoteRanges(text, statuses = []) {
+function quoteRanges(text, statuses = [], chat = []) {
   /** @type {Range[]} */
   const found = []
   let open = -1
+  let speaker = 0
   for (let at = 0; at < text.length; at++) {
+    const body = chat[speaker]
+    if (body && at === body[0]) {
+      open = -1
+      found.push(body)
+      at = body[1] - 1
+      speaker++
+      continue
+    }
     if (
       open >= 0 &&
       (text[open] === '"' || OPENING_QUOTES.has(text[open] ?? '')) &&
@@ -306,6 +369,7 @@ export {
   OPENING_QUOTES,
   adjacentQuoteBreaks,
   cappedRangesFor,
+  chatRanges,
   frozenRanges,
   labelRanges,
   quoteRanges,

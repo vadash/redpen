@@ -14,6 +14,8 @@ import { splitList, structuralPacks, tieredBuiltinWords } from '../lists/lists.j
 import { LANES, parseMarkup } from '../core/markup.js'
 import { pieces as textPieces } from '../core/text.js'
 import { addAutomaticTics } from './cut-auto-tics.js'
+import { protectDialogue } from './cut-dialogue.js'
+import { addFormulas } from './cut-formulas.js'
 import { addRhythmMatches } from './cut-rhythm.js'
 import { protectUserVocabulary } from './cut-vocabulary.js'
 import { matchersFor, tierMaps } from './cut-scorch-matchers.js'
@@ -199,7 +201,7 @@ async function scorchContext(text, settings, priors, udParse, audit) {
   })
   if (!scanned) return null
   const { matches, tagged, allSentences, ranges } = scanned
-  const kept = await resolveGate({
+  const resolved = await resolveGate({
     matches: settings.ticExclusions?.length
       ? await protectUserVocabulary(matches, tagged, lane, settings)
       : matches,
@@ -212,9 +214,21 @@ async function scorchContext(text, settings, priors, udParse, audit) {
     audit,
   })
   if (packs.body)
-    await addAutomaticTics(kept, text, priorTexts, settings, lane, ignored, maps.authoredPatterns)
+    await addAutomaticTics(
+      resolved,
+      text,
+      priorTexts,
+      settings,
+      lane,
+      ignored,
+      maps.authoredPatterns,
+    )
   if (settings.useDefaultWords && settings.packMelodrama)
-    await addRhythmMatches(kept, lane, settings, priorTexts, ignored, maps.authoredPatterns)
+    await addRhythmMatches(resolved, lane, settings, priorTexts, ignored, maps.authoredPatterns)
+  if (settings.useDefaultWords) addFormulas(resolved, lane)
+  const kept = protectDialogue(resolved, lane, settings).filter(
+    (match) => !match.safeTrim || !lane.guarded.some(([a, b]) => a < match.end && match.start < b),
+  )
   if (kept.length === 0) return null
   const ud = await udForSentences(allSentences, ranges, kept, masked, udParse)
 
@@ -224,6 +238,7 @@ async function scorchContext(text, settings, priors, udParse, audit) {
     labels: lane.labels,
     ud,
     opaqueRanges: lane.opaqueRanges,
+    chatBodies: lane.chatBodies,
     cappedRanges: lane.cappedRanges,
     quotes: lane.quotes,
     statuses: lane.statuses,

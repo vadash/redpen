@@ -200,10 +200,13 @@ test('a leading trim never exempts unrelated matches in the surviving clause', a
 test('terminal comma clauses trim without deleting their viable prefix', async () => {
   for (const [body, expected] of [
     ["That is the last cup of tea, you can't just.", 'That is the last cup of tea.'],
-    ['Fingerprint, passcode, the works, non-negotiable.', 'Fingerprint, passcode, the works.'],
+    [
+      'Fingerprint, passcode, the works, non-negotiable.',
+      'Fingerprint, passcode, the works, non-negotiable.',
+    ],
     [
       'Fingerprint, passcode, the works, non-negotiable, then we leave.',
-      'Fingerprint, passcode, the works, then we leave.',
+      'Fingerprint, passcode, the works, non-negotiable, then we leave.',
     ],
   ]) {
     const result = await scorch(
@@ -256,7 +259,7 @@ test('unioned guards read counts from a contributor that raised the guard', asyn
   })
   assert.equal(
     out,
-    "He nods there. \"I'll talk, I'm TALKING, don't take the hand.\" She waits there.",
+    "He nods there. \"No, I'll talk, I'm TALKING, don't take the hand.\" She waits there.",
   )
   const partial = cuts.find((cut) => cut.why?.verdict === 'partial')
   assert.deepEqual(partial?.why?.guards, ['fraction', 'comma-trim'])
@@ -318,7 +321,7 @@ test('removed and kept counts use the same word segments', () => {
   assert.equal(verdict.counts.fraction, 0.5)
 })
 
-test('leading body matches use ordinary whole-sentence guards regardless of join distance', async () => {
+test('a leading body reaction preserves a later independent action when the join is ambiguous', async () => {
   for (const [body, prior] of [
     ['Her chest rises under you, and she smiles at him today.', 'Her chest rises under you.'],
     [
@@ -328,7 +331,7 @@ test('leading body matches use ordinary whole-sentence guards regardless of join
   ]) {
     const text = `He nods there. ${body} She waits there.`
     const result = await scorch(text, { useDefaultWords: true, customWords: '' }, [prior])
-    assert.equal(result.text, 'He nods there. She waits there.')
+    assert.equal(result.text, text)
     assertSpanInvariant(text, result.cuts)
   }
 })

@@ -80,7 +80,7 @@ export async function buildMissedExport({
     'Current-settings replay of displayed text. Diagnostics describe what would happen now. No changes were applied.',
     settingsLineOf(settings),
   ]
-  const review = survivorReview(score, { ...settings, opaqueTags: effectiveOpaqueTags(settings) })
+  const review = survivorReview(effectiveOpaqueTags(settings))
   const summaryAt = lines.length
   let failed = 0
   let cut = 0
@@ -110,11 +110,12 @@ export async function buildMissedExport({
     if (result.failed) failed++
     else {
       cut += Number(result.cuts.length > 0)
-      await review.observe(result.text, index + 1, lines)
+      await review.observe(result.text, index + 1)
     }
     if (changed?.()) return null
     await progress?.(++done, replies.length)
   }
+  const summary = await review.summary(chat, changed)
   if (
     changed?.() ||
     replies.some(
@@ -128,7 +129,7 @@ export async function buildMissedExport({
     0,
     '',
     `${replies.length} displayed replies · ${replies.length - cut - failed} unchanged on replay · ${cut} with new cuts · ${failed} failed`,
-    ...review.summary(),
+    ...summary,
   )
   return `${lines.join('\n')}\n`
 }

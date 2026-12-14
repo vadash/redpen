@@ -14,6 +14,8 @@ const SEPARATOR = /[\s,;:]/u
 const SPACE = /[ \t]/u
 const MODIFIER = /^(?:acl|advcl|amod|xcomp)\b/u
 const SUBJECT = /^(?:nsubj|csubj)/u
+const ABSOLUTE =
+  /^\s+(?:(?:the|a|an|his|her|its|their|my|our|your)\s+)?(?:[\p{L}’'-]+\s+){1,3}[\p{L}’'-]+ing\b/iu
 
 /**
  * Adjacent commas can enclose a modifier. A comma inside a paired aside
@@ -47,6 +49,7 @@ function appendCommaPairs(body, pairs) {
  */
 function middleSpan(body, start, end) {
   if (HAS_WORD.test(body[start - 1]) && HAS_WORD.test(body[end])) return null
+  if (body[start] === ',' && ABSOLUTE.test(body.slice(end))) return { start, end: end - 1 }
   let from = start
   if (SEPARATOR.test(body[end])) {
     while (from > 0 && SPACE.test(body[from - 1])) from--

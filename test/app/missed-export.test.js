@@ -108,28 +108,56 @@ test('surviving phrase counts include earlier replies outside the suggestion win
   const chat = [
     greeting,
     { mes: 'She folded the scarlet ribbon.' },
-    { mes: 'She folds the scarlet ribbon.' },
-    { mes: 'She folded the scarlet ribbon.' },
+    { mes: 'She drops the scarlet ribbon.' },
+    { mes: 'She picks up the scarlet ribbon.' },
     ...Array.from({ length: 10 }, (_, n) => ({ mes: `Room ${n}.` })),
   ]
   const report = await buildMissedExport({ chat, score: scorer([]), settings })
   assert.ok(report?.includes('scarlet ribbon · 3 replies · Messages 2, 3, 4'), report ?? '')
 })
 
-test('similarity ranks only surviving narration and never changes the replay result', async () => {
-  const score = Object.assign(scorer([]), {
-    embed: (texts) =>
-      Promise.resolve(
-        texts.map((body) => Float32Array.from(body.includes('window') ? [0, 1] : [1, 0])),
-      ),
-  })
-  const text =
-    'Her breath hitches. "His jaw tightens." <details>Private.</details> She opens the window.'
-  const report = await buildMissedExport({ chat: [greeting, { mes: text }], score, settings })
+test('the survivor ranking separates character voice, gestures and props and collapses overlapping fragments', async () => {
+  const chat = [
+    greeting,
+    { mes: 'Meet me in the cul de sac. Private request.', is_user: true },
+    { mes: 'She enters the cul de sac. Her chest heaves. "Blue skies!"' },
+    { mes: 'He leaves the cul de sac. His chest heaves. "Blue skies!"' },
+    { mes: 'They cross the cul de sac. Her chest heaves. "Blue skies!"' },
+  ]
+  const report = await buildMissedExport({ chat, score: scorer([]), settings })
   assert.ok(report)
-  const similar = report.split('\n').filter((line) => line.startsWith('- Similar narration'))
-  assert.equal(similar.length, 1, report)
-  assert.ok(similar[0].includes('Her breath hitches.'), report)
-  assert.ok(!similar[0].includes('His jaw') && !similar[0].includes('Private'), report)
-  assert.ok(report.includes('1 unchanged on replay'), report)
+  const [table] = report.split('## Suggested tics')
+  assert.ok(table.includes('### Recurring physical reactions\n\n- chest heaves'), table)
+  assert.ok(table.includes('### Dialogue habits\n\n- Blue skies'), table)
+  assert.ok(table.includes('### Scene vocabulary\n\n- cul de sac'), table)
+  assert.ok(!table.includes('- cul de ·') && !table.includes('- de sac ·'), table)
+  assert.ok(!report.includes('Private request.'))
+})
+
+test('the report counts user overlap without exposing user messages and keeps recurring ambient sounds for review', async () => {
+  const chat = [
+    greeting,
+    { mes: 'I use a coffee table only on Tuesdays.', is_user: true },
+    { mes: 'Somewhere a door rattles. A coffee table.' },
+    { mes: 'Somewhere a phone vibrates. The coffee table.' },
+    { mes: 'Somewhere a dog barks. The coffee table.' },
+  ]
+  const report = await buildMissedExport({ chat, score: scorer([]), settings })
+  assert.ok(report?.includes('somewhere + background sound · 3 replies'), report ?? '')
+  assert.ok(
+    report?.includes('coffee table · 3 replies · Messages 3, 4, 5 · 3 in last 10 · 1 user message'),
+    report ?? '',
+  )
+  assert.ok(!report?.includes('Tuesdays'))
+})
+
+test('the report identifies recurring dialogue intensifiers without suggesting a global ban', async () => {
+  const chat = [
+    greeting,
+    ...['cold', 'dark', 'loud', 'late', 'warm', 'quiet'].map((word) => ({
+      mes: `"It’s literally ${word}."`,
+    })),
+  ]
+  const report = await buildMissedExport({ chat, score: scorer([]), settings })
+  assert.ok(report?.includes('literally · 6 replies'), report ?? '')
 })

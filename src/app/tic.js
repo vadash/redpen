@@ -27,6 +27,8 @@ const MIN_REPLIES = 3
 const MIN_BIGRAM_REPLIES = 4
 const MIN_UNIGRAM_REPLIES = 6
 
+const TIC_INTENSIFIER =
+  /^(?:literally|actually|basically|seriously|absolutely|totally|genuinely|obviously|canon)$/iu
 const WHITESPACE_ONLY = /^\s+$/u
 const WHITESPACE_RUN = /\s+/gu
 const TRAILING_PERIOD = /\.$/u
@@ -42,7 +44,7 @@ const COMMON_WORDS = new Set(
  * @returns {boolean}
  */
 function isCommonSingleWord(occurrence) {
-  if (occurrence.length !== 1) return false
+  if (occurrence.length !== 1 || TIC_INTENSIFIER.test(occurrence.phrase)) return false
   const [token] = occurrence.key.split(' ')
   if (!token) return false
   return COMMON_WORDS.has(normalizeWordKey(token.replace(KEY_TYPE, '')))
@@ -341,6 +343,8 @@ export function adoptionEntry(surfaceForms) {
       : wholeBody(forms)
   return `/(?<![\\p{L}\\p{N}_])${body}(?![\\p{L}\\p{N}_])/iu`
 }
+
+export { TIC_INTENSIFIER }
 
 // biome-ignore lint/performance/noBarrelFile: `clearTicCache` stays importable from this module per the public seam; its home is tic-skeleton.js
 export { clearTicCache } from '../scorch/tic-skeleton.js'
