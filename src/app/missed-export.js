@@ -1,6 +1,8 @@
 // @ts-strict
 
 import { redpen } from '../cut/cut.js'
+import { effectiveOpaqueTags } from '../lists/lists.js'
+import { survivorReview } from './survivor-review.js'
 import { settingsLineOf } from './debug-export.js'
 import { eligible, replyContext, swipeIndex } from './history.js'
 import { chatTics } from './tic.js'
@@ -45,6 +47,7 @@ function replayLines(lines, result, audit) {
     seen.add(key)
     lines.push(`- ${reason}: ${phrase}`)
   }
+  if (result.cuts.length > 0) lines.push('After replay', '', fenced(result.text), '')
   for (const cut of result.cuts) add(`Would cut (${cutWhy(cut)})`, cut.removed)
   for (const text of audit.budget) add('Cut budget reached', text)
   for (const text of audit.grammar) add('Grammar guard blocked a partial cut', text)
@@ -77,6 +80,10 @@ export async function buildMissedExport({
     'Current-settings replay of displayed text. Diagnostics describe what would happen now. No changes were applied.',
     settingsLineOf(settings),
   ]
+  const review = survivorReview(score, { ...settings, opaqueTags: effectiveOpaqueTags(settings) })
+  const summaryAt = lines.length
+  let failed = 0
+  let cut = 0
   const tics = await chatTics(chat, settings, ticListsOf(chatMetadata))
   lines.push('', '## Suggested tics in the last 10 eligible replies', '')
   if (tics.length === 0) lines.push('None detected.')
@@ -100,6 +107,11 @@ export async function buildMissedExport({
       '',
     )
     replayLines(lines, result, audit)
+    if (result.failed) failed++
+    else {
+      cut += Number(result.cuts.length > 0)
+      await review.observe(result.text, index + 1, lines)
+    }
     if (changed?.()) return null
     await progress?.(++done, replies.length)
   }
@@ -111,5 +123,12 @@ export async function buildMissedExport({
     )
   )
     return null
+  lines.splice(
+    summaryAt,
+    0,
+    '',
+    `${replies.length} displayed replies · ${replies.length - cut - failed} unchanged on replay · ${cut} with new cuts · ${failed} failed`,
+    ...review.summary(),
+  )
   return `${lines.join('\n')}\n`
 }

@@ -4,12 +4,15 @@ import { pieces } from '../core/text.js'
 import { loadUdParser } from '../scorch/ud.js'
 
 /**
- * @typedef {{ ids: number[], owner: number[] }
- * } TokenRow
+ * @typedef {{ ids: number[], owner: number[], first: number }} TokenRow
+ * @typedef {import('@huggingface/transformers').PreTrainedModel['sessions']['model']} Session
+ * @typedef {(values: BigInt64Array, shape: number[]) => import('@huggingface/transformers').Tensor['ort_tensor']} MakeTensor
  */
 
 const MAX_TOKENS = 128
 const MODEL = 'redpen-slop-11m-q8'
+const HIDDEN = '/bert/encoder/layer.3/output/LayerNorm/Add_1_output_0'
+const WIDTH = 256
 const WINDOWS_DRIVE_PREFIX = /^\/([A-Za-z]:)/u
 
 const WINDOW_OVERLAP = 16
@@ -53,7 +56,7 @@ function windowSlice(subs, start, capacity, cls, sep) {
  * @param {number} cls
  * @param {number} sep
  * @param {string} text
- * @returns {{ found: import('../core/types.js').Piece[], rows: { ids: number[], owner: number[] }[] }}
+ * @returns {{ found: import('../core/types.js').Piece[], rows: TokenRow[] }}
  */
 
 function windowRows(tokenizer, cls, sep, text) {
@@ -63,13 +66,15 @@ function windowRows(tokenizer, cls, sep, text) {
   /** @type {TokenRow[]} */
   const rows = []
   let start = 0
+  let first = 0
   while (start < found.length) {
     const slice = windowSlice(subs, start, capacity, cls, sep)
-    rows.push({ ids: slice.ids, owner: slice.owner })
+    rows.push({ ids: slice.ids, owner: slice.owner, first })
+    first = slice.end
     if (slice.end >= found.length) break
     start = Math.max(start + 1, slice.end - WINDOW_OVERLAP)
   }
-  if (rows.length === 0) rows.push({ ids: [cls, sep], owner: [-1, -1] })
+  if (rows.length === 0) rows.push({ ids: [cls, sep], owner: [-1, -1], first: 0 })
   return { found, rows }
 }
 
@@ -89,26 +94,36 @@ function accumulateProbs(probs, owner, logits, base) {
 }
 
 /**
- * Sort rows by length and pad each chunk only to its longest row, or one reply-wide pad stretches every short sentence to the longest window.
- * @param {(input: object) => Promise<{ logits: { data: ArrayLike<number> } }>} network
- * @param {(values: BigInt64Array, shape: number[]) => object} tensor
- * @param {{ encode: (text: string, options?: object) => number[], pad_token_id?: number }} tokenizer
- * @param {number} cls
- * @param {number} sep
- * @param {string[]} texts
- * @returns {Promise<import('../core/types.js').ScoredPiece[][]>}
+ * Overlap gives context, but each piece contributes to the pool in its first window only.
+ * @param {Float32Array} vector
+ * @param {TokenRow} row
+ * @param {Float32Array} data
+ * @param {number} base
  */
-async function batchRows(network, tensor, tokenizer, cls, sep, texts) {
-  if (texts.length === 0) return []
-  const encoded = texts.map((text) => windowRows(tokenizer, cls, sep, text))
+function pool(vector, row, data, base) {
+  for (let token = 0; token < row.owner.length; token++) {
+    if (row.owner[token] < row.first) continue
+    const offset = (base + token) * WIDTH
+    for (let i = 0; i < WIDTH; i++) vector[i] += data[offset + i]
+  }
+}
+
+/**
+ * Fetch only the requested output so live scoring never copies hidden states out of WASM.
+ * @param {Session} session
+ * @param {MakeTensor} tensor
+ * @param {number} pad
+ * @param {ReturnType<typeof windowRows>[]} encoded
+ * @param {string} output
+ * @param {(row: TokenRow & { text: number }, data: Float32Array, base: number) => void} consume
+ */
+async function batchRows(session, tensor, pad, encoded, output, consume) {
   const rows = encoded.flatMap((entry, text) => entry.rows.map((row) => ({ ...row, text })))
-  const pad = tokenizer.pad_token_id ?? 0
-  const probs = encoded.map((entry) => entry.found.map(() => 0))
-  const byLength = [...rows].sort((a, b) => b.ids.length - a.ids.length)
+  const byLength = rows.sort((a, b) => b.ids.length - a.ids.length)
   const chunkSize = 8
   for (let start = 0; start < byLength.length; start += chunkSize) {
     const chunk = byLength.slice(start, start + chunkSize)
-    const maxLen = Math.max(...chunk.map((row) => row.ids.length))
+    const maxLen = chunk[0].ids.length
     const total = chunk.length * maxLen
     const inputIds = new BigInt64Array(total)
     const attentionMask = new BigInt64Array(total)
@@ -121,19 +136,21 @@ async function batchRows(network, tensor, tokenizer, cls, sep, texts) {
       })
       for (let i = row.ids.length; i < maxLen; i++) inputIds[base + i] = BigInt(pad)
     })
-    // biome-ignore lint/performance/noAwaitInLoops: chunks run sequentially so only one chunk's logits are live at a time
-    const { logits } = await network({
-      input_ids: tensor(inputIds, [chunk.length, maxLen]),
-      attention_mask: tensor(attentionMask, [chunk.length, maxLen]),
-      token_type_ids: tensor(tokenTypeIds, [chunk.length, maxLen]),
-    })
+    const shape = [chunk.length, maxLen]
+    // biome-ignore lint/performance/noAwaitInLoops: keep one chunk's output live at a time
+    const result = await session.run(
+      {
+        input_ids: tensor(inputIds, shape),
+        attention_mask: tensor(attentionMask, shape),
+        token_type_ids: tensor(tokenTypeIds, shape),
+      },
+      [output],
+    )
+    const data = /** @type {Float32Array} */ (result[output].data)
     chunk.forEach((row, at) => {
-      accumulateProbs(probs[row.text], row.owner, logits.data, at * maxLen * 2)
+      consume(row, data, at * maxLen)
     })
   }
-  return encoded.map((entry, text) =>
-    entry.found.map((piece, index) => ({ ...piece, prob: probs[text][index] })),
-  )
 }
 
 /**
@@ -193,12 +210,38 @@ export async function loadScorer(transformers, { onProgress } = {}) {
     progress_callback: onProgress,
   })
   const [cls, sep] = tokenizer.encode('')
-  // Build an int64 tensor from values and shape.
-  const tensor = (values, shape) => new Tensor('int64', values, shape)
+  const session = network.sessions.model
+  const pad = tokenizer.pad_token_id ?? 0
+  /** @type {MakeTensor} */
+  const tensor = (values, shape) => new Tensor('int64', values, shape).ort_tensor
+  /** @param {string} text */
+  const encode = (text) => windowRows(tokenizer, cls, sep, text)
 
+  /** @param {string[]} texts */
+  const batch = async (texts) => {
+    const encoded = texts.map(encode)
+    const probs = encoded.map((entry) => entry.found.map(() => 0))
+    await batchRows(session, tensor, pad, encoded, 'logits', (row, data, base) => {
+      accumulateProbs(probs[row.text], row.owner, data, base * 2)
+    })
+    return encoded.map((entry, text) =>
+      entry.found.map((piece, index) => ({ ...piece, prob: probs[text][index] })),
+    )
+  }
   /** @type {import('../core/types.js').Score} */
-  const score = async (text) => (await batchRows(network, tensor, tokenizer, cls, sep, [text]))[0]
-  score.batch = (texts) => batchRows(network, tensor, tokenizer, cls, sep, texts)
+  const score = async (text) => (await batch([text]))[0]
+  score.batch = batch
+  score.embed = async (texts) => {
+    const vectors = texts.map(() => new Float32Array(WIDTH))
+    await batchRows(session, tensor, pad, texts.map(encode), HIDDEN, (row, data, base) => {
+      pool(vectors[row.text], row, data, base)
+    })
+    for (const vector of vectors) {
+      const norm = Math.hypot(...vector)
+      if (norm > 0) for (let i = 0; i < WIDTH; i++) vector[i] /= norm
+    }
+    return vectors
+  }
   score.udParse = await loadUdParser(transformers, tokenizer)
   return score
 }

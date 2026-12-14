@@ -7,8 +7,9 @@ import { scanMarkup } from '../src/core/markup-scan.js'
 import { buildDebugExport, exportableCutCounts } from '../src/app/debug-export.js'
 import { loadScorer } from '../src/cut/model.js'
 import process from 'node:process'
+import { runSurvival } from './lab-survival.js'
 const USAGE =
-  'Usage: node scripts/lab.js <chat.jsonl|dir|glob> [...] [--threshold=N] [--max-frac=N] [--fallback=N] [--scorch-opaque] [--erotica] [--summary-only] [--originals] [--debug-out=path]'
+  'Usage: node scripts/lab.js (--survival | <chat.jsonl|dir|glob> [...] [--originals] [--debug-out=path]) [--threshold=N] [--max-frac=N] [--fallback=N] [--scorch-opaque] [--erotica] [--summary-only]'
 const SNIPPET = 120
 const KINDS = ['sentence', 'tail', 'head', 'middle', 'both', 'scorch']
 const GLOB_CHARS = /[*?{[]/u
@@ -33,16 +34,19 @@ const settings = {
 }
 const summaryOnly = flags.includes('--summary-only')
 const originals = flags.includes('--originals')
+const survival = flags.includes('--survival')
 
 if (
-  inputs.length === 0 ||
+  (survival ? inputs.length > 0 || originals || debugOutFlag : inputs.length === 0) ||
   flags.some(
     (flag) =>
       !flag.startsWith('--threshold=') &&
       !flag.startsWith('--max-frac=') &&
       !flag.startsWith('--fallback=') &&
       !flag.startsWith('--debug-out=') &&
-      !['--scorch-opaque', '--erotica', '--summary-only', '--originals'].includes(flag),
+      !['--scorch-opaque', '--erotica', '--summary-only', '--originals', '--survival'].includes(
+        flag,
+      ),
   )
 ) {
   console.error(USAGE)
@@ -170,6 +174,7 @@ let labelledActualCuts = 0
 
 try {
   const score = await loadScorer(await import('@huggingface/transformers'))
+  if (survival) await runSurvival(score, settings, summaryOnly)
   for (const input of inputs) {
     const paths = await filesOf(input)
     for (const path of paths) {
@@ -247,25 +252,27 @@ try {
   process.exit(1)
 }
 
-const bump = (/** @type {Map<string, number>} */ map) =>
-  [...map.entries()]
-    .sort((a, b) => b[1] - a[1])
-    .map(([key, count]) => `${key} ${count}`)
-    .join(', ')
-const total = [...byKind.values()].reduce((sum, count) => sum + count, 0)
-const modelCuts = total - (byKind.get('scorch') ?? 0)
-const rate = messages > 0 ? `${Math.round((changed / messages) * 1000) / 10}%` : '0%'
+if (!survival) {
+  const bump = (/** @type {Map<string, number>} */ map) =>
+    [...map.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .map(([key, count]) => `${key} ${count}`)
+      .join(', ')
+  const total = [...byKind.values()].reduce((sum, count) => sum + count, 0)
+  const modelCuts = total - (byKind.get('scorch') ?? 0)
+  const rate = messages > 0 ? `${Math.round((changed / messages) * 1000) / 10}%` : '0%'
 
-console.log(
-  `\n${files} files, ${messages} assistant messages, ${changed} changed (${rate} cut rate), ${total} cuts`,
-)
-console.log(
-  `  kinds: ${bump(byKind) || 'none'} | model ${modelCuts} vs scorch ${byKind.get('scorch') ?? 0} | whole ${whole} vs partial ${partial}`,
-)
-console.log(`  ${unbalanced} unbalanced after, ${skippedTotal} lines skipped`)
-if (originals) {
-  const diff = labelledActualCuts - labelledStoredCuts
   console.log(
-    `  labelled: ${labelledMatches}/${messages} match mes, cut-count match ${labelledCutCountMatches}/${messages}, cuts ${labelledActualCuts} vs stored ${labelledStoredCuts} (diff ${diff >= 0 ? '+' : ''}${diff})`,
+    `\n${files} files, ${messages} assistant messages, ${changed} changed (${rate} cut rate), ${total} cuts`,
   )
+  console.log(
+    `  kinds: ${bump(byKind) || 'none'} | model ${modelCuts} vs scorch ${byKind.get('scorch') ?? 0} | whole ${whole} vs partial ${partial}`,
+  )
+  console.log(`  ${unbalanced} unbalanced after, ${skippedTotal} lines skipped`)
+  if (originals) {
+    const diff = labelledActualCuts - labelledStoredCuts
+    console.log(
+      `  labelled: ${labelledMatches}/${messages} match mes, cut-count match ${labelledCutCountMatches}/${messages}, cuts ${labelledActualCuts} vs stored ${labelledStoredCuts} (diff ${diff >= 0 ? '+' : ''}${diff})`,
+    )
+  }
 }

@@ -14,6 +14,8 @@ import { splitList, structuralPacks, tieredBuiltinWords } from '../lists/lists.j
 import { LANES, parseMarkup } from '../core/markup.js'
 import { pieces as textPieces } from '../core/text.js'
 import { addAutomaticTics } from './cut-auto-tics.js'
+import { addRhythmMatches } from './cut-rhythm.js'
+import { protectUserVocabulary } from './cut-vocabulary.js'
 import { matchersFor, tierMaps } from './cut-scorch-matchers.js'
 import {
   bareLemmaOf,
@@ -113,10 +115,13 @@ async function resolveGate({
     neededGateKeys.add(alias)
   }
   if (neededGateKeys.size === 0) return matches
-  const gate =
-    priorTexts.length > 0
-      ? await repeatGateKeys(priorTexts, settings, matchers, lookup, neededGateKeys)
-      : new Map()
+  const { gate, swipeCounts } = await repeatGateKeys(
+    priorTexts,
+    settings,
+    matchers,
+    lookup,
+    neededGateKeys,
+  )
   /** @type {Map<string, number>} */
   const firstEnds = new Map()
   matches.sort((a, b) => a.start - b.start || b.end - a.end)
@@ -128,6 +133,11 @@ async function resolveGate({
     const end = gateIndex(firstEnds, key, alias)
     if (from !== undefined || (end !== undefined && end <= match.start)) {
       markRepeat(match, from)
+      return true
+    }
+    const votes = gateIndex(swipeCounts, key, alias) ?? 0
+    if (match.tier === 'repeat' && votes >= 2) {
+      match.repeatSwipes = votes
       return true
     }
     const through = Math.max(end ?? 0, match.end)
@@ -190,7 +200,9 @@ async function scorchContext(text, settings, priors, udParse, audit) {
   if (!scanned) return null
   const { matches, tagged, allSentences, ranges } = scanned
   const kept = await resolveGate({
-    matches,
+    matches: settings.ticExclusions?.length
+      ? await protectUserVocabulary(matches, tagged, lane, settings)
+      : matches,
     tagged,
     lookup,
     priorTexts,
@@ -201,6 +213,8 @@ async function scorchContext(text, settings, priors, udParse, audit) {
   })
   if (packs.body)
     await addAutomaticTics(kept, text, priorTexts, settings, lane, ignored, maps.authoredPatterns)
+  if (settings.useDefaultWords && settings.packMelodrama)
+    await addRhythmMatches(kept, lane, settings, priorTexts, ignored, maps.authoredPatterns)
   if (kept.length === 0) return null
   const ud = await udForSentences(allSentences, ranges, kept, masked, udParse)
 

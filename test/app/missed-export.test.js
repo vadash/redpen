@@ -89,3 +89,47 @@ test('review discards its report if the active swipe changes during analysis', a
   })
   assert.equal(report, null)
 })
+
+test('reports the replay remainder and distinguishes existing cuts from additional cuts', async () => {
+  const text = 'He waits. I counted.'
+  const chat = [greeting, { mes: 'She folds the map.' }, { mes: text }]
+  const before = structuredClone(chat)
+  const report = await buildMissedExport({ chat, score: scorer([]), settings: DEFAULTS })
+  assert.ok(report)
+  assert.ok(
+    report.includes('2 displayed replies · 1 unchanged on replay · 1 with new cuts'),
+    report,
+  )
+  assert.ok(report.includes('After replay\n\n```\nHe waits.\n```'), report)
+  assert.deepEqual(chat, before)
+})
+
+test('surviving phrase counts include earlier replies outside the suggestion window', async () => {
+  const chat = [
+    greeting,
+    { mes: 'She folded the scarlet ribbon.' },
+    { mes: 'She folds the scarlet ribbon.' },
+    { mes: 'She folded the scarlet ribbon.' },
+    ...Array.from({ length: 10 }, (_, n) => ({ mes: `Room ${n}.` })),
+  ]
+  const report = await buildMissedExport({ chat, score: scorer([]), settings })
+  assert.ok(report?.includes('scarlet ribbon · 3 replies · Messages 2, 3, 4'), report ?? '')
+})
+
+test('similarity ranks only surviving narration and never changes the replay result', async () => {
+  const score = Object.assign(scorer([]), {
+    embed: (texts) =>
+      Promise.resolve(
+        texts.map((body) => Float32Array.from(body.includes('window') ? [0, 1] : [1, 0])),
+      ),
+  })
+  const text =
+    'Her breath hitches. "His jaw tightens." <details>Private.</details> She opens the window.'
+  const report = await buildMissedExport({ chat: [greeting, { mes: text }], score, settings })
+  assert.ok(report)
+  const similar = report.split('\n').filter((line) => line.startsWith('- Similar narration'))
+  assert.equal(similar.length, 1, report)
+  assert.ok(similar[0].includes('Her breath hitches.'), report)
+  assert.ok(!similar[0].includes('His jaw') && !similar[0].includes('Private'), report)
+  assert.ok(report.includes('1 unchanged on replay'), report)
+})

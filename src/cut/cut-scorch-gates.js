@@ -243,11 +243,14 @@ function initialMatches(masked, labels, matchers, lookup, ignored) {
  * @param {Matcher[]} matchers
  * @param {TierLookup} lookup
  * @param {ReadonlySet<string>} needed
- * @returns {Promise<Map<string, number>>}
  */
 async function repeatGateKeys(priors, settings, matchers, lookup, needed) {
   /** @type {Map<string, number>} */
   const gate = new Map()
+  /** @type {Map<string, number>} */
+  const swipeCounts = new Map()
+  const alternatives = settings.alternateSwipes
+  if (priors.length === 0 && !alternatives?.length) return { gate, swipeCounts }
   const needsWord = [...needed].some(needsWordMatcher)
   const active = matchers.filter((matcher) => {
     if (!matcher.entry) return needsWord
@@ -259,7 +262,14 @@ async function repeatGateKeys(priors, settings, matchers, lookup, needed) {
   )
   for (const [at, local] of perPrior.entries())
     for (const key of local.keys()) if (!gate.has(key)) gate.set(key, at)
-  return gate
+  if (alternatives && alternatives.length >= 2 && gate.size < needed.size) {
+    const votes = await Promise.all(
+      alternatives.map((text, at) => gateKeysOfPrior(text, settings, active, lookup, at, needed)),
+    )
+    for (const vote of votes)
+      for (const key of vote.keys()) swipeCounts.set(key, (swipeCounts.get(key) ?? 0) + 1)
+  }
+  return { gate, swipeCounts }
 }
 
 /**

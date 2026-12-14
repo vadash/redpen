@@ -166,7 +166,30 @@ function priorTexts(chat, index, users) {
 }
 
 /**
- * User wording only protects temporary tics. Keep it out of saved settings and records.
+ * Count each generation once. A stored original belongs to a swipe only while its displayed text still matches.
+ * @param {ChatMessage} message
+ */
+function alternateSwipes(message) {
+  const active = swipeIndex(message)
+  const { swipes } = message
+  if (active < 0 || !swipes || swipes.length < 3) return []
+  const original = priorText(message)
+  /** @type {Set<string>} */
+  const alternatives = new Set()
+  for (let at = swipes.length - 1; at >= 0 && alternatives.size < PRIOR_WINDOW; at--) {
+    if (at === active) continue
+    const displayed = swipes[at]
+    const record = /** @type {HistoryRecord | undefined} */ (
+      message.swipe_info?.[at]?.extra?.redpen
+    )
+    const text = record && displayed === record.result ? record.original : displayed
+    if (text && text !== original && text !== message.mes) alternatives.add(text)
+  }
+  return [...alternatives]
+}
+
+/**
+ * The reply context is read-only and never enters saved settings.
  * @param {ChatMessage[]} chat
  * @param {number} index
  * @param {Parameters<typeof redpen>[2]} settings
@@ -175,7 +198,16 @@ function replyContext(chat, index, settings) {
   /** @type {string[]} */
   const users = []
   const priors = priorTexts(chat, index, users)
-  return { priors, options: users.length > 0 ? { ...settings, ticExclusions: users } : settings }
+  const alternatives = alternateSwipes(chat[index])
+  if (users.length === 0 && alternatives.length < 2) return { priors, options: settings }
+  return {
+    priors,
+    options: {
+      ...settings,
+      ...(users.length > 0 ? { ticExclusions: users } : {}),
+      ...(alternatives.length >= 2 ? { alternateSwipes: alternatives } : {}),
+    },
+  }
 }
 
 /**

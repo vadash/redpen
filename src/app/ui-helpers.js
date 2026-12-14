@@ -68,7 +68,7 @@ const LEMMA_PREFIX = /^[NV]:/u
  * @returns {string}
  */
 function whyHitText(hit) {
-  const base = `"${hit.text}"`
+  const base = `"${hit.text}"${hit.repeatSwipes ? ` (${hit.repeatSwipes} alternate swipes)` : ''}`
   if (hit.source === 'lemma') {
     const lemma = (hit.lemma ?? '').replace(LEMMA_PREFIX, '')
     return lemma ? `${base} (lemma ${lemma})` : base

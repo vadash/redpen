@@ -34,6 +34,10 @@ Scorch gives ordinary body tics one use. If a related beat appears earlier in th
 
 With the Body pack on, Scorch also picks up recurring gestures such as "His thumb traces idle circles." If a gesture occurs in three of the previous five replies, Scorch can cut a new variation in narration. It skips this rule if you used the gesture recently. The rule expires when the repeats leave that window. It never adds anything to your custom words
 
+Scorch also checks up to five distinct alternate swipes on the same reply. A habit in two alternatives can trigger a repeat cut in the active swipe. The other swipes stay unchanged. The cut reason shows how many alternatives matched
+
+Melodrama keeps the first beat of narration such as "He laughs. Actually laughs." and "Slowly. Carefully. Deliberately." It checks earlier replies for shorter patterns. Recent user messages also help Scorch recognize literal words like *ledger* or *contract*. If you introduce a ledger, the clerk can open it. Explicit phrases like *mental ledger* and your custom words still apply
+
 Legal and Counting also recognize short sequences. With "That's three times now. THREE. I counted. Stay here.", Scorch keeps "Stay here." The same rule leaves an unrelated number alone. Legal also catches invented rules and accusations split into fragments such as "You. In my kitchen. At three in the morning."
 
 Deleting one matched word in prose or dialogue can leave junk behind, such as "It's ." or "that's a  I just invented". When that happens, or when matched words pass 25% of the sentence (the Scorch fallback setting), Scorch cuts the whole sentence or quote instead
@@ -68,6 +72,14 @@ Use **Cut whole chat** after updating to apply the new rules to earlier replies.
 ### Finding missed slop
 
 Open **Advanced** and select **Export missed** to download a Markdown report of what survived, including replies with no cuts. Redpen rechecks the displayed replies locally with your current settings. It lists repeated phrases and shows candidates held back by confidence, grammar, the cut budget or the repeat rule. The check leaves your chat unchanged. Review the file before sharing it because it contains reply text
+
+The report shows the cleaned result when replay would make another cut. It counts frequent phrases across all replay results. The frozen model also compares surviving narration with example clichés. A cosine score of 0.900 or higher puts the closest match in the report for manual review. Similarity alone never removes text
+
+### Measuring removal quality
+
+Run `npm run lab -- --survival` to see the original and cleaned replies in a small set of hand-labeled synthetic chats. Add `--summary-only` for totals. You can compare settings with `--threshold=0.97` or `--max-frac=0.20`
+
+Recall counts labeled slop spans fully removed. Precision counts cut words inside labeled slop. The lab also checks preserved actions, damaged dialogue, surviving repeated habits, changed markup and empty replies. Broken remainder checks cover only the listed fragments. The results describe these fixtures and do not estimate accuracy on your chats
 
 ## If something looks wrong
 

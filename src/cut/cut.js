@@ -228,7 +228,25 @@ async function applyCuts(text, model, settings, priors, udParse, audit) {
   return { text: result, cuts, spans, failed: false }
 }
 
-const RULES_REVISION = 3
+/**
+ * A different swipe or user edit can change the cut without a settings change.
+ * Keep the source text out of saved records.
+ * @param {Settings} settings
+ */
+function contextKey(settings) {
+  let hash = 0
+  for (const group of [settings.alternateSwipes, settings.ticExclusions]) {
+    hash = Math.imul(hash, 31) + (group?.length ?? 0)
+    if (!group) continue
+    for (const text of group) {
+      hash = Math.imul(hash, 31) + text.length
+      for (let at = 0; at < text.length; at++) hash = Math.imul(hash, 31) + text.charCodeAt(at)
+    }
+  }
+  return hash
+}
+
+const RULES_REVISION = 4
 
 /**
  * A UD asset failure aborts the operation because no fail-open parse exists. The caller supplies windowed prior replies. Repeats within the reply are eligible even without priors.
@@ -306,5 +324,5 @@ export function fingerprintOf(settings) {
     const value = config[/** @type {keyof Settings} */ (name)]
     return typeof value === 'string' || Array.isArray(value) ? splitList(value).sort() : value
   })
-  return `${RULES_REVISION}:${JSON.stringify(values)}`
+  return `${RULES_REVISION}:${contextKey(config)}:${JSON.stringify(values)}`
 }

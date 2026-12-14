@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
+  processAll,
   processMessage,
   recordOf,
   restoreMessage,
@@ -70,4 +71,37 @@ test('restoring an owner preserves a separately processed later swipe', () => {
   message.swipe_id = 1
   message.mes = fresh
   assert.equal(recordOf(message)?.original, fresh)
+})
+
+const active = 'Her breath caught. She opens the window.'
+const variant = 'His breath hitched. He sits down.'
+const other = 'She forgot how to breathe. The door swings open.'
+
+test('two distinct alternate swipes establish a family without modifying either source', async () => {
+  const alternate = { original: variant, result: 'He sits down.', cuts: [], spans: [] }
+  const message = {
+    mes: active,
+    swipe_id: 1,
+    swipes: [alternate.result, active, other],
+    swipe_info: [{ extra: { redpen: alternate } }, {}, {}],
+  }
+  const before = structuredClone(message)
+  await processAll([{ mes: 'Hello' }, message], scorer([]), DEFAULTS)
+  assert.equal(message.mes, 'She opens the window.')
+  assert.equal(recordOf(message)?.cuts[0].why?.hits[0].repeatSwipes, 2)
+  assert.deepEqual(message.swipes, [alternate.result, message.mes, other])
+  assert.deepEqual(message.swipe_info[0], before.swipe_info[0])
+  assert.deepEqual(message.swipe_info[2], before.swipe_info[2])
+  assert.ok(!JSON.stringify(recordOf(message)).includes('The door swings open'))
+  message.swipes[2] = 'He lifted his suitcase.'
+  await processAll([{ mes: 'Hello' }, message], scorer([]), DEFAULTS)
+  assert.equal(message.mes, active)
+})
+
+test('one alternate, duplicates, hidden text and unrelated beats cannot establish a habit', async () => {
+  for (const second of [variant, active, `<details>${other}</details>`, 'She met his eyes.']) {
+    const message = { mes: active, swipes: [active, variant, second], swipe_id: 0 }
+    await processAll([{ mes: 'Hello' }, message], scorer([]), DEFAULTS)
+    assert.equal(message.mes, active)
+  }
 })

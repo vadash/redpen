@@ -100,6 +100,7 @@ function hitText(hit, dictionary, priorMessages, priorOriginals) {
       if (snippet) source = ` ← "${snippet}"`
     }
   } else if (hit.repeatInReply) head += '/repeat@same-reply'
+  else if (hit.repeatSwipes) head += `/repeat@${hit.repeatSwipes}-swipes`
   return `${head ? `${head} ${entry}` : entry}${source}`
 }
 
@@ -258,7 +259,8 @@ function tallyCut(tally, cut, patternCounts) {
   for (const guard of cut.why?.guards ?? []) {
     tally.guardCounts.set(guard, (tally.guardCounts.get(guard) ?? 0) + 1)
   }
-  if (cut.hits.some((hit) => hit.repeatFrom !== undefined || hit.repeatInReply)) tally.repeatGated++
+  if (cut.hits.some((hit) => hit.repeatFrom !== undefined || hit.repeatInReply || hit.repeatSwipes))
+    tally.repeatGated++
   /** @type {Set<string>} */
   const packs = new Set()
   for (const hit of cut.hits) if (hit.pack) packs.add(hit.pack)

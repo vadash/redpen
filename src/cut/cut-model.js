@@ -613,4 +613,14 @@ async function modelCuts(text, score, settings, priors, audit) {
   const planned = planDecisions(states, context, settings, audit)
   return budgetCuts(planned, context, settings, audit, repeated)
 }
+
+/**
+ * The export must split around dialogue and opaque ranges exactly as live scoring does.
+ * @param {string} text
+ * @param {Settings} settings
+ */
+export function narrationBodies(text, settings) {
+  return modelBodies(modelContext(text, settings)).map(({ body }) => body)
+}
+
 export { modelCuts }

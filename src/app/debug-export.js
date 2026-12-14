@@ -68,6 +68,7 @@ function dedupHits(hits) {
       hit.pack ?? '',
       hit.repeatFrom ?? '',
       hit.repeatInReply ?? false,
+      hit.repeatSwipes ?? 0,
     ].join('\u0000')
     if (seen.has(key)) continue
     seen.add(key)

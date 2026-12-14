@@ -430,4 +430,4 @@ export function clearTicCache() {
   cache.clear()
 }
 
-export { cachedAnalysis }
+export { cachedAnalysis, gramsOf }
