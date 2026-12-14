@@ -1,0 +1,675 @@
+**I would keep the 11M model frozen. Redpen's biggest remaining opportunity is detecting repetitive writing *behavior* across sentences and replies.**
+
+GLM can stop using the word *ledger* and still sound exactly like a lawyer. It can stop whitening knuckles and start flexing fingers instead. The vocabulary changes. The underlying writing habit survives.
+
+I reviewed the model pipeline, Scorch, all seven pack categories, POS/UD architecture, repeat gates, tic detection, and relevant tests.
+
+You already have most of the infrastructure needed to do something much more aggressive.
+
+## 1. Where Redpen is currently weak
+
+| Capability | Current implementation | Opportunity |
+|---|---|---|
+| Generic purple prose | 11M token classifier | Better use of existing probabilities |
+| Known GLM slop | Seven extensive packs | Good coverage already |
+| Structural slop | Goldfish mouth and courtroom indictment | Many more recognizable structures |
+| Repetition | Same entry across five replies | Group equivalent behaviors |
+| Repeated phrases | Suggestions across ten replies | Automatic, temporary suppression |
+| Dialogue | Deterministic Scorch | Cross-sentence rhetoric detection |
+| Scene awareness | Limited to textual history | Distinguish actual events from filler |
+| Quality evaluation | Debug export of deleted text | Measure missed slop too |
+
+The most interesting finding is that several current limitations are **deliberate design decisions**, with tests enforcing them.
+
+- `test/cut/cut-scorch-repeat.test.js:41` — *breath hitched* does not activate the repeat gate for *breath caught*.
+- `test/cut/cut-scorch-repeat.test.js:85` — repeating an expression inside the same reply cannot open its repeat gate.
+- `test/cut/cut-scorch-boundaries.test.js:203` — your exact meme example, `"That's three times now. THREE. I counted."`, explicitly preserves `"THREE."` under the tested custom-word configuration.
+- `src/scorch/pos-tropes-locative.js:236` — the courtroom indictment detector requires three locatives. Your meme's classic two-locative version has less coverage.
+
+These are the first policies I would revisit.
+
+---
+
+## 2. My ranked proposals
+
+These rankings are engineering estimates [INFERENCE], based on the current architecture.
+
+| Priority | Idea | Expected impact | Runtime cost | False-positive risk |
+|---|---|---|---|---|
+| 1 | Semantic repetition families | Very high | Tiny | Low |
+| 2 | GLM rhetoric detector | Very high | Low | Medium |
+| 3 | Cross-sentence slop removal | Very high | Tiny | Low |
+| 4 | Adaptive model thresholds | High | Tiny | Medium |
+| 5 | Automatic chat-local suppression | High | Low | Medium |
+| 6 | Narration filler detection | High | Low | Medium |
+| 7 | Middle-clause model cuts | High | Low | Low |
+| 8 | Swipe comparison | High | Low | Low |
+| 9 | Writing rhythm detection | Medium | Tiny | Medium |
+| 10 | Frozen-model embeddings | Experimental | Moderate | Medium |
+
+## 3. Semantic repetition families
+
+**This is what I would implement first.**
+
+Currently, repeat identity generally comes from the matching regex entry or lemma.
+
+`src/cut/cut-scorch-gates.js:64`
+
+Instead, give related entries a shared family identity.
+
+| Family | Equivalent expressions |
+|---|---|
+| `breath-disruption` | breath hitched, breath caught, breathing stuttered, breath snagged |
+| `jaw-tension` | jaw tightened, jaw clenched, muscle jumped in his jaw, teeth ground |
+| `eye-contact` | met his gaze, held her eyes, locked eyes, gaze flicked up |
+| `hand-tension` | fingers curled, grip tightened, knuckles whitened, fingers flexed |
+| `failed-speech` | opened her mouth, words died, started to speak, thought better of it |
+| `voice-change` | voice dropped, voice lowered, voice went quiet, voice came out rough |
+| `involuntary-reaction` | despite himself, before she could stop herself, against her will |
+| `bookkeeping` | noted, filed away, mental tally, keeping score, mark that down |
+| `temporal-padding` | for a moment, for a beat, for a long second, briefly |
+
+Consider consecutive replies.
+
+> His breath hitched.  
+> Her breathing stuttered.  
+> A sharp inhale caught in his throat.  
+> He forgot how to breathe.
+
+Four different expressions. One exhausted writing habit.
+
+The existing repeat gate cannot generally consolidate all four.
+
+### Suggested policy
+
+- First appearance of an ordinary family survives.
+- Second appearance within five replies permits a cut.
+- Third appearance makes the family temporarily aggressive.
+- Multiple appearances within one reply count.
+- Explicit first-hit slop keeps its current behavior.
+- Family pressure expires naturally as replies leave the window.
+
+Use the existing pre-cut originals for history. No new persistent state is necessary.
+
+Keep families narrow. Grouping every facial expression together would be too destructive.
+
+---
+
+## 4. Build an actual GLM rhetoric detector
+
+Your structural trope system is underused.
+
+`src/scorch/pos-tropes.js:198`
+
+You already have Wink NLP, POS annotation, dependency parsing, sentence segmentation, and quote boundaries. Use these to recognize the characteristic arguments that GLM generates.
+
+I would expand structural detection into the following categories.
+
+### A. The invented rule
+
+> "That's a rule now. I just made it."
+
+> "New rule. You don't get to do that."
+
+> "I'm adding that to the list of things you're not allowed to do."
+
+> "Consider this an amendment."
+
+Detect combinations of rule declaration, authority assertion, and prohibition.
+
+### B. The courtroom reconstruction
+
+> "You walked into my house. At midnight. Wearing my shirt. And you expect me to be normal about that?"
+
+> "You. In my kitchen. At three in the morning."
+
+> "You said that. To my face. With witnesses."
+
+Your existing indictment detector handles a narrower comma-connected structure.
+
+Extend it to sentence fragments, emphasis punctuation, and two-locative constructions with additional rhetorical evidence.
+
+### C. The numerical prosecution
+
+> "Four times. Four. In under ten minutes."
+
+> "That's twice today. Twice."
+
+> "Three separate occasions, actually."
+
+> "I'm starting to see a pattern."
+
+Recognize a count followed by an echo, qualification, or verdict.
+
+### D. The fake correction
+
+> "Not angry. Worse. Disappointed."
+
+> "Not a request. A statement."
+
+> "It wasn't fear. It was recognition."
+
+> "Not quite a smile. Something softer."
+
+Some contrastive forms already exist in Quips. Add a structural detector that works across sentence boundaries.
+
+### E. The unsolicited character analysis
+
+> "You do that, you know."
+
+> "That thing where you pretend you don't care."
+
+> "You always do this."
+
+> "That's the thing about you."
+
+> "You have absolutely no idea what you do to me."
+
+These are frequently genuine dialogue. I would repeat-gate the family and make it first-hit only when several formulas occur together.
+
+### F. The mandatory last-word quip
+
+> "And for the record?"
+
+> "You're impossible."
+
+> "I hate you."
+
+> "That's cheating."
+
+> "Rude."
+
+> "Unfair."
+
+Detect repeated placement at the end of replies. A character saying *rude* once is fine. Ending six replies with the same comedic beat is a model habit.
+
+### G. The emotional translation
+
+> "It was the closest thing to an apology he could manage."
+
+> "In his own way, he was asking her to stay."
+
+> "It wasn't a confession, but it might as well have been."
+
+> "For someone like him, that was practically a declaration of love."
+
+The narrator has already shown us the action. Then it explains what we were supposed to feel.
+
+This deserves its own pack.
+
+---
+
+## 5. Delete the entire rhetorical sequence
+
+This would address your meme directly.
+
+Scorch currently makes many decisions at sentence granularity. Some regexes span multiple sentences, but there is no general mechanism for associating surrounding fragments with a detected rhetorical sequence.
+
+Consider this reply.
+
+> He slides the coffee across the counter.  
+>  
+> "That's three times now. THREE. I counted. For the record."  
+>  
+> He takes the empty chair.
+
+Desired result.
+
+> He slides the coffee across the counter.  
+>  
+> He takes the empty chair.
+
+Once the counting frame is detected, inspect adjacent sentences within the same quote.
+
+Look for dependent fragments containing:
+
+- Repeated numbers
+- Repeated nouns
+- Emphatic capitalization
+- Short confirmation fragments
+- Clerical acknowledgments
+- Qualifiers such as *actually*, *technically*, *exactly*
+- Verdicts such as *unacceptable*, *illegal*, *noted*
+
+Require a relationship with the original match.
+
+```mermaid
+flowchart LR
+    A[Strong Scorch match] --> B[Inspect adjacent fragments]
+    B --> C{Related to match?}
+    C -->|Yes| D[Extend removal]
+    C -->|No| E[Stop]
+    D --> B
+    D --> F[Existing cut guards]
+```
+
+Stop at a new independent action, new speaker, protected boundary, or unrelated statement.
+
+This is considerably safer than a general rule deleting nearby short sentences.
+
+The model lane already has a limited form of this behavior in `src/cut/cut-model.js:528`.
+
+---
+
+## 6. Extract more intelligence from the frozen 11M model
+
+The 11M model is a **token classifier**. This is useful because you already have a probability distribution across each sentence.
+
+I see three opportunities.
+
+### A. Adaptive confidence
+
+The current default threshold is `0.95`. Short whole-sentence cuts require even stronger evidence.
+
+The stored reference predictions in `test/reference.json:1` are revealing.
+
+| Sentence | Peak reference word probability |
+|---|---:|
+| Her breath hitches. | 0.99924 |
+| A smirk plays on his lips. | 0.99899 |
+| He sets the cup down, jaw tight. | 0.82869 |
+| He sets the cup down and opens the window. | 0.00079 |
+
+In the third example, the classifier has clearly localized the suspicious phrase. Its confidence falls below the normal candidate threshold.
+
+At `src/cut/cut-model-validate.js:375`, that prevents partial candidate generation.
+
+I would experiment with corroborated thresholds.
+
+| Evidence | Proposed threshold |
+|---|---:|
+| Ordinary narration | 0.95 |
+| Repeated structural pattern | 0.90 |
+| Known body-tic family | 0.85 |
+| Repeated family and removable modifier | 0.78 |
+| Extremely confident clean remainder and repeated modifier | 0.75 |
+
+These are experimental starting values. Keep whole-sentence deletion stricter than partial deletion.
+
+Most importantly, never extend neural scoring into dialogue.
+
+### B. Counterfactual scoring
+
+You already rescore candidate remainders. Expand that mechanism.
+
+For a suspicious sentence:
+
+> She opens the refrigerator, her movements oddly deliberate, and takes out the milk.
+
+Evaluate the original and a candidate omission.
+
+> She opens the refrigerator and takes out the milk.
+
+If removing a self-contained modifier sharply reduces the slop score, and UD confirms that both actions survive, that is useful additional evidence.
+
+Batch these candidates with the existing remainder scoring system.
+
+### C. Middle-clause removal
+
+The current model lane concentrates on heads, tails, whole sentences, and combined head-and-tail cuts.
+
+Add internal modifier candidates.
+
+> He reaches over, **a ghost of a smile playing on his lips**, and turns off the radio.
+
+> She grabs the keys, **her fingers trembling ever so slightly**, before leaving.
+
+> He sets the plate down — **carefully, deliberately, almost reverently** — beside her.
+
+Scorch already understands some paired asides. The neural lane could use similar boundaries with its own score and dependency validation.
+
+This allows more aggressive detection while retaining useful scene progression.
+
+---
+
+## 7. Automatically suppress chat-specific habits
+
+You have already built most of this.
+
+`src/app/tic-skeleton.js` extracts lemma-based phrase skeletons.
+
+`src/app/tic.js:19` uses a ten-reply window with frequency gates.
+
+Currently the user must adopt suggestions into custom words.
+
+I would add a temporary automatic tier.
+
+### Example
+
+A particular character starts generating these phrases.
+
+> His thumb traces idle circles.
+
+> Her thumb traced slow circles.
+
+> His thumb tracing absent circles.
+
+> He runs his thumb in small circles.
+
+After sufficient evidence, Scorch can temporarily suppress that expression in this chat.
+
+No permanent global blacklist. No manual intervention. No stored learned model.
+
+### Require multiple signals
+
+- Appears in several distinct replies.
+- Has similar grammatical structure.
+- Rarely appears in user messages.
+- Has low variation in narrative function.
+- Contains no important recurring names or scene objects.
+- Has additional model evidence when it occurs in narration.
+
+Use a rolling window so the suppression disappears when the habit disappears.
+
+The existing manual adoption system remains available for permanent bans.
+
+---
+
+## 8. Crazy idea — exploit rejected swipes
+
+**This is my favorite experimental idea.**
+
+SillyTavern provides alternate generations from approximately the same context. That gives Redpen a valuable source of evidence.
+
+Imagine five alternate replies to the same user input.
+
+| Swipe | Generated text |
+|---|---|
+| 1 | His jaw tightens. He reaches for the door. |
+| 2 | His jaw clenches. He gets up from the chair. |
+| 3 | A muscle jumps in his jaw. "Fine." |
+| 4 | His jaw works for a moment. He looks away. |
+| 5 | His jaw sets. He picks up the phone. |
+
+The scene actions vary. The jaw reaction appears every time.
+
+[INFERENCE] This is strong evidence of a generation habit, especially when it also occurs in previous unrelated contexts.
+
+Use alternate swipes as supporting evidence for:
+
+- Repeated character gestures
+- Identical opening structures
+- Stock emotional reactions
+- Mandatory closing quips
+- Repeated metaphor families
+- Compulsive reconstruction of the user's previous message
+
+Keep inactive swipes read-only. Suggestions and decisions apply to the active swipe.
+
+Your existing per-swipe history system makes this particularly interesting.
+
+`src/app/history.js:138`
+
+---
+
+## 9. Crazy idea — detect the model's writing rhythm
+
+A lot of AI slop survives every word blacklist because the problem is punctuation and sentence construction.
+
+> He stops.  
+>  
+> Just stops.  
+>  
+> For a moment, there's nothing.  
+>  
+> Then —  
+>  
+> He laughs.  
+>  
+> Actually laughs.
+
+Or:
+
+> Slowly.  
+>  
+> Carefully.  
+>  
+> Deliberately.
+
+Or:
+
+> He doesn't move.  
+>  
+> Doesn't breathe.  
+>  
+> Doesn't even blink.
+
+Build a small detector over sentence properties.
+
+- Word count
+- POS sequence
+- Initial pronoun
+- Initial negation
+- Finite verb presence
+- Punctuation
+- Repeated lemma
+- Paragraph position
+- Syntactic parallelism
+
+This also catches constructions such as:
+
+| Writing habit | Example |
+|---|---|
+| Escalating fragments | *Bad. Very bad. Catastrophically bad.* |
+| Emotional echo | *He smiles. Actually smiles.* |
+| Negative triplet | *He doesn't move. Doesn't speak. Doesn't breathe.* |
+| Adverb triplet | *Slowly. Carefully. Deliberately.* |
+| Artificial suspense | *And then — silence.* |
+| Cinematic freeze | *For a second, the world stops.* |
+| Fake specificity | *Exactly three seconds. Maybe four.* |
+| Narrator punchline | *Which, frankly, is a problem.* |
+
+Repeated rhythm should increase confidence. Avoid indiscriminately deleting all short sentences.
+
+---
+
+## 10. Crazy idea — detect narration that accomplishes nothing
+
+My working definition of generic RP slop is **text that consumes space without changing the scene, revealing meaningful information, or expressing distinctive character voice**.
+
+Consider this:
+
+> He steps into the kitchen, running a hand through his hair. His gaze sweeps the room, taking in every detail. Something unreadable flickers across his face. He lets out a slow breath before reaching for the kettle.
+
+I would want this:
+
+> He steps into the kitchen, running a hand through his hair. He lets out a slow breath before reaching for the kettle.
+
+And with established body-tic repetition:
+
+> He steps into the kitchen. He reaches for the kettle.
+
+The latter wording requires attention to Redpen's deletion-only contract. If it cannot be obtained through valid omissions and cleanup, preserve the larger intact clause.
+
+Build a lightweight estimate of narrative value using existing POS and UD features.
+
+| Lower narrative value | Higher narrative value |
+|---|---|
+| Facial microexpressions | Interaction with a concrete object |
+| Unspecified emotions | Introduction of new information |
+| Generic gaze movements | Movement to a new location |
+| Breathing descriptions | Transfer of an object |
+| Vague adjectives | A specific decision |
+| Repeated internal hesitation | A consequential physical action |
+| Narrator explanations | An actual discovery |
+
+Use this estimate to prioritize which candidates consume the model's existing removal budget.
+
+Currently `src/cut/cut-model.js:580` prioritizes partial cuts, confidence, and source order.
+
+A repeated, high-confidence filler beat should receive priority over a potentially meaningful action with the same score.
+
+---
+
+## 11. Crazy idea — compare assistant vocabulary against the user
+
+A character-specific roleplay may genuinely concern courts, accounting, hospitals, or military protocols.
+
+Currently the Clerical pack can remove the literal sentence:
+
+> He kept the ledger at the counter today.
+
+That behavior is explicitly tested in `test/cut/cut-scorch-repeat.test.js:100`.
+
+You could distinguish two situations.
+
+**User-driven vocabulary**
+
+> User: I put the ledger on the accountant's desk.  
+> Assistant: He opens the ledger and checks the last entry.
+
+**Model-driven vocabulary**
+
+> User: I kissed him.  
+> Assistant: He mentally adds that to the ledger of things she'll pay for later.
+
+Use recent user messages as read-only contextual evidence.
+
+Boost the protection of ambiguous nouns the user introduced. Continue aggressively removing explicit rhetorical constructions such as *mental ledger* and *for the record*.
+
+This could let you expand the packs substantially without making literal uses equally dangerous.
+
+---
+
+## 12. Crazy idea — use the frozen model as a similarity engine
+
+The bundled model is a four-layer BERT with 256 hidden dimensions.
+
+`3rdparty/redpen-slop-11m-q8/config.json`
+
+If its hidden representations are accessible through an additional ONNX output, you could experiment with a small library of slop examples.
+
+For example:
+
+> A ghost of a smile tugged at his lips.
+
+> Something almost resembling amusement touched his mouth.
+
+> The corner of his mouth betrayed the faintest hint of humor.
+
+Store reference vectors for known slop families. Compare suspicious narration against those vectors using cosine similarity.
+
+No retraining. No second LLM. No external API.
+
+However, I would treat this as a research experiment. The classifier was trained for token classification, so its hidden representations may be poor sentence embeddings. The current exported model may also require re-exporting to expose them.
+
+I would try all the cheaper deterministic approaches first.
+
+---
+
+## 13. The most important engineering improvement — measure what survives
+
+Your debug export has a fundamental limitation for this particular goal.
+
+`src/app/debug-export.js:23`
+
+It asks the reviewer to judge existing cuts. Replies without cuts contribute nothing to the report.
+
+This helps improve precision. It systematically hides missed slop.
+
+I would add a separate **Missed Slop** export containing:
+
+- Untouched assistant replies
+- Final cleaned replies
+- Rejected model candidates near the threshold
+- Repeat-gated matches that survived
+- Candidates rejected by grammar guards
+- Candidates rejected by the removal budget
+- Frequent surviving phrase skeletons
+
+Then evaluate changes against a fixed collection of real RP replies, including clean counterexamples.
+
+### Metrics worth tracking
+
+| Metric | Purpose |
+|---|---|
+| Slop recall | How much unwanted prose disappears |
+| Cut precision | How often removal was justified |
+| Action preservation | Whether meaningful events survive |
+| Dialogue damage | Whether valid character speech disappears |
+| Broken remainder rate | Whether deletions leave unusable text |
+| Repeated family survival | Whether habits persist across replies |
+| Tag corruption | Must remain zero |
+| Empty replies | Must remain zero |
+
+The existing pack fixtures mostly exercise lexical matching. See `test/lists/harness.js:1`. Keep those, but complement them with realistic full-reply evaluations.
+
+One hundred carefully annotated real GLM replies would be a useful starting point.
+
+---
+
+## 14. How I would structure the upgraded pipeline
+
+```mermaid
+flowchart TD
+    A[Original reply] --> B[Existing markup lanes]
+    B --> C[POS and phrase analysis]
+    H[Recent original replies] --> D[Repetition families]
+    S[Alternate swipes] --> D
+    U[Recent user vocabulary] --> D
+    C --> D
+
+    B --> E[Frozen 11M narration scorer]
+    D --> F[Adaptive candidate selection]
+    E --> F
+    F --> G[UD validation and model budget]
+    G --> I[Apply narration cuts]
+
+    I --> J[Existing Scorch packs]
+    D --> K[Structural and repetition rules]
+    J --> L[Cross-sentence decisions]
+    K --> L
+
+    L --> M[Existing Scorch guards]
+    M --> N[Cleanup and anti-empty guard]
+    N --> O[Result and cut provenance]
+```
+
+I would preserve the existing architecture's core guarantees.
+
+- Model never cuts dialogue.
+- Tag and opaque boundaries remain authoritative.
+- All edits are deterministic omissions.
+- Never empty a reply.
+- Every deletion remains explainable and reversible.
+- No additional external dependencies unless measurements justify them.
+
+## My recommendation
+
+I would split the work into three releases.
+
+:::cards
+:::card First — Aggressive GLM removal
+- Semantic repetition families
+- Same-reply repetition gates
+- Cross-sentence fragment removal
+- Expanded courtroom indictment
+- Invented rules and numerical prosecution
+- Missed-slop evaluation export
+
+All achievable with the existing deterministic infrastructure.
+:::
+:::card Second — Better neural decisions
+- Evidence-based adaptive thresholds
+- Internal modifier cuts
+- Counterfactual remainder scoring
+- Narrative-value-aware budget allocation
+- Automatic temporary tic suppression
+
+Keep the current 11M weights.
+:::
+:::card Third — Experimental detection
+- Alternate swipe comparison
+- Writing rhythm fingerprints
+- User vocabulary protection
+- Frozen hidden-state similarity
+
+Promote these only when evaluation demonstrates a benefit.
+:::
+:::
+
+**My strongest bet is semantic repetition families combined with cross-sentence rhetoric detection.** Those two changes directly attack the tendency of RP models to express the same idea through endlessly changing vocabulary.
+
+GLM can invent a thousand ways to inform you that it has recorded your third offense. It has considerably fewer ways to construct that joke.
+
+This was a static architecture and source review. I made no code changes or runtime measurements. The proposed impact rankings and thresholds are hypotheses for evaluation.
