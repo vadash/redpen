@@ -36,6 +36,67 @@ test('three prior replies leave one use without changing either quote', async ()
   )
 })
 
+test('four prior replies cut the first remaining use unless the user uses the word', async () => {
+  const line = '"I literally ran."'
+  assert.equal((await dialogue(line, [line, line, line, line])).text, '"I ran."')
+  assert.equal(
+    (await dialogue(line, [line, line, line, line], { ticExclusions: ['I literally ran.'] })).text,
+    line,
+  )
+})
+
+test('modals, copula adverbs, prepositions and numbers remain disposable', async () => {
+  const line =
+    "\"I can literally hear you. I'm literally already doing it. It's literally on my desk. It's literally one rule.\""
+  const result = await dialogue(line, [line, line, line, line])
+  assert.equal(
+    result.text,
+    "\"I can hear you. I'm already doing it. It's on my desk. It's one rule.\"",
+  )
+})
+
+test('contrast is local to the modifier clause', async () => {
+  const line =
+    "\"I can't, okay, I'm literally ASKING. And if you EVER, that's literally a whole arc. I literally ran, but you walked.\""
+  const result = await dialogue(line, [line, line, line, line])
+  assert.equal(
+    result.text,
+    "\"I can't, okay, I'm ASKING. And if you EVER, that's a whole arc. I literally ran, but you walked.\"",
+  )
+})
+
+test('one named speaker and an untagged quote share one allowance and labels do not split it', async () => {
+  const line = '"I literally ran," Mia said. "You are literally a machine."'
+  const prior = '"I literally ran," Mia said.'
+  assert.equal(
+    (await dialogue(line, [prior, prior, prior])).text,
+    '"I literally ran," Mia said. "You are a machine."',
+  )
+  const labelled = 'Diagnosis: "I literally ran." "You are literally a machine."'
+  const labels = [
+    'Diagnosis: "I literally ran."',
+    'Diagnosis: "I literally ran."',
+    'Diagnosis: "I literally ran."',
+  ]
+  assert.equal(
+    (await dialogue(labelled, labels)).text,
+    'Diagnosis: "I literally ran." "You are a machine."',
+  )
+})
+
+for (const [fragment, complete, expected] of [
+  ["I know, that's the.", "That's the big one.", '"I know, That\'s the big one."'],
+  ['You can.', 'You can come.', '"You can come."'],
+  ["That's a whole.", "That's a whole thing.", '"That\'s a whole thing."'],
+  ["That's my.", "That's my point.", '"That\'s my point."'],
+]) {
+  test(`restart after a comma or space survives only the complete phrase: ${fragment}`, async () => {
+    const result = await dialogue(`"${fragment} ${complete}"`)
+    assert.equal(result.text, expected)
+    assert.equal(result.cuts[0].why?.hits[0].pack, 'melodrama')
+  })
+}
+
 for (const [fragment, continuation] of [
   ["That's the.", "That's the big one."],
   ['I was.', 'I was going to tell you.'],

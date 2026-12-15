@@ -251,6 +251,14 @@ function isAdverb(piece) {
   return uposOf(piece) === 'ADV'
 }
 
+/**
+ * @param {AnnotatedPiece} piece
+ * @returns {boolean}
+ */
+function isNumber(piece) {
+  return uposOf(piece) === 'NUM'
+}
+
 export {
   NEGATION_PART,
   uposOf,
@@ -265,4 +273,5 @@ export {
   isDeterminer,
   isAdjective,
   isAdverb,
+  isNumber,
 }
