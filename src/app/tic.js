@@ -26,6 +26,7 @@ const WINDOW = 10
 const MIN_REPLIES = 3
 const MIN_BIGRAM_REPLIES = 4
 const MIN_UNIGRAM_REPLIES = 6
+const MIN_CONTENT_UNIGRAM_REPLIES = 8
 
 const TIC_INTENSIFIER =
   /^(?:literally|actually|basically|seriously|absolutely|totally|genuinely|obviously|canon)$/iu
@@ -36,6 +37,17 @@ const KEY_TYPE = /^[A-Z]:/u
 const COMMON_WORDS = new Set(
   englishTop3000.map((word) => normalizeWordKey(word).replace(TRAILING_PERIOD, '')),
 )
+
+/**
+ * Typed content words need stronger support than modifiers or intensifiers before
+ * becoming suggestions, so scene props do not crowd out true habits.
+ * @param {Occurrence} occurrence
+ * @returns {number}
+ */
+function singleWordFloor(occurrence) {
+  if (TIC_INTENSIFIER.test(occurrence.phrase)) return MIN_UNIGRAM_REPLIES
+  return KEY_TYPE.test(occurrence.key) ? MIN_CONTENT_UNIGRAM_REPLIES : MIN_UNIGRAM_REPLIES
+}
 
 /**
  * A single-word candidate whose normalized lemma appears in the bundled frequency list.
@@ -311,7 +323,7 @@ export async function findTics(messages, options = {}) {
   const found = await collectOccurrences(messages, windowed, opaqueTags)
   const candidates = [...found.values()].filter((occurrence) => {
     let minimum = MIN_REPLIES
-    if (occurrence.length === 1) minimum = MIN_UNIGRAM_REPLIES
+    if (occurrence.length === 1) minimum = singleWordFloor(occurrence)
     else if (occurrence.length === 2 && !occurrence.whole) minimum = MIN_BIGRAM_REPLIES
     return occurrence.replies.size >= minimum
   })

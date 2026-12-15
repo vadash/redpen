@@ -111,10 +111,39 @@ test('second-pass damage highlights a lost sentence boundary only on a saved cut
   assert.ok(report)
   const [summary] = report.split('## Frequent phrases')
   assert.ok(summary.includes('## Second-pass damage review'), summary)
-  assert.ok(
-    summary.includes('- M2 [lost punctuation / broken join risk] and I’m keeping it.'),
-    report,
-  )
+  assert.ok(summary.includes('Join risk:'), summary)
+  assert.ok(summary.includes('- M2 [join risk] and I’m keeping it.'), report)
   assert.ok(!summary.includes('- M3 '), summary)
   assert.ok(summary.includes('1 with new cuts and no saved cuts'), summary)
+})
+test('second-pass damage separates benign new cuts from join damage', async () => {
+  const mes = 'Alpha beta. Obvious slop.'
+  const original = `He sighed. ${mes}`
+  const record = {
+    original,
+    result: mes,
+    cuts: [{ kind: 'sentence', score: 0.99, removed: 'He sighed.', span: [0, 10] }],
+    spans: [[0, 10]],
+  }
+  const report = await buildDebugReport({
+    chat: [greeting, { mes, extra: { redpen: record } }, { mes }],
+    settings: { ...settings, customWords: '/Obvious slop\\./iu', scorchFallback: 1 },
+    score: scorer([]),
+  })
+  assert.ok(report)
+  const [summary] = report.split('## Frequent phrases')
+  assert.ok(summary.includes('Benign new cuts:'), summary)
+  assert.ok(summary.includes('- M2 Obvious slop.'), summary)
+  assert.ok(!summary.includes('[join risk] Obvious slop.'), summary)
+})
+test('single-word dialogue habits display in lowercase', async () => {
+  const chat = [
+    greeting,
+    { mes: '"It is LITERALLY cold."' },
+    ...Array.from({ length: 5 }, () => ({ mes: '"It is literally cold."' })),
+  ]
+  const report = await buildDebugReport({ chat, settings, score: scorer([]) })
+  assert.ok(report)
+  assert.ok(report.includes('### Dialogue habits\n\n- literally | 6/'), report)
+  assert.ok(!report.includes('- LITERALLY |'), report)
 })

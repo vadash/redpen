@@ -184,17 +184,17 @@ function joinRisk(before, after, cut) {
 }
 
 /**
- * @param {string[]} lines
+ * @param {string[]} joinDamage
+ * @param {string[]} benign
  * @param {number} id
  * @param {string} text
  * @param {import('../core/types.js').ApplyResult} result
  */
-function damageLines(lines, id, text, result) {
+function damageLines(joinDamage, benign, id, text, result) {
   for (const deletion of result.cuts) {
-    const risk = joinRisk(text, result.text, deletion)
-      ? ' [lost punctuation / broken join risk]'
-      : ''
-    lines.push(`- M${id}${risk} ${deletion.removed.replace(SPACES, ' ')}`)
+    const removed = deletion.removed.replace(SPACES, ' ')
+    if (joinRisk(text, result.text, deletion)) joinDamage.push(`- M${id} [join risk] ${removed}`)
+    else benign.push(`- M${id} ${removed}`)
   }
 }
 
@@ -240,7 +240,9 @@ export async function buildDebugReport({ chat, score, settings, chatMetadata, ch
   const review = survivorReview(opaqueTags)
   const trackers = trackerReview(settings)
   /** @type {string[]} */
-  const damage = []
+  const joinDamage = []
+  /** @type {string[]} */
+  const benignDamage = []
   let secondPass = 0
   let failed = 0
   let cut = 0
@@ -266,7 +268,7 @@ export async function buildDebugReport({ chat, score, settings, chatMetadata, ch
     cut += Number(result.cuts.length > 0)
     if (history && result.cuts.length > 0) {
       secondPass++
-      damageLines(damage, index + 1, text, result)
+      damageLines(joinDamage, benignDamage, index + 1, text, result)
     }
     if (!result.failed) await review.observe(result.text, index + 1)
     if (changed?.()) return null
@@ -287,7 +289,8 @@ export async function buildDebugReport({ chat, score, settings, chatMetadata, ch
     '',
     '## Second-pass damage review',
     `${secondPass} previously cut replies with additional cuts · ${cut - secondPass} with new cuts and no saved cuts`,
-    ...damage,
+    ...(joinDamage.length > 0 ? ['Join risk:', ...joinDamage] : []),
+    ...(benignDamage.length > 0 ? ['Benign new cuts:', ...benignDamage] : []),
     ...summary,
     ...trackers.summary(),
     ...suggestionLines(tics),

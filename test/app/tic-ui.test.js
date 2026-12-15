@@ -261,7 +261,7 @@ const WORDS = [
 
 function manyWordChat() {
   const messages = [{ mes: 'Hello.' }]
-  for (let reply = 0; reply < 6; reply++) {
+  for (let reply = 0; reply < 8; reply++) {
     const sentences = WORDS.map((word, at) => {
       const code = String.fromCharCode(97 + ((reply * WORDS.length + at) % 26))
       const tail = String.fromCharCode(97 + Math.floor((reply * WORDS.length + at) / 26))

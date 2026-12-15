@@ -160,16 +160,19 @@ test('does not fire below the three-reply floor', async () => {
   assert.deepEqual(await findTics(messages), [])
 })
 
-test('fires for a single word repeated across six or more replies', async () => {
-  const verbs = ['hangs', 'lingers', 'clings', 'hovers', 'drifts', 'settles', 'sits']
-  const nouns = ['harbor', 'market', 'garden', 'station', 'rooftop', 'alley', 'field']
+test('content single words need eight replies while modifiers keep the six-reply floor', async () => {
+  const verbs = ['hangs', 'lingers', 'clings', 'hovers', 'drifts', 'settles', 'sits', 'rests']
+  const nouns = ['harbor', 'market', 'garden', 'station', 'rooftop', 'alley', 'field', 'terrace']
   const messages = [{ mes: 'Hello.' }]
   for (const [at, verb] of verbs.entries())
     messages.push({ mes: `The ozone ${verb} over the ${nouns[at]} today.` })
+  assert.ok(
+    !(await findTics(messages.slice(0, 8))).some((candidate) => candidate.key === 'N:ozone'),
+  )
   const rows = await findTics(messages)
   const hit = rows.find((candidate) => candidate.key === 'N:ozone')
   assert.ok(hit, `expected an ozone row, got ${JSON.stringify(rows)}`)
-  assert.equal(hit.count, 7)
+  assert.equal(hit.count, 8)
 })
 
 test('surfaces the last duplicate gram within the latest sentence', async () => {

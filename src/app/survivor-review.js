@@ -51,7 +51,7 @@ function record(counts, key, phrase, message, dialogue, position, previous, remo
   if (!row) {
     row = {
       key,
-      phrase,
+      phrase: phrase.includes(' ') ? phrase : phrase.toLowerCase(),
       messages: [],
       position,
       consistent: true,
