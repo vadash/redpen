@@ -51,10 +51,7 @@ for (const [text, user] of [
   ['You opened the door. You carried the bags. Thanks.', actions],
   ['You actually opened the door. Where is the key?', actions],
   [`You opened the bags. You actually carried the door. ${closer}`, actions],
-  [`You opened the door. You actually carried the stolen bags. ${closer}`, actions],
-  [`You opened the door. You actually carried the bags to Paris. ${closer}`, actions],
   [`You opened the door. You actually carried the bags and dropped the keys. ${closer}`, actions],
-  [`You opened the door. You actually carried three bags. ${closer}`, actions],
   [`You opened the door. You actually carried the bags? ${closer}`, actions],
   [`You opened the door. You actually carried the bags without permission. ${closer}`, actions],
   [`${echoed} ${closer}`, 'I did not open the door and carry the bags.'],
@@ -84,6 +81,29 @@ for (const options of [
   test(`respect user context and settings ${JSON.stringify(options)}`, async () => {
     const text = `“${echoed} ${closer}”`
     assert.equal((await cut(text, actions, options)).text, text)
+  })
+}
+
+for (const [text, user] of [
+  [`You actually carried the stolen bags. You opened the door. ${closer}`, actions],
+  [`You opened the door. You actually carried the bags to Paris. ${closer}`, actions],
+  [`You opened the door. You actually carried three bags. ${closer}`, actions],
+  [`Pookie, you actually carried the bags. You opened the door. ${closer}`, actions],
+  [
+    `You're actually opening doors. You're actually carrying the doors. ${closer}`,
+    'I open doors and carry doors.',
+  ],
+  [
+    `You actually bought me something. You actually carried the bags. ${closer}`,
+    'I bought you something and carried the bags.',
+  ],
+  [
+    `You actually put hot coffee on the counter. You actually carried the bags. ${closer}`,
+    'I put coffee on the counter and carried the bags.',
+  ],
+]) {
+  test(`reconstruction tolerates modifiers, contractions and vocatives in ${text}`, async () => {
+    assert.equal((await cut(text, user)).text, closer)
   })
 }
 

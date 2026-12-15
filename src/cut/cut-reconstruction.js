@@ -5,20 +5,21 @@
 /** @typedef {import('../core/types.js').Match} Match */
 /** @typedef {import('../core/types.js').Settings} Settings */
 /** @typedef {import('../core/types.js').Sentence} Sentence */
-/** @typedef {Sentence & { text: string, actions: string[] }} Beat */
+/** @typedef {Sentence & { text: string, actions: string[], pairs: string[] }} Beat */
 
 import { hitMatchesIgnore } from '../core/ignore-store.js'
 import { LANES, parseMarkup } from '../core/markup.js'
 import { contains, overlaps, sentences } from '../core/text.js'
 import { analyzeSentences } from '../scorch/pos.js'
-import { isPronoun } from '../scorch/pos-tags.js'
+import { isPossessive, isPronoun } from '../scorch/pos-tags.js'
 import { matchIgnored, tropeHit } from './cut-scorch-matchers.js'
 
-const EMPHASIS = /\byou (?:actually|really|literally|seriously|genuinely)\b/iu
+const EMPHASIS =
+  /\byou(?:['’](?:re|ve|ll|d))? (?:actually|really|literally|seriously|genuinely)\b/iu
 const INCREDULOUS =
   /^(?:who (?:even )?are you|who (?:even )?does that|how (?:even )?is that possible|are you (?:serious|kidding me)|what is wrong with you)\?!*$/iu
 const UNSAFE =
-  /\b(?:not|never|no|if|unless|but|because|must|should|would|could|will|may|might|need|permission|consent|privacy|recording|instead|without)\b|['’]|[;:\n?]/iu
+  /\b(?:not|never|no|if|unless|but|because|must|should|would|could|will|may|might|need|permission|consent|privacy|recording|instead|without)\b|[;:\n?]/iu
 const ARTICLE = /^(?:a|an|the)$/u
 const PRONOUN = /^(?:my|your|me|you|it)$/u
 const PERSPECTIVE = new Map([
@@ -28,12 +29,13 @@ const PERSPECTIVE = new Map([
   ['me', 'you'],
 ])
 const JOIN = /^(?:and|then)$/iu
-const FIRST_PERSON = /^i /iu
-const SECOND_PERSON = /^you /iu
+const VOCATIVE = String.raw`(?:(?:[\p{L}'’-]+)[,!][ \t]+)?`
+const FIRST_PERSON = new RegExp(String.raw`^${VOCATIVE}i(?:['’][a-z]+)?\b`, 'iu')
+const SECOND_PERSON = new RegExp(String.raw`^${VOCATIVE}you(?:['’][a-z]+)?\b`, 'iu')
 const DECLARATION = /[.!]$/u
 const ACQUISITION = /^V:(?:buy|bring|get) me (N:\S+)$/u
 const LOCATION = / (on|in|at) my /u
-const YOU = /\byou /iu
+const YOU = /\byou\b/iu
 const OPEN = /^["“«]/u
 const CLOSE = /["”»]$/u
 
@@ -65,9 +67,13 @@ function action(words, user) {
     const piece = words[i]
     const word = piece.text.toLowerCase()
     if (ARTICLE.test(word)) continue
-    if (PRONOUN.test(word)) terms.push(user ? (PERSPECTIVE.get(word) ?? word) : word)
-    else if (isPronoun(piece)) return ''
-    else {
+    if (PRONOUN.test(word)) {
+      concrete = true
+      terms.push(user ? (PERSPECTIVE.get(word) ?? word) : word)
+    } else if (isPronoun(piece)) {
+      concrete = true
+      terms.push(piece.lemma || word)
+    } else {
       concrete ||= piece.lemma.startsWith('N:')
       terms.push(piece.lemma || word)
     }
@@ -75,22 +81,82 @@ function action(words, user) {
   return concrete ? terms.join(' ') : ''
 }
 
-/** @param {AnnotatedPiece[]} words @param {string} text @param {boolean} user */
-function actionsOf(words, text, user) {
-  let from = !user && EMPHASIS.test(text.slice(words[0].start, words[1]?.end)) ? 2 : 1
-  const actions = []
-  for (let i = from + 1; i < words.length; i++) {
+/**
+ * @param {AnnotatedPiece} piece
+ * @returns {boolean}
+ */
+function objectNoun(piece) {
+  return Boolean(piece.lemma?.startsWith('N:')) && !isPronoun(piece)
+}
+
+/**
+ * @param {AnnotatedPiece} piece
+ * @param {string} word
+ * @param {boolean} user
+ */
+function pronounObject(piece, word, user) {
+  const mapped = user ? PERSPECTIVE.get(word) : undefined
+  return mapped ? `N:${mapped}` : piece.lemma || word
+}
+
+/**
+ * @param {AnnotatedPiece[]} words
+ * @param {boolean} user
+ */
+function objectOf(words, user) {
+  let pronoun = ''
+  for (let i = 1; i < words.length; i++) {
     const piece = words[i]
-    if (!piece.lemma.startsWith('V:')) continue
-    const joined = JOIN.test(words[i - 1].text)
-    if (!joined && !text.slice(words[i - 1].end, piece.start).includes(',')) continue
-    const part = words.slice(from, joined ? i - 1 : i)
-    if (part[0]?.lemma !== 'V:go' || part.length !== 2 || part[1].text !== 'out')
-      actions.push(action(part, user))
+    const word = piece.text.toLowerCase()
+    if (isPossessive(words, i)) continue
+    if (objectNoun(piece)) return piece.lemma
+    if (!pronoun && (isPronoun(piece) || PRONOUN.test(word)))
+      pronoun = pronounObject(piece, word, user)
+  }
+  return pronoun
+}
+
+/**
+ * Unordered verb and object pair tolerates modifiers, quantities and locations.
+ * @param {AnnotatedPiece[]} words
+ * @param {boolean} user
+ */
+function pairOf(words, user) {
+  const verb = words[0]?.lemma
+  if (!verb?.startsWith('V:')) return ''
+  const object = objectOf(words, user)
+  return object ? `${verb} ${object}` : ''
+}
+
+/** @param {AnnotatedPiece[]} words @param {string} text */
+function actionChunks(words, text) {
+  const first = words.findIndex((piece) => piece.lemma?.startsWith('V:'))
+  if (first < 0) return []
+  const chunks = []
+  let from = first
+  for (let i = first + 1; i < words.length; i++) {
+    const piece = words[i]
+    if (!piece.lemma?.startsWith('V:')) continue
+    const previous = words[i - 1]
+    const joined = JOIN.test(previous?.text ?? '')
+    if (!joined && !text.slice(previous?.end ?? 0, piece.start).includes(',')) continue
+    chunks.push(words.slice(from, joined ? i - 1 : i))
     from = i
   }
-  actions.push(action(words.slice(from), user))
-  return actions.every(Boolean) ? actions : []
+  chunks.push(words.slice(from))
+  return chunks.filter(
+    (part) => part[0]?.lemma !== 'V:go' || part.length !== 2 || part[1].text !== 'out',
+  )
+}
+
+/** @param {AnnotatedPiece[]} words @param {string} text @param {boolean} user */
+function actionsOf(words, text, user) {
+  const chunks = actionChunks(words, text)
+  const actions = chunks.map((part) => action(part, user))
+  const pairs = chunks.map((part) => pairOf(part, user))
+  return actions.every(Boolean) && pairs.every(Boolean)
+    ? { actions, pairs }
+    : { actions: [], pairs: [] }
 }
 
 /** @param {Lane} lane @param {AnnotatedPiece[]} tagged @param {boolean} user */
@@ -102,7 +168,13 @@ function beats(lane, tagged, user) {
     const start = range.start + Number(OPEN.test(lane.masked[range.start]))
     const end = range.end - Number(CLOSE.test(lane.masked[range.end - 1]))
     const text = lane.masked.slice(start, end)
-    const beat = { start, end, text, actions: /** @type {string[]} */ ([]) }
+    const beat = {
+      start,
+      end,
+      text,
+      actions: /** @type {string[]} */ ([]),
+      pairs: /** @type {string[]} */ ([]),
+    }
     found.push(beat)
     if (!(user ? FIRST_PERSON : SECOND_PERSON).test(text) || UNSAFE.test(text)) continue
     if (!user && !DECLARATION.test(text)) continue
@@ -110,7 +182,9 @@ function beats(lane, tagged, user) {
     while (at < tagged.length && tagged[at].start < start) at++
     const first = at
     while (at < tagged.length && tagged[at].start < end) at++
-    beat.actions = actionsOf(tagged.slice(first, at), lane.masked, user)
+    const parsed = actionsOf(tagged.slice(first, at), lane.masked, user)
+    beat.actions = parsed.actions
+    beat.pairs = parsed.pairs
   }
   return found
 }
@@ -129,24 +203,47 @@ function acquisition(actions, user) {
   return user.has(full) || user.has(full.replace(LOCATION, ' $1 '))
 }
 
-/** @param {Lane} lane @param {Beat[]} lines @param {number} at @param {Set<string>} user */
-function recap(lane, lines, at, user) {
+/**
+ * @param {string[]} actions
+ * @param {string[]} pairs
+ * @param {Set<string>} user
+ * @param {Set<string>} userPairs
+ */
+function recapsActions(actions, pairs, user, userPairs) {
+  if (actions.every((key) => user.has(key))) return true
+  return pairs.length === actions.length && pairs.every((key) => userPairs.has(key))
+}
+
+/**
+ * @param {Lane} lane
+ * @param {Beat[]} lines
+ * @param {number} at
+ * @param {Set<string>} user
+ * @param {Set<string>} userPairs
+ */
+function recap(lane, lines, at, user, userPairs) {
   const first = lines[at]
   if (first.actions.length === 0) return
   /** @type {string[]} */
   const actions = []
+  /** @type {string[]} */
+  const pairs = []
   let emphasis = false
   let end
   for (let i = at; i < lines.length && lines[i].actions.length > 0; i++) {
     const line = lines[i]
     if (!continuous(lane, first.start, line.end)) break
     actions.push(...line.actions)
+    pairs.push(...line.pairs)
     emphasis ||= EMPHASIS.test(line.text)
     if (actions.length < 2) continue
     const next = lines[i + 1]
     const closer = next && INCREDULOUS.test(next.text) && continuous(lane, first.start, next.end)
     if (!emphasis && !closer) continue
-    if (actions.every((key) => user.has(key)) || (closer && emphasis && acquisition(actions, user)))
+    if (
+      recapsActions(actions, pairs, user, userPairs) ||
+      (closer && emphasis && acquisition(actions, user))
+    )
       end = i
     else break
   }
@@ -175,19 +272,20 @@ export async function addReconstruction(
   if (!settings.useDefaultWords || !settings.packMelodrama || !latest || !YOU.test(lane.masked))
     return
   const lines = beats(lane, tagged, false)
+  if (lines.every((line) => line.actions.length === 0)) return
   if (!lines.some((line) => EMPHASIS.test(line.text) || INCREDULOUS.test(line.text))) return
   const source = parseMarkup(latest, { opaqueTags: settings.opaqueTags }).lane(LANES.tic)
   const { pieces } = await analyzeSentences(source.masked, undefined, { structural: false })
-  const user = new Set(
-    beats(
-      source,
-      pieces.filter((p) => p.word),
-      true,
-    ).flatMap((line) => line.actions),
+  const userBeats = beats(
+    source,
+    pieces.filter((p) => p.word),
+    true,
   )
+  const user = new Set(userBeats.flatMap((line) => line.actions))
+  const userPairs = new Set(userBeats.flatMap((line) => line.pairs))
   if (user.size === 0) return
   for (let i = 0; i < lines.length; i++) {
-    const last = recap(lane, lines, i, user)
+    const last = recap(lane, lines, i, user, userPairs)
     if (last === undefined) continue
     const { start } = lines[i]
     const { end } = lines[last]
