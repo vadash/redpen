@@ -133,6 +133,13 @@ test('a borderline body modifier needs a clean remainder and an active, unignore
   assert.equal((await redpen(text, warm)).text, text)
 })
 
+test('a partial body match confirms a weak modifier inside a longer span', async () => {
+  const text = 'She steps forward, her jaw tight with effort, and opens the door.'
+  const score = scorer(['her jaw tight with effort'], 0.862)
+  const settings = { useDefaultWords: true }
+  assert.equal((await redpen(text, score, settings)).text, 'She steps forward and opens the door.')
+  assert.equal((await redpen(text, score, { ...settings, packBody: false })).text, text)
+})
 test('prior narration can confirm a weak modifier, dialogue and opaque text cannot', async () => {
   const text = 'She locks the door, smiling ever so faintly.'
   const score = scorer(['smiling ever so faintly'], 0.91)

@@ -3,6 +3,9 @@ import { test } from 'node:test'
 import { assertSpanInvariant, modelRun, run } from '../scorer.js'
 
 for (const event of [
+  'He leaves.',
+  'She arrives.',
+  'He hangs up.',
   'The doorbell sticks halfway and clunks instead of chiming.',
   'Her phone vibrates on the workbench.',
   'The light above the stage goes out.',
@@ -23,6 +26,10 @@ for (const event of [
   })
 }
 
+test('a beat with a body subject stays cuttable inside a scene exit', async () => {
+  const text = 'Her voice comes out strangled. She waits.'
+  assert.equal((await modelRun(text, ['Her voice comes out strangled'], {}, 1)).text, 'She waits.')
+})
 test('adjacent hot sentences keep both sides of a reference and still trim filler', async () => {
   const first = 'The word starts with a P.'
   const next = 'It gets halfway out before the bell rings.'

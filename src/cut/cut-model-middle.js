@@ -6,7 +6,7 @@
 /** @typedef {import('../core/types.js').UdToken} UdToken */
 
 import { HAS_WORD, MIN_WORDS_KEPT, overlaps } from '../core/text.js'
-import { hot, isHotRun, wordPieces } from './cut-model-candidates.js'
+import { STILL_SLOP, isHotRun, wordPieces } from './cut-model-candidates.js'
 import { headRemainderHasVerb, tailDropsClause, tailStrands } from './cut-model-validate.js'
 import { appendPairs } from './cut-scorch-parenthetical.js'
 
@@ -58,6 +58,15 @@ function middleSpan(body, start, end) {
 }
 
 /**
+ * @param {ScoredPiece[]} words
+ * @param {number} first
+ * @param {number} after
+ */
+function commaBleed(words, first, after) {
+  return (words[first - 1]?.prob ?? 0) >= STILL_SLOP || (words[after]?.prob ?? 0) >= STILL_SLOP
+}
+
+/**
  * @param {string} body
  * @param {ScoredPiece[]} scored
  * @returns {Span[]}
@@ -77,7 +86,7 @@ function middleCandidates(body, scored) {
     const first = words.findIndex((word) => word.start >= start)
     const after = words.findIndex((word) => word.start >= end)
     if (first === after || words.length - (after - first) < MIN_WORDS_KEPT) continue
-    if (body[start] === ',' && (hot(words[first - 1]) || hot(words[after]))) continue
+    if (body[start] === ',' && commaBleed(words, first, after)) continue
     if (!isHotRun(words.slice(first, after))) continue
     const span = middleSpan(body, start, end)
     if (span) candidates.push(span)

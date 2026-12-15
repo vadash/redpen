@@ -3,6 +3,28 @@ import { test } from 'node:test'
 import { DEFAULTS, redpen } from '../../src/cut/cut.js'
 import { assertSpanInvariant, modelRun, run, scorer, stubUd } from '../scorer.js'
 
+const BLEED_WORD = /^(?:and|the)$/iu
+
+test('context bleed below the slop floor does not block a comma modifier', async () => {
+  const text = 'He reaches over, a ghost of a smile playing on his lips, and turns off the radio.'
+  const base = scorer(['a ghost of a smile playing on his lips'], 0.999)
+  const score = Object.assign(
+    (value) => {
+      const bleeding = value.includes('ghost of a smile')
+      return base(value).map((piece) =>
+        bleeding && BLEED_WORD.test(piece.text) ? { ...piece, prob: 0.55 } : piece,
+      )
+    },
+    { udParse: base.udParse },
+  )
+  const result = await redpen(text, score, {
+    ...DEFAULTS,
+    useDefaultWords: false,
+    customWords: '',
+    maxCutFraction: 1,
+  })
+  assert.equal(result.text, 'He reaches over and turns off the radio.')
+})
 test('a hot comma modifier leaves both surrounding actions in place', async () => {
   const text = 'He reaches over, a ghost of a smile playing on his lips, and turns off the radio.'
   const result = await modelRun(text, ['a ghost of a smile playing on his lips'])

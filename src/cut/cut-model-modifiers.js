@@ -8,7 +8,12 @@
 
 import { LANES, parseMarkup } from '../core/markup.js'
 import { subtractRanges } from '../core/text.js'
-import { BODY_PATTERNS } from '../lists/list-body.js'
+import {
+  BODY_FIRST_PATTERNS,
+  BODY_FIRST_PLAIN_WORDS,
+  BODY_PATTERNS,
+  BODY_PLAIN_WORDS,
+} from '../lists/list-body.js'
 import { matchersFor, matchIgnored, matcherHit } from './cut-scorch-matchers.js'
 import { middleCandidates, middleValid } from './cut-model-middle.js'
 import {
@@ -19,7 +24,12 @@ import {
 } from './cut-model-validate.js'
 import { STILL_SLOP } from './cut-model-candidates.js'
 
-const bodyMatchers = matchersFor(BODY_PATTERNS)
+const bodyMatchers = matchersFor([
+  ...BODY_PATTERNS,
+  ...BODY_PLAIN_WORDS,
+  ...BODY_FIRST_PATTERNS,
+  ...BODY_FIRST_PLAIN_WORDS,
+])
 /** @type {Set<string>} */
 const noPatterns = new Set()
 
@@ -75,14 +85,13 @@ function remainderLimit(body, span, settings, repeated, peak) {
   const ignored = new Set(settings.ignoredKeys)
   if (matchIgnored(span, surface, ignored, noPatterns, { text: body })) return 0
   const echo = repeated(surface)
-  const phrase = phraseOf(surface)
   const known =
     settings.useDefaultWords &&
     settings.packBody !== false &&
     bodyMatchers.some((matcher) => {
       matcher.pattern.lastIndex = 0
       const hit = matcher.pattern.exec(surface)
-      if (!hit || phraseOf(hit[0]) !== phrase) return false
+      if (!hit) return false
       const match = matcherHit(span.start, span.end, matcher.source, matcher.entry, surface)
       return !matchIgnored(match, surface, ignored, noPatterns, { text: body })
     })

@@ -53,6 +53,7 @@ import { overlapsGuarded } from './cut-text.js'
  *   headTokens: (UdToken[] | undefined)[],
  *   presentTense: boolean,
  *   rejectedPartial: boolean,
+ *   rejectedModifier: boolean,
  *   whole: SentenceDecision | null,
  *   decision?: SentenceDecision | null,
  *   headDecision?: SentenceDecision,
@@ -223,6 +224,7 @@ async function sentenceStates(context, settings, score, repeated) {
       headTokens: [],
       presentTense: false,
       rejectedPartial: false,
+      rejectedModifier: false,
       whole: null,
     }
   })
@@ -263,7 +265,7 @@ async function parseCandidates(states, score, settings) {
     if (modifier) {
       if (!modifierValid(modifier, state.bodyTokens, tokens)) {
         state.modifiers = state.modifiers.filter((candidate) => candidate !== modifier)
-        state.rejectedPartial = true
+        state.rejectedModifier = true
       }
     } else if (headAt !== undefined) state.headTokens[headAt] = tokens
     else state.bodyTokens = tokens
