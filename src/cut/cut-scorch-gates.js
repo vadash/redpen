@@ -278,17 +278,26 @@ async function repeatGateKeys(priors, settings, matchers, lookup, needed) {
  * Reject matches across speakers because regexes see masked handles as whitespace.
  * @param {import('../core/types.js').Lane} lane
  * @param {import('../core/types.js').Piece[]} found
- * @param {{ matchers: Matcher[], lookup: TierLookup, unionLemmas: ReadonlySet<string>, packs?: import('../core/types.js').StructuralPacks, ignored?: ReadonlySet<string>, prior?: boolean, dialogue?: boolean }} options
+ * @param {{ matchers: Matcher[], lookup: TierLookup, unionLemmas: ReadonlySet<string>, packs?: import('../core/types.js').StructuralPacks, ignored?: ReadonlySet<string>, prior?: boolean, dialogue?: boolean, narration?: boolean }} options
  */
 async function scanScorchCandidates(
   lane,
   found,
-  { matchers, lookup, unionLemmas, packs, ignored = new Set(), prior = false, dialogue = false },
+  {
+    matchers,
+    lookup,
+    unionLemmas,
+    packs,
+    ignored = new Set(),
+    prior = false,
+    dialogue = false,
+    narration = false,
+  },
 ) {
   const { masked, labels } = lane
   const matches = initialMatches(masked, labels, matchers, lookup, ignored)
   const needStructural = Boolean(packs?.legal || packs?.body)
-  const listedOnly = unionLemmas.size === 0 && !needStructural
+  const listedOnly = unionLemmas.size === 0 && !needStructural && !narration
   if (listedOnly && !dialogue && matches.length === 0) return null
   const allSentences = sentences(masked)
   const ranges = allSentences.filter((range) => {

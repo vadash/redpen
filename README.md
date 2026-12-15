@@ -38,6 +38,8 @@ Scorch also checks up to five distinct alternate swipes on the same reply. A hab
 
 Melodrama keeps the first beat of narration such as "He laughs. Actually laughs." and "Slowly. Carefully. Deliberately." It checks earlier replies for shorter patterns. Recent user messages also help Scorch recognize literal words like *ledger* or *contract*. If you introduce a ledger, the clerk can open it. Explicit phrases like *mental ledger* and your custom words still apply
 
+Melodrama also trims repeated endings such as "and she knows it" and repeated commentary such as "That's the scary part." Two adjacent stock reactions can qualify together. Scorch compares emphatic recaps with your latest message in narration and dialogue. It can remove repeated actions while keeping the question that follows. A different object, quantity or destination can change the meaning and keeps the recap intact
+
 Legal and Counting also recognize short sequences. With "That's three times now. THREE. I counted. Stay here.", Scorch keeps "Stay here." The same rule leaves an unrelated number alone. Legal also catches invented rules and accusations split into fragments such as "You. In my kitchen. At three in the morning."
 
 Scorch trims repeated objections such as "No no no, wait!" to "No, wait!" and protects instructions about permission and recording. It also watches for invented rules, repeated declarations like "That's canon", vague facial reactions and descriptions of sounds that repeat what the dialogue already says

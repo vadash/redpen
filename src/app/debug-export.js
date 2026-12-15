@@ -19,7 +19,7 @@ import { countText, rankedCounts, tallyOf, whyLinesOf } from './debug-why.js'
 /** @typedef {import('./debug-export-types.js').DebugExportInput} DebugExportInput */
 /** @typedef {import('./debug-export-types.js').PreparedReply} PreparedReply */
 
-const VERSION = '19.0.0'
+const VERSION = '20.0.0'
 const PROMPT = [
   'Judge Redpen cuts. ⟦C#⟧ marks text Redpen deleted; the why-line after each reply gives its reason.',
   'For every cut decide correct (slop, or fragment left by a word cut) or wrong (good prose cut, or broken remainder).',

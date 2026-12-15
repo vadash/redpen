@@ -14,8 +14,10 @@ import { splitList, structuralPacks, tieredBuiltinWords } from '../lists/lists.j
 import { LANES, parseMarkup } from '../core/markup.js'
 import { pieces as textPieces } from '../core/text.js'
 import { addAutomaticTics } from './cut-auto-tics.js'
+import { addCommentary } from './cut-commentary.js'
 import { protectDialogue } from './cut-dialogue.js'
 import { addFormulas } from './cut-formulas.js'
+import { addReconstruction } from './cut-reconstruction.js'
 import { addRhetoric } from './cut-rhetoric.js'
 import { addRhythmMatches } from './cut-rhythm.js'
 import { addSpeechTics } from './cut-speech-tics.js'
@@ -166,8 +168,11 @@ async function resolveGate({
 async function addBuiltins(resolved, lane, settings, priorTexts, ignored, patterns, tagged, text) {
   if (settings.packBody)
     await addAutomaticTics(resolved, text, priorTexts, settings, lane, ignored, patterns)
-  if (settings.packMelodrama)
+  if (settings.packMelodrama) {
     await addRhythmMatches(resolved, lane, settings, priorTexts, ignored, patterns)
+    addCommentary(resolved, lane, settings, priorTexts, ignored, patterns, tagged)
+    await addReconstruction(resolved, lane, settings, priorTexts, ignored, patterns, tagged)
+  }
   if (lane.quotes.length > 0) {
     addRhetoric(resolved, lane, settings, priorTexts, ignored, patterns)
     addSpeechTics(resolved, lane, settings, priorTexts, ignored, patterns, tagged, text)
@@ -219,10 +224,11 @@ async function scorchContext(text, settings, priors, udParse, audit) {
     unionLemmas,
     packs,
     ignored,
+    narration: settings.useDefaultWords && settings.packMelodrama,
     dialogue:
       settings.useDefaultWords &&
       lane.quotes.length > 0 &&
-      (settings.packCounting || settings.packQuips || settings.packMelodrama),
+      (settings.packCounting || settings.packQuips),
   })
   if (!scanned) return null
   const { matches, tagged, allSentences, ranges } = scanned
