@@ -97,6 +97,7 @@ for (const [text, user] of [
     `You actually bought me something. You actually carried the bags. ${closer}`,
     'I bought you something and carried the bags.',
   ],
+  [`Oh my god, you actually carried the bags. You opened the door. ${closer}`, actions],
   [
     `You actually put hot coffee on the counter. You actually carried the bags. ${closer}`,
     'I put coffee on the counter and carried the bags.',
@@ -106,6 +107,18 @@ for (const [text, user] of [
     assert.equal((await cut(text, user)).text, closer)
   })
 }
+
+test('a changed destination keeps the recap intact', async () => {
+  const input = `You actually put the cake on the floor. You actually opened the door. ${closer}`
+  const user = 'I put the cake on the counter and opened the door.'
+  assert.equal((await cut(input, user)).text, input)
+})
+
+test('a pronoun-only object cannot stand in for different content', async () => {
+  const input = `You actually told me everything. You actually opened the door. ${closer}`
+  const user = 'I told you that and opened the door.'
+  assert.equal((await cut(input, user)).text, input)
+})
 
 test('Melodrama alone can remove narration', async () => {
   const result = await cut(`${echoed} The taxi drove away.`, actions, {

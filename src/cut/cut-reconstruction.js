@@ -11,7 +11,7 @@ import { hitMatchesIgnore } from '../core/ignore-store.js'
 import { LANES, parseMarkup } from '../core/markup.js'
 import { contains, overlaps, sentences } from '../core/text.js'
 import { analyzeSentences } from '../scorch/pos.js'
-import { isPossessive, isPronoun } from '../scorch/pos-tags.js'
+import { isPronoun } from '../scorch/pos-tags.js'
 import { matchIgnored, tropeHit } from './cut-scorch-matchers.js'
 
 const EMPHASIS =
@@ -29,7 +29,9 @@ const PERSPECTIVE = new Map([
   ['me', 'you'],
 ])
 const JOIN = /^(?:and|then)$/iu
-const VOCATIVE = String.raw`(?:(?:[\p{L}'’-]+)[,!][ \t]+)?`
+const PERSONAL =
+  /^(?:i|me|my|mine|you|your|yours|he|him|his|she|her|hers|it|its|we|us|our|ours|they|them|their|theirs)$/iu
+const VOCATIVE = String.raw`(?:(?:[\p{L}'’-]+(?:[ \t]+[\p{L}'’-]+)*)[,!][ \t]+)?`
 const FIRST_PERSON = new RegExp(String.raw`^${VOCATIVE}i(?:['’][a-z]+)?\b`, 'iu')
 const SECOND_PERSON = new RegExp(String.raw`^${VOCATIVE}you(?:['’][a-z]+)?\b`, 'iu')
 const DECLARATION = /[.!]$/u
@@ -86,46 +88,32 @@ function action(words, user) {
  * @returns {boolean}
  */
 function objectNoun(piece) {
-  return Boolean(piece.lemma?.startsWith('N:')) && !isPronoun(piece)
+  return Boolean(piece.lemma?.startsWith('N:')) && !PERSONAL.test(piece.text)
 }
 
 /**
- * @param {AnnotatedPiece} piece
- * @param {string} word
- * @param {boolean} user
- */
-function pronounObject(piece, word, user) {
-  const mapped = user ? PERSPECTIVE.get(word) : undefined
-  return mapped ? `N:${mapped}` : piece.lemma || word
-}
-
-/**
- * @param {AnnotatedPiece[]} words
- * @param {boolean} user
- */
-function objectOf(words, user) {
-  let pronoun = ''
-  for (let i = 1; i < words.length; i++) {
-    const piece = words[i]
-    const word = piece.text.toLowerCase()
-    if (isPossessive(words, i)) continue
-    if (objectNoun(piece)) return piece.lemma
-    if (!pronoun && (isPronoun(piece) || PRONOUN.test(word)))
-      pronoun = pronounObject(piece, word, user)
-  }
-  return pronoun
-}
-
-/**
- * Unordered verb and object pair tolerates modifiers, quantities and locations.
+ * Ordered verb and content terms tolerate unmentioned modifiers, quantities
+ * and destinations while keeping every stated object and location.
  * @param {AnnotatedPiece[]} words
  * @param {boolean} user
  */
 function pairOf(words, user) {
   const verb = words[0]?.lemma
   if (!verb?.startsWith('V:')) return ''
-  const object = objectOf(words, user)
-  return object ? `${verb} ${object}` : ''
+  const terms = [verb]
+  let concrete = false
+  for (let i = 1; i < words.length; i++) {
+    const piece = words[i]
+    const word = piece.text.toLowerCase()
+    if (ARTICLE.test(word)) continue
+    if (PRONOUN.test(word)) {
+      terms.push(user ? (PERSPECTIVE.get(word) ?? word) : word)
+    } else {
+      terms.push(piece.lemma || word)
+      concrete ||= objectNoun(piece)
+    }
+  }
+  return concrete ? terms.join(' ') : ''
 }
 
 /** @param {AnnotatedPiece[]} words @param {string} text */
@@ -204,6 +192,24 @@ function acquisition(actions, user) {
 }
 
 /**
+ * A reply may add details the user omitted, but must repeat every term the user stated in order.
+ * @param {string} wanted
+ * @param {string} reply
+ */
+function pairMatches(wanted, reply) {
+  const expected = wanted.split(' ')
+  const actual = reply.split(' ')
+  if (expected[0] !== actual[0]) return false
+  let at = 0
+  for (const term of actual) {
+    if (term !== expected[at]) continue
+    at++
+    if (at === expected.length) return true
+  }
+  return false
+}
+
+/**
  * @param {string[]} actions
  * @param {string[]} pairs
  * @param {Set<string>} user
@@ -211,7 +217,17 @@ function acquisition(actions, user) {
  */
 function recapsActions(actions, pairs, user, userPairs) {
   if (actions.every((key) => user.has(key))) return true
-  return pairs.length === actions.length && pairs.every((key) => userPairs.has(key))
+  if (pairs.length !== actions.length) return false
+  for (const reply of pairs) {
+    let matched = false
+    for (const wanted of userPairs) {
+      if (!pairMatches(wanted, reply)) continue
+      matched = true
+      break
+    }
+    if (!matched) return false
+  }
+  return true
 }
 
 /**
