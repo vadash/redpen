@@ -124,8 +124,11 @@ function contactEnd(tokens, masked, shapeAt) {
   const shapeEnd = tokens[shapeAt].end
   const next = tokens[shapeAt + 1]
   if (!next) return shapeEnd
-  if (CONTACT.test(masked.slice(shapeEnd, next.end))) return next.end
-  return CLAUSE_SEP.test(masked.slice(shapeEnd, next.start)) ? shapeEnd : -1
+  if (!CONTACT.test(masked.slice(shapeEnd, next.end)))
+    return CLAUSE_SEP.test(masked.slice(shapeEnd, next.start)) ? shapeEnd : -1
+  const after = tokens[shapeAt + 2]
+  if (after && !CLAUSE_SEP.test(masked.slice(next.end, after.start))) return -1
+  return next.end
 }
 
 /**

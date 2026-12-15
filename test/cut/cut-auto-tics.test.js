@@ -66,6 +66,12 @@ test('clause-level slow circles trim only the gesture clause', async () => {
   )
   assert.equal(result.cuts[0].why?.hits[0].pack, 'body')
 })
+test('a contact gesture followed by a coordinator stays intact', async () => {
+  const history = Array(3).fill('Her thumb rubs slow circles into your crown.')
+  const input = 'Her thumb rubs slow circles into your crown and keeps going.'
+  assert.equal((await scorch(input, settings, history)).text, input)
+})
+
 test('clause-level gestures trim after commas and across intervening action', async () => {
   const fingers = Array(3).fill('Her fingers scratch slow circles into her scalp.')
   assert.equal(
