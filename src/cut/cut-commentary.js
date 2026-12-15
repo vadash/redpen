@@ -139,6 +139,7 @@ function protectListedTails(kept, start, text, end) {
     const separator = SEPARATOR.exec(prefix)
     if (!separator || !PREFIX.test(prefix)) continue
     hit.start -= separator[0].length
+    hit.end = Math.min(hit.end, start + text.length)
     hit.safeTrim = true
   }
 }
