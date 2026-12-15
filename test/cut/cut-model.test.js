@@ -140,6 +140,14 @@ test('a partial body match confirms a weak modifier inside a longer span', async
   assert.equal((await redpen(text, score, settings)).text, 'She steps forward and opens the door.')
   assert.equal((await redpen(text, score, { ...settings, packBody: false })).text, text)
 })
+test('a partial body match confirms a weak voice tail', async () => {
+  const text = 'She echoes back at the ceiling, voice cracking on the second word.'
+  const score = scorer(['voice cracking on the second word'], 0.935)
+  assert.equal(
+    (await redpen(text, score, { useDefaultWords: true })).text,
+    'She echoes back at the ceiling.',
+  )
+})
 test('prior narration can confirm a weak modifier, dialogue and opaque text cannot', async () => {
   const text = 'She locks the door, smiling ever so faintly.'
   const score = scorer(['smiling ever so faintly'], 0.91)

@@ -79,6 +79,7 @@ export const BODY_PATTERNS = [
   String.raw`/\b(?:${SUBJ} )?(?:swallow|swallows|swallowed|swallowing|gulp|gulps|gulped|gulping)\s+(?:hard|dryly|thickly|convulsively|audibly|past the lump in ${POSS} throat)\b/iu`,
   String.raw`/\b(?:a|the)?\s*(?:lump|knot|tightness)\s+(?:form|forms|formed|forming|lodge|lodges|lodged|swell|swells|swelled|burn|burns|burned|sit|sits|sat|catch|catches|caught)\s+in\s+${POSS} throat\b/iu`,
   String.raw`/\b${POSS} throat\s+(?:tighten|tightens|tightened|tightening|constrict|constricts|constricted|close|closes|closed|closing|dry|dries|dried|ache|aches|ached|click|clicks|clicked|work|works|worked)\b/iu`,
+  inFamily('voice-tremor', String.raw`/\b(?:${POSS}\s+)?(?:voice|tone) cracking\b/iu`),
   String.raw`/\b(?:${SUBJ} )?(?:clear|clears|cleared|clearing)\s+${POSS} throat(?:\s+(?:awkwardly|nervously|loudly|quietly|softly))?\b/iu`,
   String.raw`/\b(?:${POSS}|a|the) pulse\s+(?:flutter|flutters|fluttered|fluttering|throb|throbs|throbbed|hammer|hammers|hammered|jump|jumps|jumped|race|races|raced|tick|ticks|ticked)\s+(?:\w+ly\s+)?(?:in|at|against)\s+${POSS}\s+(?:throat|neck|jaw|temples|wrist)\b/iu`,
   String.raw`/\b(?:${SUBJ} )?(?:rub|rubs|rubbed|rubbing|scratch|scratches|scratched|massage|massages|massaged|grip|grips|gripped|cup|cups|cupped)\s+the back of ${POSS}\s+(?:neck|head)\b/iu`,
