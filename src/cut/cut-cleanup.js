@@ -8,6 +8,7 @@
 
 import { LANES, parseMarkup, pruneEmptyTagsMapped } from '../core/markup.js'
 import { quoteRanges } from '../core/markup-labels.js'
+import { trackerRanges } from '../core/markup-trackers.js'
 import { blankRanges, subtractRanges } from '../core/text.js'
 import {
   ANY_WHITESPACE,
@@ -411,12 +412,14 @@ function orphanRuns(runs) {
  * @param {number[]} [cutPoints]
  * @returns {string}
  */
-function stripOrphanEmphasis(text, opaqueTags = [], cutPoints = []) {
+function stripOrphanEmphasis(text, opaqueTags = [], cutPoints = [], cleanTrackers = false) {
   if (cutPoints.length === 0) return text
   const lane = parseMarkup(text, { opaqueTags }).lane(LANES.model)
-  const masked = lane.chatBodies.length > 0 ? lane.masked : blankRanges(text, lane.tokenRanges)
+  const trackers = cleanTrackers ? trackerRanges(text) : []
+  const masked =
+    lane.chatBodies.length > 0 ? lane.masked : blankRanges(text, [...lane.tokenRanges, ...trackers])
   const orphans = orphanRuns(collectMarkerRuns(masked))
-  const windows = mergedWindows(text, 0, text.length, cutPoints)
+  const windows = subtractRanges(mergedWindows(text, 0, text.length, cutPoints), trackers)
   // True when the offset lies in a cut window.
   const inWindow = (/** @type {number} */ at) => windows.some(([from, to]) => at >= from && at < to)
   const drop = orphans.filter(
@@ -448,12 +451,12 @@ function stripOrphanEmphasis(text, opaqueTags = [], cutPoints = []) {
  * @param {number[]} cutPoints
  * @returns {string}
  */
-function cleanup(text, opaqueTags, scorchOpaque, cutPoints) {
+function cleanup(text, opaqueTags, scorchOpaque, cutPoints, cleanTrackers = false) {
   const pruned = pruneEmptyTagsMapped(text, { opaqueTags, cuts: cutPoints })
   const cleaned = clean(pruned.text, opaqueTags, scorchOpaque, pruned.cuts ?? [])
   const repruned = pruneEmptyTagsMapped(cleaned.text, { opaqueTags, cuts: cleaned.cuts })
   const tidied = tidy(repruned.text, repruned.cuts ?? [])
-  return stripOrphanEmphasis(tidied.text, opaqueTags, tidied.cuts)
+  return stripOrphanEmphasis(tidied.text, opaqueTags, tidied.cuts, cleanTrackers)
 }
 
 export { cleanup }

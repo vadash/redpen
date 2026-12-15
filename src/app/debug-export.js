@@ -93,6 +93,7 @@ function settingsLineOf(settings) {
   if (packsOff.length > 0) parts.push(`packsOff:${packsOff.join(',')}`)
   if (settings.useDefaultWords === false) parts.push('useDefaultWords=false')
   if (settings.scorchOpaque === true) parts.push('scorchOpaque=true')
+  if (settings.cleanTrackers === true) parts.push('cleanTrackers=true')
   if (settings.opaqueTags !== undefined) {
     const list = splitList(settings.opaqueTags)
     parts.push(`opaque=${list.join('|') || 'none'}`)
@@ -144,6 +145,7 @@ export function prepareDebugExport(input) {
     const { masked } = parseMarkup(record.original, {
       opaqueTags,
       scorchOpaque: settings.scorchOpaque,
+      cleanTrackers: settings.cleanTrackers,
     }).lane(LANES.scorch)
     const sorted = [...record.cuts].sort((a, b) => a.span[0] - b.span[0] || a.span[1] - b.span[1])
     const firstNum = nextNum

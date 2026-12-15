@@ -301,19 +301,20 @@ function builtinListText() {
 }
 
 /**
- * Effective opaque tags for a settings object. An explicit `opaqueTags`
- * (direct API callers and tests) wins verbatim; otherwise the shipped
- * default pack (when `useDefaultOpaqueTags` is on; absent counts as on)
- * plus `customOpaqueTags`.
- * @param {{ opaqueTags?: string | string[], useDefaultOpaqueTags?: boolean, customOpaqueTags?: string | string[] }} [settings]
+ * The tracker pass needs exclusive access even when built-in opaque tags are disabled.
+ * @param {{ opaqueTags?: string | string[], useDefaultOpaqueTags?: boolean, customOpaqueTags?: string | string[], cleanTrackers?: boolean }} [settings]
  * @returns {string[]}
  */
 function effectiveOpaqueTags(settings = {}) {
-  if (settings.opaqueTags !== undefined) return splitList(settings.opaqueTags)
-  return [
-    ...(settings.useDefaultOpaqueTags === false ? [] : splitList(DEFAULT_OPAQUE)),
-    ...splitList(settings.customOpaqueTags),
-  ]
+  const tags =
+    settings.opaqueTags !== undefined
+      ? splitList(settings.opaqueTags)
+      : [
+          ...(settings.useDefaultOpaqueTags === false ? [] : splitList(DEFAULT_OPAQUE)),
+          ...splitList(settings.customOpaqueTags),
+        ]
+  if (settings.cleanTrackers && !tags.includes('internal_states')) tags.push('internal_states')
+  return tags
 }
 
 // biome-ignore lint/performance/noBarrelFile: this module is the public seam importers use; pack data lives in per-family modules so each entry has one home

@@ -130,6 +130,7 @@ async function gateKeysOfPrior(priorText, settings, active, lookup, at, needed) 
   const lane = parseMarkup(priorText, {
     opaqueTags: settings.opaqueTags,
     scorchOpaque: settings.scorchOpaque,
+    cleanTrackers: settings.cleanTrackers,
   }).lane(LANES.scorch)
   const neededLemmas = new Set(
     [...lookup.repeatLemmaPack]

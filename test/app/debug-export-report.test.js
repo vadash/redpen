@@ -308,12 +308,13 @@ test('settings: non-default exceptions render in fixed order', () => {
     packErotica: false,
     useDefaultWords: false,
     scorchOpaque: true,
+    cleanTrackers: true,
     useDefaultOpaqueTags: false,
     customOpaqueTags: 'bond|hud',
   })
   assert.ok(
     doc.includes(
-      'settings (export-time): thr=0.95 maxFrac=0.25 fallback=0.35 packsOff:legal,erotica useDefaultWords=false scorchOpaque=true defaultOpaque=false customOpaque=bond|hud',
+      'settings (export-time): thr=0.95 maxFrac=0.25 fallback=0.35 packsOff:legal,erotica useDefaultWords=false scorchOpaque=true cleanTrackers=true defaultOpaque=false customOpaque=bond|hud',
     ),
   )
 })

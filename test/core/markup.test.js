@@ -22,6 +22,14 @@ test('parse with scorchOpaque blanks opaque for the model but not for scorch', (
   ])
 })
 
+test('tracker cleaning guards internal states while Scorch can still read other HUDs', () => {
+  const text = '<internal_states>secret</internal_states><hud>visible</hud>'
+  const options = { cleanTrackers: true, scorchOpaque: true, opaqueTags: 'hud' }
+  const parsed = parseMarkup(text, { ...options, opaqueTags: effectiveOpaqueTags(options) })
+  assert.equal(parsed.lane(LANES.scorch).masked.trim(), 'visible')
+  assert.equal(parsed.lane(LANES.model).masked.trim(), '')
+})
+
 test('parse masks preserve length and newlines', () => {
   const text = '<hotpink>\nHer breath hitches.\n</hotpink>'
   const expected = `${' '.repeat(9)}\nHer breath hitches.\n${' '.repeat(10)}`

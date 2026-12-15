@@ -32,6 +32,7 @@ function bindSettingInputs(panel, options, deps, ticUi) {
     'customWords',
     'customOpaqueTags',
     'useDefaultOpaqueTags',
+    'cleanTrackers',
     'useDefaultWords',
     ...PACK_KEYS,
   ])

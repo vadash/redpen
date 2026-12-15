@@ -100,7 +100,7 @@ function buildLaneView(policy, shared) {
  * @param {MarkupOptions} [options]
  * @returns {ParsedMarkup}
  */
-function parseMarkup(text, { opaqueTags = [], scorchOpaque = false } = {}) {
+function parseMarkup(text, { opaqueTags = [], scorchOpaque = false, cleanTrackers = false } = {}) {
   const { tags, markupRanges, rawRanges, opaqueRanges } = scanMarkup(text, { opaqueTags })
   const unclosed = tags
     .filter((tag) => tag.unclosed)
@@ -118,7 +118,9 @@ function parseMarkup(text, { opaqueTags = [], scorchOpaque = false } = {}) {
   }
   /** @type {Range[]} */
   const technicalRanges = tags
-    .filter((tag) => TECHNICAL_TAGS.has(tag.name))
+    .filter(
+      (tag) => TECHNICAL_TAGS.has(tag.name) || (cleanTrackers && tag.name === 'internal_states'),
+    )
     .map((tag) => /** @type {Range} */ ([tag.openEnd, tag.closeStart ?? tag.end]))
   const modelMasked = blankRanges(
     text,

@@ -28,7 +28,7 @@ Redpen scores the remaining text before it accepts a partial cut. A familiar bod
 
 ### Pass 2: Scorch
 
-Scorch runs after the model, on narration and dialogue. It matches the built-in word packs, your custom words and regexes, and uses `wink-nlp` grammar rules plus the bundled UD parser (`redpen-ud-electra-small-q8`). Opaque tags stay untouched unless you turn on **Scorch inside opaque tags** under Advanced. That setting is off by default
+Scorch runs after the model, on narration and dialogue. It matches the built-in word packs, your custom words and regexes, and uses `wink-nlp` grammar rules plus the bundled UD parser (`redpen-ud-electra-small-q8`). Opaque content stays untouched by default. Advanced has separate switches for tracker prose and broad cuts inside opaque tags
 
 Scorch gives ordinary body tics one use. If a related beat appears earlier in the reply or in the previous five replies, Scorch can cut it. For example, "His breath hitched" counts toward "Her breath caught." Scorch checks the originals of earlier replies, even if Redpen already cut the first beat. The model can still cut a first use in narration
 
@@ -54,7 +54,11 @@ Redpen recognizes simulated conversations with at least three consecutive chat l
 
 A comma-led cut takes trailing modifiers up to the next comma or semicolon. A coordinated clause with its own finite verb blocks this widening, so Scorch does not absorb a separate action into the matched clause
 
-HUD rows work differently, and only with Scorch inside opaque tags on. A field, list item, or pipe-delimited row keeps everything except the matched words, even if the leftover text looks rough. Keys and rows survive; the wording inside them may not read well
+**Clean tracker prose** processes only the last `<internal_states>` snapshot in each reply. It takes priority over **Scorch inside opaque tags** for these snapshots. Internal Thoughts use dialogue rules with separate repetition history for each speaker. The model never scores tracker text
+
+The Clerical pack can trim a redundant *now on file* from `[T]` notebook entries, quest descriptions and NPC agendas when the wording already says the item was recorded. It keeps *Permits now on file*. Labels, progress, numbers, `[R]` and `[D]` notes, and unknown sections stay intact
+
+With **Scorch inside opaque tags** on, other HUD fields, list items and pipe-delimited rows lose only the matched words. Keys and rows survive even when the remaining text reads poorly
 
 | Input | Pass | Result |
 | --- | --- | --- |
@@ -74,7 +78,7 @@ The model was trained on English fiction and roleplay prose. Sentence splitting,
 - Custom words go one per line or separated by `|`. Matching is case-insensitive and whole-word, and a word also matches by lemma, so "ledgers" still hits a "ledger" entry. Wrap an entry in `/.../flags` to match it as a regex instead, such as `/strike one/iu`
 - The ignore list is your escape hatch. Add a word or phrase there and Redpen never cuts it, in this chat or any other. If it keeps deleting a word your character actually uses, put the word here rather than disabling a pack
 - Repeated phrases checks your last 10 assistant replies for habits the model keeps reaching for. Add to list saves the phrase, or a regex covering its variants, to your custom words. Dismiss hides it for the current chat only
-- Opaque tags stay hidden from the model and are never pruned when empty, so an empty HUD block stays in the reply. The built-in list covers common HUD and status tags. Add your own under Advanced, one per line or separated by `|`, for example `sola_hud | scene_header`. Empty div bubbles are still pruned. If a tracker changed and you did not want that, check that **Scorch inside opaque tags** is off, and add the tag to the custom list if it is not already covered
+- Opaque tags stay hidden from the model and are never pruned when empty, so an empty HUD block stays in the reply. The built-in list covers common HUD and status tags. Add your own under Advanced, one per line or separated by `|`, for example `sola_hud | scene_header`. Empty div bubbles are still pruned. To protect all tracker text, turn off both **Clean tracker prose** and **Scorch inside opaque tags** and make sure the tracker tag is on the opaque list
 - The settings drawer has three buttons under the main toggle. **Cut whole chat** re-runs the current settings over existing replies, and the button turns into Cancel while it runs. **Restore (N)** puts cut messages back to their pre-Redpen text and skips messages you edited after the cut. **Export debug** downloads one Markdown report for reviewing bad cuts and missed slop
 
 Use **Cut whole chat** after updating to apply the new rules to earlier replies. Redpen starts from the saved original and skips replies you have edited

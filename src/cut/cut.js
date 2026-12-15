@@ -20,6 +20,7 @@ import { modelCuts } from './cut-model.js'
 import { plan } from './cut-scorch.js'
 import { effectiveOpaqueTags, splitList } from '../lists/lists.js'
 import { LANES, parseMarkup, removeRanges } from '../core/markup.js'
+import { trackerRanges } from '../core/markup-trackers.js'
 import { HAS_WORD, blankRanges, mergeRanges, subtractRanges } from '../core/text.js'
 
 /**
@@ -173,7 +174,13 @@ async function applyCuts(text, model, settings, priors, udParse, audit) {
   )
   const removal = modelRanges.length > 0 ? removeRanges(text, modelRanges) : null
   const intermediate = removal
-    ? capitaliseHeads(text, heads, modelRanges, removal, settings.opaqueTags)
+    ? capitaliseHeads(
+        text,
+        heads,
+        settings.cleanTrackers ? [...modelRanges, ...trackerRanges(text)] : modelRanges,
+        removal,
+        settings.opaqueTags,
+      )
     : text
   const dropped = removal?.dropped ?? []
   const planned = await plan(
@@ -188,35 +195,45 @@ async function applyCuts(text, model, settings, priors, udParse, audit) {
     .map((range, at) => ({ ...cutOf(intermediate, 'scorch', range), why: planned.whys[at] }))
     .filter((cut) => cut.removed)
   const scorchRanges = scorchCuts.length > 0 ? planned.ranges : []
+  const trackers = settings.cleanTrackers ? trackerRanges(intermediate) : []
+  const proseRanges = trackers.length > 0 ? subtractRanges(scorchRanges, trackers) : scorchRanges
+  const guarded = trackers.length > 0 ? [...proseRanges, ...trackers] : proseRanges
   let cutText = intermediate
   /** @type {Range[]} */
   let scorchDropped = []
   if (scorchRanges.length > 0) {
     const scorchRemoval = removeRanges(intermediate, scorchRanges)
     scorchDropped = scorchRemoval.dropped
-    const attributed = capitaliseAttributions(intermediate, scorchRanges, scorchRemoval)
+    const attributed = capitaliseAttributions(intermediate, proseRanges, scorchRemoval, guarded)
     cutText = capitaliseScorchHeads(
       intermediate,
-      scorchRanges,
+      proseRanges,
       {
         text: attributed,
         dropped: scorchRemoval.dropped,
       },
       settings.opaqueTags,
+      guarded,
     )
   }
   const cuts = reportCuts(text, model, scorchCuts, dropped, settings.opaqueTags)
   if (cuts.length === 0) return { text, cuts: [], spans: [], failed: false }
   const cutPoints = [
     ...dropped.map(([from]) => shiftedIndex(scorchDropped, shiftedIndex(dropped, from))),
-    ...scorchDropped.map(([from]) => shiftedIndex(scorchDropped, from)),
+    ...scorchDropped
+      .filter(([from]) => !trackers.some(([a, b]) => a <= from && from < b))
+      .map(([from]) => shiftedIndex(scorchDropped, from)),
   ]
-  const result = cleanup(
-    cutText,
-    settings.opaqueTags ?? [],
-    settings.scorchOpaque ?? false,
-    cutPoints,
-  )
+  const result =
+    cutPoints.length > 0
+      ? cleanup(
+          cutText,
+          settings.opaqueTags ?? [],
+          settings.scorchOpaque ?? false,
+          cutPoints,
+          settings.cleanTrackers,
+        )
+      : cutText
   if (!result) return { text, cuts: [], spans: [], failed: false }
   if (
     !hasWordOutsideMarkup(result, settings.opaqueTags) &&
@@ -304,6 +321,7 @@ export const DEFAULTS = Object.freeze({
   useDefaultOpaqueTags: true,
   customOpaqueTags: '',
   scorchOpaque: false,
+  cleanTrackers: false,
   packClerical: true,
   packLegal: true,
   packCounting: true,

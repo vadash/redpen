@@ -243,16 +243,24 @@
               <span class="rp-toggle-icon fa-solid fa-fire" aria-hidden="true"></span>
               <span class="rp-toggle-copy">
                 <span class="rp-toggle-title">Scorch inside opaque tags</span>
-                <small class="rp-hint">Off keeps their contents untouched.</small>
+                <small class="rp-hint">Allow broad cuts in opaque content.</small>
               </span>
               <input type="checkbox" data-redpen="scorchOpaque">
+            </label>
+            <label class="checkbox_label rp-toggle-row">
+              <span class="rp-toggle-icon fa-solid fa-clipboard-list" aria-hidden="true"></span>
+              <span class="rp-toggle-copy">
+                <span class="rp-toggle-title">Clean tracker prose</span>
+                <small class="rp-hint">Only selected fields in the latest internal_states snapshot. Overrides Scorch inside these tags.</small>
+              </span>
+              <input type="checkbox" data-redpen="cleanTrackers">
             </label>
           </div>
 
           <div class="rp-row">
             <label for="redpen_opaque"><span>Custom opaque tags</span></label>
             <textarea id="redpen_opaque" class="rp-textarea" rows="2" aria-label="Custom opaque tags" data-redpen="customOpaqueTags" placeholder="sola_hud | scene_header"></textarea>
-            <small class="rp-hint">One per line, or separated by |. The model ignores their contents; scorch leaves them alone unless turned on above. Empty opaque tags are kept (empty div bubbles are pruned).</small>
+            <small class="rp-hint">One per line, or separated by |. The model ignores their contents. Empty opaque tags are kept (empty div bubbles are pruned).</small>
           </div>
         </section>
       </div>

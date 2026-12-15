@@ -154,11 +154,14 @@ function quoteOpensSentence(text, at) {
  * @param {Removal} removal
  * @returns {string}
  */
-function capitaliseAttributions(text, ranges, removal) {
+function capitaliseAttributions(text, ranges, removal, guarded = ranges) {
   return capitalise(ranges, removal, (start, end) => {
     const quote = trailingQuote(text, start, end)
     if (quote < 0 || !quoteOpensSentence(text, start)) return -1
-    const letter = skipIdentifier(text, lowercaseAfter(text, quote + 1, { spaced: true, ranges }))
+    const letter = skipIdentifier(
+      text,
+      lowercaseAfter(text, quote + 1, { spaced: true, ranges: guarded }),
+    )
     if (letter < 0) return -1
     const bare = bareWordOf(text.slice(letter))
     return bare && continuesClause(bare) ? -1 : letter
@@ -312,7 +315,7 @@ function isSentenceOpening(text, start, opaqueTags) {
  * @param {ReadonlyArray<string> | ReadonlySet<string>} [opaqueTags]
  * @returns {string}
  */
-function capitaliseScorchHeads(text, ranges, removal, opaqueTags) {
+function capitaliseScorchHeads(text, ranges, removal, opaqueTags, guarded = ranges) {
   return capitalise(ranges, removal, (start, end) =>
     isSentenceOpening(text, start, opaqueTags)
       ? skipIdentifier(
@@ -321,7 +324,7 @@ function capitaliseScorchHeads(text, ranges, removal, opaqueTags) {
             newline: true,
             carriageReturn: true,
             punctuation: true,
-            ranges,
+            ranges: guarded,
           }),
         )
       : -1,

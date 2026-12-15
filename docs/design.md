@@ -57,7 +57,7 @@ Font Awesome solid (`fa-solid`) only, accent-coloured, `aria-hidden` — icons d
 | Section titles | `fa-microchip`, `fa-fire`, `fa-tags` |
 | Pack sub-header | `fa-list` |
 | Ignore sub-header | `fa-eye-slash` |
-| Toggles | built-in `fa-book-open`, clerical `fa-file-lines`, legal `fa-gavel`, counting `fa-list-ol`, quips `fa-quote-left`, melodrama `fa-masks-theater`, body `fa-person`, erotica `fa-heart`, opaque tags `fa-shield-halved`, scorch-in-opaque `fa-fire` |
+| Toggles | built-in `fa-book-open`, clerical `fa-file-lines`, legal `fa-gavel`, counting `fa-list-ol`, quips `fa-quote-left`, melodrama `fa-masks-theater`, body `fa-person`, erotica `fa-heart`, opaque tags `fa-shield-halved`, scorch-in-opaque `fa-fire`, tracker prose `fa-clipboard-list` |
 
 Action buttons (Cut whole chat / Restore / Export debug) deliberately carry **no icons**: the app code rewrites their labels (`Restore (n)`, `Cancel` while a batch runs), so an icon span would be destroyed by `textContent` writes or stuck showing a bolt over "Cancel". Their compact text-only row still matches the series button metrics.
 
@@ -85,7 +85,8 @@ The model cap and Scorch fallback sliders offer 25%, 30% and 35%. The model cap 
 
 `settings.html` is a fetched template; `mountSettings` in `src/app/settings-ui.js` binds by hook, and a rename silently unbinds a control:
 
-- `data-redpen="<settings key>"` on every input (`enabled`, `threshold`, `maxCutFraction`, `scorchFallback`, `useDefaultWords`, `packClerical`, `packLegal`, `packCounting`, `packQuips`, `packMelodrama`, `packBody`, `packErotica`, `customWords`, `useDefaultOpaqueTags`, `customOpaqueTags`, `scorchOpaque`), with `data-unit="percent"` on the two percent sliders.
+- `data-redpen="<settings key>"` on every input (`enabled`, `threshold`, `maxCutFraction`, `scorchFallback`, `useDefaultWords`, `packClerical`, `packLegal`, `packCounting`, `packQuips`, `packMelodrama`, `packBody`, `packErotica`, `customWords`, `useDefaultOpaqueTags`, `customOpaqueTags`, `scorchOpaque`, `cleanTrackers`), with `data-unit="percent"` on the two percent sliders.
+- **Clean tracker prose** in Advanced defaults off. It works independently of both opaque tag toggles. When enabled, only selected prose in the latest `internal_states` snapshot can change, even with **Scorch inside opaque tags** enabled. Other opaque tags still follow that switch.
 - `data-redpen-value="<key>"` spans for slider readouts; ids `redpen_threshold`, `redpen_budget`, `redpen_scorch`, `redpen_words`, `redpen_opaque` for the `label for=` pairs.
 - `data-redpen-process`, `data-redpen-restore`, `data-redpen-export`, `data-redpen-status`, `data-redpen-tics`, `data-redpen-viewlist`.
 - Ignore hooks: `data-redpen-ignore-count`, `data-redpen-ignore-input` (id `redpen_ignore_input`), `data-redpen-ignore-add`, `data-redpen-ignore-rows`; rows carry `data-redpen-ignore-remove="<key>"`, popup buttons `data-redpen-ignore-entry="<key>"`.
@@ -96,7 +97,7 @@ Renaming any of these requires changing the binding code in `src/app/settings-ui
 
 ## Non-goals
 
-- No new settings, no Easy/Advanced complexity split, no persisted tab state (the Model tab is active on every mount, matching the old always-expanded order).
+- No Easy/Advanced complexity split, no persisted tab state (the Model tab is active on every mount, matching the old always-expanded order).
 - No change to cutting behaviour or tag safety. The per-message cuts popup (`.redpen-deleted`, `.redpen-cuts-*`, `.redpen-ignore-btn`) sits in the host popup, outside the `.redpen-settings` token scope, so its styles use host variables directly instead of `--rp-*` tokens; the drawer above is the token contract.
 - No copied Summaryception CSS: values were re-derived into the `rp-` namespace so the two extensions can evolve independently while looking like a series.
 

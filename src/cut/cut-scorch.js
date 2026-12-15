@@ -14,6 +14,7 @@
 import { overlapsGuarded } from './cut-text.js'
 import { mergeRanges, subtractRanges } from '../core/text.js'
 import { scorchContext } from './cut-scorch-match.js'
+import { trackerDecisions } from './cut-trackers.js'
 import { clauseVerdict } from './cut-scorch-clauses.js'
 import { fallenQuoteDecision } from './cut-scorch-fallen.js'
 import { wholeSpan } from './cut-scorch-quote.js'
@@ -191,7 +192,20 @@ function keepContainerWords(context, planned, initialRanges, kind) {
  */
 async function plan(text, settings, surface, priors, udParse, audit) {
   const context = await scorchContext(text, settings, priors, udParse, audit)
-  if (!context) return { ranges: [], whys: [] }
+  const { planned, ranges } = context ? proseDecisions(context) : { planned: [], ranges: [] }
+  if (settings.cleanTrackers) {
+    const fields = await trackerDecisions(text, settings, priors)
+    if (fields.length > 0) {
+      planned.push(...fields)
+      ranges.push(...fields.flatMap((entry) => entry.ranges))
+      ranges.sort(([a], [b]) => a - b)
+    }
+  }
+  return { ranges, whys: ranges.map(([start, end]) => whyFor(planned, text, start, end, surface)) }
+}
+
+/** @param {ScorchContext} context */
+function proseDecisions(context) {
   const planned = scorchPlanned(context)
   let ranges = mergeRanges(planned.flatMap((entry) => entry.ranges))
   ranges = keepContainerWords(context, planned, ranges, 'chatBodies')
@@ -207,8 +221,7 @@ async function plan(text, settings, surface, priors, udParse, audit) {
     ranges = mergeRanges(planned.flatMap((entry) => entry.ranges))
     covered = coversAll(ranges, context.found)
   }
-  if (ranges.length === 0) return { ranges: [], whys: [] }
-  return { ranges, whys: ranges.map(([start, end]) => whyFor(planned, text, start, end, surface)) }
+  return { planned, ranges }
 }
 
 export { plan }

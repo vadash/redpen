@@ -10,7 +10,7 @@
 /** @typedef {{ start: number, end: number }} Sentence */
 /** @typedef {{ start: number, end: number }} Span */
 /** @typedef {{ start: number, end: number, lead: number, trail: number }} Core */
-/** @typedef {{ enabled?: boolean, threshold: number, maxCutFraction: number, scorchFallback: number, useDefaultWords: boolean, customWords: string | string[], ignoredKeys?: readonly string[], ignoreMap?: IgnoreMap, opaqueTags?: string | string[], useDefaultOpaqueTags?: boolean, customOpaqueTags?: string | string[], scorchOpaque?: boolean, packClerical?: boolean, packLegal?: boolean, packCounting?: boolean, packQuips?: boolean, packMelodrama?: boolean, packBody?: boolean, packErotica?: boolean, ticExclusions?: readonly string[], alternateSwipes?: readonly string[] }} Settings User and alternate text are transient cut context. */
+/** @typedef {{ enabled?: boolean, threshold: number, maxCutFraction: number, scorchFallback: number, useDefaultWords: boolean, customWords: string | string[], ignoredKeys?: readonly string[], ignoreMap?: IgnoreMap, opaqueTags?: string | string[], useDefaultOpaqueTags?: boolean, customOpaqueTags?: string | string[], scorchOpaque?: boolean, cleanTrackers?: boolean, packClerical?: boolean, packLegal?: boolean, packCounting?: boolean, packQuips?: boolean, packMelodrama?: boolean, packBody?: boolean, packErotica?: boolean, ticExclusions?: readonly string[], alternateSwipes?: readonly string[] }} Settings User and alternate text are transient cut context. */
 /** @typedef {{ kind: 'sentence' | 'tail' | 'head' | 'middle' | 'both', score: number, ranges: Range[] }} ModelDecision */
 /** @typedef {{ near: { text: string, score: number }[], gated: string[], grammar: string[], budget: string[] }} CutAudit */
 /** @typedef {'word' | 'lemma' | 'regex' | 'structural'} MatchSource */
@@ -74,7 +74,7 @@
  * } CodedError
  */
 /** @typedef {{ lane: (policy: LanePolicy) => Lane }} ParsedMarkup */
-/** @typedef {{ opaqueTags?: string | string[], scorchOpaque?: boolean, cuts?: number[] }} MarkupOptions scorchOpaque false keeps trackers untouched unless opted in. */
+/** @typedef {{ opaqueTags?: string | string[], scorchOpaque?: boolean, cleanTrackers?: boolean, cuts?: number[] }} MarkupOptions */
 /** @typedef {{ model: LanePolicy, scorch: LanePolicy, tic: LanePolicy }} Lanes */
 /** @typedef {{ start: number, lineEnd: number }} FenceLine */
 /** @typedef {{ legal: boolean, body: boolean }} StructuralPacks */

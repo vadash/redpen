@@ -181,16 +181,40 @@ async function addBuiltins(resolved, lane, settings, priorTexts, ignored, patter
 }
 
 /**
+ * Treat the whole thought as one speaker for dialogue rules. Only commentary
+ * backed by prior replies qualifies, even when several endings appear together.
+ * @param {Match[]} resolved
+ * @param {import('../core/types.js').Lane} lane
+ * @param {import('../core/types.js').Lane} parsed
+ * @param {Settings} settings
+ * @param {string[]} priors
+ * @param {ReadonlySet<string>} ignored
+ * @param {ReadonlySet<string>} patterns
+ * @param {import('../core/types.js').AnnotatedPiece[]} tagged
+ */
+function thoughtBuiltins(resolved, lane, parsed, settings, priors, ignored, patterns, tagged) {
+  addRhetoric(resolved, lane, settings, priors, ignored, patterns)
+  const dialogue = settings.packQuips ? priors.map((prior) => `“${prior}”`) : []
+  addSpeechTics(resolved, lane, settings, dialogue, ignored, patterns, tagged, lane.masked)
+  if (settings.packMelodrama) {
+    /** @type {Match[]} */
+    const editorial = []
+    addCommentary(editorial, parsed, settings, priors, ignored, patterns, tagged)
+    for (const match of editorial) if (match.repeatFrom !== undefined) resolved.push(match)
+  }
+  addFormulas(resolved, lane)
+}
+
+/**
  * Structural patterns follow structural pack settings; piece tags
  * guard every partial cut below.
  * @param {string} text
  * @param {Settings} settings
  * @param {string[]} [priors] Windowed by caller.
- * @param {UdParse} [udParse] Required when a deciding sentence holds a match.
  * @param {CutAudit} [audit]
- * @returns {Promise<ScorchContext | null>}
+ * @param {boolean} [thought]
  */
-async function scorchContext(text, settings, priors, udParse, audit) {
+async function scorchMatches(text, settings, priors, audit, thought = false) {
   const priorTexts = priors ?? []
   const custom = splitList(settings.customWords)
   const tiers = tieredBuiltinWords(settings)
@@ -203,10 +227,13 @@ async function scorchContext(text, settings, priors, udParse, audit) {
   const matchers = [custom, firstWords, repeatWords].flatMap((words) => matchersFor(words))
   const maps = tierMaps(custom, tiers.first, tiers.repeat)
 
-  const lane = parseMarkup(text, {
+  const parsed = parseMarkup(text, {
     opaqueTags: settings.opaqueTags,
     scorchOpaque: settings.scorchOpaque,
+    cleanTrackers: settings.cleanTrackers,
   }).lane(LANES.scorch)
+  /** @type {import('../core/types.js').Lane} */
+  const lane = thought ? { ...parsed, quotes: [[0, text.length]] } : parsed
   const { masked } = lane
   const found = textPieces(masked).filter((piece) => piece.word)
   const wantLemmas = found.length > 0
@@ -244,7 +271,18 @@ async function scorchContext(text, settings, priors, udParse, audit) {
     masked,
     audit,
   })
-  if (settings.useDefaultWords)
+  if (thought && settings.useDefaultWords)
+    thoughtBuiltins(
+      resolved,
+      lane,
+      parsed,
+      settings,
+      priorTexts,
+      ignored,
+      maps.authoredPatterns,
+      tagged,
+    )
+  else if (settings.useDefaultWords)
     await addBuiltins(
       resolved,
       lane,
@@ -258,7 +296,22 @@ async function scorchContext(text, settings, priors, udParse, audit) {
   const kept = protectDialogue(resolved, lane, settings).filter(
     (match) => !match.safeTrim || !lane.guarded.some(([a, b]) => a < match.end && match.start < b),
   )
-  if (kept.length === 0) return null
+  return kept.length > 0 ? { lane, kept, tagged, allSentences, ranges } : null
+}
+
+/**
+ * @param {string} text
+ * @param {Settings} settings
+ * @param {string[]} [priors]
+ * @param {UdParse} [udParse]
+ * @param {CutAudit} [audit]
+ * @returns {Promise<ScorchContext | null>}
+ */
+async function scorchContext(text, settings, priors, udParse, audit) {
+  const result = await scorchMatches(text, settings, priors, audit)
+  if (!result) return null
+  const { lane, kept, tagged, allSentences, ranges } = result
+  const { masked } = lane
   const ud = await udForSentences(allSentences, ranges, kept, masked, udParse)
 
   return {
@@ -279,4 +332,4 @@ async function scorchContext(text, settings, priors, udParse, audit) {
   }
 }
 
-export { scorchContext }
+export { scorchContext, scorchMatches }
