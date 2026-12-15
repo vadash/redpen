@@ -53,18 +53,57 @@ const MEANINGFUL =
 const NEXT_WORD_CHECK = /^[ \t]+\p{L}/u
 const COMPLEMENT = /^(?:why|how|what|where|when|so)$/iu
 const RESTART =
-  /(?:^|(?<=[\s"“«.,;!?\u2014\u2013]))((?:(?:that['’]s|it['’]s|while|when|if|because|as) (?:a whole|an|a|the|my)|(?:i|he|she|it) was|(?:you|we|they) were|(?:you|i|we|they|he|she) (?:can['’]t|can)|(?:it|that)['’]s))\.[ \t]+(?=\1[ \t]+\p{L})/giu
+  /(?:^|(?<=[\s"“«.,;!?\u2014\u2013]))((?:(?:that['’]s|it['’]s|while|when|if|because|as)[ \t]+(?:a whole|an|a|the|my)|(?:i|he|she|it)[ \t]+was|(?:you|we|they)[ \t]+were|(?:you|i|we|they|he|she)[ \t]+(?:can['’]t|can)|(?:it|that)['’]s|a whole))([^.!?…"”»\n]*)(\.[ \t]+)/giu
+const RESTART_FILLER = new RegExp(MODIFIER.source, 'giu')
+const RESTART_WORD = /[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)?/gu
+const RESTART_END = /^[^.!?…"”»\n]*/u
+
+/**
+ * @param {string} text
+ * @returns {string[]}
+ */
+function restartWords(text) {
+  const cleaned = text.toLowerCase().replaceAll('’', "'").replace(RESTART_FILLER, ' ')
+  return cleaned.match(RESTART_WORD) ?? []
+}
+
+/**
+ * @param {string[]} prefix
+ * @param {string[]} next
+ * @returns {boolean}
+ */
+function startsWithWords(prefix, next) {
+  return (
+    prefix.length > 0 &&
+    next.length > prefix.length &&
+    prefix.every((word, at) => next[at] === word)
+  )
+}
+
+/**
+ * @param {string[]} first
+ * @param {string[]} next
+ * @returns {boolean}
+ */
+function repeatsStart(first, next) {
+  if (startsWithWords(first, next)) return true
+  if (first.length < 2) return false
+  if (first[0] !== "that's" && first[0] !== "it's") return false
+  return startsWithWords(first.slice(1), next)
+}
 
 /** @param {Lane} lane */
 function* abandonedPrefixes(lane) {
   for (const [from, to] of lane.quotes) {
     const body = lane.masked.slice(from, to)
     for (const found of body.matchAll(RESTART)) {
-      const [, prefix] = found
-      const end = from + found.index + found[0].length
+      const [, prefix, tail, close] = found
       const start = from + found.index + found[0].indexOf(prefix)
-      if (blocked(lane, start, end + prefix.length + 1)) continue
-      yield tropeHit(start, start + prefix.length + 1, 'abandoned-prefix')
+      const after = start + prefix.length + tail.length + close.length
+      const next = lane.masked.slice(after, to).match(RESTART_END)?.[0] ?? ''
+      if (!repeatsStart(restartWords(`${prefix}${tail}`), restartWords(next))) continue
+      if (blocked(lane, start, after + prefix.length + 1)) continue
+      yield tropeHit(start, start + prefix.length + tail.length + 1, 'abandoned-prefix')
     }
   }
 }
@@ -168,9 +207,10 @@ function keysByWordFor(uses) {
 function matchingKeys(keysByWord, use) {
   const keys = keysByWord.get(use.word)
   if (!keys) return []
+  if (!use.name) return [...keys]
   const matched = []
   if (keys.has(`:${use.word}`)) matched.push(`:${use.word}`)
-  if (use.name && keys.has(`${use.name}:${use.word}`)) matched.push(`${use.name}:${use.word}`)
+  if (keys.has(`${use.name}:${use.word}`)) matched.push(`${use.name}:${use.word}`)
   return matched
 }
 
@@ -190,7 +230,8 @@ function recordVotes(votes, keys, at) {
 
 /**
  * A reply contributes one vote per speaker and modifier, even across separate quotes.
- * An untagged current key accepts prior uses of the word under any attribution.
+ * An untagged current key accepts prior uses of the word under any attribution,
+ * and an untagged prior use votes for every current key of that word.
  * @param {Map<string, Use[]>} uses
  * @param {string[]} priors
  * @param {Settings} settings
@@ -247,12 +288,11 @@ function usedByUser(word, settings) {
 
 /**
  * @param {number[]} history
- * @param {string[]} priors
  * @param {string} word
  * @param {Settings} settings
  */
-function firstCutIndex(history, priors, word, settings) {
-  const needed = priors.length >= 5 ? 5 : 4
+function firstCutIndex(history, word, settings) {
+  const needed = 4
   const exhausted = history.length >= needed && word !== '' && !usedByUser(word, settings)
   if (exhausted) return 0
   return history.length === 2 ? 2 : 1
@@ -349,7 +389,7 @@ export function addSpeechTics(
     if (history.length < 2) continue
     const group = uses.get(key) ?? []
     const word = group[0]?.word ?? ''
-    for (let i = firstCutIndex(history, priors, word, settings); i < group.length; i++) {
+    for (let i = firstCutIndex(history, word, settings); i < group.length; i++) {
       const use = group[i]
       if (!disposable(use, tagged, lane)) continue
       const { start, end } = use

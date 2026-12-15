@@ -45,6 +45,12 @@ test('four prior replies cut the first remaining use unless the user uses the wo
   )
 })
 
+test('four of five prior replies exhaust the allowance', async () => {
+  const line = '"I literally ran. I literally missed it."'
+  const result = await dialogue(line, ['It rained.', habit, habit, habit, habit])
+  assert.equal(result.text, '"I ran. I missed it."')
+})
+
 test('modals, copula adverbs, prepositions and numbers remain disposable', async () => {
   const line =
     "\"I can literally hear you. I'm literally already doing it. It's literally on my desk. It's literally one rule.\""
@@ -103,6 +109,8 @@ for (const [fragment, continuation] of [
   ["You can't.", "You can't just leave."],
   ['While the.', "While the camera's running."],
   ["It's.", "It's actually happening."],
+  ["It's a whole.", 'A whole MASTERCLASS.'],
+  ['I can literally hear my own.', 'I can hear my own pulse.'],
 ]) {
   test(`the completed line survives ${fragment}`, async () => {
     const result = await dialogue(`“${fragment} ${continuation}”`)
@@ -129,6 +137,14 @@ test('contrast, questions and literal meanings survive an exhausted allowance', 
   const line =
     '"I literally ran. I mean literally, not figuratively. I actually ran. Did that actually happen? Actually, I changed my mind. I actually ran, but you walked."'
   assert.equal((await dialogue(line, [line, line, line])).text, line)
+})
+
+test('untagged prior replies count for a named speaker when two speakers share the reply', async () => {
+  const line =
+    'Mia said, "I literally ran." Leo said, "I literally left." Mia said, "You are literally a machine."'
+  const prior = '"I literally ran."'
+  const result = await dialogue(line, [prior, prior, prior])
+  assert.equal(result.text, line.replace('literally a machine', 'a machine'))
 })
 
 test('each named speaker has an independent allowance across quotes', async () => {
