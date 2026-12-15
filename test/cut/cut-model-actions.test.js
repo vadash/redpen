@@ -26,6 +26,14 @@ for (const event of [
   })
 }
 
+test('atmospheric hang is not a scene transition', async () => {
+  for (const text of ['A chill hangs in the air.', 'Smoke hangs over the bar.'])
+    assert.equal(
+      (await modelRun(`${text} He waits outside.`, [text], {}, 1)).text,
+      'He waits outside.',
+    )
+})
+
 test('a beat with a body subject stays cuttable inside a scene exit', async () => {
   const text = 'Her voice comes out strangled. She waits.'
   assert.equal((await modelRun(text, ['Her voice comes out strangled'], {}, 1)).text, 'She waits.')

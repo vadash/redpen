@@ -14,7 +14,9 @@ const BEAT =
 const PASSIVE =
   /^(?:wait|hesitat|paus|blink|smil|sigh|exhal|inhal|swallow|nod|trembl|shiver|shudder|stare|look|seem|feel|breathe|count|catch|caught)\w*$/iu
 const TRANSITION =
-  /^(?:leav(?:e|es|ing)|left|exit(?:s|ed|ing)?|depart(?:s|ed|ing)?|arriv(?:e|es|ed|ing)|return(?:s|ed|ing)?|hang(?:s|ing)?|hung)$/iu
+  /^(?:leav(?:e|es|ing)|left|exit(?:s|ed|ing)?|depart(?:s|ed|ing)?|arriv(?:e|es|ed|ing)|return(?:s|ed|ing)?)$/iu
+const HANG_UP = /^(?:hang(?:s|ing)?|hung)$/iu
+const PARTICLE_UP = /^up$/iu
 
 const CONDITION =
   /\b(?:unless|(?<!as )if|only when|as long as|provided that|until|without (?:\w+ ){0,3}(?:word|permission|consent|approval|signal|say[- ]so|go[- ]ahead|order|instruction|nod)|permission|consent|refus\w*|forbid\w*|instruct\w*|(?:told|asked|ordered) (?:\w+ )?(?:not )?to|(?:says?|said) (?:no|stop|yes))\b/iu
@@ -52,12 +54,16 @@ function hasAntecedent(tokens) {
 }
 
 /**
- * @param {string} verb
+ * @param {UdToken[]} tokens
+ * @param {number} at
  * @param {boolean} subject
  * @param {boolean} beat
  */
-function transitionEvent(verb, subject, beat) {
-  return subject && !beat && TRANSITION.test(verb)
+function transitionEvent(tokens, at, subject, beat) {
+  if (!subject || beat) return false
+  const verb = tokens[at].text
+  if (HANG_UP.test(verb)) return PARTICLE_UP.test(tokens[at + 1]?.text ?? '')
+  return TRANSITION.test(verb)
 }
 
 /**
@@ -77,7 +83,7 @@ function predicateKind(tokens, at) {
     } else continue
     generic ||= BEAT.test(child.text)
   }
-  if (transitionEvent(tokens[at].text, subject, generic)) return 'event'
+  if (transitionEvent(tokens, at, subject, generic)) return 'event'
   return generic || PASSIVE.test(tokens[at].text) ? 'beat' : 'action'
 }
 
