@@ -20,6 +20,32 @@ test('tracker-only replay reports the omission without repeating unchanged prose
   assert.ok(!report.includes('Interview recorded') && !report.includes('After replay:'), report)
 })
 
+test('saved tracker cuts keep field context when cleaning blanks the masked view', async () => {
+  const note = `<details><summary>GM'S NOTEBOOK</summary>- [T] Private tape growing, confessions now on file.</details>`
+  const tracker = `<internal_states><details><summary>INTERNAL STATES</summary>${note}</details></internal_states>`
+  const original = `She waits. ${tracker}`
+  const start = original.indexOf('now on file')
+  const record = {
+    original,
+    result: original.replace('now on file', ''),
+    cuts: [
+      {
+        kind: 'scorch',
+        removed: 'now on file',
+        span: [start, start + 'now on file'.length],
+      },
+    ],
+    spans: [[start, start + 'now on file'.length]],
+  }
+  const report = await buildDebugReport({
+    chat: [greeting, { mes: original, extra: { redpen: record } }],
+    settings: { ...DEFAULTS, cleanTrackers: true, useDefaultWords: false, customWords: '' },
+    score: scorer([]),
+  })
+  assert.ok(report)
+  assert.ok(report.includes('confessions [now on file]'), report)
+})
+
 test('dialogue concentration separates repeated uses, reply streaks and disposable syntax', async () => {
   const chat = [
     greeting,

@@ -3,18 +3,21 @@
 import { trackerFields, trackerSuffix } from '../core/markup-trackers.js'
 import { isStopWord } from '../core/text.js'
 import { matchersFor } from '../cut/cut-scorch-matchers.js'
-import { tieredBuiltinWords } from '../lists/lists.js'
+import { regexOf, tieredBuiltinWords } from '../lists/lists.js'
 import { TIC_INTENSIFIER } from './tic.js'
 
 /** @typedef {import('../core/types.js').Settings} Settings */
 /** @typedef {{ phrase: string, messages: number[], eligible: number, echoes: number, suffixes: number[] }} Expression */
-/** @typedef {{ expressions: Map<string, Expression>, protectedHits: Map<string, number[]> }} Section */
+/** @typedef {{ entries: Set<string>, ids: number[] }} PackHit */
+/** @typedef {{ expressions: Map<string, Expression>, protectedHits: Map<string, number[]>, packHits: Map<string, PackHit> }} Section */
+/** @typedef {{ pack: string, matchers: ReturnType<typeof matchersFor>, words: Map<string, string> }} PackIndex */
 
 const RUN = /\p{L}+(?:['’]\p{L}+)*(?:[ \t]+\p{L}+(?:['’]\p{L}+)*)*/gu
 const SPACES = /[ \t]+/gu
 const TERMINAL = /[.!?…]+$/u
 const SEPARATOR = /^[,\s]+/u
 const SECTIONS = new Set(['INTERNAL THOUGHTS', "GM'S NOTEBOOK", 'QUESTS', 'NPC AGENDAS'])
+const REGEX_ENTRY = /^\/(.+)\/[a-z]*$/u
 
 /** @param {string} text */
 function normalize(text) {
@@ -35,7 +38,7 @@ function* shortPhrases(words) {
       const word = words[j]
       phrase = phrase ? `${phrase} ${word}` : word
       content ||= !isStopWord(word) || TIC_INTENSIFIER.test(word)
-      if (content && phrase.length <= 40) yield phrase
+      if (content && phrase.length <= 40 && j > i) yield phrase
     }
   }
 }
@@ -99,7 +102,8 @@ function summaryLines(sections) {
   const lines = []
   for (const [name, section] of sections) {
     const rows = repeated(section)
-    if (rows.length === 0 && section.protectedHits.size === 0) continue
+    if (rows.length === 0 && section.protectedHits.size === 0 && section.packHits.size === 0)
+      continue
     lines.push('', `### ${name}`)
     for (const { phrase, messages, eligible, echoes, suffixes } of rows) {
       const next = eligible ? ` | next prose ${echoes}/${eligible}` : ''
@@ -108,11 +112,22 @@ function summaryLines(sections) {
     }
     for (const [pack, ids] of section.protectedHits)
       lines.push(`- Protected state | ${pack} pack | ${snapshots(ids)}`)
+    for (const [pack, hit] of section.packHits) {
+      const entries = [...hit.entries].sort().slice(0, 8).map(entryLabel).join(', ')
+      lines.push(`- Pack hits | ${pack} | ${entries} | ${snapshots(hit.ids)}`)
+    }
   }
   return lines.length > 0 ? ['', '## Tracker review', ...lines] : []
 }
 
-/** @param {Settings} settings */
+/** @param {string} entry */
+function entryLabel(entry) {
+  const match = REGEX_ENTRY.exec(entry)
+  if (!match) return entry
+  return match[1].length > 60 ? `${match[1].slice(0, 57)}…` : match[1]
+}
+
+/** @param {Settings} settings @returns {PackIndex[]} */
 function enabledPacks(settings) {
   const { first, repeat } = tieredBuiltinWords(settings)
   /** @type {Map<string, string[]>} */
@@ -124,7 +139,57 @@ function enabledPacks(settings) {
       else packs.set(pack, [entry])
     }
   }
-  return Array.from(packs, ([pack, entries]) => ({ pack, matchers: matchersFor(entries) }))
+  return Array.from(packs, ([pack, entries]) => {
+    const plain = entries.filter((entry) => !regexOf(entry))
+    return {
+      pack,
+      matchers: matchersFor(entries),
+      words: new Map(plain.map((entry) => [normalize(entry), entry])),
+    }
+  })
+}
+
+/**
+ * @param {PackIndex} index
+ * @param {string} value
+ */
+function matchedEntries({ matchers, words }, value) {
+  const found = new Set()
+  for (const matcher of matchers) {
+    if (value.search(matcher.pattern) === -1) continue
+    if (matcher.source === 'regex') {
+      if (matcher.entry) found.add(matcher.entry)
+      continue
+    }
+    const pattern = matcher.pattern.global
+      ? matcher.pattern
+      : new RegExp(matcher.pattern.source, `${matcher.pattern.flags}g`)
+    for (const match of value.matchAll(pattern)) {
+      const entry = words.get(normalize(match[0]))
+      if (entry) found.add(entry)
+    }
+  }
+  return found
+}
+
+/**
+ * @param {Section} section
+ * @param {PackIndex[]} packs
+ * @param {string} value
+ * @param {number} id
+ */
+function notePackHits(section, packs, value, id) {
+  for (const index of packs) {
+    const entries = matchedEntries(index, value)
+    if (entries.size === 0) continue
+    let hit = section.packHits.get(index.pack)
+    if (!hit) {
+      hit = { entries: new Set(), ids: [] }
+      section.packHits.set(index.pack, hit)
+    }
+    if (hit.ids.at(-1) !== id) hit.ids.push(id)
+    for (const entry of entries) hit.entries.add(entry)
+  }
 }
 
 /**
@@ -180,7 +245,11 @@ export function trackerReview(settings) {
       const name = SECTIONS.has(title) ? title : 'Other protected fields'
       let section = sections.get(name)
       if (!section) {
-        section = { expressions: new Map(), protectedHits: new Map() }
+        section = {
+          expressions: new Map(),
+          protectedHits: new Map(),
+          packHits: new Map(),
+        }
         sections.set(name, section)
       }
       const value = text.slice(start, end)
@@ -190,7 +259,11 @@ export function trackerReview(settings) {
         continue
       }
       for (const phrase of expressions(value)) record(section, pending, phrase, id)
-      if (kind !== 'thought') candidateSuffix(section, pending, value, id)
+      if (kind !== 'thought') {
+        candidateSuffix(section, pending, value, id)
+        packs ??= enabledPacks(settings)
+        notePackHits(section, packs, value, id)
+      }
     }
   }
   return { observe, summary: () => summaryLines(sections) }

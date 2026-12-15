@@ -8,7 +8,7 @@
 
 import { trackerFields, trackerSuffix } from '../core/markup-trackers.js'
 import { dropRanges } from '../core/markup-scan.js'
-import { isStopWord, mergeRanges, segmentWords } from '../core/text.js'
+import { isStopWord, mergeRanges, segmentWords, sentences } from '../core/text.js'
 import { scorchMatches } from './cut-scorch-match.js'
 import { matchIgnored, tropeHit } from './cut-scorch-matchers.js'
 
@@ -28,16 +28,42 @@ function sentenceEnd(value, hit) {
 }
 
 /**
+ * @param {string} value
+ * @param {Match} hit
+ * @param {number} fallback
+ * @returns {Range | undefined}
+ */
+function sentenceFallback(value, hit, fallback) {
+  const sentence = sentences(value).find((part) => part.start <= hit.start && hit.end <= part.end)
+  if (!sentence) return
+  const words = segmentWords(value.slice(sentence.start, sentence.end))
+  if (words.length === 0) return
+  const removed = words.filter(
+    (word) => word.start >= hit.start - sentence.start && word.end <= hit.end - sentence.start,
+  ).length
+  if (removed / words.length < fallback) return
+  return [sentence.start, sentence.end]
+}
+
+/**
  * Only validated trims and complete sentences are detachable without a dependency parse.
+ * A partial sentence hit falls back to the whole sentence when enough of it is slop.
  * Keep the punctuation of a surviving clause and consume only the space at the cut.
  * @param {string} value
  * @param {Match} hit
+ * @param {number} fallback
  * @returns {Range | undefined}
  */
-function thoughtRange(value, hit) {
+function thoughtRange(value, hit, fallback) {
   let { start } = hit
   let end = hit.safeTrim || hit.tier === 'custom' ? hit.end : sentenceEnd(value, hit)
-  if (end < 0) return
+  if (end < 0) {
+    const range = sentenceFallback(value, hit, fallback)
+    if (!range) return
+    const [from, to] = range
+    start = from
+    end = to
+  }
   if (end === value.length || SENTENCE_END.test(value[end]) || SEPARATOR.test(value[end])) {
     while (start > 0 && SPACE.test(value[start - 1])) start--
   } else if (start === 0 || SPACE.test(value[start - 1])) {
@@ -99,11 +125,13 @@ async function trackerDecisions(text, settings, priors = []) {
       const value = text.slice(field.start, field.end)
       if (field.kind !== 'thought') {
         const hit = suffixMatch(value, settings)
-        return hit && fieldDecision(field.start, value, [hit])
+        return hit && fieldDecision(field.start, value, [hit], settings.scorchFallback)
       }
       const priorValues = thoughtHistory(field, priors, history)
       const result = await scorchMatches(value, scoped, priorValues, undefined, true)
-      return result ? fieldDecision(field.start, value, result.kept) : undefined
+      return result
+        ? fieldDecision(field.start, value, result.kept, settings.scorchFallback)
+        : undefined
     }),
   )
   return decisions.filter((decision) => decision !== undefined)
@@ -115,13 +143,13 @@ async function trackerDecisions(text, settings, priors = []) {
  * @param {Match[]} hits
  * @returns {ScorchDecision | undefined}
  */
-function fieldDecision(start, value, hits) {
+function fieldDecision(start, value, hits, fallback) {
   /** @type {Range[]} */
   const ranges = []
   /** @type {Match[]} */
   const matches = []
   for (const hit of hits) {
-    const range = thoughtRange(value, hit)
+    const range = thoughtRange(value, hit, fallback)
     if (!range) continue
     ranges.push(range)
     matches.push({ ...hit, start: start + hit.start, end: start + hit.end })

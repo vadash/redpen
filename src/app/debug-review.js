@@ -3,6 +3,7 @@
 import { redpen } from '../cut/cut.js'
 import { effectiveOpaqueTags } from '../lists/lists.js'
 import { BLOCK_TAGS, scanMarkup, TECHNICAL_TAGS } from '../core/markup-scan.js'
+import { trackerFields } from '../core/markup-trackers.js'
 import { mergeRanges, statusRanges } from '../core/text.js'
 import { prepareDebugExport } from './debug-export.js'
 import { reasonOf } from './debug-why.js'
@@ -76,21 +77,39 @@ function proseOf(text, opaqueTags) {
 }
 
 /**
+ * @param {string} source
+ * @param {number} start
+ * @param {number} end
+ */
+function contextAround(source, start, end) {
+  const before =
+    start <= 32
+      ? source.slice(0, start)
+      : source.slice(start - 32, start).replace(FIRST_FRAGMENT, '')
+  const after =
+    end + 32 >= source.length
+      ? source.slice(end)
+      : source.slice(end, end + 32).replace(LAST_FRAGMENT, '')
+  return { before, after }
+}
+
+/**
  * A hand edit or cleanup can invalidate original offsets in the displayed text.
  * @param {PreparedReply} reply
  */
 function savedLines(reply) {
   const { original, masked } = reply
+  const fields = trackerFields(original)
   return reply.numbered.map((cut) => {
     const [start, end] = cut.span
-    const before =
-      start <= 32
-        ? masked.slice(0, start)
-        : masked.slice(start - 32, start).replace(FIRST_FRAGMENT, '')
-    const after =
-      end + 32 >= masked.length
-        ? masked.slice(end)
-        : masked.slice(end, end + 32).replace(LAST_FRAGMENT, '')
+    let { before, after } = contextAround(masked, start, end)
+    if (!before.trim() && !after.trim()) {
+      const field = fields.find(({ start: from, end: to }) => from <= start && end <= to)
+      if (field) {
+        const value = original.slice(field.start, field.end)
+        ;({ before, after } = contextAround(value, start - field.start, end - field.start))
+      }
+    }
     const context = `${before}[${original.slice(start, end)}]${after}`.replace(SPACES, ' ').trim()
     return `${reasonOf(reply, cut, null, null)} | ${context}`
   })

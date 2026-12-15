@@ -32,6 +32,8 @@ import {
 
 /** @typedef {import('../core/types.js').TierLookup} TierLookup */
 
+const PRIOR_QUOTES = /["“”«»]/gu
+
 /**
  * One batched UD parse for deciding sentences holding a kept match.
  * Sentences without a match never parse, and with no match anywhere
@@ -194,7 +196,9 @@ async function addBuiltins(resolved, lane, settings, priorTexts, ignored, patter
  */
 function thoughtBuiltins(resolved, lane, parsed, settings, priors, ignored, patterns, tagged) {
   addRhetoric(resolved, lane, settings, priors, ignored, patterns)
-  const dialogue = settings.packQuips ? priors.map((prior) => `“${prior}”`) : []
+  const dialogue = settings.packQuips
+    ? priors.map((prior) => `“${prior.replace(PRIOR_QUOTES, ' ')}”`)
+    : []
   addSpeechTics(resolved, lane, settings, dialogue, ignored, patterns, tagged, lane.masked)
   if (settings.packMelodrama) {
     /** @type {Match[]} */

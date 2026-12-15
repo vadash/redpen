@@ -91,6 +91,21 @@ test('cleanup can guard earlier and unclosed snapshots without trusting code sam
   )
 })
 
+test('inline formatting tags outside values and prose numbers leave rows editable', () => {
+  const rows = [
+    section(
+      'INTERNAL THOUGHTS',
+      '- <i>Lee</i> | <em>Internal Thoughts:</em> Stay.\n- <u>Jo</u> | Internal Thoughts: I left at 3.',
+    ),
+    section("GM'S NOTEBOOK", '- [T] Find 3 clues before dawn.'),
+  ]
+  assert.deepEqual(values(snapshot(rows.join(''))), [
+    ['INTERNAL THOUGHTS', 'lee', 'thought', 'Stay.'],
+    ['INTERNAL THOUGHTS', 'jo', 'thought', 'I left at 3.'],
+    ["GM'S NOTEBOOK", '', 'note', 'Find 3 clues before dawn.'],
+  ])
+})
+
 test('a filing suffix needs prior evidence that the information was recorded', () => {
   const recorded = 'Private tape growing, confessions now on file'
   assert.equal(recorded.slice(trackerSuffix(recorded)), ' now on file')
@@ -100,6 +115,16 @@ test('a filing suffix needs prior evidence that the information was recorded', (
   }
   const comma = 'The confession was recorded, now on file'
   assert.equal(comma.slice(trackerSuffix(comma)), ', now on file')
+  for (const filed of [
+    'Private tape recording, begging plus confession plus master now on file',
+    'Private tape growing: rope session + sister-voice confessions + her mega-orgasm now on file',
+    'Audio recorded, now logged',
+    'Audio recorded, documented',
+    'Audio recorded, archived',
+    'Audio recorded, on record',
+    'Audio recorded, duly noted',
+  ])
+    assert.ok(trackerSuffix(filed) >= 0, filed)
   for (const state of [
     'Permits now on file',
     'Recording device now on file',

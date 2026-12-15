@@ -11,7 +11,7 @@ const TRACKER = 'internal_states'
 const HAS_TRACKER = /<internal_states\b/iu
 const ROOT = /^INTERNAL STATES(?:\s*\(TURN:\s*\d+\))?$/u
 const HEADING_DECORATION = /^[^\p{L}\p{N}<]+/u
-const FORMAT = new Set(['b', 'strong'])
+const FORMAT = new Set(['b', 'strong', 'i', 'em', 'u', 's'])
 const LABEL = /^[\p{L}][\p{L} '’_-]*:\s*/u
 const MARKER = /^\[[^\]]+\]\s*/u
 const NOTE = /^\[T\]\s+/iu
@@ -22,13 +22,14 @@ const QUEST =
 const BULLET = /^\s*[-*•–—]?\s*/u
 const NAME = /^[\p{L}][\p{L}\p{M} '’.-]*$/u
 const LETTER = /\p{L}/u
-const STRUCTURE = /[\d={}[\]]/u
+const STRUCTURE = /[={}[\]]/u
 const MARKUP = /[<>`]/u
-const FILING = /,?\s+now on file$/iu
+const FILING =
+  /(?:,?\s+(?:now\s+)?(?:on file|on record|logged|documented|archived)|,?\s+duly noted)$/iu
 const UNCERTAIN = /\b(?:no|not|never|without|unrecorded|missing|lost|deleted|if|unless)\b/iu
 const RECORDED = /\b(?:recorded|logged|documented|archived|filed|on tape|on record)$/iu
 const RECORDING_CONTENT =
-  /\b(?:recorded|(?:tape|recording) growing,)[ \t]+(?:[\p{L}'’-]+[ \t]+){0,3}(?:confessions?|interviews?|conversations?|testimony|statements?|footage)$/iu
+  /\b(?:recorded\b|(?:tape|recording)\b)[^.!?\n]{0,100}\b(?:confessions?|interviews?|conversations?|testimony|statements?|footage)\b/iu
 
 /** @param {string} text @returns {Range[]} */
 function trackerRanges(text) {
@@ -199,8 +200,8 @@ function trackerSuffix(text) {
   const match = FILING.exec(text)
   if (!match) return -1
   const prefix = text.slice(0, match.index)
-  if (UNCERTAIN.test(prefix)) return -1
-  return RECORDED.test(prefix) || RECORDING_CONTENT.test(prefix) ? match.index : -1
+  if (!prefix.trim() || UNCERTAIN.test(prefix)) return -1
+  return RECORDED.test(prefix.trimEnd()) || RECORDING_CONTENT.test(prefix) ? match.index : -1
 }
 
 export { trackerFields, trackerRanges, trackerSuffix }

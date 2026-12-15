@@ -27,6 +27,26 @@ test('thoughts use dialogue rules without model scoring or parsing, and keep the
 const filler = 'Okay. Okay. Okay. I left the key upstairs.'
 const editorial = "I want him to know. That's the scary part."
 
+test('mid-sentence thought slop takes the sentence when it clears the fallback', async () => {
+  const text = thoughts("He's keeping a mental ledger. I left the key upstairs.")
+  const result = await redpen(text, scorer([]), enabled)
+  assert.equal(result.text, thoughts('I left the key upstairs.'))
+  assert.ok(result.cuts.length > 0)
+})
+
+test('numbers in prose do not turn thought rows into protected state', async () => {
+  const text = thoughts('Okay. Okay. Okay. I left 3 keys upstairs.')
+  const result = await redpen(text, scorer([]), enabled)
+  assert.equal(result.text, thoughts('I left 3 keys upstairs.'))
+})
+
+test('prior thoughts containing quoted dialogue still contribute speaker evidence', async () => {
+  const prior = thoughts('She said "nobody else gets this version" and I literally ran.')
+  const text = thoughts('I literally ran. You are literally a machine.')
+  const result = await redpen(text, scorer([]), enabled, [prior, prior, prior])
+  assert.equal(result.text, thoughts('I literally ran. You are a machine.'))
+})
+
 test('only the latest snapshot is eligible when tracker cleaning is enabled', async () => {
   const text = `${thoughts(filler)}\n${thoughts(filler)}`
   assert.equal((await redpen(text, scorer([]))).text, text)
