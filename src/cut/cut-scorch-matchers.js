@@ -213,6 +213,18 @@ function matcherHit(start, end, source, authoredEntry, surface) {
 }
 
 /**
+ * Structural detector hit identified by its trope id, so ignoring it
+ * does not write a global word key for a shared surface form.
+ * @param {number} start
+ * @param {number} end
+ * @param {string} trope
+ * @returns {Match}
+ */
+function tropeHit(start, end, trope) {
+  return { start, end, source: 'structural', entry: tropeKey(trope) }
+}
+
+/**
  * @param {{ start: number, end: number, trope?: string }} span
  * @param {string} surface
  * @returns {string}
@@ -266,4 +278,5 @@ export {
   singleWordEntries,
   structuralEntry,
   tierMaps,
+  tropeHit,
 }

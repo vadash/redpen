@@ -9,7 +9,7 @@
 import { hitMatchesIgnore } from '../core/ignore-store.js'
 import { LANES, parseMarkup } from '../core/markup.js'
 import { overlaps, sentences } from '../core/text.js'
-import { matchIgnored, matcherHit } from './cut-scorch-matchers.js'
+import { matchIgnored, tropeHit } from './cut-scorch-matchers.js'
 
 const TERMINAL = /[.!…]+$/u
 const AMPLIFIER = /^a big one$/iu
@@ -154,7 +154,7 @@ export function addCommentary(kept, lane, settings, priors, ignored, authoredPat
     if (!local && from === undefined) continue
     if (kept.some((other) => overlaps(start, end, other.start, other.end))) continue
     const surface = lane.masked.slice(start, end)
-    const hit = matcherHit(start, end, 'structural', undefined, surface)
+    const hit = tropeHit(start, end, 'commentary')
     if (
       ignored.size > 0 &&
       (matchIgnored(hit, surface, ignored, authoredPatterns, {

@@ -11,7 +11,7 @@ import { hitMatchesIgnore } from '../core/ignore-store.js'
 import { LANES, parseMarkup } from '../core/markup.js'
 import { sentences } from '../core/text.js'
 import { analyzeSentences } from '../scorch/pos.js'
-import { matchIgnored, matcherHit } from './cut-scorch-matchers.js'
+import { matchIgnored, tropeHit } from './cut-scorch-matchers.js'
 
 const ANCHOR = /^(?:he|she|they|i|you|we) (\p{L}+)$/u
 const ECHO = /^(?:actually|just|really|truly|genuinely) (\p{L}+)$/u
@@ -172,7 +172,7 @@ function trimThen(kept, ranges, lane, ignored, authoredPatterns) {
   if (openers.length < 3) return
   for (const { start, end } of openers.slice(1)) {
     if (kept.some((match) => match.start < end && start < match.end)) continue
-    const hit = matcherHit(start, start + 4, 'word', undefined, 'Then')
+    const hit = tropeHit(start, start + 4, 'then-opener')
     if (matchIgnored(hit, 'Then', ignored, authoredPatterns, { text: lane.masked })) continue
     kept.push({ ...hit, pack: 'melodrama', tier: 'repeat', safeTrim: true, repeatInReply: true })
   }
@@ -200,7 +200,7 @@ export async function addRhythmMatches(kept, lane, settings, priors, ignored, au
       if (skipped.has(start) || kept.some((other) => other.start < end && start < other.end))
         continue
       const surface = lane.masked.slice(start, end)
-      const match = matcherHit(start, end, 'structural', undefined, surface)
+      const match = tropeHit(start, end, 'rhythm')
       if (matchIgnored(match, surface, ignored, authoredPatterns, { text: lane.masked })) continue
       match.pack = 'melodrama'
       match.tier = 'repeat'

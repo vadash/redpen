@@ -10,7 +10,7 @@ import { trackerFields, trackerSuffix } from '../core/markup-trackers.js'
 import { dropRanges } from '../core/markup-scan.js'
 import { isStopWord, mergeRanges, segmentWords } from '../core/text.js'
 import { scorchMatches } from './cut-scorch-match.js'
-import { matcherHit, matchIgnored } from './cut-scorch-matchers.js'
+import { matchIgnored, tropeHit } from './cut-scorch-matchers.js'
 
 const TERMINAL = /[.!?…]+$/u
 const SPACE = /[ \t]/u
@@ -53,7 +53,7 @@ function suffixMatch(value, settings) {
   const start = trackerSuffix(body)
   if (start < 0) return
   const surface = body.slice(start)
-  const hit = matcherHit(start, body.length, 'structural', undefined, surface)
+  const hit = tropeHit(start, body.length, 'tracker-suffix')
   if (matchIgnored(hit, surface, new Set(settings.ignoredKeys), new Set(), { text: value })) return
   return { ...hit, pack: 'clerical', safeTrim: true }
 }

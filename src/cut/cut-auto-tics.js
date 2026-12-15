@@ -8,7 +8,7 @@ import { hitMatchesIgnore } from '../core/ignore-store.js'
 import { effectiveOpaqueTags } from '../lists/lists.js'
 import { cachedAnalysis } from '../scorch/tic-skeleton.js'
 import { bareLemmaOf } from './cut-scorch-gates.js'
-import { matchIgnored, matcherHit } from './cut-scorch-matchers.js'
+import { matchIgnored, tropeHit } from './cut-scorch-matchers.js'
 
 const MIN_PRIORS = 3
 const BODY =
@@ -173,7 +173,7 @@ export async function addAutomaticTics(
     if (kept.some((other) => other.start < end && start < other.end)) continue
     if (lane.labels.some(([a, b]) => a < end && start < b)) continue
     const surface = lane.masked.slice(start, end)
-    const match = matcherHit(start, end, 'word', undefined, surface)
+    const match = tropeHit(start, end, 'auto-gesture')
     if (matchIgnored(match, surface, ignored, authoredPatterns, { text: lane.masked })) continue
     match.pack = 'body'
     match.tier = 'repeat'

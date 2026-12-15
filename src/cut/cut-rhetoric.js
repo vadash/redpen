@@ -4,7 +4,7 @@
 /** @typedef {import('../core/types.js').Match} Match */
 
 import { COUNT_NUM } from '../lists/list-counting.js'
-import { matchIgnored, matcherHit } from './cut-scorch-matchers.js'
+import { matchIgnored, tropeHit } from './cut-scorch-matchers.js'
 
 const ATTACHED = /^[,;—]/u
 const IS = `(?:that|this|it)(?:['‘’]s| is)`
@@ -65,7 +65,7 @@ function addChain(kept, lane, from, chain, pack, ignored, authoredPatterns) {
   if (lane.skipRanges.some(([a, b]) => a < end && start < b)) return
   const attached = ATTACHED.test(surface)
   if (!attached && ATTACHED.test(lane.masked[end])) return
-  const hit = matcherHit(start, end, 'structural', undefined, surface)
+  const hit = tropeHit(start, end, pack === 'counting' ? 'rhetoric-counting' : 'rhetoric-legal')
   if (matchIgnored(hit, surface, ignored, authoredPatterns, { text: lane.masked })) return
   hit.pack = pack
   hit.tier = 'first'

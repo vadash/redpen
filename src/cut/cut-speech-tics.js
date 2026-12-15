@@ -9,7 +9,7 @@
 import { LANES, parseMarkup } from '../core/markup.js'
 import { sentences } from '../core/text.js'
 import { isAdjective, isAdverb, isDeterminer, isNoun, isVerb } from '../scorch/pos-tags.js'
-import { matcherHit, matchIgnored } from './cut-scorch-matchers.js'
+import { matcherHit, matchIgnored, tropeHit } from './cut-scorch-matchers.js'
 
 const MODIFIER =
   /\b(?:literally|actually|obviously|technically|genuinely|honestly|basically|seriously|officially|objectively|apparently)\b/giu
@@ -41,7 +41,7 @@ function* abandonedPrefixes(lane) {
       const end = from + found.index + found[0].length
       const start = from + found.index + found[0].indexOf(prefix)
       if (blocked(lane, start, end + prefix.length + 1)) continue
-      yield matcherHit(start, start + prefix.length + 1, 'structural', undefined, prefix)
+      yield tropeHit(start, start + prefix.length + 1, 'abandoned-prefix')
     }
   }
 }
@@ -176,8 +176,7 @@ export function addSpeechTics(
     kept.push(hit)
   }
   if (settings.packMelodrama)
-    for (const hit of abandonedPrefixes(lane))
-      trim({ ...hit, pack: 'melodrama', tier: 'first', repeatInReply: true })
+    for (const hit of abandonedPrefixes(lane)) trim({ ...hit, pack: 'melodrama', tier: 'first' })
   if (!settings.packQuips || priors.length < 2) return
   const uses = repeatedUses(lane, text)
   if (uses.size === 0) return

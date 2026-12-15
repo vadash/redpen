@@ -12,7 +12,7 @@ import { LANES, parseMarkup } from '../core/markup.js'
 import { contains, overlaps, sentences } from '../core/text.js'
 import { analyzeSentences } from '../scorch/pos.js'
 import { isPronoun } from '../scorch/pos-tags.js'
-import { matchIgnored, matcherHit } from './cut-scorch-matchers.js'
+import { matchIgnored, tropeHit } from './cut-scorch-matchers.js'
 
 const EMPHASIS = /\byou (?:actually|really|literally|seriously|genuinely)\b/iu
 const INCREDULOUS =
@@ -194,7 +194,7 @@ export async function addReconstruction(
     i = last
     if (kept.some((other) => overlaps(start, end, other.start, other.end))) continue
     const surface = lane.masked.slice(start, end)
-    const hit = matcherHit(start, end, 'structural', undefined, surface)
+    const hit = tropeHit(start, end, 'reconstruction')
     if (matchIgnored(hit, surface, ignored, authoredPatterns, { text: lane.masked })) continue
     if (
       ignored.size > 0 &&
