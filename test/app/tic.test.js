@@ -175,6 +175,17 @@ test('content single words need eight replies while modifiers keep the six-reply
   assert.equal(hit.count, 8)
 })
 
+test('untyped single content words also need eight replies', async () => {
+  const line = 'It is salaciously.'
+  const six = [{ mes: 'Hello.' }, ...Array.from({ length: 6 }, () => ({ mes: line }))]
+  assert.deepEqual(await findTics(six), [])
+  const eight = [...six, ...Array.from({ length: 2 }, () => ({ mes: line }))]
+  const rows = await findTics(eight)
+  const hit = rows.find((candidate) => candidate.key === 'salaciously')
+  assert.ok(hit, `expected a salaciously row, got ${JSON.stringify(rows)}`)
+  assert.equal(hit.count, 8)
+})
+
 test('surfaces the last duplicate gram within the latest sentence', async () => {
   const messages = [
     { mes: 'Hello.' },
@@ -314,7 +325,7 @@ test('an invented name tagged proper elsewhere in the reply drops its sentence-i
 test('a capitalised dialogue opener is not a proper noun form', async () => {
   const messages = [
     { mes: 'Hello.' },
-    ...Array.from({ length: 7 }, () => ({ mes: 'She shouted, "Desist!"' })),
+    ...Array.from({ length: 8 }, () => ({ mes: 'She shouted, "Desist!"' })),
     { mes: 'Goodbye.' },
   ]
   const rows = await findTics(messages)

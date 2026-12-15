@@ -39,14 +39,13 @@ const COMMON_WORDS = new Set(
 )
 
 /**
- * Typed content words need stronger support than modifiers or intensifiers before
+ * Content words need stronger support than modifiers or intensifiers before
  * becoming suggestions, so scene props do not crowd out true habits.
  * @param {Occurrence} occurrence
  * @returns {number}
  */
 function singleWordFloor(occurrence) {
-  if (TIC_INTENSIFIER.test(occurrence.phrase)) return MIN_UNIGRAM_REPLIES
-  return KEY_TYPE.test(occurrence.key) ? MIN_CONTENT_UNIGRAM_REPLIES : MIN_UNIGRAM_REPLIES
+  return TIC_INTENSIFIER.test(occurrence.phrase) ? MIN_UNIGRAM_REPLIES : MIN_CONTENT_UNIGRAM_REPLIES
 }
 
 /**
