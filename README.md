@@ -69,15 +69,17 @@ The model was trained on English fiction and roleplay prose. Sentence splitting,
 - The ignore list is your escape hatch. Add a word or phrase there and Redpen never cuts it, in this chat or any other. If it keeps deleting a word your character actually uses, put the word here rather than disabling a pack
 - Repeated phrases checks your last 10 assistant replies for habits the model keeps reaching for. Add to list saves the phrase, or a regex covering its variants, to your custom words. Dismiss hides it for the current chat only
 - Opaque tags stay hidden from the model and are never pruned when empty, so an empty HUD block stays in the reply. The built-in list covers common HUD and status tags. Add your own under Advanced, one per line or separated by `|`, for example `sola_hud | scene_header`. Empty div bubbles are still pruned. If a tracker changed and you did not want that, check that **Scorch inside opaque tags** is off, and add the tag to the custom list if it is not already covered
-- The settings drawer has three buttons under the main toggle. **Cut whole chat** re-runs the current settings over existing replies, and the button turns into Cancel while it runs. **Restore (N)** puts cut messages back to their pre-Redpen text; messages you edited after the cut are skipped instead of overwritten. **Export debug** downloads a Markdown report of the cuts, which is the file to attach when you report a bad cut
+- The settings drawer has three buttons under the main toggle. **Cut whole chat** re-runs the current settings over existing replies, and the button turns into Cancel while it runs. **Restore (N)** puts cut messages back to their pre-Redpen text and skips messages you edited after the cut. **Export debug** downloads one Markdown report for reviewing bad cuts and missed slop
 
 Use **Cut whole chat** after updating to apply the new rules to earlier replies. Redpen starts from the saved original and skips replies you have edited
 
-### Finding missed slop
+### Reviewing cuts and missed slop
 
-Open **Advanced** and select **Export missed** to download a Markdown report of what survived, including replies with no cuts. Redpen rechecks the displayed replies locally with your current settings. It lists repeated phrases and shows candidates held back by confidence, grammar, the cut budget or the repeat rule. The check leaves your chat unchanged. Review the file before sharing it because it contains reply text
+Select **Export debug** under the main toggle. Redpen combines saved cuts with a local replay of the displayed replies using your current settings. The replay leaves your chat unchanged and works even if Redpen has never cut a reply. Switching chats cancels the export
 
-The report shows the cleaned result when replay would make another cut. It groups frequent phrases across all replay results into narration, dialogue, physical reactions and scene vocabulary. It ranks recent habits higher and shows how often you used the same wording, without including your messages. Shorter phrases with the same coverage as a longer phrase appear only once. These suggestions have no effect on live cuts
+**Review the file before sharing it.** It contains text Redpen removed and the displayed prose of every eligible reply, including uncut replies. Redpen omits protected HUD and status blocks, raw blocks and your own messages. Replies may still contain private details
+
+The report groups repeated phrases by narration, dialogue, physical reactions and scene vocabulary. It shows how often you used the same wording and highlights candidates held back by confidence, grammar, the cut budget or the repeat rule. These suggestions have no effect on live cuts
 
 ### Measuring removal quality
 

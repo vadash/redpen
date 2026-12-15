@@ -4,15 +4,13 @@
 
 /** @typedef {import('../core/types.js').RedpenDeps} RedpenDeps */
 
-import { buildDebugExport, exportableCutCounts } from './debug-export.js'
-import { buildMissedExport } from './missed-export.js'
+import { buildDebugReport } from './debug-review.js'
 import { builtinListSections } from '../lists/lists.js'
 import {
   eligible,
   processAll,
   processMessage,
   replyContext,
-  recordsOf,
   restoreMessage,
   restorableCounts,
   revertAll,
@@ -272,14 +270,13 @@ async function openBuiltinList(deps) {
  * @param {() => Promise<void>} refreshTics
  */
 async function runBatch(deps, refreshTics) {
-  if (deps.batchRunning || deps.revertRunning || deps.missedRunning) return
+  if (deps.batchRunning || deps.revertRunning || deps.exportRunning) return
   deps.batchRunning = true
   deps.batchCancelled = false
   deps.chatChanged = false
   const label = deps.processButton?.textContent
   if (deps.processButton) deps.processButton.textContent = 'Cancel'
   if (deps.exportButton) deps.exportButton.disabled = true
-  if (deps.missedButton) deps.missedButton.disabled = true
   if (deps.restoreButton) deps.restoreButton.disabled = true
   try {
     let score
@@ -341,29 +338,25 @@ async function runBatch(deps, refreshTics) {
     deps.batchRunning = false
     if (deps.processButton) deps.processButton.textContent = label ?? 'Cut whole chat'
     if (deps.exportButton) deps.exportButton.disabled = false
-    if (deps.missedButton) deps.missedButton.disabled = false
     deps.refreshCounts()
   }
 }
 
-/**
- * @param {'debug' | 'missed'} kind
- * @param {string} markdown
- */
-function downloadReport(kind, markdown) {
+/** @param {string} markdown */
+function downloadReport(markdown) {
   const exportedAt = new Date().toISOString()
   const stamp = `${exportedAt.slice(0, 10).replaceAll('-', '')}-${exportedAt.slice(11, 19).replaceAll(':', '')}`
   const url = URL.createObjectURL(new Blob([markdown], { type: 'text/markdown;charset=utf-8' }))
   const link = document.createElement('a')
   link.href = url
-  link.download = `redpen-${kind}-${stamp}.md`
+  link.download = `redpen-debug-${stamp}.md`
   link.click()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
 /** @param {RedpenDeps} deps */
-async function exportMissed(deps) {
-  if (deps.batchRunning || deps.revertRunning || deps.missedRunning) return
+async function exportDebug(deps) {
+  if (deps.batchRunning || deps.revertRunning || deps.exportRunning) return
   const { chat } = deps.context()
   if (!chat.some(eligible)) {
     deps.setStatus('No replies to review yet.')
@@ -373,15 +366,15 @@ async function exportMissed(deps) {
   const { length } = chat
   // The host can replace the chat in place while the model loads.
   const changed = () => epoch !== deps.chatEpoch || chat.length !== length
-  deps.missedRunning = true
-  if (deps.missedButton) deps.missedButton.disabled = true
+  deps.exportRunning = true
+  if (deps.exportButton) deps.exportButton.disabled = true
   if (deps.processButton) deps.processButton.disabled = true
   if (deps.restoreButton) deps.restoreButton.disabled = true
   try {
     const score = await deps.loadedScorer()
     const markdown = changed()
       ? null
-      : await buildMissedExport({
+      : await buildDebugReport({
           chat,
           score,
           settings: { ...deps.settings() },
@@ -396,52 +389,20 @@ async function exportMissed(deps) {
       deps.setStatus('Nothing exported (chat changed).')
       return
     }
-    downloadReport('missed', markdown)
-    deps.setStatus('Exported missed slop report. Chat unchanged.')
+    downloadReport(markdown)
+    deps.setStatus('Exported debug report. Chat unchanged.')
   } catch (error) {
-    deps.setStatus('Missed slop report failed. Chat unchanged.')
-    deps.reportError(
-      error,
-      'Redpen could not export missed slop:',
-      'Redpen could not export missed slop.',
-    )
-  } finally {
-    deps.missedRunning = false
-    if (deps.missedButton) deps.missedButton.disabled = false
-    if (deps.processButton) deps.processButton.disabled = false
-    deps.refreshCounts()
-  }
-}
-
-/** @param {RedpenDeps} deps */
-function exportDebug(deps) {
-  try {
-    const { chat } = deps.context()
-    const items = recordsOf(chat)
-    const totals = exportableCutCounts(items)
-    if (totals.cuts === 0) {
-      deps.setStatus(
-        items.some((item) => item.cutCount > 0)
-          ? 'Existing cuts predate debug spans; re-cut to export.'
-          : 'No exportable cuts yet.',
-      )
-      return
-    }
-    const markdown = buildDebugExport({
-      items,
-      settings: deps.settings(),
-      messages: items.length,
-    })
-    downloadReport('debug', markdown)
-    deps.setStatus(
-      `Exported debug report: ${totals.cuts} cuts from ${totals.cutMessages} messages.`,
-    )
-  } catch (error) {
+    deps.setStatus('Debug report failed. Chat unchanged.')
     deps.reportError(
       error,
       'Redpen could not export the debug report:',
       'Redpen could not export the debug report.',
     )
+  } finally {
+    deps.exportRunning = false
+    if (deps.exportButton) deps.exportButton.disabled = false
+    if (deps.processButton) deps.processButton.disabled = false
+    deps.refreshCounts()
   }
 }
 
@@ -450,9 +411,9 @@ function exportDebug(deps) {
  * @param {() => Promise<void>} refreshTics
  */
 async function runRevertAll(deps, refreshTics) {
-  if (deps.batchRunning || deps.revertRunning || deps.missedRunning) return
+  if (deps.batchRunning || deps.revertRunning || deps.exportRunning) return
   deps.revertRunning = true
-  if (deps.missedButton) deps.missedButton.disabled = true
+  if (deps.exportButton) deps.exportButton.disabled = true
   try {
     const epoch = deps.chatEpoch
     const { callGenericPopup, POPUP_TYPE, POPUP_RESULT } = deps.context()
@@ -486,7 +447,7 @@ async function runRevertAll(deps, refreshTics) {
     )
   } finally {
     deps.revertRunning = false
-    if (deps.missedButton) deps.missedButton.disabled = false
+    if (deps.exportButton) deps.exportButton.disabled = false
   }
 }
 
@@ -498,7 +459,6 @@ async function runRevertAll(deps, refreshTics) {
 function createMessagePipeline(deps, refreshTics) {
   return {
     exportDebug: () => exportDebug(deps),
-    exportMissed: () => exportMissed(deps),
     finalize: (tail) => finalize(tail, deps, refreshTics),
     onMessage: (id, type) => onMessage(id, type, deps, refreshTics),
     openBuiltinList: () => openBuiltinList(deps),

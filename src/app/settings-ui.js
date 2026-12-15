@@ -102,9 +102,6 @@ function bindSettingsButtons(panel, deps, pipeline, ticUi) {
   deps.exportButton = /** @type {HTMLButtonElement | null} */ (
     panel.querySelector('[data-redpen-export]')
   )
-  deps.missedButton = /** @type {HTMLButtonElement | null} */ (
-    panel.querySelector('[data-redpen-missed]')
-  )
   deps.statusEl = /** @type {HTMLElement | null} */ (panel.querySelector('[data-redpen-status]'))
   deps.ticsEl = /** @type {HTMLElement | null} */ (panel.querySelector('[data-redpen-tics]'))
   deps.ignoreCountEl = /** @type {HTMLElement | null} */ (
@@ -122,8 +119,7 @@ function bindSettingsButtons(panel, deps, pipeline, ticUi) {
     else void pipeline.runBatch()
   })
   deps.restoreButton?.addEventListener('click', () => void pipeline.runRevertAll())
-  deps.exportButton?.addEventListener('click', () => pipeline.exportDebug())
-  deps.missedButton?.addEventListener('click', () => void pipeline.exportMissed())
+  deps.exportButton?.addEventListener('click', () => void pipeline.exportDebug())
   panel.querySelector('[data-redpen-ignore-add]')?.addEventListener('click', () => {
     ticUi.addIgnoreFromInput()
   })

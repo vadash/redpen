@@ -254,7 +254,7 @@ const RULES_REVISION = 5
  * @param {Score} score
  * @param {Partial<Settings>} [settings]
  * @param {string[]} [priors]
- * @param {import('../core/types.js').CutAudit} [audit] Only the missed-slop export collects rejected candidates.
+ * @param {import('../core/types.js').CutAudit} [audit] Only the debug export collects rejected candidates.
  * @returns {Promise<{ text: string, cuts: Cut[], spans: Range[], failed: boolean }>}
  */
 export async function redpen(text, score, settings, priors, audit) {

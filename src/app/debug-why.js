@@ -2,7 +2,7 @@
 
 // Why lines and the export tally: one line per cut in C# order, each with its remainder preview where one survives.
 
-import { regexOf } from '../lists/lists.js'
+import { PACKS, regexOf } from '../lists/lists.js'
 import { familyEntries } from '../lists/repeat-families.js'
 import { remainderOf } from './debug-remainder.js'
 
@@ -72,22 +72,35 @@ function snippetWindow(plain, at, length) {
 }
 
 /**
+ * The pack, tier and one-based position locate a built-in rule without copying the regex.
+ * @param {WhyHit} hit
+ */
+function ruleOf(hit) {
+  if (!hit.entry?.startsWith('pattern:')) return hit.entry ?? hit.text
+  const pack = PACKS.find(({ key }) => key === hit.pack)
+  if (pack) {
+    const pattern = hit.entry.slice('pattern:'.length)
+    for (const tier of /** @type {const} */ (['first', 'repeat'])) {
+      const at = pack[tier].indexOf(pattern)
+      if (at >= 0) return `${tier}#${at + 1} "${hit.text}"`
+    }
+  }
+  return hit.entry
+}
+
+/**
  * Hit label with its source. `priorMessages` maps `repeatFrom` to a message. A repeat hit appends the source excerpt found in the parallel prior originals.
  * @param {WhyHit} hit
- * @param {ReadonlyMap<string, string>} dictionary
+ * @param {ReadonlyMap<string, string> | null} dictionary
  * @param {ReadonlyArray<number>} [priorMessages]
  * @param {ReadonlyArray<string | null>} [priorOriginals]
  * @returns {string}
  */
 function hitText(hit, dictionary, priorMessages, priorOriginals) {
-  /** @type {string} */
-  let entry
-  if (hit.entry?.startsWith('pattern:')) {
-    const label = dictionary.get(hit.entry)
-    entry = label ? `pattern:${label}` : hit.entry
-  } else {
-    entry = hit.entry ?? hit.text
-  }
+  const label = hit.entry && dictionary?.get(hit.entry)
+  let entry = hit.entry ?? hit.text
+  if (!dictionary) entry = ruleOf(hit)
+  else if (label) entry = `pattern:${label}`
   let head = hit.pack ?? ''
   let source = ''
   if (hit.repeatFrom !== undefined) {
@@ -95,7 +108,7 @@ function hitText(hit, dictionary, priorMessages, priorOriginals) {
     const suffix = from !== undefined ? `@msg${from}` : `(from=${hit.repeatFrom})`
     head += `/repeat${suffix}`
     const prior = priorOriginals?.[hit.repeatFrom]
-    if (prior) {
+    if (prior && dictionary) {
       const snippet = priorSnippetOf(prior, hit)
       if (snippet) source = ` ← "${snippet}"`
     }
@@ -105,15 +118,15 @@ function hitText(hit, dictionary, priorMessages, priorOriginals) {
 }
 
 /**
- * Guard label with its values. `fallback` is the resolved threshold for the fraction comparison.
+ * A saved fraction can predate the current fallback setting.
  * @param {string} guard
  * @param {ScorchWhy | undefined} why
- * @param {number} fallback
+ * @param {number | null} fallback
  * @returns {string}
  */
 function guardText(guard, why, fallback) {
   if (guard === 'fraction' && why?.fraction !== undefined) {
-    return `fraction=${why.fraction.toFixed(2)}≥${fallback.toFixed(2)}`
+    return `fraction=${why.fraction.toFixed(2)}${fallback === null ? '' : `≥${fallback.toFixed(2)}`}`
   }
   if (guard === 'below' && why?.keptPieces !== undefined && why?.keptContent !== undefined) {
     return `below(kept=${why.keptPieces},content=${why.keptContent})`
@@ -124,8 +137,8 @@ function guardText(guard, why, fallback) {
 /**
  * Scorch why line. Priors map repeat hits to their source message and excerpt. HUD tag ranges feed the hud capped guard.
  * @param {NumberedCut} cut
- * @param {ReadonlyMap<string, string>} dictionary
- * @param {number} fallback
+ * @param {ReadonlyMap<string, string> | null} dictionary
+ * @param {number | null} fallback
  * @param {ReadonlyArray<number>} [priorMessages]
  * @param {HudTag[]} [hudTags]
  * @param {ReadonlyArray<string | null>} [priorOriginals]
@@ -164,6 +177,24 @@ function modelLine(cut) {
 }
 
 /**
+ * @param {PreparedReply} reply
+ * @param {NumberedCut} cut
+ * @param {ReadonlyMap<string, string> | null} dictionary
+ * @param {number | null} fallback
+ */
+function reasonOf(reply, cut, dictionary, fallback) {
+  if (cut.kind !== 'scorch') return modelLine(cut)
+  return scorchLine(
+    cut,
+    dictionary,
+    fallback,
+    reply.priorMessages,
+    reply.hudTags,
+    reply.priorOriginals,
+  )
+}
+
+/**
  * One why line per cut in C# order. Partial cuts include a raw omission preview, not live cleanup output.
  * @param {PreparedReply} reply
  * @param {ReadonlyMap<string, string>} dictionary
@@ -174,18 +205,7 @@ function whyLinesOf(reply, dictionary, fallback) {
   /** @type {string[]} */
   const lines = []
   for (const cut of reply.numbered) {
-    lines.push(
-      cut.kind === 'scorch'
-        ? scorchLine(
-            cut,
-            dictionary,
-            fallback,
-            reply.priorMessages,
-            reply.hudTags,
-            reply.priorOriginals,
-          )
-        : modelLine(cut),
-    )
+    lines.push(reasonOf(reply, cut, dictionary, fallback))
     const alwaysRemainder =
       (cut.kind === 'scorch' && cut.why?.verdict === 'partial') ||
       cut.kind === 'tail' ||
@@ -299,4 +319,4 @@ function tallyOf(replies) {
   return tally
 }
 
-export { countText, rankedCounts, tallyOf, whyLinesOf }
+export { countText, rankedCounts, reasonOf, tallyOf, whyLinesOf }

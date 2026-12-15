@@ -19,7 +19,7 @@ import { countText, rankedCounts, tallyOf, whyLinesOf } from './debug-why.js'
 /** @typedef {import('./debug-export-types.js').DebugExportInput} DebugExportInput */
 /** @typedef {import('./debug-export-types.js').PreparedReply} PreparedReply */
 
-const VERSION = '18.0.0'
+const VERSION = '19.0.0'
 const PROMPT = [
   'Judge Redpen cuts. ⟦C#⟧ marks text Redpen deleted; the why-line after each reply gives its reason.',
   'For every cut decide correct (slop, or fragment left by a word cut) or wrong (good prose cut, or broken remainder).',
@@ -81,7 +81,7 @@ function dedupHits(hits) {
  * @param {ExportSettings} settings
  * @returns {string}
  */
-export function settingsLineOf(settings) {
+function settingsLineOf(settings) {
   const parts = [
     `thr=${numOr(settings.threshold, DEFAULTS.threshold).toFixed(2)}`,
     `maxFrac=${numOr(settings.maxCutFraction, DEFAULTS.maxCutFraction).toFixed(2)}`,
@@ -125,12 +125,10 @@ export function exportableCutCounts(items) {
 }
 
 /**
- * Markdown document from caller prepared active swipe records. Items without a record or cuts contribute nothing.
  * The priors window holds the five eligible replies before the reply, oldest first, and `repeatFrom` indexes that window.
  * @param {DebugExportInput} input
- * @returns {string}
  */
-export function buildDebugExport(input) {
+export function prepareDebugExport(input) {
   const settings = settingsOf(input.settings)
   const fallback = numOr(settings.scorchFallback, DEFAULTS.scorchFallback)
   const opaqueTags = effectiveOpaqueTags(settings)
@@ -163,6 +161,7 @@ export function buildDebugExport(input) {
       messageIndex: item.messageIndex,
       swipeIndex: item.swipeIndex,
       original: record.original,
+      masked,
       found: sentences(masked),
       pieces,
       numbered,
@@ -188,7 +187,7 @@ export function buildDebugExport(input) {
   }
   if (tally.repeatGated > 0) summaryParts.push(`repeat-gated=${tally.repeatGated}`)
   /** @type {string[]} */
-  const lines = [...PROMPT, '', summaryParts.join(' · ')]
+  const lines = [summaryParts.join(' · ')]
   /** @type {string[]} */
   const secondLine = []
   if (tally.guardCounts.size > 0) {
@@ -197,6 +196,16 @@ export function buildDebugExport(input) {
   secondLine.push(`packs: ${rankedCounts(tally.packCounts, PACK_ORDER, true)}`)
   if (secondLine.length > 0) lines.push(secondLine.join(' · '))
   lines.push(settingsLineOf(settings))
+  return { lines, replies, dictionary, fallback }
+}
+
+/**
+ * The lab has cut records but no displayed chat to replay.
+ * @param {DebugExportInput} input
+ */
+export function buildDebugExport(input) {
+  const { lines, replies, dictionary, fallback } = prepareDebugExport(input)
+  lines.unshift(...PROMPT, '')
   if (dictionary.size > 0) {
     lines.push('patterns:')
     for (const [entry, label] of dictionary) {

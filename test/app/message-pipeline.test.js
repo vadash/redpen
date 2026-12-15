@@ -14,9 +14,8 @@ globalThis.document = /** @type {Document} */ (
 const settings = { ...DEFAULTS, useDefaultWords: false, customWords: 'ledger', maxCutFraction: 1 }
 const worked = 'She crosses the room. Her breath hitches. He sets the cup down, jaw tight.'
 const workedResult = 'She crosses the room. He sets the cup down.'
-const MISSED_NAME = /^redpen-missed-.*\.md$/u
-const EXCLUDED_CONTENT = /Greeting|User secret|System secret|jaw tight/u
-const REPLAY_CUT = /Would cut.*Her breath hitches/u
+const DEBUG_NAME = /^redpen-debug-.*\.md$/u
+const EXCLUDED_CONTENT = /Greeting|User secret|System secret/u
 
 /** @param {string} text */
 const msg = (text) => ({
@@ -52,8 +51,7 @@ function onMessageDeps(chat) {
     processButton: null,
     restoreButton: null,
     exportButton: null,
-    missedButton: null,
-    missedRunning: false,
+    exportRunning: false,
     statusEl: null,
     ticsEl: null,
     ignoreCountEl: null,
@@ -83,7 +81,29 @@ function onMessageDeps(chat) {
   return { pipeline, deps, rendered, saves: () => saveCount }
 }
 
-test('Export missed downloads displayed and uncut replies without touching chat or history', async () => {
+/** @param {ReturnType<typeof createMessagePipeline>} pipeline */
+async function downloadDebug(pipeline) {
+  const previous = globalThis.document
+  let downloads = 0
+  const link = {
+    href: '',
+    download: '',
+    click: () => {
+      downloads++
+    },
+  }
+  globalThis.document = /** @type {Document} */ (
+    /** @type {unknown} */ ({ createElement: () => link })
+  )
+  try {
+    await pipeline.exportDebug()
+    return { downloads, name: link.download, report: await (await fetch(link.href)).text() }
+  } finally {
+    globalThis.document = previous
+  }
+}
+
+test('Export debug includes cuts and displayed replies without touching chat or history', async () => {
   const chat = [msg('Greeting.'), msg(worked)]
   const { pipeline, saves, rendered } = onMessageDeps(chat)
   await pipeline.onMessage(1, 'normal')
@@ -93,35 +113,31 @@ test('Export missed downloads displayed and uncut replies without touching chat 
     msg('Unprocessed. Her breath hitches. He waits.'),
   )
   const before = structuredClone(chat)
-  const previous = globalThis.document
-  const link = { href: '', download: '', click: () => undefined }
-  globalThis.document = /** @type {Document} */ (
-    /** @type {unknown} */ ({ createElement: () => link })
-  )
-  try {
-    await pipeline.exportMissed()
-    assert.match(link.download, MISSED_NAME)
-    const report = await (await fetch(link.href)).text()
-    assert.ok(report.includes(workedResult), report)
-    assert.ok(report.includes(chat[4].mes), report)
-    assert.doesNotMatch(report, EXCLUDED_CONTENT)
-    assert.ok(report.includes('Current-settings replay'), report)
-    assert.match(report, REPLAY_CUT)
-    assert.deepEqual(chat, before)
-    assert.deepEqual(rendered, [1])
-    assert.equal(saves(), 1)
-  } finally {
-    globalThis.document = previous
-  }
+  const { downloads, name, report } = await downloadDebug(pipeline)
+  assert.equal(downloads, 1)
+  assert.match(name, DEBUG_NAME)
+  assert.ok(report.includes(workedResult), report)
+  assert.ok(report.includes('jaw tight'), report)
+  assert.ok(report.includes(chat[4].mes), report)
+  assert.doesNotMatch(report, EXCLUDED_CONTENT)
+  assert.deepEqual(chat, before)
+  assert.deepEqual(rendered, [1])
+  assert.equal(saves(), 1)
 })
 
-test('Export missed cancels when the chat changes while loading the model', async () => {
+test('Export debug downloads replies even without saved cuts', async () => {
+  const { pipeline } = onMessageDeps([msg('Greeting.'), msg(worked)])
+  const { report } = await downloadDebug(pipeline)
+  assert.ok(report.includes(worked), report)
+})
+
+test('Export debug cancels when the chat changes while loading the model', async () => {
   const { pipeline, deps } = onMessageDeps([msg('Greeting.'), msg(worked)])
   let status = ''
   deps.setStatus = (text) => {
     status = text
   }
-  const pending = pipeline.exportMissed()
+  const pending = pipeline.exportDebug()
   deps.chatEpoch++
   await pending
   assert.equal(status, 'Nothing exported (chat changed).')

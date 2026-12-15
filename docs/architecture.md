@@ -33,11 +33,11 @@ flowchart TD
   F --> G["result text + cuts/spans"]
 ```
 
-- `redpen(text, score, settings, priors, audit?)` in `src/cut/cut.js` is the pipeline seam. Callers provide the text, the scorer, effective settings, and recent eligible replies for repeat gates. It returns `{ text, cuts, spans, failed }`. Only the missed-slop export supplies a `CutAudit` to collect rejected candidates during a read-only replay.
+- `redpen(text, score, settings, priors, audit?)` in `src/cut/cut.js` is the pipeline seam. Callers provide the text, the scorer, effective settings, and recent eligible replies for repeat gates. It returns `{ text, cuts, spans, failed }`. Only the debug export supplies a `CutAudit` to collect rejected candidates during a read-only replay.
 - `src/app/message-pipeline.js` drives history's per-message and batch runs, and owns popups, sweep, revert, and debug export around them.
 - `src/app/ignore-lifecycle.js` debounces ignore replicas and queues re-cuts. It drives history's `processMessage`; it does not own records.
 - `src/scorch/tic-skeleton.js` shares masked sentence analysis between temporary Body pack matches, survivor counts and manual suggestions. `replyContext` supplies recent user wording for literal noun and gesture protection, and distinct inactive swipes for repeat gates. Only manual adoption feeds `customWords`.
-- `src/app/missed-export.js` replays displayed replies. `survivor-review.js` groups remaining phrases by dialogue, narration, reaction and scene vocabulary. It uses user messages only for overlap counts. The lab uses labeled synthetic replies for independent quality metrics.
+- `src/app/debug-review.js` joins saved cuts with read-only replay by active message and swipe. The drawer uses one-based IDs throughout. `debug-export.js` prepares cut provenance for the drawer and the lab. `survivor-review.js` groups remaining phrases by dialogue, narration, reaction and scene vocabulary. It uses user messages only for overlap counts. The lab uses labeled synthetic replies for independent quality metrics.
 
 ## Seams
 
@@ -50,7 +50,7 @@ flowchart TD
 | Pipeline result | Cut decisions in, result text plus reportable spans out. Cut ordering, removal, and offset translation stay inside `cut.js`. | `src/cut/cut.js` |
 | History record | Pre-cut `original` with result and provenance, one writer per swipe. | `src/app/history.js` |
 | Ignore store | Last-write-wins replica merge in core; lifecycle and queueing in app. | `src/core/ignore-store.js`, `src/app/ignore-lifecycle.js` |
-| Cleanup | Live cuts own capitalisation and seam cleanup. Debug previews show raw sentence omissions, not final cleanup output. | `src/cut/cut-capitalise.js`, `src/cut/cut-cleanup.js`, `src/app/debug-remainder.js` |
+| Cleanup | Live cuts own capitalisation and seam cleanup. The drawer report shows displayed prose. The lab previews raw omissions. | `src/cut/cut-capitalise.js`, `src/cut/cut-cleanup.js`, `src/app/debug-remainder.js` |
 | POS | Annotation returns pieces; predicate modules translate tags, surface, and lemma into consumer readings. Callers use predicates, not raw UPOS. | `src/scorch/pos*.js` |
 | UD | Decoder produces tokens and arcs; `ud-arcs` applies the promotion rule. The cut verdict stays in `src/cut/`. | `src/scorch/ud*.js` |
 

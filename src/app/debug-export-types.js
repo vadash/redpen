@@ -14,7 +14,7 @@
 /** @typedef {{ num: number, kind: string, score?: number, span: Range, why?: ScorchWhy, hits: WhyHit[] }} NumberedCut */
 /** @typedef {{ start: number, end: number, kind: 'br' | 'block' | 'inline', name: string, opaque: boolean, close: boolean }} TagPiece */
 /** @typedef {{ name: string, start: number, end: number }} HudTag */
-/** @typedef {{ messageIndex: number, swipeIndex: number, original: string, found: Sentence[], pieces: TagPiece[], numbered: NumberedCut[], spans: Range[], priorMessages: number[], priorOriginals: Array<string | null>, hudTags: HudTag[] }} PreparedReply */
+/** @typedef {{ messageIndex: number, swipeIndex: number, original: string, masked: string, found: Sentence[], pieces: TagPiece[], numbered: NumberedCut[], spans: Range[], priorMessages: number[], priorOriginals: Array<string | null>, hudTags: HudTag[] }} PreparedReply */
 /** @typedef {{ dictionary: Map<string, string>, byKind: Map<string, number>, guardCounts: Map<string, number>, packCounts: Map<string, number>, whole: number, partial: number, repeatGated: number }} Tally */
 /** @typedef {{ start: number, text: string }} StreamGroup */
 

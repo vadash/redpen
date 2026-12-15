@@ -158,7 +158,11 @@ export function survivorReview(tags) {
   }
   /** @param {ChatMessage[]} chat @param {() => boolean} [changed] */
   const summary = async (chat, changed) => {
-    const lines = ['', '## Frequent phrases after replay across the whole chat', '']
+    const lines = [
+      '',
+      '## Frequent phrases after replay',
+      'Phrase | replies/last 10/user messages | message IDs',
+    ]
     const rows = rankedCandidates(counts)
     await userMentions(rows, chat, tags, changed)
     for (const row of rows) row.recent = row.messages.filter((n) => n >= recent[0]).length
@@ -169,9 +173,7 @@ export function survivorReview(tags) {
       if (group.length === 0) continue
       lines.push('', `### ${title}`, '')
       for (const { phrase, messages, userCount, recent: hits } of group)
-        lines.push(
-          `- ${phrase} · ${messages.length} replies · Messages ${messages.join(', ')} · ${hits} in last 10 · ${userCount} user ${userCount === 1 ? 'message' : 'messages'}`,
-        )
+        lines.push(`- ${phrase} | ${messages.length}/${hits}/${userCount} | ${messages.join(',')}`)
     }
     return lines
   }

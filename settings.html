@@ -20,7 +20,7 @@
         <div class="rp-action-row">
           <button type="button" class="menu_button" data-redpen-process>Cut whole chat</button>
           <button type="button" class="menu_button" data-redpen-restore>Restore (0)</button>
-          <button type="button" class="menu_button" data-redpen-export>Export debug</button>
+          <button type="button" class="menu_button" data-redpen-export title="Downloads reply text and saved cuts, even private content. Review the file before sharing.">Export debug</button>
         </div>
         <small class="rp-status" data-redpen-status></small>
       </section>
@@ -254,16 +254,6 @@
             <textarea id="redpen_opaque" class="rp-textarea" rows="2" aria-label="Custom opaque tags" data-redpen="customOpaqueTags" placeholder="sola_hud | scene_header"></textarea>
             <small class="rp-hint">One per line, or separated by |. The model ignores their contents; scorch leaves them alone unless turned on above. Empty opaque tags are kept (empty div bubbles are pruned).</small>
           </div>
-        </section>
-        <section class="rp-section" aria-label="Missed slop">
-          <div class="rp-field-header">
-            <h4 class="rp-section-title">
-              <span class="fa-solid fa-magnifying-glass" aria-hidden="true"></span>
-              <span>Missed slop</span>
-            </h4>
-            <button type="button" class="menu_button" data-redpen-missed>Export missed</button>
-          </div>
-          <small class="rp-hint">Download all displayed replies and a local replay with current settings. Chat stays unchanged.</small>
         </section>
       </div>
     </div>
