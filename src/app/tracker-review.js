@@ -4,13 +4,16 @@ import { trackerFields, trackerSuffix } from '../core/markup-trackers.js'
 import { isStopWord } from '../core/text.js'
 import { matchersFor } from '../cut/cut-scorch-matchers.js'
 import { regexOf, tieredBuiltinWords } from '../lists/lists.js'
+import { entryLemmas } from '../scorch/pos.js'
+import { cachedAnalysis } from '../scorch/tic-skeleton.js'
 import { TIC_INTENSIFIER } from './tic.js'
 
 /** @typedef {import('../core/types.js').Settings} Settings */
+/** @typedef {import('../scorch/tic-skeleton.js').RetainedToken} RetainedToken */
 /** @typedef {{ phrase: string, messages: number[], eligible: number, echoes: number, suffixes: number[] }} Expression */
 /** @typedef {{ entries: Set<string>, ids: number[] }} PackHit */
 /** @typedef {{ expressions: Map<string, Expression>, protectedHits: Map<string, number[]>, packHits: Map<string, PackHit> }} Section */
-/** @typedef {{ pack: string, matchers: ReturnType<typeof matchersFor>, words: Map<string, string> }} PackIndex */
+/** @typedef {{ pack: string, matchers: ReturnType<typeof matchersFor>, words: Map<string, string>, lemmas: Map<string, string> }} PackIndex */
 
 const RUN = /\p{L}+(?:['’]\p{L}+)*(?:[ \t]+\p{L}+(?:['’]\p{L}+)*)*/gu
 const SPACES = /[ \t]+/gu
@@ -18,6 +21,8 @@ const TERMINAL = /[.!?…]+$/u
 const SEPARATOR = /^[,\s]+/u
 const SECTIONS = new Set(['INTERNAL THOUGHTS', "GM'S NOTEBOOK", 'QUESTS', 'NPC AGENDAS'])
 const REGEX_ENTRY = /^\/(.+)\/[a-z]*$/u
+const WHITESPACE = /\s/u
+const TYPED_PREFIX = /^[NV]:/u
 
 /** @param {string} text */
 function normalize(text) {
@@ -41,6 +46,41 @@ function* shortPhrases(words) {
       if (content && phrase.length <= 40 && j > i) yield phrase
     }
   }
+}
+
+/**
+ * @param {Map<string, Section>} sections
+ * @param {string} title
+ * @returns {Section}
+ */
+function sectionFor(sections, title) {
+  const name = SECTIONS.has(title) ? title : 'Other protected fields'
+  let section = sections.get(name)
+  if (!section) {
+    section = {
+      expressions: new Map(),
+      protectedHits: new Map(),
+      packHits: new Map(),
+    }
+    sections.set(name, section)
+  }
+  return section
+}
+
+/**
+ * @param {RetainedToken[]} tokens
+ * @param {number} start
+ * @param {number} end
+ * @returns {RetainedToken[]}
+ */
+function tokensIn(tokens, start, end) {
+  return tokens
+    .filter((token) => token.start >= start && token.end <= end)
+    .map(({ token, start: from, end: to }) => ({
+      token,
+      start: from - start,
+      end: to - start,
+    }))
 }
 
 /** @param {Section} section @param {Expression[]} pending @param {string} phrase @param {number} id */
@@ -127,7 +167,7 @@ function entryLabel(entry) {
   return match[1].length > 60 ? `${match[1].slice(0, 57)}…` : match[1]
 }
 
-/** @param {Settings} settings @returns {PackIndex[]} */
+/** @param {Settings} settings @returns {Promise<PackIndex[]>} */
 function enabledPacks(settings) {
   const { first, repeat } = tieredBuiltinWords(settings)
   /** @type {Map<string, string[]>} */
@@ -139,22 +179,28 @@ function enabledPacks(settings) {
       else packs.set(pack, [entry])
     }
   }
-  return Array.from(packs, ([pack, entries]) => {
-    const plain = entries.filter((entry) => !regexOf(entry))
-    return {
-      pack,
-      matchers: matchersFor(entries),
-      words: new Map(plain.map((entry) => [normalize(entry), entry])),
-    }
-  })
+  return Promise.all(
+    Array.from(packs, async ([pack, entries]) => {
+      const plain = entries.filter((entry) => !regexOf(entry))
+      const words = new Map(plain.map((entry) => [normalize(entry), entry]))
+      const singles = plain.filter((entry) => !WHITESPACE.test(entry))
+      const lemmas = new Map()
+      for (const lemma of await entryLemmas(singles)) {
+        const entry = words.get(normalize(lemma.replace(TYPED_PREFIX, '')))
+        if (entry && !lemmas.has(lemma)) lemmas.set(lemma, entry)
+      }
+      return { pack, matchers: matchersFor(entries), words, lemmas }
+    }),
+  )
 }
 
 /**
- * @param {PackIndex} index
+ * @param {Set<string>} found
+ * @param {import('../core/types.js').Range[]} covered
+ * @param {{ matchers: PackIndex['matchers'], words: PackIndex['words'] }} index
  * @param {string} value
  */
-function matchedEntries({ matchers, words }, value) {
-  const found = new Set()
+function addMatcherMatches(found, covered, { matchers, words }, value) {
   for (const matcher of matchers) {
     if (value.search(matcher.pattern) === -1) continue
     if (matcher.source === 'regex') {
@@ -165,9 +211,27 @@ function matchedEntries({ matchers, words }, value) {
       ? matcher.pattern
       : new RegExp(matcher.pattern.source, `${matcher.pattern.flags}g`)
     for (const match of value.matchAll(pattern)) {
+      const start = match.index ?? 0
+      covered.push([start, start + match[0].length])
       const entry = words.get(normalize(match[0]))
       if (entry) found.add(entry)
     }
+  }
+}
+
+/**
+ * @param {PackIndex} index
+ * @param {string} value
+ * @param {RetainedToken[]} tokens
+ */
+function matchedEntries({ matchers, words, lemmas: entryByLemma }, value, tokens) {
+  const found = new Set()
+  const covered = []
+  addMatcherMatches(found, covered, { matchers, words }, value)
+  for (const { token, start, end } of tokens) {
+    if (covered.some(([from, to]) => from < end && start < to)) continue
+    const entry = entryByLemma.get(token)
+    if (entry) found.add(entry)
   }
   return found
 }
@@ -177,10 +241,11 @@ function matchedEntries({ matchers, words }, value) {
  * @param {PackIndex[]} packs
  * @param {string} value
  * @param {number} id
+ * @param {RetainedToken[]} tokens
  */
-function notePackHits(section, packs, value, id) {
+function notePackHits(section, packs, value, id, tokens) {
   for (const index of packs) {
-    const entries = matchedEntries(index, value)
+    const entries = matchedEntries(index, value, tokens)
     if (entries.size === 0) continue
     let hit = section.packHits.get(index.pack)
     if (!hit) {
@@ -195,7 +260,7 @@ function notePackHits(section, packs, value, id) {
 /**
  * Protected values can contain personal data. Keep only the pack and snapshot IDs.
  * @param {Section} section
- * @param {ReturnType<typeof enabledPacks>} packs
+ * @param {PackIndex[]} packs
  * @param {string} value
  * @param {number} id
  */
@@ -236,34 +301,29 @@ export function trackerReview(settings) {
   const sections = new Map()
   /** @type {Expression[]} */
   const pending = []
-  /** @type {ReturnType<typeof enabledPacks> | undefined} */
-  let packs
+  /** @type {Promise<PackIndex[]> | undefined} */
+  let packsPromise
   /** @param {string} text @param {string} prose @param {number} id */
-  const observe = (text, prose, id) => {
+  const observe = async (text, prose, id) => {
     nextProse(pending, prose)
-    for (const { section: title, kind, start, end } of trackerFields(text)) {
-      const name = SECTIONS.has(title) ? title : 'Other protected fields'
-      let section = sections.get(name)
-      if (!section) {
-        section = {
-          expressions: new Map(),
-          protectedHits: new Map(),
-          packHits: new Map(),
-        }
-        sections.set(name, section)
-      }
+    const fields = [...trackerFields(text)]
+    const needsPacks = fields.some(({ kind }) => kind !== 'thought')
+    if (needsPacks) packsPromise ??= enabledPacks(settings)
+    const packs = packsPromise ? await packsPromise : []
+    const analyzed = needsPacks
+      ? (await cachedAnalysis(text, [])).sentences.flatMap(({ tokens: found }) => found)
+      : []
+    for (const { section: title, kind, start, end } of fields) {
+      const section = sectionFor(sections, title)
       const value = text.slice(start, end)
       if (kind === 'protected') {
-        packs ??= enabledPacks(settings)
         protectedMatches(section, packs, value, id)
         continue
       }
       for (const phrase of expressions(value)) record(section, pending, phrase, id)
-      if (kind !== 'thought') {
-        candidateSuffix(section, pending, value, id)
-        packs ??= enabledPacks(settings)
-        notePackHits(section, packs, value, id)
-      }
+      if (kind === 'thought') continue
+      candidateSuffix(section, pending, value, id)
+      notePackHits(section, packs, value, id, tokensIn(analyzed, start, end))
     }
   }
   return { observe, summary: () => summaryLines(sections) }

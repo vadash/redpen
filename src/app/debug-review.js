@@ -272,7 +272,7 @@ export async function buildDebugReport({ chat, score, settings, chatMetadata, ch
     }
     if (!result.failed) await review.observe(result.text, index + 1)
     if (changed?.()) return null
-    trackers.observe(result.text, after, index + 1)
+    await trackers.observe(result.text, after, index + 1)
     await progress?.(at + 1, items.length)
   }
   const summary = await review.summary(chat, changed)

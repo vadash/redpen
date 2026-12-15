@@ -83,6 +83,13 @@ test('ordinary prose and single mentions provide no tracker diagnostics', async 
   assert.deepEqual(review.summary(), [])
 })
 
+test('non-protected notes report entries reached by typed lemmas', async () => {
+  const review = trackerReview(DEFAULTS)
+  await review.observe(snapshot("GM'S NOTEBOOK", '- [T] She invoiced the client.'), '', 6)
+  const report = review.summary().join('\n')
+  assert.ok(report.includes('- Pack hits | clerical | invoice | 1 snapshot (6)'), report)
+})
+
 test('non-protected notes report matched pack entries and single words stay out', async () => {
   const review = trackerReview(DEFAULTS)
   await review.observe(snapshot("GM'S NOTEBOOK", '- [T] He kept a mental ledger.'), '', 4)
