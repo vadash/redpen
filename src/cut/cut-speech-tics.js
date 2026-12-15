@@ -75,7 +75,13 @@ function* modifiers(lane, text) {
       const to = from + found[0].length
       if (blocked(lane, from, to)) continue
       name ??= speaker(lane, text, start, end)
-      yield { key: `${name}:${found[0].toLowerCase()}`, start: from, end: to, body, offset: start }
+      yield {
+        key: `${name}:${found[0].toLowerCase()}`,
+        start: from,
+        end: to,
+        line: body,
+        offset: start,
+      }
     }
   }
 }
@@ -84,10 +90,10 @@ function* modifiers(lane, text) {
 function repeatedUses(lane, text) {
   /** @type {Map<string, Use[]>} */
   const uses = new Map()
-  for (const { key, start, end, body, offset } of modifiers(lane, text)) {
-    const group = uses.get(key) ?? []
-    group.push({ start, end, line: body, offset })
-    uses.set(key, group)
+  for (const use of modifiers(lane, text)) {
+    const group = uses.get(use.key) ?? []
+    group.push(use)
+    uses.set(use.key, group)
   }
   for (const [key, group] of uses) if (group.length < 2) uses.delete(key)
   return uses
@@ -187,3 +193,5 @@ export function addSpeechTics(
     }
   }
 }
+
+export { disposable, modifiers }

@@ -27,6 +27,26 @@ const ECHO = `(${COUNT_NUM}) (?:stops?|days?|weeks?|hours?|minutes?|rounds?|step
 const VERDICT = `(?:i counted|for the record|${IS} the (?:program|system|plan) working)`
 const COUNTING = new RegExp(`${START}(?:${COUNTED}|${ECHO})(?:${JOIN}${VERDICT})*${END}`, 'giu')
 
+const SURVIVING_AUTHORITY = new RegExp(
+  String.raw`\b(?:${DECLARATION}|${DISCLAIMER}|${LEGITIMACY})(?:${JOIN}${FOLLOW})*\b[.!?…]*`,
+  'giu',
+)
+const SURVIVING_COUNT = new RegExp(
+  String.raw`\b(?:${COUNTED}|${ECHO})(?:${JOIN}${VERDICT})*\b[.!?…]*`,
+  'giu',
+)
+
+/**
+ * A surviving declaration or disclaimer can stand alone after a partial cut.
+ * @param {string} body
+ */
+function* survivingRhetoric(body) {
+  for (const match of body.matchAll(SURVIVING_AUTHORITY))
+    yield { family: 'Invented authority', excerpt: match[0] }
+  for (const match of body.matchAll(SURVIVING_COUNT))
+    yield { family: 'Counting', excerpt: match[0] }
+}
+
 /**
  * A comma-led chain leaves its final punctuation on the surviving clause.
  * Whole sentences still use the normal quote and anti-empty guards.
@@ -73,3 +93,5 @@ export function addRhetoric(kept, lane, settings, _priors, ignored, authoredPatt
         addChain(kept, lane, from, chain, 'counting', ignored, authoredPatterns)
   }
 }
+
+export { survivingRhetoric }

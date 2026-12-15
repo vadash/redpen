@@ -87,9 +87,14 @@ Use **Cut whole chat** after updating to apply the new rules to earlier replies.
 
 Select **Export debug** under the main toggle. Redpen combines saved cuts with a local replay of the displayed replies using your current settings. The replay leaves your chat unchanged and works even if Redpen has never cut a reply. Switching chats cancels the export
 
-**Review the file before sharing it.** It contains text Redpen removed and the displayed prose of every eligible reply, including uncut replies. Redpen omits protected HUD and status blocks, raw blocks and your own messages. Replies may still contain private details
+**Review the file before sharing it.** It contains text Redpen removed, displayed prose from every eligible reply and short repeated phrases from tracker descriptions and thoughts. Redpen omits full tracker snapshots, status lines, raw blocks and your own messages. Replies may still contain private details
 
 The report groups repeated phrases by narration, dialogue, physical reactions and scene vocabulary. It shows how often you used the same wording and highlights candidates held back by confidence, grammar, the cut budget or the repeat rule. These suggestions have no effect on live cuts
+
+- **Second-pass damage review** lists extra cuts in replies that already have saved cuts. Check the flagged joins where a cut may have removed the punctuation between two sentences
+- **Dialogue habits** counts all uses, replies with multiple uses, the peak per reply, the longest run of consecutive replies and your own uses. The removable count checks filler syntax before frequency and ignore rules
+- **Surviving rhetorical sequences** groups remaining dialogue about invented authority and counting by message ID
+- **Tracker review** groups repeated expressions and possible suffix cuts by section. *Next prose* counts snapshots whose wording appears in the next assistant reply, divided by snapshots with a following reply. Protected state matches list only the pack and message IDs. This review works even when **Clean tracker prose** is off
 
 ### Measuring removal quality
 
