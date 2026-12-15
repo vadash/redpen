@@ -140,6 +140,7 @@ knuckles comma clause went white	She gripped the rail, and her knuckles went whi
 knuckles comma clause were pale	She paused there, her knuckles were pale on the table edge.	her knuckles were pale on the table edge
 knuckles turned bone-white	His knuckles turned bone-white around the cup.	knuckles turned bone-white
 knuckles were white	Her knuckles were white around the cup today.	knuckles were white
+voice cracking	Her voice cracking on the second word made him pause.	voice cracking
 ## extra
 proper-name subject	Elena bit her lip hard.	bit her lip
 bites down on own lip	She bites down on her own lip and waits.	down on her own lip
