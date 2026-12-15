@@ -18,11 +18,13 @@ const REFRAME = String.raw`[ \t]*[,;—-][ \t]*(?:that['‘’]s|it(?:['‘’]s
 const parallel = (separator) =>
   `(?:${EMOTION}${separator}${EMOTION}|${DECLARATION}${separator}${DECLARATION}|${DRAMA}${separator}${DRAMA})`
 
-export const CANON = `/(?:${START}|[,;—] ?)(?:(?:that|it)['‘’]s (?:just )?canon|new canon)(?: (?:forever )?now)?(?:, i (?:just )?made it up(?: just now)?)?${END}/iu`
+const CANON_MODIFIER = '(?!(?:not|never|no|barely|hardly|my|your|his|her|their|our|its) )[a-z]+ '
+const CANON_END = String.raw`(?=,(?!\s*i (?:just )?made it up\b)|\.(?!\d)|[!?…\r\n"”»]|$)`
+const CANON_TERMINAL = String.raw`(?=\.(?!\d)|[!?…\r\n"”»]|$)`
+export const CANON = `/(?:${START}|[,;—–] ?)(?:(?:that|it)['‘’]s (?:just )?(?:${CANON_MODIFIER})?canon|new canon)(?: (?:forever )?now)?(?:(?:, i (?:just )?made it up(?: just now)?)${CANON_TERMINAL}|${CANON_END})/iu`
 
 /** @type {string[]} */
 export const QUIPS_PATTERNS = [
-  CANON,
   String.raw`/\bmost\s+(?:(?:people|men|women|guys|girls|folks)\s+(?:wouldn['‘’]t(?:\s+even)?|couldn['‘’]t|can['‘’]t|won['‘’]t|don['‘’]t|didn['‘’]t|never|just|only|aren['‘’]t|are\s+too\s+(?:\w+\s+){1,3}?to)|folks\s+would)\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bfor\s+most\s+(?:people|men|women|guys|girls|folks)\s*,[^.!?\n…\u0022”»]*\b(?:is|would\s+be)\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bany(?:one|body)\s+(?:in\s+(?:(?:his|her|their|your|my)\s+shoes|their\s+right\s+mind)\s+would|with\s+(?:\w+\s+){1,3}?(?:would|could))\b[^.!?\n…\u0022”»]*/iu`,
@@ -105,6 +107,7 @@ export const QUIPS_PLAIN_WORDS = [
 
 /** @type {string[]} */
 export const QUIPS_FIRST_PATTERNS = [
+  CANON,
   `/${START}not ${parallel(NEXT)}${END}/iu`,
   `/${START}it['‘’]s not ${parallel(REFRAME)}${END}/iu`,
   String.raw`/\bmost\s+(?:people|men|women|guys|girls)\s+would\b[^.!?\n…\u0022”»]*/iu`,

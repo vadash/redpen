@@ -5,11 +5,15 @@
 /** @typedef {import('../core/types.js').Match} Match */
 /** @typedef {import('../core/types.js').Settings} Settings */
 
+import { patternKey } from '../core/ignore-store.js'
 import { LANES, parseMarkup } from '../core/markup.js'
+import { CANON } from '../lists/list-quips.js'
 import { analyzeSentences } from '../scorch/pos.js'
 import { isNoun } from '../scorch/pos-tags.js'
 
 const ARTICLE = /^(?:a|an|the)\s+$/iu
+const CANON_KEY = patternKey(CANON)
+const USER_CANON = /\bcanon\b/iu
 const FIGURATIVE =
   /\b(?:mental(?:ly)?|emotional(?:ly)?|imaginary|internal|invisible|metaphorical)(?:\s+[\w'’]+){0,5}\s+$/iu
 const SCENE_NOUNS = new Set([
@@ -64,19 +68,22 @@ export function nounHit(match, noun, masked) {
 export async function protectUserVocabulary(matches, tagged, lane, settings) {
   const users = settings.ticExclusions
   if (matches.length === 0 || !users || users.length === 0) return matches
+  const filtered = users.some((text) => USER_CANON.test(text))
+    ? matches.filter((match) => match.entry !== CANON_KEY)
+    : matches
   /** @type {Map<number, AnnotatedPiece>} */
   const nouns = new Map()
   for (const piece of tagged) {
     if (sceneNoun(piece, lane.masked)) nouns.set(piece.end, piece)
   }
-  if (nouns.size === 0) return matches
+  if (nouns.size === 0) return filtered
   /** @type {Map<Match, string>} */
   const candidates = new Map()
-  for (const match of matches) {
+  for (const match of filtered) {
     const noun = nouns.get(match.end)
     if (noun && nounHit(match, noun, lane.masked)) candidates.set(match, noun.lemma)
   }
-  if (candidates.size === 0) return matches
+  if (candidates.size === 0) return filtered
   const needed = new Set(candidates.values())
   await Promise.all(
     users.map(async (text) => {
@@ -87,7 +94,7 @@ export async function protectUserVocabulary(matches, tagged, lane, settings) {
       }
     }),
   )
-  return matches.filter((match) => {
+  return filtered.filter((match) => {
     const lemma = candidates.get(match)
     return !lemma || needed.has(lemma)
   })

@@ -87,3 +87,15 @@ test('cutting opening filler leaves no space inside the quote', async () => {
     )
   }
 })
+
+test('protected dialogue trims attached joke tails but keeps requirements and literal modifiers', async () => {
+  assert.equal(
+    await dialogue('"I won\'t film this, that\'s canon now."'),
+    `She paused. "I won't film this."`,
+  )
+  const literal = '"Ask me first, I literally ran."'
+  assert.equal(
+    await dialogue(literal, {}, [literal, literal, literal, literal]),
+    `She paused. ${literal}`,
+  )
+})

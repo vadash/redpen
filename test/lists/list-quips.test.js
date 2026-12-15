@@ -74,29 +74,46 @@ test('literal predator and prey does not cut even with priors', async () => {
   assert.equal(await run(sentence), `He nods there. ${sentence} She sits down.`)
 })
 
-test('canon punchlines share a gate and keep the preceding claim', async () => {
+test('canon punchlines cut on first sight and keep the preceding claim', async () => {
   const text = 'She gets the blue bicycle, that’s just canon forever now. He waves.'
-  assert.equal((await redpen(text, scorer([]), settings)).text, text)
-  assert.equal(
-    (await redpen(text, scorer([]), settings, ['New canon.'])).text,
-    'She gets the blue bicycle. He waves.',
-  )
+  const expected = 'She gets the blue bicycle. He waves.'
+  assert.equal((await redpen(text, scorer([]), settings)).text, expected)
+  assert.equal((await redpen(text, scorer([]), settings, ['New canon.'])).text, expected)
   for (const line of [
     'New canon.',
     'It’s canon.',
     'That’s canon now.',
     '“It’s just canon forever now.”',
+    'That’s episode canon.',
+    'That’s hospital canon.',
   ]) {
     assert.equal(
-      (await redpen(`He nods there. ${line} She sits down.`, scorer([]), settings, [text])).text,
+      (await redpen(`He nods there. ${line} She sits down.`, scorer([]), settings)).text,
       kept,
       line,
     )
   }
+  const middle = `He nods there. I know, that's canon now, new bit. She sits down.`
+  assert.equal(
+    (await redpen(middle, scorer([]), settings)).text,
+    'He nods there. I know, new bit. She sits down.',
+  )
+  const protectedText = 'He nods there. That’s canon now. She sits down.'
+  assert.equal(
+    (
+      await redpen(protectedText, scorer([]), {
+        ...settings,
+        ticExclusions: ['Canon is important in this setting.'],
+      })
+    ).text,
+    protectedText,
+  )
   for (const literal of [
     'The new canon arrived.',
     'It’s canon law.',
     'That’s canon in the sequel.',
+    'That’s not canon.',
+    'That’s my canon.',
   ]) {
     assert.equal(await run(literal), `He nods there. ${literal} She sits down.`)
   }

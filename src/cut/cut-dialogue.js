@@ -20,7 +20,7 @@ const MOCK_COUNSEL =
   /,\s*my (lawyer|attorney)\b[^,;.!?…\n]{0,60},\s*(?:which is me,\s*)?i(?:['‘’]m| am) (?:the|my own) \1(?=[.!?…])/iu
 
 const ASIDE =
-  /,\s*(?:for the record|and you know it|rules are rules|no appeals?|case closed|duly noted)(?=[.!?…])/iu
+  /,\s*(?:for the record|and you know it|rules are rules|no appeals?|case closed|duly noted|that['‘’]s (?:just )?canon(?: now)?|i just decided|i (?:literally )?(?:don['‘’]t|do not) make the (?:rules|format))(?=[.!?…])/iu
 
 const REQUEST = new RegExp(
   String.raw`^(${REPEATED_REQUEST})\b(?:[\s.,!?…—–-]+(?:just[\s.…]+)?\1\b)+$`,
@@ -65,6 +65,19 @@ function dialogueLines(body) {
 /**
  * @param {Match} match
  * @param {number} from
+ * @param {{ start: number, end: number }} tail
+ * @param {Lane} lane
+ * @returns {Match | null}
+ */
+function tailMatch(match, from, tail, lane) {
+  if (lane.tokenRanges.some(([a, b]) => overlaps(from + tail.start, from + tail.end, a, b)))
+    return null
+  return { ...match, start: from + tail.start, end: from + tail.end, safeTrim: true }
+}
+
+/**
+ * @param {Match} match
+ * @param {number} from
  * @param {ReturnType<typeof dialogueLines>} lines
  * @param {Lane} lane
  * @returns {Match | null}
@@ -72,19 +85,17 @@ function dialogueLines(body) {
 function guardedMatch(match, from, lines, lane) {
   const start = match.start - from
   const end = match.end - from
+  const tailPack = match.pack === 'legal' || match.pack === 'clerical' || match.pack === 'quips'
   for (const line of lines) {
     if (!overlaps(start, end, line.start, line.end)) continue
     const { tail } = line
     if (
       tail &&
-      !match.safeTrim &&
-      (match.pack === 'legal' || match.pack === 'clerical' || match.pack === 'quips') &&
+      tailPack &&
+      (line.protect || !match.safeTrim) &&
       contains(start, end, tail.start, tail.end)
-    ) {
-      if (lane.tokenRanges.some(([a, b]) => overlaps(from + tail.start, from + tail.end, a, b)))
-        return null
-      return { ...match, start: from + tail.start, end: from + tail.end, safeTrim: true }
-    }
+    )
+      return tailMatch(match, from, tail, lane)
     if (line.protect) return null
   }
   return match

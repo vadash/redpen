@@ -88,3 +88,23 @@ test('a multi-sentence joke never empties a reply', async () => {
   const result = await redpen('“It’s official. I said so.”', scorer([]), {})
   assert.equal(result.text, '“I said so.”')
 })
+
+for (const [line, expected] of [
+  [
+    "That's canon now, I just decided, and you still have to call your mother first.",
+    'She paused.',
+  ],
+  ["That's hospital canon, I just decided.", 'She paused.'],
+  ["I don't make the format, I just enforce it.", 'She paused.'],
+  ["It's official–I said so.", 'She paused.'],
+  ["First line.\n\nThat's canon now, I just decided.", 'She paused. “First line.”'],
+  [
+    "Ask me first, that's a new rule I just invented, it's legally binding.",
+    'She paused. “Ask me first.”',
+  ],
+]) {
+  test(`legal rhetoric handles ${JSON.stringify(line)}`, async () => {
+    const result = await redpen(`She paused. “${line}”`, scorer([]), {})
+    assert.equal(result.text, expected)
+  })
+}

@@ -603,7 +603,7 @@ const LEGAL_PLAIN_WORDS = [
 ]
 /** @type {string[]} */
 const LEGAL_PATTERNS = [
-  `/${START}i (?:literally )?(?:don['‘’]t|do not) make the rules${PUNCHLINE}i (?:just (?:witness|enforce|follow|report|observe) them|(?:do |actually )?make the rules)${END}/iu`,
+  `/${START}i (?:literally )?(?:don['‘’]t|do not) make the (?:rules|format)${PUNCHLINE}i (?:just (?:witness|enforce|follow|report|observe) (?:them|it|this|that)|(?:do |actually )?make the rules)${END}/iu`,
   `/${START}(?:that|this|it)(?:['‘’]s| is) (?:the|a) (?:law|rule)(?: now)?${PUNCHLINE}i (?:just decided|(?:just )?made (?:it|that)(?: up)?(?: in the car| just now| today| tonight)?)${RULE_TAIL}/iu`,
   `/${START}i just made (?:it|that|this) a (?:rule|law)(?:,? so)?${RULE_TAIL}/iu`,
   String.raw`/\b[Ee]xhibit\s+(?:[A-Z]|\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b(?![a-z])[^.!?\n…\u0022”»]*/u`,

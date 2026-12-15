@@ -5,7 +5,7 @@ import { BODY_TRIMS } from '../lists/list-body.js'
 import { CANON } from '../lists/list-quips.js'
 
 const canon = patternKey(CANON)
-const ATTACHED = /[,;—]/u
+const ATTACHED = /[,;—–]/u
 const bodyTrims = new Set(Object.values(BODY_TRIMS).map(patternKey))
 
 /**
