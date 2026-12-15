@@ -42,6 +42,10 @@ Legal and Counting also recognize short sequences. With "That's three times now.
 
 Scorch trims repeated objections such as "No no no, wait!" to "No, wait!" and protects instructions about permission and recording. It also watches for invented rules, repeated declarations like "That's canon", vague facial reactions and descriptions of sounds that repeat what the dialogue already says
 
+Legal removes connected jokes about invented rules while keeping the instruction before the joke. Counting recognizes repeated numbers in dialogue. Melodrama trims abandoned starts such as "I was. I was going to tell you." to "I was going to tell you." Scorch keeps meaningful decisions and conditions when a joke can be removed separately
+
+Quips limits repeated filler such as *literally* across dialogue in one reply. If the word appeared in two of the previous five replies, two uses can stay. After three or more replies, one can stay. Identified speakers have separate allowances. Unattributed quotes share an allowance. Scorch leaves the wording alone when the modifier carries meaning
+
 Scorch tries to keep the action when a cliché is part of a sentence. "She picks it up with two fingers like evidence." can become "She picks it up with two fingers." If a deletion would leave a fragment or matched words reach the Scorch fallback share (35% by default), Scorch can remove the whole sentence or quote
 
 Redpen recognizes simulated conversations with at least three consecutive chat lines and two distinct speakers. This keeps those messages out of neural scoring. Built-in Scorch rules can trim each message but leave at least one word. Your custom rules can remove the entire message body

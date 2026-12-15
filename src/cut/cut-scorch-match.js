@@ -16,7 +16,9 @@ import { pieces as textPieces } from '../core/text.js'
 import { addAutomaticTics } from './cut-auto-tics.js'
 import { protectDialogue } from './cut-dialogue.js'
 import { addFormulas } from './cut-formulas.js'
+import { addRhetoric } from './cut-rhetoric.js'
 import { addRhythmMatches } from './cut-rhythm.js'
+import { addSpeechTics } from './cut-speech-tics.js'
 import { protectUserVocabulary } from './cut-vocabulary.js'
 import { matchersFor, tierMaps } from './cut-scorch-matchers.js'
 import {
@@ -152,6 +154,28 @@ async function resolveGate({
 }
 
 /**
+ * @param {Match[]} resolved
+ * @param {import('../core/types.js').Lane} lane
+ * @param {Settings} settings
+ * @param {string[]} priorTexts
+ * @param {ReadonlySet<string>} ignored
+ * @param {ReadonlySet<string>} patterns
+ * @param {import('../core/types.js').AnnotatedPiece[]} tagged
+ * @param {string} text
+ */
+async function addBuiltins(resolved, lane, settings, priorTexts, ignored, patterns, tagged, text) {
+  if (settings.packBody)
+    await addAutomaticTics(resolved, text, priorTexts, settings, lane, ignored, patterns)
+  if (settings.packMelodrama)
+    await addRhythmMatches(resolved, lane, settings, priorTexts, ignored, patterns)
+  if (lane.quotes.length > 0) {
+    addRhetoric(resolved, lane, settings, priorTexts, ignored, patterns)
+    addSpeechTics(resolved, lane, settings, priorTexts, ignored, patterns, tagged, text)
+  }
+  addFormulas(resolved, lane)
+}
+
+/**
  * Structural patterns follow structural pack settings; piece tags
  * guard every partial cut below.
  * @param {string} text
@@ -171,9 +195,7 @@ async function scorchContext(text, settings, priors, udParse, audit) {
   const needStructural = packs.legal || packs.body
   if (custom.length === 0 && firstWords.length === 0 && repeatWords.length === 0 && !needStructural)
     return null
-  const customMatchers = matchersFor(custom)
-  const firstMatchers = matchersFor(firstWords)
-  const repeatMatchers = matchersFor(repeatWords)
+  const matchers = [custom, firstWords, repeatWords].flatMap((words) => matchersFor(words))
   const maps = tierMaps(custom, tiers.first, tiers.repeat)
 
   const lane = parseMarkup(text, {
@@ -191,13 +213,16 @@ async function scorchContext(text, settings, priors, udParse, audit) {
   /** @type {TierLookup} */
   const lookup = { ...maps, customLemmas, firstLemmaPack, repeatLemmaPack }
   const ignored = new Set(settings.ignoredKeys ?? [])
-  const matchers = [...customMatchers, ...firstMatchers, ...repeatMatchers]
   const scanned = await scanScorchCandidates(lane, found, {
     matchers,
     lookup,
     unionLemmas,
     packs,
     ignored,
+    dialogue:
+      settings.useDefaultWords &&
+      lane.quotes.length > 0 &&
+      (settings.packCounting || settings.packQuips || settings.packMelodrama),
   })
   if (!scanned) return null
   const { matches, tagged, allSentences, ranges } = scanned
@@ -213,19 +238,17 @@ async function scorchContext(text, settings, priors, udParse, audit) {
     masked,
     audit,
   })
-  if (packs.body)
-    await addAutomaticTics(
+  if (settings.useDefaultWords)
+    await addBuiltins(
       resolved,
-      text,
-      priorTexts,
-      settings,
       lane,
+      settings,
+      priorTexts,
       ignored,
       maps.authoredPatterns,
+      tagged,
+      text,
     )
-  if (settings.useDefaultWords && settings.packMelodrama)
-    await addRhythmMatches(resolved, lane, settings, priorTexts, ignored, maps.authoredPatterns)
-  if (settings.useDefaultWords) addFormulas(resolved, lane)
   const kept = protectDialogue(resolved, lane, settings).filter(
     (match) => !match.safeTrim || !lane.guarded.some(([a, b]) => a < match.end && match.start < b),
   )

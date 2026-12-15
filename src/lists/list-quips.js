@@ -118,7 +118,7 @@ export const QUIPS_FIRST_PATTERNS = [
   String.raw`/\bnever\s+(?:[\w'‘’-]+\s+){0,3}[\w'‘’-]+\s*,\s*always\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bhere['‘’]s\s+the\s+thing\b/iu`,
   String.raw`/\bi\s+haven['‘’]t\s+decided\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\b(?:i['‘’]m keeping it|that['‘’]s the whole job)(?:[.!?…]+["”»]?|["”»])\s*(?![a-z])/iu`,
+  `/${START}(?:i['‘’]m keeping it|that['‘’]s the whole job)${END}/iu`,
 ]
 /** @type {string[]} */
 export const QUIPS_FIRST_PLAIN_WORDS = ["chef's kiss"]

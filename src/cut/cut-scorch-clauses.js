@@ -6,6 +6,7 @@
 /** @typedef {import('../core/types.js').ScorchContext} ScorchContext */
 /** @typedef {import('../core/types.js').UdToken} UdToken */
 
+import { isVerb } from '../scorch/pos-tags.js'
 import { arcRule } from '../scorch/ud-arcs.js'
 import { tailDropsClause } from './cut-model-validate.js'
 import {
@@ -17,6 +18,7 @@ import {
   removedBy,
 } from './cut-scorch-remnant.js'
 import { extendParentheticals } from './cut-scorch-parenthetical.js'
+import { nounHit, sceneNoun } from './cut-vocabulary.js'
 
 const ALL_BLANK = /^\s*$/u
 
@@ -284,14 +286,58 @@ function losesAction(tokens, matches, removed) {
 }
 
 /**
- * Shared sentence and quote verdict. Comma-led matches take their modifiers before remnant guards run.
+ * A noun and its article can generate separate hits on the same prop. Drop both
+ * before evaluating any exact suffix trim so the action keeps its object.
+ * @param {Sentence} sentence
+ * @param {ScorchContext} context
+ * @param {Match} match
+ */
+function spokenProp(sentence, context, match) {
+  if (match.safeTrim || (match.pack !== 'legal' && match.pack !== 'clerical')) return false
+  const quote = context.quotes.find(([a, b]) => a <= match.start && match.end <= b)
+  if (!quote) return false
+  const noun = context.found.find((piece) => piece.end === match.end)
+  if (!noun || !nounHit(match, noun, context.masked) || !sceneNoun(noun, context.masked))
+    return false
+  const start = Math.max(sentence.start, quote[0])
+  const end = Math.min(sentence.end, quote[1])
+  return context.found.some((piece) => piece.start >= start && piece.end <= end && isVerb(piece))
+}
+
+const CLAUSE_BREAK = /[,;—]\s*(?:(?:and|but)\s+)?$/iu
+
+/**
+ * A failed cut after a complete spoken clause must not take its decision with it.
  * @param {Sentence} sentence
  * @param {ScorchContext} context
  * @param {Match[]} matches
+ */
+function independentLead(sentence, context, matches) {
+  const first = matches.reduce((a, b) => (a.start < b.start ? a : b))
+  const quote = context.quotes.find(([a, b]) => a <= first.start && first.end <= b)
+  if (!quote) return false
+  const start = Math.max(sentence.start, quote[0])
+  const before = context.masked.slice(start, first.start)
+  if (!CLAUSE_BREAK.test(before)) return false
+  return context.found.some(
+    (piece) => piece.start >= start && piece.end <= first.start && isVerb(piece),
+  )
+}
+
+/**
+ * Shared sentence and quote verdict. Comma-led matches take their modifiers before remnant guards run.
+ * @param {Sentence} sentence
+ * @param {ScorchContext} context
+ * @param {Match[]} candidates
  * @returns {{ removed: Match[], verdict: import('../core/types.js').PartialVerdict }}
  */
-function clauseVerdict(sentence, context, matches) {
-  if (matches.some((match) => match.safeTrim)) return protectedVerdict(sentence, context, matches)
+function clauseVerdict(sentence, context, candidates) {
+  const matches =
+    context.quotes.length > 0 && !candidates.some((match) => match.tier === 'custom')
+      ? candidates.filter((match) => !spokenProp(sentence, context, match))
+      : candidates
+  if (matches.length === 0 || matches.some((match) => match.safeTrim))
+    return protectedVerdict(sentence, context, matches)
   const coordinated = extendCoordinators(matches, sentence, context)
   const parenthetical = extendParentheticals(coordinated, sentence, context.masked, context.quotes)
   const tails = extendPostCommaTails(parenthetical.matches, sentence, context)
@@ -312,6 +358,7 @@ function clauseVerdict(sentence, context, matches) {
     const partial = partialVerdict(sentence, context, detached, parenthetical.ranges)
     if (!partial.whole) return { removed: detached, verdict: partial }
   }
+  if (context.quotes.length > 0 && independentLead(sentence, context, matches)) return preserve
   if (losesAction(tokens, matches, [sentence]) && !belowFloors(verdict.counts)) return preserve
   return { removed, verdict }
 }

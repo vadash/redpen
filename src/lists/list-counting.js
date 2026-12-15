@@ -63,6 +63,7 @@ export const COUNTING_PLAIN_WORDS = [
   "three strikes and you're out",
   'two strikes already',
 ]
+export { COUNT_NUM }
 /** @type {string[]} */
 export const COUNTING_PATTERNS = [
   String.raw`/${START}that(?:['‘’]s| is) (${COUNT_NUM}) times?(?: now| today| already| ${WINDOW})?(?:${NEXT}\1(?: times?)?)?${TAIL}/iu`,

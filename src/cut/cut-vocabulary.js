@@ -35,7 +35,7 @@ const SCENE_NOUNS = new Set([
  * @param {AnnotatedPiece} piece
  * @param {string} masked
  */
-function sceneNoun(piece, masked) {
+export function sceneNoun(piece, masked) {
   if (!SCENE_NOUNS.has(piece.lemma) || !isNoun(piece)) return false
   const before = masked.slice(Math.max(0, piece.start - 80), piece.start)
   return !FIGURATIVE.test(before)
@@ -48,7 +48,7 @@ function sceneNoun(piece, masked) {
  * @param {AnnotatedPiece} noun
  * @param {string} masked
  */
-function nounHit(match, noun, masked) {
+export function nounHit(match, noun, masked) {
   if (match.pack !== 'clerical' && match.pack !== 'legal') return false
   if (match.source !== 'word' && match.source !== 'lemma') return false
   return match.start === noun.start || ARTICLE.test(masked.slice(match.start, noun.start))

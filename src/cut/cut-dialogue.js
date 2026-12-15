@@ -16,6 +16,11 @@ const LEGAL_JOKE =
 const RULE_HEADER = /\b(?:rules? recap|one more rule|new rule|rule (?:number )?\w+)\s*[.:!?]?\s*$/iu
 const MOCK_RULE =
   /,\s*that['‘’]s a (?:new )?rule i (?:just )?(?:invented|made up),\s*it['‘’]s (?:legally )?binding(?=[.!?])/iu
+const MOCK_COUNSEL =
+  /,\s*my (lawyer|attorney)\b[^,;.!?…\n]{0,60},\s*(?:which is me,\s*)?i(?:['‘’]m| am) (?:the|my own) \1(?=[.!?…])/iu
+
+const ASIDE =
+  /,\s*(?:for the record|and you know it|rules are rules|no appeals?|case closed|duly noted)(?=[.!?…])/iu
 
 const REQUEST = new RegExp(
   String.raw`^(${REPEATED_REQUEST})\b(?:[\s.,!?…—–-]+(?:just[\s.…]+)?\1\b)+$`,
@@ -51,7 +56,7 @@ function dialogueLines(body) {
       REQUIREMENT.test(text) ||
       (NON_NEGOTIABLE.test(text) && !LEGAL_JOKE.test(text)) ||
       (RULE_HEADER.test(text) && REQUIREMENT.test(body.slice(end, lines[i + 1]?.end)))
-    const joke = MOCK_RULE.exec(text)
+    const joke = MOCK_RULE.exec(text) ?? MOCK_COUNSEL.exec(text) ?? ASIDE.exec(text)
     const tail = joke && { start: start + joke.index, end: start + joke.index + joke[0].length }
     return { start, end, protect, tail }
   })
@@ -70,7 +75,12 @@ function guardedMatch(match, from, lines, lane) {
   for (const line of lines) {
     if (!overlaps(start, end, line.start, line.end)) continue
     const { tail } = line
-    if (tail && contains(start, end, tail.start, tail.end)) {
+    if (
+      tail &&
+      !match.safeTrim &&
+      (match.pack === 'legal' || match.pack === 'clerical' || match.pack === 'quips') &&
+      contains(start, end, tail.start, tail.end)
+    ) {
       if (lane.tokenRanges.some(([a, b]) => overlaps(from + tail.start, from + tail.end, a, b)))
         return null
       return { ...match, start: from + tail.start, end: from + tail.end, safeTrim: true }

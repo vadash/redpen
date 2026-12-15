@@ -278,23 +278,25 @@ async function repeatGateKeys(priors, settings, matchers, lookup, needed) {
  * Reject matches across speakers because regexes see masked handles as whitespace.
  * @param {import('../core/types.js').Lane} lane
  * @param {import('../core/types.js').Piece[]} found
- * @param {{ matchers: Matcher[], lookup: TierLookup, unionLemmas: ReadonlySet<string>, packs?: import('../core/types.js').StructuralPacks, ignored?: ReadonlySet<string>, prior?: boolean }} options
+ * @param {{ matchers: Matcher[], lookup: TierLookup, unionLemmas: ReadonlySet<string>, packs?: import('../core/types.js').StructuralPacks, ignored?: ReadonlySet<string>, prior?: boolean, dialogue?: boolean }} options
  */
 async function scanScorchCandidates(
   lane,
   found,
-  { matchers, lookup, unionLemmas, packs, ignored = new Set(), prior = false },
+  { matchers, lookup, unionLemmas, packs, ignored = new Set(), prior = false, dialogue = false },
 ) {
   const { masked, labels } = lane
   const matches = initialMatches(masked, labels, matchers, lookup, ignored)
   const needStructural = Boolean(packs?.legal || packs?.body)
-  if (unionLemmas.size === 0 && !needStructural && matches.length === 0) return null
+  const listedOnly = unionLemmas.size === 0 && !needStructural
+  if (listedOnly && !dialogue && matches.length === 0) return null
   const allSentences = sentences(masked)
   const ranges = allSentences.filter((range) => {
     if (!found.some((piece) => piece.start >= range.start && piece.start < range.end)) return false
-    if (unionLemmas.size === 0 && !needStructural)
-      return matches.some((match) => match.start < range.end && range.start < match.end)
-    return true
+    if (!listedOnly) return true
+    if (dialogue && lane.quotes.some(([a, b]) => overlaps(range.start, range.end, a, b)))
+      return true
+    return matches.some((match) => match.start < range.end && range.start < match.end)
   })
   const { pieces: tagged, structural } = await analyzeSentences(masked, ranges, {
     packs,
