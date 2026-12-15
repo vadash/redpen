@@ -4,14 +4,14 @@
 /** @typedef {import('../core/types.js').Lane} Lane */
 /** @typedef {import('../core/types.js').Match} Match */
 /** @typedef {import('../core/types.js').Settings} Settings */
-/** @typedef {{ start: number, end: number, key: string, tail: boolean, cluster: boolean }} Beat */
+/** @typedef {{ start: number, end: number, key: string, tail: boolean, cluster: boolean, first: boolean }} Beat */
 
 import { hitMatchesIgnore } from '../core/ignore-store.js'
 import { LANES, parseMarkup } from '../core/markup.js'
 import { overlaps, sentences } from '../core/text.js'
 import { matchIgnored, tropeHit } from './cut-scorch-matchers.js'
 
-const TERMINAL = /[.!…]+$/u
+const TERMINAL = /[.!?…*_]+$/u
 const AMPLIFIER = /^a big one$/iu
 const PREFIX = /\p{L}+ +\p{L}/u
 const LISTED = /^(?:whether [a-z ]+ or not|before \w+ (?:can|could) stop \w+sel(?:f|ves))$/iu
@@ -24,6 +24,7 @@ const COMMENTARY = new RegExp(
   `^(?:and )?(?:${VERDICT}|somehow,? that (?:makes|made) it (?:even )?worse|the reali[sz]ation hits? ${OBJECT} all at once|what ${SUBJECT} (?:means?|meant) (?:is|was)|something about that (?:feels?|felt) important|${SUBJECT} (?:knows?|knew) exactly what that (?:means?|meant)|the truth (?:keeps|kept) arriving ahead of ${OBJECT})$`,
   'iu',
 )
+const STRONG_COMMENTARY = new RegExp(`^the truth (?:keeps|kept) arriving ahead of ${OBJECT}$`, 'iu')
 
 const ENDINGS = {
   commentary: `and ${VERDICT}`,
@@ -34,6 +35,7 @@ const ENDINGS = {
   close: "and it(?:'s| is| was) not even close",
   cost: `like it costs? ${OBJECT} something`,
   degree: `more than ${SUBJECT} should`,
+  louder: `(?:which|that) (?:is|was) somehow louder than [^,;—–]+`,
 }
 const TAIL = new RegExp(
   `(?:[,;—–] *| +)(?:${Object.entries(ENDINGS)
@@ -62,7 +64,14 @@ function ending(text, start) {
   if (!match?.groups || !PREFIX.test(text.slice(0, match.index))) return
   const key = Object.keys(match.groups).find((name) => match.groups?.[name])
   if (key)
-    return { start: start + match.index, end: start + text.length, key, tail: true, cluster: false }
+    return {
+      start: start + match.index,
+      end: start + text.length,
+      key,
+      tail: true,
+      cluster: false,
+      first: key === 'louder',
+    }
 }
 
 /** @param {Lane} lane @param {Match[]} [kept] */
@@ -88,11 +97,12 @@ function beats(lane, kept) {
         key: 'commentary',
         tail: false,
         cluster: adjacent,
+        first: STRONG_COMMENTARY.test(text),
       })
       previousFormula = true
       continue
     }
-    if (kept && kept.length > 0) protectListedTails(kept, start, text)
+    if (kept && kept.length > 0) protectListedTails(kept, start, text, end)
     const tail = ending(text, start)
     if (tail) found.push(tail)
   }
@@ -118,10 +128,11 @@ function history(current, priors, settings) {
  * @param {Match[]} kept
  * @param {number} start
  * @param {string} text
+ * @param {number} end
  */
-function protectListedTails(kept, start, text) {
+function protectListedTails(kept, start, text, end) {
   for (const hit of kept) {
-    if (hit.end !== start + text.length || hit.start <= start) continue
+    if (hit.end < start + text.length || hit.end > end || hit.start <= start) continue
     if (hit.pack !== 'melodrama' || hit.source !== 'regex') continue
     if (!LISTED.test(text.slice(hit.start - start))) continue
     const prefix = text.slice(0, hit.start - start)
@@ -130,6 +141,26 @@ function protectListedTails(kept, start, text) {
     hit.start -= separator[0].length
     hit.safeTrim = true
   }
+}
+
+/**
+ * @param {Match} hit
+ * @param {string} surface
+ * @param {Lane} lane
+ * @param {ReadonlySet<string>} ignored
+ * @param {AnnotatedPiece[]} tagged
+ * @param {ReadonlySet<string>} authoredPatterns
+ */
+function ignoredCommentary(hit, surface, lane, ignored, tagged, authoredPatterns) {
+  if (ignored.size === 0) return false
+  if (matchIgnored(hit, surface, ignored, authoredPatterns, { text: lane.masked })) return true
+  return tagged.some(
+    (piece) =>
+      piece.start >= hit.start &&
+      piece.end <= hit.end &&
+      piece.lemma &&
+      hitMatchesIgnore({ source: 'lemma', lemma: piece.lemma, text: piece.text }, ignored),
+  )
 }
 
 /**
@@ -147,33 +178,20 @@ export function addCommentary(kept, lane, settings, priors, ignored, authoredPat
   const evidence = history(current, priors, settings)
   const seen = new Set()
   for (const beat of current) {
-    const { start, end, key, cluster, tail } = beat
+    const { start, end, key, cluster, tail, first } = beat
     const local = cluster || seen.has(key)
     seen.add(key)
     const from = evidence.get(key)
-    if (!local && from === undefined) continue
+    if (!local && from === undefined && !first) continue
     if (kept.some((other) => overlaps(start, end, other.start, other.end))) continue
     const surface = lane.masked.slice(start, end)
     const hit = tropeHit(start, end, 'commentary')
-    if (
-      ignored.size > 0 &&
-      (matchIgnored(hit, surface, ignored, authoredPatterns, {
-        text: lane.masked,
-      }) ||
-        tagged.some(
-          (piece) =>
-            piece.start >= start &&
-            piece.end <= end &&
-            piece.lemma &&
-            hitMatchesIgnore({ source: 'lemma', lemma: piece.lemma, text: piece.text }, ignored),
-        ))
-    )
-      continue
+    if (ignoredCommentary(hit, surface, lane, ignored, tagged, authoredPatterns)) continue
     hit.pack = 'melodrama'
-    hit.tier = 'repeat'
+    hit.tier = first ? 'first' : 'repeat'
     if (tail) hit.safeTrim = true
     if (from !== undefined) hit.repeatFrom = from
-    else hit.repeatInReply = true
+    else if (!first) hit.repeatInReply = true
     kept.push(hit)
   }
 }

@@ -52,6 +52,28 @@ test('specific revelations, literal comparisons and continuing clauses survive e
     assert.equal((await scorch(input, settings, [...prior, input])).text, input)
 })
 
+test('strong commentary formulas and tail comparisons trim on first use', async () => {
+  assert.equal(
+    (await scorch('She waits. The truth keeps arriving ahead of her.', settings)).text,
+    'She waits.',
+  )
+  assert.equal(
+    (await scorch('Her voice thins, which is somehow louder than all the screaming.', settings))
+      .text,
+    'Her voice thins.',
+  )
+})
+test('recurring endings strip question, emphasis and underscore marks before matching', async () => {
+  const earlier = ['He laughs, and he hated that.']
+  assert.equal(
+    (await scorch('She smiles, and she hates that? The gate opens.', settings, earlier)).text,
+    'She smiles? The gate opens.',
+  )
+  assert.equal(
+    (await scorch('She smiles, and she hates that!_ The gate opens.', settings, earlier)).text,
+    'She smiles! The gate opens.',
+  )
+})
 test('repeated endings share predicate families across pronouns and keep terminal punctuation', async () => {
   const lead = 'She has the key, and she knows it.'
   const input = `${lead} He lied, and he knows it too!`

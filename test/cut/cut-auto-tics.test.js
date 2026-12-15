@@ -55,6 +55,41 @@ test('a repeated drumming gesture qualifies independently of the thumb habit', a
   assert.equal((await scorch(current, settings, priors)).text, current)
 })
 
+test('clause-level slow circles trim only the gesture clause', async () => {
+  const history = Array(3).fill('Her thumb rubs slow circles into your crown.')
+  const input =
+    'Her thumb rubs slow circles into your crown, and the only thing that reaches you is deep pressure, a heaviness in your root.'
+  const result = await scorch(input, settings, history)
+  assert.equal(
+    result.text,
+    'And the only thing that reaches you is deep pressure, a heaviness in your root.',
+  )
+  assert.equal(result.cuts[0].why?.hits[0].pack, 'body')
+})
+test('clause-level gestures trim after commas and across intervening action', async () => {
+  const fingers = Array(3).fill('Her fingers scratch slow circles into her scalp.')
+  assert.equal(
+    (
+      await scorch(
+        'She soaps your hair next, fingers scratching slow circles into your scalp.',
+        settings,
+        fingers,
+      )
+    ).text,
+    'She soaps your hair next.',
+  )
+  const thumb = Array(3).fill('Your thumb presses slow circles.')
+  assert.equal(
+    (
+      await scorch(
+        'Your thumb finds her clit and presses slow circles, and the small voice cracks in half.',
+        settings,
+        thumb,
+      )
+    ).text,
+    'And the small voice cracks in half.',
+  )
+})
 test('many mentions in one reply, dialogue and opaque passages supply no extra votes', async () => {
   const history = [
     `${priors[1]} `.repeat(4),
