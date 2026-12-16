@@ -7,6 +7,8 @@
 /** @typedef {import('../core/types.js').Removal} Removal */
 
 import { BLOCK_TAGS } from '../core/markup-scan.js'
+import { analyzeSentences } from '../scorch/pos.js'
+import { isAdverb } from '../scorch/pos-tags.js'
 import { lowercaseAfter, tagTokenEnd, trailingQuote } from './cut-text.js'
 
 /**
@@ -74,14 +76,26 @@ const CONTINUATION_WORDS = new Set([
   'until',
   'because',
 ])
+const OPENER_ADVERBS = new Set(['only'])
 
 /**
- * Continuation words and `-ly` adverbs continue a kept clause after a removed quote and never open one.
+ * Continuation words and true `-ly` adverbs continue a kept clause after a removed quote and never open one. Checking both lowercase and capitalised forms with wink POS keeps nouns/adjectives (`family`, `early`, `friendly`, `likely`) and proper nouns (`italy`, `july`, `emily`) eligible for capitalisation.
  * @param {string} bare
- * @returns {boolean}
+ * @param {string} tail
+ * @returns {Promise<boolean>}
  */
-function continuesClause(bare) {
-  return CONTINUATION_WORDS.has(bare) || bare.endsWith('ly')
+async function continuesClause(bare, tail) {
+  if (CONTINUATION_WORDS.has(bare)) return true
+  if (!bare.endsWith('ly') || OPENER_ADVERBS.has(bare)) return false
+  const slice = tail.slice(0, 80)
+  const cap = slice[0].toUpperCase() + slice.slice(1)
+  const [lowerRes, capRes] = await Promise.all([
+    analyzeSentences(slice, undefined, { structural: false }),
+    analyzeSentences(cap, undefined, { structural: false }),
+  ])
+  const lowerFirst = lowerRes.pieces.find((piece) => piece.word)
+  const capFirst = capRes.pieces.find((piece) => piece.word)
+  return Boolean(lowerFirst && capFirst && isAdverb(lowerFirst) && isAdverb(capFirst))
 }
 
 const LABEL_TERMINATOR = /[.!?…]/u
@@ -152,20 +166,25 @@ function quoteOpensSentence(text, at) {
  * @param {string} text
  * @param {Range[]} ranges
  * @param {Removal} removal
- * @returns {string}
+ * @returns {Promise<string>}
  */
-function capitaliseAttributions(text, ranges, removal, guarded = ranges) {
-  return capitalise(ranges, removal, (start, end) => {
+async function capitaliseAttributions(text, ranges, removal, guarded = ranges) {
+  let out = removal.text
+  for (const [start, end] of [...ranges].reverse()) {
     const quote = trailingQuote(text, start, end)
-    if (quote < 0 || !quoteOpensSentence(text, start)) return -1
+    if (quote < 0 || !quoteOpensSentence(text, start)) continue
     const letter = skipIdentifier(
       text,
       lowercaseAfter(text, quote + 1, { spaced: true, ranges: guarded }),
     )
-    if (letter < 0) return -1
-    const bare = bareWordOf(text.slice(letter))
-    return bare && continuesClause(bare) ? -1 : letter
-  })
+    if (letter < 0) continue
+    const tail = text.slice(letter)
+    const bare = bareWordOf(tail)
+    // biome-ignore lint/performance/noAwaitInLoops: attribution capitalisation mutates `out` sequentially in reverse offset order
+    if (bare && (await continuesClause(bare, tail))) continue
+    out = uppercaseShifted(out, removal.dropped, letter)
+  }
+  return out
 }
 
 /**

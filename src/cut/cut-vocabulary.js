@@ -71,6 +71,7 @@ export async function protectUserVocabulary(matches, tagged, lane, settings) {
   const filtered = users.some((text) => USER_CANON.test(text))
     ? matches.filter((match) => match.entry !== CANON_KEY)
     : matches
+  if (!settings.protectSceneProps) return filtered
   /** @type {Map<number, AnnotatedPiece>} */
   const nouns = new Map()
   for (const piece of tagged) {

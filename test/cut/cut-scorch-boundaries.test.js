@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { capitaliseAttributions } from '../../src/cut/cut-capitalise.js'
+import { removeRanges } from '../../src/core/markup.js'
 import { assertSpanInvariant, scorch, stubUd } from '../scorer.js'
 
 test('regex entries cut structural templates plain words miss', async () => {
@@ -488,6 +490,33 @@ test('a cut quote capitalises its orphaned lowercase attribution', async () => {
     ).text,
     'He nods first. *"Hello there."* she snapped at him loudly. She waits there.',
   )
+})
+
+test('attribution capitalisation uses wink POS for -ly words instead of a blind suffix check', async () => {
+  for (const [word, expected] of [
+    ['only', 'Only'],
+    ['early', 'Early'],
+    ['family', 'Family'],
+    ['emily', 'Emily'],
+    ['italy', 'Italy'],
+    ['july', 'July'],
+    ['friendly', 'Friendly'],
+    ['likely', 'Likely'],
+    ['quietly', 'quietly'],
+    ['softly', 'softly'],
+  ]) {
+    const head = 'Speaker: '
+    const quote = '"Hello."'
+    const text = `${head}${quote} ${word} waited near the doorway today.`
+    /** @type {[number, number]} */
+    const span = [head.length, head.length + quote.length]
+    const removal = removeRanges(text, [span])
+    assert.equal(
+      await capitaliseAttributions(text, [span], removal, [span]),
+      `Speaker:  ${expected} waited near the doorway today.`,
+      word,
+    )
+  }
 })
 
 test('a cut quote leaves a lowercase chat handle uncapitalised', async () => {

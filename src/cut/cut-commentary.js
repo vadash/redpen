@@ -10,6 +10,7 @@ import { hitMatchesIgnore } from '../core/ignore-store.js'
 import { LANES, parseMarkup } from '../core/markup.js'
 import { overlaps, sentences } from '../core/text.js'
 import { matchIgnored, tropeHit } from './cut-scorch-matchers.js'
+import { touchesProtected } from './cut-text.js'
 
 const TERMINAL = /[.!?…*_]+$/u
 const AMPLIFIER = /^a big one$/iu
@@ -44,20 +45,6 @@ const TAIL = new RegExp(
   'iu',
 )
 
-/** @param {Lane} lane @param {number} start @param {number} end */
-function protectedSpan(lane, start, end) {
-  /** @param {import('../core/types.js').ReadonlyRange} range */
-  const touches = ([a, b]) => overlaps(start, end, a, b)
-  return (
-    lane.guarded.some(touches) ||
-    lane.quotes.some(touches) ||
-    lane.chatBodies.some(touches) ||
-    lane.labels.some(touches) ||
-    lane.opaqueRanges.some(touches) ||
-    lane.tokenRanges.some(touches)
-  )
-}
-
 /** @param {string} text @param {number} start @returns {Beat | undefined} */
 function ending(text, start) {
   const match = TAIL.exec(text)
@@ -83,10 +70,10 @@ function beats(lane, kept) {
   for (const { start, end } of sentences(lane.masked)) {
     const previous = found.at(-1)
     const adjacent =
-      previousFormula && previous !== undefined && !protectedSpan(lane, previous.end, start)
+      previousFormula && previous !== undefined && !touchesProtected(lane, previous.end, start)
     const followsProblem = adjacent && problem
     previousFormula = false
-    if (protectedSpan(lane, start, end)) continue
+    if (touchesProtected(lane, start, end)) continue
     const text = lane.masked.slice(start, end).replace(TERMINAL, '').replaceAll('’', "'")
     problem = PROBLEM.test(text)
     if (problem || COMMENTARY.test(text) || (followsProblem && AMPLIFIER.test(text))) {

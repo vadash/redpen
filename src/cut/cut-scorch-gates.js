@@ -234,43 +234,76 @@ function initialMatches(masked, labels, matchers, lookup, ignored) {
   return matches
 }
 /**
+ * Filter matchers down to the subset that can produce any key in `keys`.
+ * @param {Matcher[]} matchers
+ * @param {TierLookup} lookup
+ * @param {ReadonlySet<string>} keys
+ * @returns {Matcher[]}
+ */
+function activeMatchersFor(matchers, lookup, keys) {
+  const needsWord = [...keys].some(needsWordMatcher)
+  return matchers.filter((matcher) => {
+    if (!matcher.entry) return needsWord
+    const info = lookup.regexByEntry.get(matcher.entry)
+    return info !== undefined && keys.has(gateIdentity(info.pack, patternKey(matcher.entry)))
+  })
+}
+
+/**
+ * Collect repeat gate keys (and their lemma aliases) still unsatisfied by prior replies.
+ * @param {ReadonlyMap<string, number>} gate
+ * @param {ReadonlySet<string>} needed
+ * @param {ReadonlyArray<[string, string | undefined]>} keyPairs
+ * @returns {Set<string>}
+ */
+function unmetGateKeys(gate, needed, keyPairs) {
+  /** @type {Set<string>} */
+  const unmet = new Set()
+  if (keyPairs.length === 0) {
+    for (const key of needed) if (!gate.has(key)) unmet.add(key)
+    return unmet
+  }
+  for (const [key, alias] of keyPairs) {
+    if (gate.has(key) || (alias !== undefined && gate.has(alias))) continue
+    unmet.add(key)
+    if (alias !== undefined) unmet.add(alias)
+  }
+  return unmet
+}
+
+/**
  * Repeat identities in priors restricted to needed, mapped to first
- * priors index. Detection mirrors word, regex, and lemma hits minus
- * ignore list, so an ignored entry still counts textually in priors.
- * Priors parse concurrently; merge in priors order so each key keeps
- * its first index.
+ * priors index (word, regex, and lemma hits minus ignore list).
+ * Unmet identities also scan alternate swipes so prior hits on one
+ * key never skip swipe voting on remaining keys.
  * @param {string[]} priors
  * @param {Settings} settings
  * @param {Matcher[]} matchers
  * @param {TierLookup} lookup
  * @param {ReadonlySet<string>} needed
+ * @param {ReadonlyArray<[string, string | undefined]>} [keyPairs]
  */
-async function repeatGateKeys(priors, settings, matchers, lookup, needed) {
+async function repeatGateKeys(priors, settings, matchers, lookup, needed, keyPairs = []) {
   /** @type {Map<string, number>} */
   const gate = new Map()
-  /** @type {Map<string, number>} */
-  const swipeCounts = new Map()
+  /** @type {ReadonlySet<string>[]} */
+  const swipeHits = []
   const alternatives = settings.alternateSwipes
-  if (priors.length === 0 && !alternatives?.length) return { gate, swipeCounts }
-  const needsWord = [...needed].some(needsWordMatcher)
-  const active = matchers.filter((matcher) => {
-    if (!matcher.entry) return needsWord
-    const info = lookup.regexByEntry.get(matcher.entry)
-    return info !== undefined && needed.has(gateIdentity(info.pack, patternKey(matcher.entry)))
-  })
+  if (priors.length === 0 && !alternatives?.length) return { gate, swipeHits }
+  const active = activeMatchersFor(matchers, lookup, needed)
   const perPrior = await Promise.all(
     priors.map((priorText, at) => gateKeysOfPrior(priorText, settings, active, lookup, at, needed)),
   )
   for (const [at, local] of perPrior.entries())
     for (const key of local.keys()) if (!gate.has(key)) gate.set(key, at)
-  if (alternatives && alternatives.length >= 2 && gate.size < needed.size) {
-    const votes = await Promise.all(
-      alternatives.map((text, at) => gateKeysOfPrior(text, settings, active, lookup, at, needed)),
-    )
-    for (const vote of votes)
-      for (const key of vote.keys()) swipeCounts.set(key, (swipeCounts.get(key) ?? 0) + 1)
-  }
-  return { gate, swipeCounts }
+  const unmet = unmetGateKeys(gate, needed, keyPairs)
+  if (!alternatives || alternatives.length < 2 || unmet.size === 0) return { gate, swipeHits }
+  const swipeActive = activeMatchersFor(matchers, lookup, unmet)
+  const votes = await Promise.all(
+    alternatives.map((text, at) => gateKeysOfPrior(text, settings, swipeActive, lookup, at, unmet)),
+  )
+  for (const vote of votes) swipeHits.push(new Set(vote.keys()))
+  return { gate, swipeHits }
 }
 
 /**

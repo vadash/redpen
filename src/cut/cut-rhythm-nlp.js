@@ -21,6 +21,7 @@ import { arcRule } from '../scorch/ud-arcs.js'
 import { dropsEvent } from './cut-model-actions.js'
 import { bareLemmaOf } from './cut-scorch-gates.js'
 import { matchIgnored, tropeHit } from './cut-scorch-matchers.js'
+import { touchesProtected } from './cut-text.js'
 
 const OPENER_RE =
   /^(Then|Meanwhile|Suddenly)(?:,[ \t]+|[ \t]+)(?=(?:he|she|they|we|you|it|the|a|an|her|his|their|your|my|our|that|this|there|[\p{Lu}][\p{L}]+)\b)/u
@@ -38,25 +39,6 @@ const OPENER_LOCAL_MIN = 3
 const OPENER_PRIOR_MIN = 3
 const OPENER_ALWAYS_PRIOR_MIN = 4
 const MAX_CONTRAST_LEN = 48
-
-/**
- * Whether `span` touches any protected lane range.
- * @param {Lane} lane
- * @param {number} start
- * @param {number} end
- * @returns {boolean}
- */
-function touchesProtected(lane, start, end) {
-  /** @param {import('../core/types.js').ReadonlyRange} range */
-  const hit = ([a, b]) => a < end && start < b
-  return (
-    lane.guarded.some(hit) ||
-    lane.quotes.some(hit) ||
-    lane.labels.some(hit) ||
-    lane.opaqueRanges.some(hit) ||
-    lane.tokenRanges.some(hit)
-  )
-}
 
 /**
  * Extract sentence-initial discourse openers (`then`, `meanwhile`, `suddenly`) in narration.

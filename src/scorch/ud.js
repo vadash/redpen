@@ -213,9 +213,13 @@ export async function loadUdParser(transformers, tokenizer) {
           input_ids: tensor(inputIds, [chunk.length, maxLen]),
           attention_mask: tensor(attentionMask, [chunk.length, maxLen]),
         })
+        const [, , hiddenDim] = last_hidden_state.dims
         chunk.forEach((row, at) => {
-          const hidden = last_hidden_state.data.subarray(at * maxLen * 256, (at + 1) * maxLen * 256)
-          const decoded = decodeUD(meanPool(hidden, row.spans), heads)
+          const hidden = last_hidden_state.data.subarray(
+            at * maxLen * hiddenDim,
+            (at + 1) * maxLen * hiddenDim,
+          )
+          const decoded = decodeUD(meanPool(hidden, row.spans, hiddenDim), heads, hiddenDim)
           const out = results[row.at] ?? []
           results[row.at] = out
           row.words.forEach((word, i) => {

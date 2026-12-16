@@ -57,3 +57,14 @@ test('dialogue and opaque history leave equal beats in source order', async () =
   ])
   assert.equal(result.text, pause)
 })
+
+test('budget floor caps at 55% on tiny replies instead of letting 75 chars take most of the reply', async () => {
+  const keeper = 'She walked out onto the bright balcony.'
+  const slopA = 'Her breath hitched inside her tight throat.'
+  const slopB = 'His knuckles turned white around the cold mug.'
+  const text = `${keeper} ${slopA} ${slopB}`
+  const audit = { near: [], gated: [], grammar: [], budget: [] }
+  const result = await redpen(text, scorer([slopA, slopB]), settings, [], audit)
+  assert.equal(result.text, `${keeper} ${slopB}`)
+  assert.deepEqual(audit.budget, [slopB])
+})

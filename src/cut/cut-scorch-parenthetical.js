@@ -7,17 +7,48 @@
 
 import { HAS_WORD } from '../core/text.js'
 
+const TRAILING_PUNCT = /^[\s.!?…]*$/u
+
 /**
+ * Flush one local dash bucket into pairs. An odd count drops a leading or trailing edge interruption dash (if present) so one stray edge dash never disables an interior aside pair; genuinely ambiguous interior odd runs stay unpaired.
  * @param {string} text
- * @param {number} from
- * @param {number} to
- * @returns {boolean}
+ * @param {number[]} dashes
+ * @param {number} segStart
+ * @param {number} segEnd
+ * @param {Range[]} pairs
  */
-function hasOddDashes(text, from, to) {
-  let odd = false
-  for (let at = text.indexOf('—', from); at >= 0 && at < to; at = text.indexOf('—', at + 1))
-    odd = !odd
-  return odd
+function flushDashes(text, dashes, segStart, segEnd, pairs) {
+  if (dashes.length < 2) return
+  let startAt = 0
+  let endAt = dashes.length
+  if (dashes.length % 2 === 1) {
+    const [first] = dashes
+    const last = dashes.at(-1) ?? first
+    if (!text.slice(segStart, first).trim()) startAt = 1
+    else if (TRAILING_PUNCT.test(text.slice(last + 1, segEnd))) endAt = dashes.length - 1
+    else return
+  }
+  for (let i = startAt; i + 1 < endAt; i += 2) {
+    const open = dashes[i]
+    const close = dashes[i + 1]
+    const joinsWords = HAS_WORD.test(text[open - 1] ?? '') && HAS_WORD.test(text[close + 1] ?? '')
+    pairs.push([joinsWords ? open + 1 : open, close + 1])
+  }
+}
+
+/**
+ * Close the top parenthesis frame on `stack`, flushing its inner dash bucket first.
+ * @param {{ open: number, segStart: number, dashes: number[] }[]} stack
+ * @param {string} text
+ * @param {number} at
+ * @param {Range[]} pairs
+ */
+function closeParenFrame(stack, text, at, pairs) {
+  if (stack.length <= 1) return
+  const frame = stack.pop()
+  if (!frame) return
+  flushDashes(text, frame.dashes, frame.segStart, at, pairs)
+  pairs.push([frame.open, at + 1])
 }
 
 /**
@@ -27,32 +58,26 @@ function hasOddDashes(text, from, to) {
  * @param {Range[]} pairs
  */
 function appendPairs(text, from, to, pairs) {
-  /** @type {number[]} */
-  const opens = []
-  const oddDashes = hasOddDashes(text, from, to)
-  let dash = -1
+  /** @type {{ open: number, segStart: number, dashes: number[] }[]} */
+  const stack = [{ open: -1, segStart: from, dashes: [] }]
   for (let at = from; at < to; at++) {
-    switch (text[at]) {
-      case '(':
-        opens.push(at)
-        break
-      case ')': {
-        const start = opens.pop()
-        if (start !== undefined) pairs.push([start, at + 1])
-        break
-      }
-      case '—': {
-        if (oddDashes) break
-        if (dash < 0) {
-          dash = at
-          break
-        }
-        const joinsWords = HAS_WORD.test(text[dash - 1] ?? '') && HAS_WORD.test(text[at + 1] ?? '')
-        pairs.push([joinsWords ? dash + 1 : dash, at + 1])
-        dash = -1
-        break
-      }
+    const char = text[at]
+    if (char === '(') {
+      stack.push({ open: at, segStart: at + 1, dashes: [] })
+    } else if (char === ')') {
+      closeParenFrame(stack, text, at, pairs)
+    } else if (char === ';' || char === '\n') {
+      const frame = stack[stack.length - 1]
+      flushDashes(text, frame.dashes, frame.segStart, at, pairs)
+      frame.dashes = []
+      frame.segStart = at + 1
+    } else if (char === '—') {
+      stack[stack.length - 1].dashes.push(at)
     }
+  }
+  while (stack.length > 0) {
+    const frame = stack.pop()
+    if (frame) flushDashes(text, frame.dashes, frame.segStart, to, pairs)
   }
 }
 

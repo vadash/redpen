@@ -19,6 +19,7 @@
 import { hitMatchesIgnore } from '../core/ignore-store.js'
 import { LANES, parseMarkup } from '../core/markup.js'
 import { sentences as sentenceRanges } from '../core/text.js'
+import { touchesProtected } from './cut-text.js'
 import { analyzeSentences } from '../scorch/pos.js'
 import {
   isAdjective,
@@ -102,25 +103,6 @@ const PARTICLES = new Set(['out', 'down', 'up', 'off', 'away', 'back', 'flat', '
  */
 function lemmaOf(piece) {
   return piece.lemma ? bareLemmaOf(piece.lemma) : piece.text.toLowerCase()
-}
-
-/**
- * Whether `span` touches any protected lane range (dialogue, opaque, guarded, label, token).
- * @param {Lane} lane
- * @param {number} start
- * @param {number} end
- * @returns {boolean}
- */
-function touchesProtected(lane, start, end) {
-  /** @param {import('../core/types.js').ReadonlyRange} range */
-  const hit = ([a, b]) => a < end && start < b
-  return (
-    lane.quotes.some(hit) ||
-    lane.opaqueRanges.some(hit) ||
-    lane.guarded.some(hit) ||
-    lane.labels.some(hit) ||
-    lane.tokenRanges.some(hit)
-  )
 }
 
 /**

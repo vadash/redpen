@@ -61,6 +61,29 @@ test('odd dash runs never pair a break with an aside', () => {
   }
 })
 
+test('isolated stray em-dashes do not disable valid aside pairs in the same segment', () => {
+  for (const text of [
+    'She carried the cup — the clause, all of it — and waited—',
+    '—She carried the cup — the clause, all of it — into the room.',
+    'She walked in (wait — no) and set it — the clause, all of it — down.',
+    'He paused — too late; she set it — the clause, all of it — down.',
+  ]) {
+    const start = text.indexOf('clause')
+    const matches = [{ start, end: start + 'clause'.length }]
+    const aside = '— the clause, all of it —'
+    const asideStart = text.indexOf(aside)
+    const asideEnd = asideStart + aside.length
+    assert.deepEqual(
+      extendParentheticals(matches, { start: 0, end: text.length }, text, []),
+      {
+        matches: [{ start: asideStart, end: asideEnd }],
+        ranges: [[asideStart, asideEnd]],
+      },
+      text,
+    )
+  }
+})
+
 test('paired parenthetical slop trims its aside, not the surrounding actions', async () => {
   for (const aside of [
     '— the clause, the finale clause, all of it ready to spill —',

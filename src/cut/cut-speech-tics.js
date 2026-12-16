@@ -21,12 +21,11 @@ import {
   isVerb,
 } from '../scorch/pos-tags.js'
 import { matcherHit, matchIgnored, tropeHit } from './cut-scorch-matchers.js'
-import { abandonedPrefixes } from './cut-speech-stutter.js'
+import { SPEECH_MODIFIER, abandonedPrefixes } from './cut-speech-stutter.js'
+import { touchesProtected } from './cut-text.js'
 
 const PRIOR_WINDOW = 5
 const ROLLING_WINDOW = 10
-const MODIFIER =
-  /\b(?:literally|actually|obviously|technically|genuinely|honestly|basically|seriously|officially|objectively|apparently)\b/giu
 const A_WHOLE = /\ba[ \t]+(whole)\b/giu
 const LIKE_HEDGE = /,[ \t]*like[ \t]*,/giu
 const USER_LIKE_HEDGE = /,[ \t]*like[ \t]*,/iu
@@ -182,13 +181,6 @@ function speaker(lane, text, start, end) {
   return name?.toLowerCase() ?? ''
 }
 
-/** @param {Lane} lane @param {number} start @param {number} end */
-function blocked(lane, start, end) {
-  return [lane.tokenRanges, lane.guarded, lane.opaqueRanges, lane.statuses, lane.labels].some(
-    (ranges) => ranges.some(([a, b]) => a < end && start < b),
-  )
-}
-
 /**
  * Yield disposable `-ly` modifiers in quotes (used by survivor review and speech-tic budgeting).
  * @param {Lane} lane
@@ -199,10 +191,10 @@ function* modifiers(lane, text) {
   for (const [start, end] of lane.quotes) {
     const body = lane.masked.slice(start, end)
     let name
-    for (const found of body.matchAll(MODIFIER)) {
+    for (const found of body.matchAll(SPEECH_MODIFIER)) {
       const from = start + (found.index ?? 0)
       const to = from + found[0].length
-      if (blocked(lane, from, to)) continue
+      if (touchesProtected(lane, from, to, { quotes: false })) continue
       name ??= speaker(lane, text, start, end)
       yield {
         kind: 'modifier',
@@ -231,7 +223,7 @@ function* intensifierUses(lane, text) {
       const wholeAt = (found.index ?? 0) + found[0].length - found[1].length
       const from = start + wholeAt
       const to = from + found[1].length
-      if (blocked(lane, start + (found.index ?? 0), to)) continue
+      if (touchesProtected(lane, start + (found.index ?? 0), to, { quotes: false })) continue
       name ??= speaker(lane, text, start, end)
       yield {
         kind: 'whole',
@@ -246,7 +238,7 @@ function* intensifierUses(lane, text) {
     for (const found of body.matchAll(LIKE_HEDGE)) {
       const from = start + (found.index ?? 0)
       const to = from + found[0].length
-      if (blocked(lane, from, to)) continue
+      if (touchesProtected(lane, from, to, { quotes: false })) continue
       name ??= speaker(lane, text, start, end)
       yield {
         kind: 'hedge',
@@ -477,7 +469,7 @@ function disposable({ start, end, line, offset }, tagged, lane) {
   const index = tagged.findIndex((piece) => piece.start === start)
   const next = tagged[index + 1]
   if (index < 1 || !next || !isAdverb(tagged[index])) return false
-  if (blocked(lane, tagged[index - 1].start, next.end)) return false
+  if (touchesProtected(lane, tagged[index - 1].start, next.end, { quotes: false })) return false
   if (COPULA.test(before)) {
     if (COMPLEMENT.test(next.text)) return true
     if (isAdverb(next)) {
@@ -554,7 +546,7 @@ function disposableWhole({ start, end, line, offset }, tagged, lane) {
   const next = tagged[index + 1]
   if (index < 1 || !prev || !next || !isDeterminer(prev) || prev.text.toLowerCase() !== 'a')
     return false
-  if (blocked(lane, prev.start, next.end)) return false
+  if (touchesProtected(lane, prev.start, next.end, { quotes: false })) return false
   return validWholeHead(tagged, index, offset + sentence.end)
 }
 
@@ -580,7 +572,7 @@ function hedgeSpan({ start, end, line, offset }, tagged, lane) {
   const next = tagged[index + 1]
   if (index < 1 || !prev || !next) return null
   if (prev.start < offset + sentence.start || next.start >= offset + sentence.end) return null
-  if (blocked(lane, prev.start, next.end)) return null
+  if (touchesProtected(lane, prev.start, next.end, { quotes: false })) return null
   if (SIMILE_VERB.test(bareLemma(prev))) return null
   const dropBoth =
     isVerb(prev) ||

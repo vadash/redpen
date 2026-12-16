@@ -13,6 +13,7 @@ import { sentences } from '../core/text.js'
 import { analyzeSentences } from '../scorch/pos.js'
 import { addAmbientCuts, addContrastCuts, trimDiscourseOpeners } from './cut-rhythm-nlp.js'
 import { matchIgnored, tropeHit } from './cut-scorch-matchers.js'
+import { touchesProtected } from './cut-text.js'
 
 const ANCHOR = /^(?:he|she|they|i|you|we) (\p{L}+)$/u
 const ECHO = /^(?:actually|just|really|truly|genuinely) (\p{L}+)$/u
@@ -22,24 +23,6 @@ const NEGATIVE =
   /^(?:(he|she|they|i|you|we) )?(does|do|did)(?:n't| not) (?:even )?(?:move|speak|blink|breathe|flinch|react|respond|answer|stir|budge|hesitate|look away|say a word)$/u
 const EMPHASIS = /^(?:very|really|utterly|absolutely|completely|[a-z]+ly) ([a-z]+)$/u
 const REQUIRED_PRIORS = 2
-
-/**
- * Check the gap too. Masked status lines and tags can disappear between beats.
- * @param {Lane} lane
- * @param {number} start
- * @param {number} end
- */
-function protectedSpan(lane, start, end) {
-  /** @param {import('../core/types.js').ReadonlyRange} range */
-  const touches = ([a, b]) => a < end && start < b
-  return (
-    lane.guarded.some(touches) ||
-    lane.quotes.some(touches) ||
-    lane.labels.some(touches) ||
-    lane.opaqueRanges.some(touches) ||
-    lane.tokenRanges.some(touches)
-  )
-}
 
 /**
  * Match grammatical roles before discarding the variable words. A negative
@@ -80,7 +63,7 @@ function rhythms(lane, ranges) {
       .replaceAll('’', "'")
     const beat = { start, end: end - 1, text }
     const key = anchor && fingerprint(anchor.text, text)
-    if (!key || !anchor || protectedSpan(lane, anchor.start, end)) {
+    if (!key || !anchor || touchesProtected(lane, anchor.start, end)) {
       anchor = beat
       run = undefined
       continue

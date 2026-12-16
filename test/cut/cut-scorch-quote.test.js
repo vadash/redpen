@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { extendCommaClauses } from '../../src/cut/cut-scorch-clauses.js'
+import { expandToQuote } from '../../src/cut/cut-scorch-quote.js'
 import { pieces } from '../../src/core/text.js'
 import { scorch, stubUd, udParse } from '../scorer.js'
 
@@ -54,4 +55,23 @@ test('a fallback in a blank-line-closed quote keeps the condemned sentence perio
     cuts.map((cut) => cut.removed),
     ['Second ledger sentence.'],
   )
+})
+
+test('expandToQuote keeps separate quotes disjoint without swallowing intervening narration', () => {
+  const text = '*"First quote."* She crossed the room. *"Second quote."*'
+  const sentence = { start: 0, end: text.length }
+  const firstStart = text.indexOf('"First')
+  const firstEnd = text.indexOf('."', firstStart) + 2
+  const secondStart = text.indexOf('"Second')
+  const secondEnd = text.indexOf('."', secondStart) + 2
+  const quotes = /** @type {[number, number][]} */ ([
+    [firstStart, firstEnd],
+    [secondStart, secondEnd],
+  ])
+  assert.deepEqual(expandToQuote(text, sentence, quotes, [secondStart + 1, secondEnd - 1]), [
+    [secondStart - 1, secondEnd + 1],
+  ])
+  assert.deepEqual(expandToQuote(text, sentence, quotes, [firstStart + 1, firstEnd - 1]), [
+    [firstStart - 1, firstEnd + 1],
+  ])
 })

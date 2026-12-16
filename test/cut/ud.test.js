@@ -6,7 +6,7 @@ import { udWords } from '../../src/core/text.js'
 import { DEFAULTS, redpen } from '../../src/cut/cut.js'
 import { configureTransformers, loadTokenizer } from '../../src/cut/model.js'
 import { arcRule } from '../../src/scorch/ud-arcs.js'
-import { decodeUD } from '../../src/scorch/ud-decode.js'
+import { decodeUD, meanPool } from '../../src/scorch/ud-decode.js'
 import { loadUdParser, prepareChunks } from '../../src/scorch/ud.js'
 import { scorch, scorer, stubUd } from '../scorer.js'
 
@@ -295,6 +295,57 @@ test('arcRule promotes a deleted root through the kept-head clause', () => {
 test('arcRule and decodeUD handle empty tokens', () => {
   assert.deepEqual(arcRule([], new Set()), { promote: false, reason: '' })
   assert.deepEqual(decodeUD(new Float32Array(0), /** @type {any} */ ({})), [])
+})
+
+test('meanPool and decodeUD respect non-256 hidden dimensions', () => {
+  const dim = 4
+  const hidden = new Float32Array([0, 0, 0, 0, 1, 2, 3, 4, 3, 4, 5, 6, 2, 0, 2, 0])
+  const pooled = meanPool(
+    hidden,
+    [
+      [1, 3],
+      [3, 4],
+    ],
+    dim,
+  )
+  assert.deepEqual([...pooled], [2, 3, 4, 5, 2, 0, 2, 0])
+  const heads = {
+    arc_dep_weight: [
+      [1, 0, 0, 0],
+      [0, 1, 0, 0],
+    ],
+    arc_dep_bias: [0, 0],
+    arc_head_weight: [
+      [1, 0, 0, 0],
+      [0, 1, 0, 0],
+    ],
+    arc_head_bias: [0, 0],
+    arc_U: [
+      [1, 0],
+      [0, 1],
+    ],
+    arc_wdep: [0, 0],
+    arc_whead: [0, 0],
+    arc_root: [1, 0],
+    arc_b: 0,
+    rel_dep_weight: [[1, 0, 0, 0]],
+    rel_dep_bias: [0],
+    rel_head_weight: [[1, 0, 0, 0]],
+    rel_head_bias: [0],
+    rel_U: [[[1]]],
+    rel_wdep: [[0]],
+    rel_whead: [[0]],
+    rel_root: [1],
+    rel_b: [0],
+    labels: ['root'],
+    upos_weight: [[1, 0, 0, 0]],
+    upos_bias: [0],
+    upos_labels: ['VERB'],
+  }
+  const decoded = decodeUD(pooled, /** @type {any} */ (heads), dim)
+  assert.equal(decoded.length, 2)
+  assert.equal(decoded[0]?.upos, 'VERB')
+  assert.equal(decoded[1]?.upos, 'VERB')
 })
 
 test('udParse reads the copula parse of a simple sentence', async () => {

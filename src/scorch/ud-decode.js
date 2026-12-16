@@ -160,18 +160,19 @@ function directedMST(scores) {
 
 /**
  * Mean-pool piece embeddings to words.
- * @param {Float32Array} hidden flat [T,256]
+ * @param {Float32Array} hidden flat [T,dim]
  * @param {Array<[number, number]>} spans per-word [start,end) piece ranges
- * @returns {Float32Array} flat [n,256]
+ * @param {number} [dim]
+ * @returns {Float32Array} flat [n,dim]
  */
-function meanPool(hidden, spans) {
-  const out = new Float32Array(spans.length * 256)
+function meanPool(hidden, spans, dim = 256) {
+  const out = new Float32Array(spans.length * dim)
   spans.forEach(([a, b], w) => {
     const cnt = Math.max(1, b - a)
     for (let t = a; t < b; t++) {
-      for (let d = 0; d < 256; d++) out[w * 256 + d] += hidden[t * 256 + d] / cnt
+      for (let d = 0; d < dim; d++) out[w * dim + d] += hidden[t * dim + d] / cnt
     }
-    if (b <= a) out.set(hidden.subarray(0, 256), w * 256)
+    if (b <= a) out.set(hidden.subarray(0, dim), w * dim)
   })
   return out
 }
@@ -210,15 +211,16 @@ function bestLabelIndex(H, rdepVec, hv) {
 
 /**
  * Decode arcs, deprels, and UPOS labels from word vectors.
- * @param {Float32Array} wordVecs flat [n,256]
+ * @param {Float32Array} wordVecs flat [n,dim]
  * @param {UdHeads} H parsed heads file
+ * @param {number} [dim]
  * @returns {DecodedToken[]} head 0=root, else 1-based token id
  */
-function decodeUD(wordVecs, H) {
+function decodeUD(wordVecs, H, dim = H.arc_dep_weight?.[0]?.length ?? 256) {
   if (wordVecs.length === 0) return []
-  const n = wordVecs.length / 256
-  // Slice one 256-wide word vector.
-  const vec = (i) => wordVecs.subarray(i * 256, (i + 1) * 256)
+  const n = wordVecs.length / dim
+  // Slice one dim-wide word vector.
+  const vec = (i) => wordVecs.subarray(i * dim, (i + 1) * dim)
   const arcDim = H.arc_wdep.length
   /** @type {Float32Array[]} */
   const dep = []

@@ -83,6 +83,21 @@ function gateIndex(indices, key, alias) {
 }
 
 /**
+ * Count distinct alternate swipes that matched either `key` or its lemma `alias`.
+ * @param {ReadonlyArray<ReadonlySet<string>>} swipeHits
+ * @param {string} key
+ * @param {string | undefined} alias
+ * @returns {number}
+ */
+function swipeVoteCount(swipeHits, key, alias) {
+  let votes = 0
+  for (const hit of swipeHits) {
+    if (hit.has(key) || (alias !== undefined && hit.has(alias))) votes++
+  }
+  return votes
+}
+
+/**
  * @param {Match} match
  * @param {number | undefined} from
  */
@@ -110,25 +125,34 @@ async function resolveGate({
   const neededGateKeys = new Set()
   /** @type {Map<Match, string>} */
   const gateAliases = new Map()
+  /** @type {Array<[string, string | undefined]>} */
+  const keyPairs = []
   for (const match of matches) {
     if (match.tier !== 'repeat' || !match.gateKey) continue
     neededGateKeys.add(match.gateKey)
-    if (match.source !== 'word') continue
-    const piece = tagged.find(
-      (candidate) => candidate.lemma && candidate.start < match.end && match.start < candidate.end,
-    )
-    if (!piece?.lemma) continue
-    const alias = `${match.pack}|word:${bareLemmaOf(piece.lemma)}`
-    gateAliases.set(match, alias)
-    neededGateKeys.add(alias)
+    /** @type {string | undefined} */
+    let alias
+    if (match.source === 'word') {
+      const piece = tagged.find(
+        (candidate) =>
+          candidate.lemma && candidate.start < match.end && match.start < candidate.end,
+      )
+      if (piece?.lemma) {
+        alias = `${match.pack}|word:${bareLemmaOf(piece.lemma)}`
+        gateAliases.set(match, alias)
+        neededGateKeys.add(alias)
+      }
+    }
+    keyPairs.push([match.gateKey, alias])
   }
   if (neededGateKeys.size === 0) return matches
-  const { gate, swipeCounts } = await repeatGateKeys(
+  const { gate, swipeHits } = await repeatGateKeys(
     priorTexts,
     settings,
     matchers,
     lookup,
     neededGateKeys,
+    keyPairs,
   )
   /** @type {Map<string, number>} */
   const firstEnds = new Map()
@@ -143,7 +167,7 @@ async function resolveGate({
       markRepeat(match, from)
       return true
     }
-    const votes = gateIndex(swipeCounts, key, alias) ?? 0
+    const votes = swipeVoteCount(swipeHits, key, alias)
     if (match.tier === 'repeat' && votes >= 2) {
       match.repeatSwipes = votes
       return true
@@ -367,6 +391,7 @@ async function scorchContext(text, settings, priors, udParse, audit) {
     fallback: settings.scorchFallback,
     guarded: lane.guarded,
     tokenRanges: lane.tokenRanges,
+    protectSceneProps: Boolean(settings.protectSceneProps),
   }
 }
 

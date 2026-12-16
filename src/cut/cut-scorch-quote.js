@@ -111,6 +111,34 @@ function multiQuoteRanges(ranges, sentence, quoteStart, quoteEnd, text, statuses
   return out
 }
 /**
+ * Widen only the ranges overlapping `[start, end]`, merging any that the quote bridges without swallowing disjoint ranges or intervening narration.
+ * @param {Range[]} ranges
+ * @param {number} start
+ * @param {number} end
+ * @returns {Range[]}
+ */
+function widenOverlapping(ranges, start, end) {
+  /** @type {Range[]} */
+  const out = []
+  /** @type {Range | null} */
+  let merged = null
+  for (const [rangeStart, rangeEnd] of ranges) {
+    if (rangeStart < end && start < rangeEnd) {
+      if (!merged) {
+        merged = [Math.min(rangeStart, start), Math.max(rangeEnd, end)]
+        out.push(merged)
+      } else {
+        merged[0] = Math.min(merged[0], rangeStart)
+        merged[1] = Math.max(merged[1], rangeEnd)
+      }
+    } else {
+      out.push([rangeStart, rangeEnd])
+    }
+  }
+  return out
+}
+
+/**
  * Span widened over its quotes. Multi-sentence quote keeps marks
  * for survivors: stopping sentence shifts inside, crossing sentence
  * keeps a 1-char island mark. Split at a boundary removes only
@@ -128,16 +156,14 @@ function expandToQuote(text, sentence, quotes, span, matches, statuses = []) {
   let ranges = [[span[0], span[1]]]
   for (const [quoteStart, quoteEnd] of quotes) {
     if (!(sentence.start < quoteEnd && quoteStart < sentence.end)) continue
+    if (!ranges.some(([rStart, rEnd]) => rStart < quoteEnd && quoteStart < rEnd)) continue
     const wholeQuote = sentence.start === quoteStart && sentence.end === quoteEnd
     if (!wholeQuote && sentences(text.slice(quoteStart, quoteEnd)).length > 1) {
       ranges = multiQuoteRanges(ranges, sentence, quoteStart, quoteEnd, text, statuses)
       continue
     }
     const [start, end] = emphasisedQuote(text, quoteStart, quoteEnd)
-    const [first] = ranges
-    const last = ranges.at(-1)
-    if (first) first[0] = Math.min(first[0], start)
-    if (last) last[1] = Math.max(last[1], end)
+    ranges = widenOverlapping(ranges, start, end)
   }
   const kept = ranges.filter(([start, end]) => start < end)
   if (!matches || kept.length < 2) return kept

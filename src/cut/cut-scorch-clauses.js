@@ -293,6 +293,7 @@ function losesAction(tokens, matches, removed) {
  * @param {Match} match
  */
 function spokenProp(sentence, context, match) {
+  if (!context.protectSceneProps) return false
   if (match.safeTrim || (match.pack !== 'legal' && match.pack !== 'clerical')) return false
   const quote = context.quotes.find(([a, b]) => a <= match.start && match.end <= b)
   if (!quote) return false

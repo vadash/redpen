@@ -62,7 +62,6 @@ export const QUIPS_PATTERNS = [
   String.raw`/\bpart\s+[\w'-]+(?:\s+[\w'-]+){0,2}\s*,\s*part\s+[\w'-]+\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(?:battle|war|tug-of-war)\s+between\s+[\w'-]+(?:\s+[\w'-]+){0,2}\s+and\s+[\w'-]+\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(?:fine|thin)\s+line\s+between\s+[\w'-]+(?:\s+[\w'-]+){0,2}\s+and\s+[\w'-]+\b[^.!?\n…\u0022”»]*/iu`,
-  String.raw`/\byou\s+can['‘’]t\s+just\b(?=[.!?…—–"”»]|$)/iu`,
   String.raw`/\byou\s+don['‘’]t\s+get\s+to\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bhere['‘’]s\s+(?:what(?:['‘’]s\s+going\s+to\s+happen|\s+we['‘’]re\s+going\s+to\s+do)|how\s+this\s+works)\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\s*[,—-]\s*and you know it\b[^.!?\n…\u0022”»]*/iu`,
@@ -121,6 +120,7 @@ export const QUIPS_FIRST_PATTERNS = [
   String.raw`/\bnever\s+(?:[\w'‘’-]+\s+){0,3}[\w'‘’-]+\s*,\s*always\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bhere['‘’]s\s+the\s+thing\b/iu`,
   String.raw`/\bi\s+haven['‘’]t\s+decided\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\byou\s+(?:can['‘’]t|cannot|can\s+not|couldn['‘’]t|could\s+not)\s+(?:just|simply)\b[^.!?\n…\u0022”»]*/iu`,
   `/${START}(?:i['‘’]m keeping it|that['‘’]s the whole job)${END}/iu`,
 ]
 /** @type {string[]} */

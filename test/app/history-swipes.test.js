@@ -105,3 +105,22 @@ test('one alternate, duplicates, hidden text and unrelated beats cannot establis
     assert.equal(message.mes, active)
   }
 })
+
+test('prior hit on one repeat key does not skip swipe voting for another unmet key', async () => {
+  const prior = { mes: 'Her breath hitched as the bell rang.' }
+  const reply = 'Her breath caught. She met his eyes across the room. He opens the window.'
+  const swipeA = 'His gaze flicked up toward the door. He sits down.'
+  const swipeB = 'Her eyes darted toward the stairs. He stands up.'
+  const message = { mes: reply, swipes: [reply, swipeA, swipeB], swipe_id: 0 }
+  await processAll([{ mes: 'Hello' }, prior, message], scorer([]), DEFAULTS)
+  assert.equal(message.mes, 'He opens the window.')
+})
+
+test('alternate swipes split across word and lemma variants still combine into two votes', async () => {
+  const reply = 'Her ministrations eased his pain today. He opens the window.'
+  const swipeA = 'His ministrations eased her pain back then. He sits down.'
+  const swipeB = 'Her ministration eased his pain yesterday. He stands up.'
+  const message = { mes: reply, swipes: [reply, swipeA, swipeB], swipe_id: 0 }
+  await processAll([{ mes: 'Hello' }, message], scorer([]), DEFAULTS)
+  assert.equal(message.mes, 'He opens the window.')
+})

@@ -10,6 +10,7 @@ import { FRAGMENT_SENTENCE } from './cut-model-candidates.js'
 import { INSTRUCTION } from './cut-model-actions.js'
 
 const BUDGET_FLOOR = 75
+const BUDGET_FLOOR_CAP = 0.55
 const BODY_BEAT =
   /\b(?:breath|breathing|heartbeat|pulse|jaw|knuckles|gaze|eyelids|brows?|throat|lips|nostrils|shoulders|heart|eyes|mouth)\b/iu
 const REACTION =
@@ -86,7 +87,9 @@ function extendSentenceOverFragment(cut, context, planned) {
 export function budgetCuts(planned, context, settings, audit, repeated, priorSpent = 0) {
   if (planned.length === 0) return planned
   const size = countChars(context.narration)
-  const budget = Math.max(size * settings.maxCutFraction, BUDGET_FLOOR)
+  const singleTail = planned.length === 1 && planned[0]?.kind === 'tail'
+  const floor = singleTail ? BUDGET_FLOOR : Math.min(BUDGET_FLOOR, size * BUDGET_FLOOR_CAP)
+  const budget = Math.max(size * settings.maxCutFraction, floor)
   const competing = planned.length > 1 && size > budget
   const ranked = planned.map((cut) => ({
     cut,

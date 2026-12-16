@@ -7,13 +7,15 @@
 import { contains, overlaps, sentences } from '../core/text.js'
 import { REPEATED_REQUEST } from '../lists/list-melodrama.js'
 
-const INTERRUPTION = /\byou (?:can['‘’]t|cannot) just\s*(?:…|\.{2,}|[—–-])/iu
-const REQUIREMENT =
-  /\b(?:drop noted|consent|permission|privacy|private|confidential|safe ?word|off limits|i refuse|i (?:said|say) (?:no|stop)|i (?:don['‘’]t|do not) (?:want|agree|allow)|(?:don['‘’]t|do not) (?:touch|film|record|share|post|show|send)|stop (?:when|if)|ask (?:me )?(?:first|before)|(?:nobody|no one) (?:else|sees|gets|watches)|no (?:photos?|videos?|cameras?|recording)|(?:film|record)(?:ing|s|ed)? (?:me|us|it|this)|it (?:films|records)|footage|gets? cut out)\b/iu
+const CONSENT_BOUNDARY =
+  /\b(?:drop noted|private|confidential|safe ?word|off limits|i (?:said|say) (?:no|stop)|i (?:don['‘’]t|do not) (?:want|agree|allow)|(?:don['‘’]t|do not) (?:touch|film|record|share|post|show|send)|stop (?:when|if)|ask (?:me )?(?:first|before)|(?:nobody|no one) (?:else|sees|gets|watches)|no (?:photos?|videos?|cameras?|recording)|(?:film|record)(?:ing|s|ed)? (?:me|us|it|this)|it (?:films|records)|footage|gets? cut out)\b/iu
+const SOFT_BOUNDARY = /\b(?:consent|permission|privacy|i refuse)\b/iu
 const NON_NEGOTIABLE = /\bnon[- ]negotiable\b/iu
 const LEGAL_JOKE =
   /\b(?:legally binding|rules are rules|in triplicate|no appeals?|just (?:invented|made up))\b/iu
 const RULE_HEADER = /\b(?:rules? recap|one more rule|new rule|rule (?:number )?\w+)\s*[.:!?]?\s*$/iu
+const DOMAIN_PACK = new Set(['legal', 'clerical', 'counting'])
+const CLAUSE_BREAK = /[,;—–:]/gu
 const MOCK_RULE =
   /,\s*that['‘’]s a (?:new )?rule i (?:just )?(?:invented|made up),\s*it['‘’]s (?:legally )?binding(?=[.!?])/iu
 const MOCK_COUNSEL =
@@ -44,21 +46,60 @@ function trimRequest(match, lane) {
 }
 
 /**
- * A rule header can introduce the next sentence. Keep unrelated jokes in the same quote eligible.
+ * Split one dialogue sentence into clause spans on punctuation boundaries so boundary protection stays local to the clause expressing it.
+ * @param {string} text
+ * @param {number} offset
+ * @param {boolean} legalJoke
+ * @param {boolean} nextHasBoundary
+ */
+function sentenceClauses(text, offset, legalJoke, nextHasBoundary) {
+  /** @type {{ start: number, end: number, text: string }[]} */
+  const raw = []
+  let cursor = 0
+  for (const found of text.matchAll(CLAUSE_BREAK)) {
+    const cut = (found.index ?? 0) + found[0].length
+    raw.push({ start: offset + cursor, end: offset + cut, text: text.slice(cursor, cut) })
+    cursor = cut
+  }
+  if (cursor < text.length || raw.length === 0) {
+    raw.push({ start: offset + cursor, end: offset + text.length, text: text.slice(cursor) })
+  }
+  const soft = raw.map((clause) => SOFT_BOUNDARY.test(clause.text))
+  const hasBoundary = raw.map(
+    (clause, index) =>
+      CONSENT_BOUNDARY.test(clause.text) ||
+      (NON_NEGOTIABLE.test(clause.text) && !legalJoke) ||
+      soft[index] === true,
+  )
+  return raw.map((clause, index) => {
+    const header = RULE_HEADER.test(clause.text)
+    const headerFollowed =
+      header &&
+      (hasBoundary.slice(index + 1).some(Boolean) || (index === raw.length - 1 && nextHasBoundary))
+    return {
+      start: clause.start,
+      end: clause.end,
+      hard: hasBoundary[index] || headerFollowed,
+    }
+  })
+}
+
+/**
+ * A rule header can introduce the next sentence or clause when it sets a genuine consent boundary. Keep unrelated legal/clerical/counting hits eligible.
  * @param {string} body
  */
 function dialogueLines(body) {
   const lines = sentences(body)
   return lines.map(({ start, end }, i) => {
     const text = body.slice(start, end)
-    const protect =
-      INTERRUPTION.test(text) ||
-      REQUIREMENT.test(text) ||
-      (NON_NEGOTIABLE.test(text) && !LEGAL_JOKE.test(text)) ||
-      (RULE_HEADER.test(text) && REQUIREMENT.test(body.slice(end, lines[i + 1]?.end)))
+    const nextText = body.slice(end, lines[i + 1]?.end)
+    const nextHasBoundary = CONSENT_BOUNDARY.test(nextText) || SOFT_BOUNDARY.test(nextText)
+    const legalJoke = LEGAL_JOKE.test(text)
+    const clauses = sentenceClauses(text, start, legalJoke, nextHasBoundary)
+    const protect = clauses.some((clause) => clause.hard)
     const joke = MOCK_RULE.exec(text) ?? MOCK_COUNSEL.exec(text) ?? ASIDE.exec(text)
     const tail = joke && { start: start + joke.index, end: start + joke.index + joke[0].length }
-    return { start, end, protect, tail }
+    return { start, end, protect, clauses, tail }
   })
 }
 
@@ -86,6 +127,7 @@ function guardedMatch(match, from, lines, lane) {
   const start = match.start - from
   const end = match.end - from
   const tailPack = match.pack === 'legal' || match.pack === 'clerical' || match.pack === 'quips'
+  const domain = match.pack !== undefined && DOMAIN_PACK.has(match.pack)
   for (const line of lines) {
     if (!overlaps(start, end, line.start, line.end)) continue
     const { tail } = line
@@ -96,6 +138,13 @@ function guardedMatch(match, from, lines, lane) {
       contains(start, end, tail.start, tail.end)
     )
       return tailMatch(match, from, tail, lane)
+    if (domain) {
+      if (
+        line.clauses.some((clause) => clause.hard && overlaps(start, end, clause.start, clause.end))
+      )
+        return null
+      continue
+    }
     if (line.protect) return null
   }
   return match

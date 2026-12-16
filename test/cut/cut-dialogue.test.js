@@ -33,7 +33,6 @@ for (const [line, kept] of [
 }
 
 for (const line of [
-  '“You can’t just…”',
   '"Drop noted."',
   '"Fingerprint, passcode, the works, non-negotiable."',
   '"Rules recap. It films. Nobody else ever sees it."',
@@ -97,5 +96,37 @@ test('protected dialogue trims attached joke tails but keeps requirements and li
   assert.equal(
     await dialogue(literal, {}, [literal, literal, literal, literal]),
     `She paused. ${literal}`,
+  )
+})
+
+test('you can’t just cuts on first hit in dialogue instead of being protected as an interruption', async () => {
+  assert.equal(await dialogue('“You can’t just…”'), 'She paused.')
+  assert.equal(await dialogue('"You can\'t just say that and turn around."'), 'She paused.')
+})
+
+test('privacy, consent, permission and refusal do not veto legal, clerical or counting hits', async () => {
+  assert.equal(
+    await dialogue(
+      '"For privacy reasons, I refuse to yield the floor, and that precedent is now law."',
+    ),
+    'She paused.',
+  )
+  assert.equal(
+    await dialogue('"I gave permission. The court will hear the verdict."'),
+    'She paused. "I gave permission."',
+  )
+  assert.equal(
+    await dialogue(
+      '"Keep the cameras off for privacy, sure, I already filed that under suspicious."',
+    ),
+    'She paused.',
+  )
+  assert.equal(
+    await dialogue('"You do not have my permission; my verdict stands without appeal."'),
+    'She paused.',
+  )
+  assert.equal(
+    await dialogue('"For privacy reasons, I refuse to yield the floor."'),
+    'She paused. "For privacy reasons, I refuse to yield the floor."',
   )
 })

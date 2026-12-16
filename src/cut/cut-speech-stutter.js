@@ -12,6 +12,7 @@
 
 import { isAdjective, isDeterminer, isPronoun, isVerb, uposOf } from '../scorch/pos-tags.js'
 import { tropeHit } from './cut-scorch-matchers.js'
+import { touchesProtected } from './cut-text.js'
 
 const DELIM = /(?:\.{2,3}|…|\.|[—–]|[!?]+|\n)/gu
 const HARD_BREAK = /[!?]|\n/u
@@ -27,20 +28,8 @@ const ALWAYS_OPEN_PRON = /^(?:i|we|they|he|she|my|your|his|her|its|our|their)$/i
 const BARE_OPEN_PRON = /^(?:you|it|this|that)$/iu
 const OPEN_POS = new Set(['DET', 'ADP', 'AUX', 'SCONJ', 'CCONJ', 'PART', 'ADV'])
 const RESTART_WORD = /[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)?/gu
-const FILLER_MODIFIER =
+const SPEECH_MODIFIER =
   /\b(?:literally|actually|obviously|technically|genuinely|honestly|basically|seriously|officially|objectively|apparently)\b/giu
-
-/**
- * @param {Lane} lane
- * @param {number} start
- * @param {number} end
- * @returns {boolean}
- */
-function blocked(lane, start, end) {
-  return [lane.tokenRanges, lane.guarded, lane.opaqueRanges, lane.statuses, lane.labels].some(
-    (ranges) => ranges.some(([a, b]) => a < end && start < b),
-  )
-}
 
 /**
  * Normalize a slice into comparable words, stripping disposable speech modifiers.
@@ -48,7 +37,7 @@ function blocked(lane, start, end) {
  * @returns {string[]}
  */
 function restartWords(text) {
-  const cleaned = text.toLowerCase().replaceAll('’', "'").replace(FILLER_MODIFIER, ' ')
+  const cleaned = text.toLowerCase().replaceAll('’', "'").replace(SPEECH_MODIFIER, ' ')
   return cleaned.match(RESTART_WORD) ?? []
 }
 
@@ -231,7 +220,8 @@ function matchCandidateAt(lane, seg, nextSeg, nextText, nextSets, at, isDash, br
       : startsWithWords(fragWords, nextWords),
   )
   if (!matched) return null
-  if (blocked(lane, fragStart, nextSeg.tokens[0]?.end ?? nextSeg.start)) return null
+  if (touchesProtected(lane, fragStart, nextSeg.tokens[0]?.end ?? nextSeg.start, { quotes: false }))
+    return null
   const commaSeam =
     !bridged &&
     !isDash &&
@@ -307,4 +297,4 @@ function* abandonedPrefixes(lane, tagged) {
   }
 }
 
-export { abandonedPrefixes }
+export { SPEECH_MODIFIER, abandonedPrefixes }

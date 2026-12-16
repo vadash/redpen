@@ -6,16 +6,32 @@ import { scorer } from '../scorer.js'
 const carrier = 'She waits outside.'
 const ledger = 'He opens the ledger.'
 
-function cut(sentence, user, priors = [], customWords = '') {
+function cut(sentence, user, priors = [], customWords = '', protectSceneProps = true) {
   return redpen(
     `${carrier} ${sentence}`,
     scorer([]),
-    { ...DEFAULTS, useDefaultWords: true, ticExclusions: [user], customWords },
+    { ...DEFAULTS, useDefaultWords: true, protectSceneProps, ticExclusions: [user], customWords },
     priors,
   )
 }
 
-test('a ledger from the user survives both the article phrase and nested word hits', async () => {
+test('legal and clerical nouns are not shielded by default even when the user mentions them', async () => {
+  assert.equal((await cut(ledger, 'I hand him the ledger.', [], '', false)).text, carrier)
+  assert.equal(
+    (
+      await cut(
+        'The courts cleared the backlog that afternoon.',
+        'I walk to the court.',
+        ['We met at the court.'],
+        '',
+        false,
+      )
+    ).text,
+    carrier,
+  )
+})
+
+test('a ledger from the user survives both the article phrase and nested word hits when protectSceneProps is enabled', async () => {
   const result = await cut(ledger, 'I hand him the ledger.')
   assert.equal(result.text, `${carrier} ${ledger}`)
 })

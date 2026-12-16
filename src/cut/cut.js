@@ -247,7 +247,7 @@ async function applyCuts(text, model, settings, priors, udParse, audit, score) {
   const trackers = settings.cleanTrackers ? trackerRanges(intermediate) : []
   const proseRanges = trackers.length > 0 ? subtractRanges(scorchRanges, trackers) : scorchRanges
   const guarded = trackers.length > 0 ? [...proseRanges, ...trackers] : proseRanges
-  const { text: cutText, dropped: scorchDropped } = applyScorchRemovals(
+  const { text: cutText, dropped: scorchDropped } = await applyScorchRemovals(
     intermediate,
     scorchRanges,
     proseRanges,
@@ -331,12 +331,12 @@ function applyModelRemovals(text, model, modelRanges, settings) {
  * @param {Range[]} proseRanges
  * @param {Range[]} guarded
  * @param {EffectiveSettings} settings
- * @returns {{ text: string, dropped: Range[] }}
+ * @returns {Promise<{ text: string, dropped: Range[] }>}
  */
-function applyScorchRemovals(intermediate, scorchRanges, proseRanges, guarded, settings) {
+async function applyScorchRemovals(intermediate, scorchRanges, proseRanges, guarded, settings) {
   if (scorchRanges.length === 0) return { text: intermediate, dropped: [] }
   const removal = removeRanges(intermediate, scorchRanges)
-  const attributed = capitaliseAttributions(intermediate, proseRanges, removal, guarded)
+  const attributed = await capitaliseAttributions(intermediate, proseRanges, removal, guarded)
   const text = capitaliseScorchHeads(
     intermediate,
     proseRanges,
@@ -449,7 +449,7 @@ function contextKey(settings) {
   return hash
 }
 
-const RULES_REVISION = 9
+const RULES_REVISION = 10
 
 /**
  * A UD asset failure aborts the operation because no fail-open parse exists. The caller supplies windowed prior replies. Repeats within the reply are eligible even without priors.
@@ -508,6 +508,7 @@ export const DEFAULTS = Object.freeze({
   customOpaqueTags: '',
   scorchOpaque: false,
   cleanTrackers: false,
+  protectSceneProps: false,
   packClerical: true,
   packLegal: true,
   packCounting: true,

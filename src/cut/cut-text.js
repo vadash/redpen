@@ -2,7 +2,9 @@
 
 // Shared gap scanners for the cut lanes: quote/tag gap scanning,
 // guarded-overlap checks, and lowercase-after-quote lookups.
+/** @typedef {import('../core/types.js').Lane} Lane */
 /** @typedef {import('../core/types.js').Range} Range */
+/** @typedef {import('../core/types.js').ReadonlyRange} ReadonlyRange */
 /** @typedef {import('../core/types.js').GapOptions} GapOptions */
 
 import { CLOSING_QUOTES, openTagEnd } from '../core/markup.js'
@@ -132,4 +134,25 @@ function overlapsGuarded(ranges, guarded) {
   return ranges.some(([start, end]) => guarded.some(([from, to]) => overlaps(start, end, from, to)))
 }
 
-export { lowercaseAfter, overlapsGuarded, tagTokenEnd, trailingQuote }
+/**
+ * Whether `[start, end)` touches any protected lane range (guarded, opaque, label, token, status, and optionally dialogue quotes/chat bodies).
+ * @param {Lane} lane
+ * @param {number} start
+ * @param {number} end
+ * @param {{ quotes?: boolean }} [options]
+ * @returns {boolean}
+ */
+function touchesProtected(lane, start, end, { quotes = true } = {}) {
+  /** @param {ReadonlyRange} range */
+  const hit = ([a, b]) => overlaps(start, end, a, b)
+  return (
+    lane.guarded.some(hit) ||
+    lane.opaqueRanges.some(hit) ||
+    lane.labels.some(hit) ||
+    lane.tokenRanges.some(hit) ||
+    lane.statuses.some(hit) ||
+    (quotes && (lane.quotes.some(hit) || lane.chatBodies.some(hit)))
+  )
+}
+
+export { lowercaseAfter, overlapsGuarded, tagTokenEnd, touchesProtected, trailingQuote }

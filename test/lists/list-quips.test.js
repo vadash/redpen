@@ -37,11 +37,18 @@ test('packQuips off spares a quip sentence', async () => {
   assert.equal(result.text, text)
 })
 
-test('you can’t just only cuts as a cutoff', async () => {
-  assert.equal(await run("You can't just."), kept)
-  const text = 'He nods there. "You can\'t just SAY that after making me wait." She sits down.'
-  const prior = 'He nods there. "You can\'t just." She sits down.'
-  assert.equal((await redpen(text, scorer([]), settings, [prior])).text, text)
+test('you can’t just cuts on first hit as a cutoff or with a continuation', async () => {
+  for (const line of [
+    "You can't just.",
+    '"You can\'t just SAY that after making me wait."',
+    '"You couldn\'t simply walk away after that."',
+  ]) {
+    assert.equal(
+      (await redpen(`He nods there. ${line} She sits down.`, scorer([]), settings)).text,
+      kept,
+      line,
+    )
+  }
 })
 
 test('quote attribution spares natural dialogue', async () => {
