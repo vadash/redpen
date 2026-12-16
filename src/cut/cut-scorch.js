@@ -61,10 +61,12 @@ function scorchDecide(sentence, context) {
   const wholeEnd = wholeRanges.at(-1)?.[1] ?? sentence.end
   const cappedWhole = whole && hudCapped(context, wholeStart, wholeEnd)
   const effectiveWhole = whole && !cappedWhole
+  const wordMatches = cappedWhole ? inSentence.filter((match) => match.source !== 'structural') : []
+  const partialMatches = wordMatches.length > 0 ? wordMatches : removedMatches
   const ranges = effectiveWhole
     ? wholeCutRanges(context, wholeRanges, wholeStart, wholeEnd)
     : subtractRanges(
-        mergeRanges(removedMatches.map((match) => /** @type {Range} */ ([match.start, match.end]))),
+        mergeRanges(partialMatches.map((match) => /** @type {Range} */ ([match.start, match.end]))),
         context.tokenRanges,
       )
   if (ranges.length === 0 || emptiesOpaque(context, ranges)) return null
@@ -194,7 +196,7 @@ async function plan(text, settings, surface, priors, udParse, audit) {
   const context = await scorchContext(text, settings, priors, udParse, audit)
   const { planned, ranges } = context ? proseDecisions(context) : { planned: [], ranges: [] }
   if (settings.cleanTrackers) {
-    const fields = await trackerDecisions(text, settings, priors)
+    const fields = await trackerDecisions(text, settings, priors, udParse)
     if (fields.length > 0) {
       planned.push(...fields)
       ranges.push(...fields.flatMap((entry) => entry.ranges))

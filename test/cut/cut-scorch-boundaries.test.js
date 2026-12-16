@@ -154,7 +154,7 @@ test('structural patterns cut goldfish-mouth and white-knuckles sentences', asyn
   })
 })
 
-test('structural indictment cuts every verb, spare praise and uncommaed prose', async () => {
+test('structural indictment cuts every verb and two-PP prose while sparing praise and discourse', async () => {
   const defaults = { useDefaultWords: true, customWords: '' }
   const kept = 'He nods there. She sits down.'
   const tropes = [
@@ -167,6 +167,11 @@ test('structural indictment cuts every verb, spare praise and uncommaed prose', 
     'You did it, on Monday, in June, at dawn.',
     'You just stood there, in the doorway, before midnight, at dawn.',
     'You never even looked there, in the doorway, before midnight, at dawn.',
+    'You left the key on the counter at noon today.',
+    'You sat down, in the chair, at the table.',
+    'You left the key, on the counter, at noon.',
+    'You fell asleep, in my arms, before midnight.',
+    'You waited, in the hallway, after class.',
   ]
   const results = await Promise.all(
     tropes.map((trope) => scorch(`He nods there. ${trope} She sits down.`, defaults)),
@@ -175,16 +180,11 @@ test('structural indictment cuts every verb, spare praise and uncommaed prose', 
     assert.equal(result.text, kept)
   })
   const spared = [
-    'He nods there. You left the key on the counter at noon today. She sits down.',
     'He nods there. You did well, in fact, at least until dawn. She sits down.',
     'He nods there. You sat down, in silence, at the table. She sits down.',
     'He nods there. You looked up, in surprise, at the noise. She sits down.',
-    'He nods there. You sat down, in the chair, at the table. She sits down.',
-    'He nods there. You left the key, on the counter, at noon. She sits down.',
     'He nods there. You just did well, in the kitchen, on the porch, at noon today. She sits down.',
-    'He nods there. You fell asleep, in my arms, before midnight. She sits down.',
     'He nods there. You kissed her, on the mouth, on a dare. She sits down.',
-    'He nods there. You waited, in the hallway, after class. She sits down.',
   ]
   const sparedResults = await Promise.all(spared.map((text) => scorch(text, defaults)))
   sparedResults.forEach((result, at) => {

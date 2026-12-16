@@ -2,11 +2,76 @@
 
 import { LANES, parseMarkup } from '../core/markup.js'
 import { pieces } from '../core/text.js'
-import { survivingRhetoric } from '../cut/cut-rhetoric.js'
 import { disposable, modifiers } from '../cut/cut-speech-tics.js'
+import { COUNT_NUM } from '../lists/list-counting.js'
 import { analyzeSentences } from '../scorch/pos.js'
 import { cachedAnalysis, gramsOf } from '../scorch/tic-skeleton.js'
 import { TIC_INTENSIFIER } from './tic.js'
+
+const SURV_CLAUSE_SEP = /(?:[.!?…]+(?:[ \t]*\n+[ \t]*|[ \t]+)|[ \t]*[,;—–][ \t]*|[ \t]*\n+[ \t]*)/gu
+const SURV_LEAD_Q = /^["“«]+/u
+const SURV_TRAIL_Q = /["”»]+$/u
+const SURV_TRAIL_P = /[.!?…]+$/u
+const SURV_NEXT_P = /^[.!?…]+/u
+const SURV_IS = `(?:that|this|it)(?:['‘’]s| is)`
+const SURV_STARTER = new RegExp(
+  `^(?:${SURV_IS} (?:(?:the|a) (?:new )?(?:rule|law|canon|format|policy|statute|decree|protocol)|(?:the )?(?:[a-z]+ )?(?:just )?canon|official(?: (?:policy|law|rule))?)(?: (?:forever )?now)?|new (?:rule|canon|law|policy)|i (?:(?:literally|honestly|genuinely) )?(?:don['‘’]t|do not) make (?:the )?(?:rules?|laws?|format|policy))$`,
+  'iu',
+)
+const SURV_FOLLOWER =
+  /^(?:i (?:just (?:decided|enforce|witness|follow|report|observe)|said so|(?:just )?(?:made|invented|wrote)|(?:do |actually )?make)|(?:that|this|it)(?:['‘’]s| is) (?:(?:legally )?binding|locked|live)|effective immediately|no (?:appeals?|exceptions?)|case closed)\b/iu
+const SURV_JOIN = String.raw`(?:[.!?…]+[ \t]+|[ \t]*[,;—–][ \t]*)`
+const SURV_COUNT = new RegExp(
+  String.raw`\b(?:(?:twice|thrice|${COUNT_NUM} times)${SURV_JOIN}i counted|(${COUNT_NUM}) (?:stops?|days?|weeks?|hours?|minutes?|rounds?|steps?) in${SURV_JOIN}\1)\b[.!?…]*`,
+  'giu',
+)
+
+/**
+ * Emit surviving authority declarations/clusters and counting sequences inside one quote slice for survivor review.
+ * @param {string} body
+ */
+function* survivingRhetoric(body) {
+  const openSkip = SURV_LEAD_Q.exec(body)?.[0].length ?? 0
+  const closeSkip = SURV_TRAIL_Q.exec(body)?.[0].length ?? 0
+  const innerEnd = Math.max(openSkip, body.length - closeSkip)
+  /** @type {{ start: number, end: number, paraBreak: boolean, text: string }[]} */
+  const clauses = []
+  let cursor = openSkip
+  let paraBreak = false
+  /** @param {number} end @param {string} sep */
+  const push = (end, sep) => {
+    const raw = body.slice(cursor, end)
+    const leadWs = raw.length - raw.trimStart().length
+    const text = raw.trim().replace(SURV_TRAIL_P, '').trimEnd()
+    if (text)
+      clauses.push({ start: cursor + leadWs, end: cursor + leadWs + text.length, paraBreak, text })
+    paraBreak = sep.includes('\n')
+  }
+  for (const found of body.slice(openSkip, innerEnd).matchAll(SURV_CLAUSE_SEP)) {
+    const at = openSkip + (found.index ?? 0)
+    push(at, found[0])
+    cursor = at + found[0].length
+  }
+  if (cursor < innerEnd) push(innerEnd, '')
+  for (let i = 0; i < clauses.length; i++) {
+    if (!SURV_STARTER.test(clauses[i].text)) continue
+    let last = i
+    while (
+      last + 1 < clauses.length &&
+      !clauses[last + 1].paraBreak &&
+      SURV_FOLLOWER.test(clauses[last + 1].text)
+    )
+      last++
+    const { end } = clauses[last]
+    const trail = SURV_NEXT_P.exec(body.slice(end))?.[0] ?? ''
+    yield {
+      family: 'Invented authority',
+      excerpt: body.slice(clauses[i].start, end + trail.length),
+    }
+    i = last
+  }
+  for (const match of body.matchAll(SURV_COUNT)) yield { family: 'Counting', excerpt: match[0] }
+}
 
 /** @typedef {import('../core/types.js').ChatMessage} ChatMessage */
 /** @typedef {Awaited<ReturnType<typeof cachedAnalysis>>} Analysis */

@@ -331,14 +331,12 @@ async function scanScorchCandidates(
   const { masked, labels } = lane
   const matches = initialMatches(masked, labels, matchers, lookup, ignored)
   const needStructural = Boolean(packs?.legal || packs?.body)
-  const listedOnly = unionLemmas.size === 0 && !needStructural && !narration
-  if (listedOnly && !dialogue && matches.length === 0) return null
+  const listedOnly = unionLemmas.size === 0 && !needStructural && !narration && !dialogue
+  if (listedOnly && matches.length === 0) return null
   const allSentences = sentences(masked)
   const ranges = allSentences.filter((range) => {
     if (!found.some((piece) => piece.start >= range.start && piece.start < range.end)) return false
     if (!listedOnly) return true
-    if (dialogue && lane.quotes.some(([a, b]) => overlaps(range.start, range.end, a, b)))
-      return true
     return matches.some((match) => match.start < range.end && range.start < match.end)
   })
   const { pieces: tagged, structural } = await analyzeSentences(masked, ranges, {

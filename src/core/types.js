@@ -5,7 +5,7 @@
 /** @typedef {readonly [number, number]} ReadonlyRange */
 /** @typedef {{ text: string, start: number, end: number, word: boolean }} Piece */
 /** @typedef {{ text: string, start: number, end: number, word: boolean, prob: number }} ScoredPiece */
-/** @typedef {{ text: string, start: number, end: number, word: boolean, tags: string[], lemma: string }} AnnotatedPiece */
+/** @typedef {{ text: string, start: number, end: number, word: boolean, tags: string[], lemma: string, rawLemma?: string }} AnnotatedPiece */
 /** @typedef {AnnotatedPiece} ScorchPiece */
 /** @typedef {{ start: number, end: number }} Sentence */
 /** @typedef {{ start: number, end: number }} Span */
@@ -85,9 +85,11 @@
  * } Term
  */
 /**
- * @typedef {{ start: number, end: number, tags: string[], lemma: string }
+ * @typedef {{ start: number, end: number, tags: string[], lemma: string, rawLemma?: string }
  * } Annotation
  */
+/** @typedef {{ start: number, end: number, pack: string, family: string, tier: 'first' | 'repeat', safeTrim?: boolean, repeatKey?: string, minPriors?: number, cluster?: boolean, narrationOnly?: boolean }} FrameHit */
+/** @typedef {{ counting: boolean, legal: boolean, clerical: boolean, quips: boolean, melodrama: boolean }} FramePacks */
 /**
  * @typedef {{ start: number, end: number, kind?: 'legal' | 'body', trope?: string }
  * } MatchRange

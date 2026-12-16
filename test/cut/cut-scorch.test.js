@@ -135,18 +135,17 @@ test('scorch why stores pack and guard values for a builtin hit', async () => {
   const { cuts } = await scorch(original, { useDefaultWords: true, customWords: '' })
   assert.equal(cuts.length, 1)
   assert.deepEqual(cuts[0].why?.hits, [
-    { text: 'the ledger', source: 'word', entry: 'word:the ledger', pack: 'clerical' },
     {
-      text: 'ledger',
-      source: 'lemma',
-      entry: 'lemma:N:ledger',
-      lemma: 'N:ledger',
+      text: 'He kept the ledger at the counter today.',
+      source: 'structural',
+      entry: 'trope:ud-bookkeeping',
       pack: 'clerical',
     },
+    { text: 'ledger', source: 'word', entry: 'word:ledger', pack: 'clerical' },
   ])
-  assert.equal(cuts[0].why?.fraction, 0.25)
-  assert.equal(cuts[0].why?.keptPieces, 6)
-  assert.equal(cuts[0].why?.keptContent, 3)
+  assert.equal(cuts[0].why?.fraction, 1)
+  assert.equal(cuts[0].why?.keptPieces, 0)
+  assert.equal(cuts[0].why?.keptContent, 0)
 })
 
 test('scorch why stores pack and guard values for a custom hit', async () => {

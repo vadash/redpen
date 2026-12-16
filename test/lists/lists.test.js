@@ -53,7 +53,7 @@ test('legal and clerical packs gate independently', () => {
 
 test('each family pack gates its own entries', () => {
   const cases = [
-    ['packCounting', 'strike\\s+(?:one'],
+    ['packCounting', 'keeping score'],
     ['packQuips', 'people|men'],
     ['packMelodrama', '(okay|wait|stop'],
     ['packBody', 'hitches'],

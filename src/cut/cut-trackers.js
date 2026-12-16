@@ -111,9 +111,10 @@ function thoughtHistory(field, priors, history) {
  * @param {string} text
  * @param {Settings} settings
  * @param {string[]} [priors]
+ * @param {import('../core/types.js').UdParse} [udParse]
  * @returns {Promise<ScorchDecision[]>}
  */
-async function trackerDecisions(text, settings, priors = []) {
+async function trackerDecisions(text, settings, priors = [], udParse = undefined) {
   const fields = trackerFields(text).filter((field) => field.kind !== 'protected')
   if (fields.length === 0) return []
   const hasThought = fields.some((field) => field.kind === 'thought')
@@ -139,7 +140,7 @@ async function trackerDecisions(text, settings, priors = []) {
         scorchOpaque: false,
         ...(extValues ? { extendedPriors: extValues } : { extendedPriors: undefined }),
       }
-      const result = await scorchMatches(value, scoped, priorValues, undefined, true)
+      const result = await scorchMatches(value, scoped, priorValues, undefined, true, udParse)
       return result
         ? fieldDecision(field.start, value, result.kept, settings.scorchFallback)
         : undefined

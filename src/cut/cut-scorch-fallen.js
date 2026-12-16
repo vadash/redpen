@@ -167,11 +167,13 @@ function fallenQuoteDecision(sentence, context, inSentence) {
     )
     if (cappedWhole && (!quoteEmpties || remainderWords.length === 0)) {
       const verdict = partialVerdict(sentence, context, inSentence)
+      const cappedWords = inSentence.filter((match) => match.source !== 'structural')
+      const capped = cappedWords.length > 0 ? cappedWords : inSentence
       return [
         {
           whole: false,
           ranges: subtractRanges(
-            mergeRanges(inSentence.map((match) => /** @type {Range} */ ([match.start, match.end]))),
+            mergeRanges(capped.map((match) => /** @type {Range} */ ([match.start, match.end]))),
             cutLabels,
           ),
           matches,

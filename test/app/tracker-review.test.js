@@ -96,7 +96,7 @@ test('non-protected notes report matched pack entries and single words stay out'
   const review = trackerReview(DEFAULTS)
   await review.observe(snapshot("GM'S NOTEBOOK", '- [T] He kept a mental ledger.'), '', 4)
   const report = review.summary().join('\n')
-  assert.ok(report.includes('- Pack hits | clerical | mental ledger | 1 snapshot (4)'), report)
+  assert.ok(report.includes('- Pack hits | clerical | ledger | 1 snapshot (4)'), report)
   const unigram = trackerReview(DEFAULTS)
   await unigram.observe(thoughts('Sleep.'), '', 1)
   await unigram.observe(thoughts('Sleep.'), '', 2)

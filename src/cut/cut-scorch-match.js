@@ -4,6 +4,8 @@
 // into the per-reply context the guard verdicts decide on.
 /** @typedef {import('../core/types.js').Sentence} Sentence */
 /** @typedef {import('../core/types.js').Settings} Settings */
+/** @typedef {import('../core/types.js').Lane} Lane */
+/** @typedef {import('../core/types.js').AnnotatedPiece} AnnotatedPiece */
 /** @typedef {import('../core/types.js').Match} Match */
 /** @typedef {import('../core/types.js').ScorchContext} ScorchContext */
 /** @typedef {import('../core/types.js').UdToken} UdToken */
@@ -14,13 +16,12 @@ import { splitList, structuralPacks, tieredBuiltinWords } from '../lists/lists.j
 import { LANES, parseMarkup } from '../core/markup.js'
 import { pieces as textPieces } from '../core/text.js'
 import { addAutomaticTics } from './cut-auto-tics.js'
-import { addCommentary } from './cut-commentary.js'
 import { protectDialogue } from './cut-dialogue.js'
 import { addFormulas } from './cut-formulas.js'
 import { addReconstruction } from './cut-reconstruction.js'
-import { addRhetoric } from './cut-rhetoric.js'
 import { addRhythmMatches } from './cut-rhythm.js'
 import { addSpeechTics } from './cut-speech-tics.js'
+import { addUdFrames } from './cut-ud-frames.js'
 import { protectUserVocabulary } from './cut-vocabulary.js'
 import { matchersFor, tierMaps } from './cut-scorch-matchers.js'
 import {
@@ -46,12 +47,13 @@ const PRIOR_QUOTES = /["“”«»]/gu
  * @param {UdParse} [udParse]
  * @returns {Promise<UdToken[][]>}
  */
-async function udForSentences(allSentences, ranges, kept, masked, udParse) {
+async function udForSentences(allSentences, ranges, kept, masked, udParse, preParsed = []) {
   /** @type {UdToken[][]} */
-  const ud = allSentences.map(() => [])
+  const ud = allSentences.map((_, at) => preParsed[at] ?? [])
   const deciding = new Set(ranges)
   const parseSentences = allSentences.filter(
-    (sentence) =>
+    (sentence, at) =>
+      ud[at].length === 0 &&
       deciding.has(sentence) &&
       kept.some((match) => match.start < sentence.end && sentence.start < match.end),
   )
@@ -201,8 +203,20 @@ async function addBuiltins(
   patterns,
   tagged,
   text,
+  allSentences,
   udParse,
 ) {
+  const udBySentence = await addUdFrames({
+    resolved,
+    lane,
+    settings,
+    priors: priorTexts,
+    ignored,
+    authoredPatterns: patterns,
+    tagged,
+    allSentences,
+    udParse,
+  })
   if (settings.packBody)
     await addAutomaticTics(
       resolved,
@@ -217,14 +231,13 @@ async function addBuiltins(
     )
   if (settings.packMelodrama) {
     await addRhythmMatches(resolved, lane, settings, priorTexts, ignored, patterns, tagged, udParse)
-    addCommentary(resolved, lane, settings, priorTexts, ignored, patterns, tagged)
     await addReconstruction(resolved, lane, settings, priorTexts, ignored, patterns, tagged)
   }
   if (lane.quotes.length > 0) {
-    addRhetoric(resolved, lane, settings, priorTexts, ignored, patterns)
     addSpeechTics(resolved, lane, settings, priorTexts, ignored, patterns, tagged, text)
   }
   addFormulas(resolved, lane)
+  return udBySentence
 }
 
 /**
@@ -240,29 +253,118 @@ function wrapPriorQuote(prior) {
  * Treat the whole thought as one speaker for dialogue rules. Only commentary
  * backed by prior replies qualifies, even when several endings appear together.
  * @param {Match[]} resolved
- * @param {import('../core/types.js').Lane} lane
- * @param {import('../core/types.js').Lane} parsed
+ * @param {Lane} lane
  * @param {Settings} settings
  * @param {string[]} priors
  * @param {ReadonlySet<string>} ignored
  * @param {ReadonlySet<string>} patterns
- * @param {import('../core/types.js').AnnotatedPiece[]} tagged
+ * @param {AnnotatedPiece[]} tagged
+ * @param {Sentence[]} allSentences
+ * @param {UdParse | undefined} udParse
  */
-function thoughtBuiltins(resolved, lane, parsed, settings, priors, ignored, patterns, tagged) {
-  addRhetoric(resolved, lane, settings, priors, ignored, patterns)
+async function thoughtBuiltins(
+  resolved,
+  lane,
+  settings,
+  priors,
+  ignored,
+  patterns,
+  tagged,
+  allSentences,
+  udParse,
+) {
+  await addUdFrames({
+    resolved,
+    lane,
+    settings,
+    priors,
+    ignored,
+    authoredPatterns: patterns,
+    tagged,
+    allSentences,
+    udParse,
+    thought: true,
+  })
   const dialogue = settings.packQuips ? priors.map(wrapPriorQuote) : []
   const speechSettings =
     settings.packQuips && settings.extendedPriors?.length
       ? { ...settings, extendedPriors: settings.extendedPriors.map(wrapPriorQuote) }
       : settings
   addSpeechTics(resolved, lane, speechSettings, dialogue, ignored, patterns, tagged, lane.masked)
-  if (settings.packMelodrama) {
-    /** @type {Match[]} */
-    const editorial = []
-    addCommentary(editorial, parsed, settings, priors, ignored, patterns, tagged)
-    for (const match of editorial) if (match.repeatFrom !== undefined) resolved.push(match)
-  }
   addFormulas(resolved, lane)
+}
+
+/**
+ * Parse one mask lane, treating the whole thought field as quoted in thought mode.
+ * @param {string} text
+ * @param {Settings} settings
+ * @param {boolean} thought
+ * @returns {Lane}
+ */
+function scorchLane(text, settings, thought) {
+  const parsed = parseMarkup(text, {
+    opaqueTags: settings.opaqueTags,
+    scorchOpaque: settings.scorchOpaque,
+    cleanTrackers: settings.cleanTrackers,
+  }).lane(LANES.scorch)
+  return thought ? { ...parsed, quotes: [[0, text.length]] } : parsed
+}
+
+/**
+ * Run either thought builtins or the narration/dialogue builtins into `resolved`.
+ * @param {Match[]} resolved
+ * @param {Lane} lane
+ * @param {Settings} settings
+ * @param {string[]} priorTexts
+ * @param {ReadonlySet<string>} ignored
+ * @param {ReadonlySet<string>} authoredPatterns
+ * @param {AnnotatedPiece[]} tagged
+ * @param {string} text
+ * @param {Sentence[]} allSentences
+ * @param {boolean} thought
+ * @param {UdParse | undefined} udParse
+ * @returns {Promise<(UdToken[] | undefined)[]>}
+ */
+async function builtinMatches(
+  resolved,
+  lane,
+  settings,
+  priorTexts,
+  ignored,
+  authoredPatterns,
+  tagged,
+  text,
+  allSentences,
+  thought,
+  udParse,
+) {
+  if (!settings.useDefaultWords) return []
+  if (thought) {
+    await thoughtBuiltins(
+      resolved,
+      lane,
+      settings,
+      priorTexts,
+      ignored,
+      authoredPatterns,
+      tagged,
+      allSentences,
+      udParse,
+    )
+    return []
+  }
+  return addBuiltins(
+    resolved,
+    lane,
+    settings,
+    priorTexts,
+    ignored,
+    authoredPatterns,
+    tagged,
+    text,
+    allSentences,
+    udParse,
+  )
 }
 
 /**
@@ -288,13 +390,7 @@ async function scorchMatches(text, settings, priors, audit, thought = false, udP
   const matchers = [custom, firstWords, repeatWords].flatMap((words) => matchersFor(words))
   const maps = tierMaps(custom, tiers.first, tiers.repeat)
 
-  const parsed = parseMarkup(text, {
-    opaqueTags: settings.opaqueTags,
-    scorchOpaque: settings.scorchOpaque,
-    cleanTrackers: settings.cleanTrackers,
-  }).lane(LANES.scorch)
-  /** @type {import('../core/types.js').Lane} */
-  const lane = thought ? { ...parsed, quotes: [[0, text.length]] } : parsed
+  const lane = scorchLane(text, settings, thought)
   const { masked } = lane
   const found = textPieces(masked).filter((piece) => piece.word)
   const wantLemmas = found.length > 0
@@ -315,8 +411,13 @@ async function scorchMatches(text, settings, priors, audit, thought = false, udP
     narration: settings.useDefaultWords && settings.packMelodrama,
     dialogue:
       settings.useDefaultWords &&
-      lane.quotes.length > 0 &&
-      (settings.packCounting || settings.packQuips),
+      Boolean(
+        settings.packCounting ||
+          settings.packQuips ||
+          settings.packLegal ||
+          settings.packClerical ||
+          settings.packMelodrama,
+      ),
   })
   if (!scanned) return null
   const { matches, tagged, allSentences, ranges } = scanned
@@ -332,33 +433,23 @@ async function scorchMatches(text, settings, priors, audit, thought = false, udP
     masked,
     audit,
   })
-  if (thought && settings.useDefaultWords)
-    thoughtBuiltins(
-      resolved,
-      lane,
-      parsed,
-      settings,
-      priorTexts,
-      ignored,
-      maps.authoredPatterns,
-      tagged,
-    )
-  else if (settings.useDefaultWords)
-    await addBuiltins(
-      resolved,
-      lane,
-      settings,
-      priorTexts,
-      ignored,
-      maps.authoredPatterns,
-      tagged,
-      text,
-      udParse,
-    )
+  const udBySentence = await builtinMatches(
+    resolved,
+    lane,
+    settings,
+    priorTexts,
+    ignored,
+    maps.authoredPatterns,
+    tagged,
+    text,
+    allSentences,
+    thought,
+    udParse,
+  )
   const kept = protectDialogue(resolved, lane, settings).filter(
     (match) => !match.safeTrim || !lane.guarded.some(([a, b]) => a < match.end && match.start < b),
   )
-  return kept.length > 0 ? { lane, kept, tagged, allSentences, ranges } : null
+  return kept.length > 0 ? { lane, kept, tagged, allSentences, ranges, udBySentence } : null
 }
 
 /**
@@ -372,9 +463,9 @@ async function scorchMatches(text, settings, priors, audit, thought = false, udP
 async function scorchContext(text, settings, priors, udParse, audit) {
   const result = await scorchMatches(text, settings, priors, audit, false, udParse)
   if (!result) return null
-  const { lane, kept, tagged, allSentences, ranges } = result
+  const { lane, kept, tagged, allSentences, ranges, udBySentence } = result
   const { masked } = lane
-  const ud = await udForSentences(allSentences, ranges, kept, masked, udParse)
+  const ud = await udForSentences(allSentences, ranges, kept, masked, udParse, udBySentence)
 
   return {
     masked,

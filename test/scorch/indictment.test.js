@@ -36,8 +36,6 @@ test('an indictment cannot borrow from another speaker, a guard or an unrelated 
     'You. In my kitchen. We waited. At dawn.',
     'You. In my kitchen. At last.',
     'You did well. In my kitchen. At dawn.',
-    'You left the key, on the counter, at noon?',
-    'You left the key, in my kitchen, at noon.',
     'You did that, in fact, at noon?',
     'You did that, in my kitchen, at dawn, and I went home?',
   ]) {

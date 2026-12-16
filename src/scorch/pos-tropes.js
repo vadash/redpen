@@ -6,17 +6,11 @@ import {
   isConjunction,
   isDeterminer,
   isNoun,
+  isPossessive,
   isPreposition,
   isPronoun,
   isVerb,
 } from './pos-tags.js'
-import {
-  LEADING_YOU,
-  LOCATIVE_COMMA,
-  extendOverPossessive,
-  followingRun,
-  indictmentSpans,
-} from './pos-tropes-locative.js'
 
 /** @typedef {import('../core/types.js').AnnotatedPiece} AnnotatedPiece */
 /** @typedef {import('../core/types.js').Term} Term */
@@ -31,17 +25,133 @@ const GOLDFISH_SUBJECTS = new Set(['he', 'she', 'they', 'i', 'we', 'you', 'it'])
 const MOUTH_WORDS = new Set(['mouth', 'lips', 'jaw'])
 
 const MOUTH_HINT = /\b(?:mouth|lips|jaw)\b/iu
+const TROPE_LOCATIONS = new Set(['on', 'in', 'at', 'around', 'against', 'into', 'onto'])
+const CLAUSE_BOUNDARY = /[,.;:!?…]/u
+const POSSESSIVE_WORDS = new Set(['her', 'his', 'their', 'my', 'your', 'its', 'our'])
+const NON_SPACE = /\S/u
+
+/** @type {string[]} */
+const STRUCTURAL_DESCRIPTIONS = [
+  'goldfish mouth: mouth, lips or jaw followed by verbs that open then close, optionally opening again, within 10 terms with no new subject between; trailing again and preceding possessive are included',
+  'UD dependency frames: counting/tallying & numeral echoes, mock-authority rule-making & verdicts, prohibitions, clerical bookkeeping & fragments, courtroom indictments (you + verb + >=2 spatial/temporal/evidential PPs or fragments), and meta-commentary / antithesis contrast pairs.',
+]
 
 /**
- * Whether a sentence slice can hold any structural trope. Goldfish
- * mouths (body) and the courtroom indictment (legal) validated on terms;
- * most sentences hold no trope noun, and the indictment gate also needs
- * a sentence-leading `you` plus a comma-led locative.
+ * Whether a sentence slice can hold a POS-only structural trope (goldfish mouth).
  * @param {string} slice
  * @returns {boolean}
  */
 function hasStructuralHint(slice) {
-  return MOUTH_HINT.test(slice) || (LEADING_YOU.test(slice) && LOCATIVE_COMMA.test(slice))
+  return MOUTH_HINT.test(slice)
+}
+
+/**
+ * Terms of the run starting at `at`, extending while `follows` holds for each next term.
+ * @param {Term[]} terms
+ * @param {number} at
+ * @param {(term: Term) => boolean} follows
+ * @returns {Term[]}
+ */
+function followingRun(terms, at, follows) {
+  /** @type {Term[]} */
+  const matched = [/** @type {Term} */ (terms[at])]
+  for (let next = at + 1; next < terms.length; next++) {
+    const term = /** @type {Term} */ (terms[next])
+    if (!follows(term)) break
+    matched.push(term)
+  }
+  return matched
+}
+
+/**
+ * Span end extended over a directly following prepositional phrase (`go white on the sofa fabric`).
+ * @param {string} text
+ * @param {Term[]} terms
+ * @param {MatchRange} span
+ * @returns {number}
+ */
+function locativeEnd(text, terms, span) {
+  const lastAt = terms.findIndex((term) => term.end === span.end)
+  const next = terms[lastAt + 1]
+  if (
+    lastAt < 0 ||
+    !next ||
+    !TROPE_LOCATIONS.has(next.text.toLowerCase()) ||
+    NON_SPACE.test(text.slice(span.end, next.start))
+  )
+    return span.end
+  let { end } = next
+  for (let index = lastAt + 2; index < terms.length; index++) {
+    const piece = /** @type {Term} */ (terms[index])
+    const prev = /** @type {Term} */ (terms[index - 1])
+    if (CLAUSE_BOUNDARY.test(text.slice(prev.end, piece.start))) break
+    if (
+      !(
+        isDeterminer(piece) ||
+        isPossessive(terms, index) ||
+        isAdjective(piece) ||
+        isNoun(piece) ||
+        isPronoun(piece)
+      )
+    )
+      break
+    ;({ end } = piece)
+  }
+  return end
+}
+
+/**
+ * Comma-joined start of a possessive-led trope span.
+ * @param {string} text
+ * @param {Term[]} terms
+ * @param {number} at
+ * @param {Term} possessive
+ * @returns {{ start: number, commaLed: boolean }}
+ */
+function commaJoin(text, terms, at, possessive) {
+  let { start } = possessive
+  let commaLed = false
+  const before = terms[at - 2]
+  if (!before) return { start, commaLed }
+  /** @param {number} from @param {number} to */
+  const commaAt = (from, to) => {
+    const gap = text.slice(from, to)
+    const comma = gap.lastIndexOf(',')
+    return comma >= 0 && !NON_SPACE.test(gap.slice(comma + 1)) ? from + comma : -1
+  }
+  const comma = commaAt(before.end, possessive.start)
+  if (comma >= 0) {
+    start = comma
+    commaLed = true
+  } else if (before.text.toLowerCase() === 'and') {
+    const grand = terms[at - 3]
+    if (grand) {
+      const atComma = commaAt(grand.end, before.start)
+      if (atComma >= 0) {
+        start = atComma
+        commaLed = true
+      }
+    }
+  }
+  return { start, commaLed }
+}
+
+/**
+ * Extend a goldfish span left over a preceding possessive and its comma.
+ * @param {string} text
+ * @param {Term[]} terms
+ * @param {MatchRange} span
+ * @returns {MatchRange}
+ */
+function extendOverPossessive(text, terms, span) {
+  const at = terms.findIndex((term) => term.start === span.start)
+  if (at < 1) return span
+  const possessive = /** @type {Term} */ (terms[at - 1])
+  if (!POSSESSIVE_WORDS.has(possessive.text.toLowerCase())) return span
+  const { start, commaLed } = commaJoin(text, terms, at, possessive)
+  let { end } = span
+  if (commaLed) end = locativeEnd(text, terms, span)
+  return { start, end }
 }
 
 /**
@@ -219,10 +329,7 @@ function structuralInSentence(text, terms) {
     if (span) found.push({ ...span, kind, trope })
   }
   for (const span of mouthSpans(text, terms, wordOf)) push(span, 'body', 'goldfish')
-  for (const span of indictmentSpans(text, terms, wordOf)) push(span, 'legal', 'indictment')
   return found
 }
 
-// biome-ignore lint/performance/noBarrelFile: this module is the public tropes seam importers use; locative helpers live in their own module so each export has one home
-export { STRUCTURAL_DESCRIPTIONS } from './pos-tropes-locative.js'
-export { hasStructuralHint, structuralInSentence }
+export { STRUCTURAL_DESCRIPTIONS, hasStructuralHint, structuralInSentence }
