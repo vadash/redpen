@@ -41,6 +41,8 @@
  */
 
 import { hitMatchesIgnore } from '../core/ignore-store.js'
+import { copyUdEmbeddings, selectUdEmbeddings } from '../scorch/ud-embeddings.js'
+import { createDialogueExtraPrior, loadSemanticAssets } from './cut-prototypes.js'
 import { LANES, parseMarkup } from '../core/markup.js'
 import { HAS_WORD, MIN_WORDS_KEPT, overlaps, sentences } from '../core/text.js'
 import {
@@ -242,6 +244,7 @@ function reuseParsedDialogueTokens(entry, allSentences, udBySentence) {
     start: tok.start - entry.start,
     end: tok.end - entry.start,
   }))
+  selectUdEmbeddings(parent, keptIdxs, [docTokens, localTokens])
   return { localTokens, docTokens }
 }
 
@@ -364,6 +367,7 @@ function makeDialogueMatch(start, end, prior, safeTrim) {
  *   ignored: ReadonlySet<string>,
  *   tagged: readonly AnnotatedPiece[],
  *   authoredPatterns: ReadonlySet<string>,
+ *   extraPrior?: import('../scorch/dialogue-priors.js').ExtraDialoguePrior,
  * }} ctx
  * @param {Span} span
  * @returns {Match | null}
@@ -382,6 +386,7 @@ function verifyPartialSpan(ctx, span) {
     ignored,
     tagged,
     authoredPatterns,
+    extraPrior,
   } = ctx
   const slice = entry.body.slice(span.start, span.end)
   if (DIALOGUE_BOUNDARY_GUARD.test(slice)) return null
@@ -396,6 +401,7 @@ function verifyPartialSpan(ctx, span) {
     body: lane.masked,
     packs,
     snowball,
+    extraPrior,
   })
   if (!prior) return null
   const hit = makeDialogueMatch(docStart, docEnd, prior, true)
@@ -484,6 +490,7 @@ function tryWholeCut(ctx) {
     ignored,
     tagged,
     authoredPatterns,
+    extraPrior,
   } = ctx
   if (DIALOGUE_BOUNDARY_GUARD.test(entry.body)) return null
   const fullSpan = { start: 0, end: entry.body.length }
@@ -499,6 +506,7 @@ function tryWholeCut(ctx) {
     body: lane.masked,
     packs,
     snowball,
+    extraPrior,
   })
   if (!prior) return null
   const hit = makeDialogueMatch(entry.start, entry.end, prior, false)
@@ -601,6 +609,7 @@ async function parseHotCandidates(hotCandidates, allSentences, udBySentence, lan
       start: tok.start + item.entry.start,
       end: tok.end + item.entry.start,
     }))
+    copyUdEmbeddings(localTokens, docTokens)
     const sentIdx = allSentences.findIndex(
       (s) =>
         item.entry.start >= s.start &&
@@ -654,9 +663,11 @@ async function addDialogueFusion({
   const hasSnowball =
     Boolean(packs.body || packs.melodrama) &&
     (priors.length >= 2 || (settings.alternateSwipes?.length ?? 0) >= 2)
-  const toScore = score.prefetch
-    ? rawEntries
-    : rawEntries.filter((entry) => hasSnowball || hasDialoguePriorHint(entry.body, packs))
+  const hasNeuralHead = typeof udParse.embed === 'function'
+  const toScore =
+    score.prefetch || hasNeuralHead
+      ? rawEntries
+      : rawEntries.filter((entry) => hasSnowball || hasDialoguePriorHint(entry.body, packs))
   if (toScore.length === 0) return
   const scoredList = await scoreDialogueTexts(
     toScore.map((entry) => entry.scoreText),
@@ -668,7 +679,7 @@ async function addDialogueFusion({
     const pieces = scoredList[idx] ?? []
     const summary = scoreSummary(pieces, dTokenFloor)
     if (summary.top < dThreshold) return []
-    if (!hasSnowball && !hasDialoguePriorHint(entry.body, packs)) return []
+    if (!hasSnowball && !hasNeuralHead && !hasDialoguePriorHint(entry.body, packs)) return []
     return [{ entry, pieces, summary }]
   })
   if (hotCandidates.length === 0) return
@@ -679,6 +690,12 @@ async function addDialogueFusion({
     lane,
     udParse,
   )
+  const { head, bank } = hasNeuralHead ? await loadSemanticAssets() : { head: null, bank: null }
+  const customPrototypes = settings.customPrototypes ?? []
+  const extraPrior =
+    head || bank || customPrototypes.length > 0
+      ? createDialogueExtraPrior({ head, bank, packs, customPrototypes })
+      : undefined
   const pieceMap = buildPieceMap(tagged)
   const { triplesByEntry, verdicts, userKeys } = await dialogueSnowballFor(
     hotParsed,
@@ -713,6 +730,7 @@ async function addDialogueFusion({
       ignored,
       tagged,
       authoredPatterns,
+      extraPrior,
     }
     const hit = tryTailCut(ctx) ?? tryHeadCut(ctx) ?? tryWholeCut(ctx)
     if (hit) resolved.push(hit)

@@ -6,6 +6,7 @@
 
 import { udWords } from '../core/text.js'
 import { decodeUD, meanPool } from './ud-decode.js'
+import { poolWordMatrix, setUdEmbeddings } from './ud-embeddings.js'
 
 /** @typedef {import('../core/types.js').UdToken} UdToken */
 /** @typedef {import('../core/types.js').UdParse} UdParse */
@@ -159,6 +160,109 @@ function prepareChunks(tokenizer, cls, sep, words, cache) {
 }
 
 /**
+ * Tag an asset/runtime error with `REDPEN_ASSET` before rethrowing.
+ * @param {unknown} error
+ * @returns {never}
+ */
+function rethrowAssetError(error) {
+  if (error !== null && typeof error === 'object') {
+    const marked = /** @type {CodedError} */ (error)
+    if (marked.code === undefined) marked.code = 'REDPEN_ASSET'
+  }
+  throw error
+}
+
+/**
+ * Copy one encoded chunk's flat word vectors into the per-text buffer at `offset`.
+ * @param {Array<Float32Array | null>} buffers
+ * @param {number} at
+ * @param {number} totalWords
+ * @param {number} offset
+ * @param {Float32Array} wordVecs
+ * @param {number} dim
+ */
+function storeChunkVectors(buffers, at, totalWords, offset, wordVecs, dim) {
+  let buf = buffers[at]
+  const need = Math.max(totalWords, offset + wordVecs.length / dim) * dim
+  if (!buf || buf.length < need) {
+    const grown = new Float32Array(need)
+    if (buf) grown.set(buf)
+    buf = grown
+    buffers[at] = buf
+  }
+  buf.set(wordVecs, offset * dim)
+}
+
+/**
+ * Run length-sorted encoder batches over `texts`, invoking `onChunk` with each chunk's mean-pooled word vectors.
+ * @param {{
+ *   texts: string[],
+ *   tokenizer: { encode: (text: string, options?: object) => number[] },
+ *   cls: number,
+ *   sep: number,
+ *   pad: number,
+ *   wordCache: Map<string, number[]>,
+ *   network: any,
+ *   tensor: (values: BigInt64Array, shape: number[]) => any,
+ *   onChunk: (row: Prepared & { at: number, offset: number }, wordVecs: Float32Array, hiddenDim: number, totalWords: number) => void,
+ * }} input
+ * @returns {Promise<Word[][]>}
+ */
+async function runEncoderBatches({
+  texts,
+  tokenizer,
+  cls,
+  sep,
+  pad,
+  wordCache,
+  network,
+  tensor,
+  onChunk,
+}) {
+  const wordsByText = texts.map((text) => udWords(text))
+  /** @type {Array<Prepared & { at: number, offset: number }>} */
+  const active = []
+  wordsByText.forEach((words, at) => {
+    if (words.length === 0) return
+    let offset = 0
+    for (const chunk of prepareChunks(tokenizer, cls, sep, words, wordCache)) {
+      active.push({ ...chunk, at, offset })
+      offset += chunk.words.length
+    }
+  })
+  const byLength = [...active].sort((a, b) => b.ids.length - a.ids.length)
+  for (let start = 0; start < byLength.length; start += BATCH_SIZE) {
+    const chunk = byLength.slice(start, start + BATCH_SIZE)
+    const maxLen = Math.max(...chunk.map((row) => row.ids.length))
+    const total = chunk.length * maxLen
+    const inputIds = new BigInt64Array(total)
+    const attentionMask = new BigInt64Array(total)
+    chunk.forEach((row, at) => {
+      const base = at * maxLen
+      row.ids.forEach((id, i) => {
+        inputIds[base + i] = BigInt(id)
+        attentionMask[base + i] = 1n
+      })
+      for (let i = row.ids.length; i < maxLen; i++) inputIds[base + i] = BigInt(pad)
+    })
+    // biome-ignore lint/performance/noAwaitInLoops: chunks run sequentially so only one chunk's hidden states are live at a time
+    const { last_hidden_state } = await network({
+      input_ids: tensor(inputIds, [chunk.length, maxLen]),
+      attention_mask: tensor(attentionMask, [chunk.length, maxLen]),
+    })
+    const [, , hiddenDim] = last_hidden_state.dims
+    chunk.forEach((row, at) => {
+      const hidden = last_hidden_state.data.subarray(
+        at * maxLen * hiddenDim,
+        (at + 1) * maxLen * hiddenDim,
+      )
+      onChunk(row, meanPool(hidden, row.spans, hiddenDim), hiddenDim, wordsByText[row.at].length)
+    })
+  }
+  return wordsByText
+}
+
+/**
  * Load the UD encoder and heads with the caller's shared tokenizer, then
  * return the parse function. Any load or parse failure throws. There is
  * no fallback parse. Failures carry the `REDPEN_ASSET` code so callers
@@ -183,43 +287,22 @@ export async function loadUdParser(transformers, tokenizer) {
     try {
       /** @type {UdToken[][]} */
       const results = texts.map(() => [])
-      const active = []
-      texts.forEach((text, at) => {
-        const words = udWords(text)
-        if (words.length === 0) return
-        let offset = 0
-        for (const chunk of prepareChunks(tokenizer, cls, sep, words, wordCache)) {
-          active.push({ ...chunk, at, offset })
-          offset += chunk.words.length
-        }
-      })
-      const byLength = [...active].sort((a, b) => b.ids.length - a.ids.length)
-      for (let start = 0; start < byLength.length; start += BATCH_SIZE) {
-        const chunk = byLength.slice(start, start + BATCH_SIZE)
-        const maxLen = Math.max(...chunk.map((row) => row.ids.length))
-        const total = chunk.length * maxLen
-        const inputIds = new BigInt64Array(total)
-        const attentionMask = new BigInt64Array(total)
-        chunk.forEach((row, at) => {
-          const base = at * maxLen
-          row.ids.forEach((id, i) => {
-            inputIds[base + i] = BigInt(id)
-            attentionMask[base + i] = 1n
-          })
-          for (let i = row.ids.length; i < maxLen; i++) inputIds[base + i] = BigInt(pad)
-        })
-        // biome-ignore lint/performance/noAwaitInLoops: chunks run sequentially so only one chunk's hidden states are live at a time
-        const { last_hidden_state } = await network({
-          input_ids: tensor(inputIds, [chunk.length, maxLen]),
-          attention_mask: tensor(attentionMask, [chunk.length, maxLen]),
-        })
-        const [, , hiddenDim] = last_hidden_state.dims
-        chunk.forEach((row, at) => {
-          const hidden = last_hidden_state.data.subarray(
-            at * maxLen * hiddenDim,
-            (at + 1) * maxLen * hiddenDim,
-          )
-          const decoded = decodeUD(meanPool(hidden, row.spans, hiddenDim), heads, hiddenDim)
+      /** @type {Array<Float32Array | null>} */
+      const vecBuffers = texts.map(() => null)
+      let vecDim = 0
+      const wordsByText = await runEncoderBatches({
+        texts,
+        tokenizer,
+        cls,
+        sep,
+        pad,
+        wordCache,
+        network,
+        tensor,
+        onChunk: (row, wordVecs, hiddenDim, totalWords) => {
+          vecDim = hiddenDim
+          storeChunkVectors(vecBuffers, row.at, totalWords, row.offset, wordVecs, hiddenDim)
+          const decoded = decodeUD(wordVecs, heads, hiddenDim)
           const out = results[row.at] ?? []
           results[row.at] = out
           row.words.forEach((word, i) => {
@@ -233,15 +316,46 @@ export async function loadUdParser(transformers, tokenizer) {
               upos: token?.upos ?? '',
             }
           })
-        })
-      }
+        },
+      })
+      results.forEach((tokens, at) => {
+        const buf = vecBuffers[at]
+        if (buf && vecDim > 0 && tokens.length === wordsByText[at].length) {
+          setUdEmbeddings(tokens, buf, vecDim)
+        }
+      })
       return results
     } catch (error) {
-      if (error !== null && typeof error === 'object') {
-        const marked = /** @type {CodedError} */ (error)
-        if (marked.code === undefined) marked.code = 'REDPEN_ASSET'
-      }
-      throw error
+      rethrowAssetError(error)
+    }
+  }
+
+  udParse.embed = async (texts) => {
+    try {
+      /** @type {Array<Float32Array | null>} */
+      const vecBuffers = texts.map(() => null)
+      let vecDim = 0
+      const wordsByText = await runEncoderBatches({
+        texts,
+        tokenizer,
+        cls,
+        sep,
+        pad,
+        wordCache,
+        network,
+        tensor,
+        onChunk: (row, wordVecs, hiddenDim, totalWords) => {
+          vecDim = hiddenDim
+          storeChunkVectors(vecBuffers, row.at, totalWords, row.offset, wordVecs, hiddenDim)
+        },
+      })
+      return wordsByText.map((words, at) => {
+        const buf = vecBuffers[at]
+        if (!buf || vecDim <= 0) return new Float32Array(0)
+        return poolWordMatrix(buf, vecDim, words) ?? new Float32Array(0)
+      })
+    } catch (error) {
+      rethrowAssetError(error)
     }
   }
   return udParse

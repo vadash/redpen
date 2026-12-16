@@ -14,6 +14,7 @@ import { LANES, parseMarkup } from '../core/markup.js'
 import { sentences as sentenceRanges } from '../core/text.js'
 import { isAdverb } from '../scorch/pos-tags.js'
 import { arcRule } from '../scorch/ud-arcs.js'
+import { copyUdEmbeddings } from '../scorch/ud-embeddings.js'
 import { matchIgnored, tropeHit } from './cut-scorch-matchers.js'
 import { touchesProtected } from './cut-text.js'
 
@@ -75,11 +76,13 @@ async function resolveLocalUd(targets, ranges, lane, udParse, udBySentence) {
       const toks = parsed[pos] ?? []
       udMap.set(sentence, toks)
       if (udBySentence && idx >= 0) {
-        udBySentence[idx] = toks.map((tok) => ({
+        const shifted = toks.map((tok) => ({
           ...tok,
           start: tok.start + sentence.start,
           end: tok.end + sentence.start,
         }))
+        copyUdEmbeddings(toks, shifted)
+        udBySentence[idx] = shifted
       }
     })
   }

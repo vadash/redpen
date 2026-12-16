@@ -216,6 +216,28 @@
             <div class="rp-ignore-rows" data-redpen-ignore-rows hidden></div>
           </div>
 
+          <div class="rp-row">
+            <div class="rp-field-header">
+              <span class="rp-tuning-title">
+                <span class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></span>
+                <span>Banned vibes (<span data-redpen-vibe-count>0</span>)</span>
+              </span>
+            </div>
+            <div class="rp-ignore-add">
+              <input
+                id="redpen_vibe_input"
+                class="rp-ignore-input"
+                type="text"
+                data-redpen-vibe-input
+                placeholder="paste a slop line to ban similar phrasings"
+                aria-label="Paste a slop line to ban similar phrasings"
+              >
+              <button type="button" class="menu_button" data-redpen-vibe-add>Ban similar</button>
+            </div>
+            <small class="rp-hint">Matches semantically similar lines across chats using ELECTRA embeddings.</small>
+            <div class="rp-ignore-rows" data-redpen-vibe-rows hidden></div>
+          </div>
+
           <div class="rp-tics" data-redpen-tics hidden></div>
         </section>
       </div>

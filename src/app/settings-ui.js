@@ -92,8 +92,9 @@ function bindPackToggles(panel, options) {
  * @param {RedpenDeps} deps
  * @param {ReturnType<typeof import('./message-pipeline.js').createMessagePipeline>} pipeline
  * @param {ReturnType<typeof import('./tic-ui.js').createTicUi>} ticUi
+ * @param {ReturnType<typeof import('./vibe-ui.js').createVibeUi>} [vibeUi]
  */
-function bindSettingsButtons(panel, deps, pipeline, ticUi) {
+function bindSettingsButtons(panel, deps, pipeline, ticUi, vibeUi) {
   deps.processButton = /** @type {HTMLButtonElement | null} */ (
     panel.querySelector('[data-redpen-process]')
   )
@@ -114,6 +115,15 @@ function bindSettingsButtons(panel, deps, pipeline, ticUi) {
   deps.ignoreInputEl = /** @type {HTMLInputElement | null} */ (
     panel.querySelector('[data-redpen-ignore-input]')
   )
+  deps.vibeCountEl = /** @type {HTMLElement | null} */ (
+    panel.querySelector('[data-redpen-vibe-count]')
+  )
+  deps.vibeRowsEl = /** @type {HTMLElement | null} */ (
+    panel.querySelector('[data-redpen-vibe-rows]')
+  )
+  deps.vibeInputEl = /** @type {HTMLInputElement | null} */ (
+    panel.querySelector('[data-redpen-vibe-input]')
+  )
   deps.wordsEl = /** @type {HTMLTextAreaElement | null} */ (panel.querySelector('#redpen_words'))
   deps.processButton?.addEventListener('click', () => {
     if (deps.batchRunning) deps.batchCancelled = true
@@ -128,6 +138,14 @@ function bindSettingsButtons(panel, deps, pipeline, ticUi) {
     if (event.key !== 'Enter') return
     event.preventDefault()
     ticUi.addIgnoreFromInput()
+  })
+  panel.querySelector('[data-redpen-vibe-add]')?.addEventListener('click', () => {
+    void vibeUi?.addVibeFromInput()
+  })
+  deps.vibeInputEl?.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter') return
+    event.preventDefault()
+    void vibeUi?.addVibeFromInput()
   })
   const viewListButton = panel.querySelector('[data-redpen-viewlist]')
   viewListButton?.addEventListener('click', () => void pipeline.openBuiltinList())
@@ -199,10 +217,11 @@ function bindSettingsTabs(panel, ticUi) {
  * @param {{
  *   pipeline: ReturnType<typeof import('./message-pipeline.js').createMessagePipeline>,
  *   ticUi: ReturnType<typeof import('./tic-ui.js').createTicUi>,
+ *   vibeUi?: ReturnType<typeof import('./vibe-ui.js').createVibeUi>,
  *   syncIgnoreReplicas: () => import('../core/types.js').IgnoreMap,
  * }} app
  */
-async function mountSettings(deps, { pipeline, ticUi, syncIgnoreReplicas }) {
+async function mountSettings(deps, { pipeline, ticUi, vibeUi, syncIgnoreReplicas }) {
   const host =
     document.querySelector('#extensions_settings2') ??
     document.querySelector('#extensions_settings')
@@ -214,11 +233,12 @@ async function mountSettings(deps, { pipeline, ticUi, syncIgnoreReplicas }) {
   const options = deps.settings()
   bindSettingInputs(panel, options, deps, ticUi)
   bindPackToggles(panel, options)
-  bindSettingsButtons(panel, deps, pipeline, ticUi)
+  bindSettingsButtons(panel, deps, pipeline, ticUi, vibeUi)
   bindSettingsTabs(panel, ticUi)
   deps.refreshCounts()
   syncIgnoreReplicas()
   ticUi.renderIgnoreRows()
+  vibeUi?.renderVibeRows()
 }
 
 export { bindSettingsTabs, mountSettings }

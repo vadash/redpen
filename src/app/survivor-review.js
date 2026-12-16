@@ -13,6 +13,7 @@ const SURV_LEAD_Q = /^["“«]+/u
 const SURV_TRAIL_Q = /["”»]+$/u
 const SURV_TRAIL_P = /[.!?…]+$/u
 const SURV_NEXT_P = /^[.!?…]+/u
+const SURV_LINE_PREFIX = /^- M\d+\s+/u
 const SURV_IS = `(?:that|this|it)(?:['‘’]s| is)`
 const SURV_STARTER = new RegExp(
   `^(?:${SURV_IS} (?:(?:the|a) (?:new )?(?:rule|law|canon|format|policy|statute|decree|protocol)|(?:the )?(?:[a-z]+ )?(?:just )?canon|official(?: (?:policy|law|rule))?)(?: (?:forever )?now)?|new (?:rule|canon|law|policy)|i (?:(?:literally|honestly|genuinely) )?(?:don['‘’]t|do not) make (?:the )?(?:rules?|laws?|format|policy))$`,
@@ -341,5 +342,23 @@ export function survivorReview(tags) {
     for (const [family, group] of rhetoric) lines.push('', `### ${family}`, ...group)
     return lines
   }
-  return { observe, summary }
+  /**
+   * Surviving phrase and rhetorical candidates suitable for one-click "Ban similar" adoption.
+   * @returns {{ text: string, kind: 'rhetoric' | 'phrase', count: number }[]}
+   */
+  const candidates = () => {
+    /** @type {{ text: string, kind: 'rhetoric' | 'phrase', count: number }[]} */
+    const out = []
+    for (const group of rhetoric.values()) {
+      for (const line of group) {
+        const cleaned = line.replace(SURV_LINE_PREFIX, '').trim()
+        if (cleaned) out.push({ text: cleaned, kind: 'rhetoric', count: 1 })
+      }
+    }
+    for (const row of rankedCandidates(counts).slice(0, 15)) {
+      out.push({ text: row.phrase, kind: 'phrase', count: row.messages.length })
+    }
+    return out
+  }
+  return { observe, summary, candidates }
 }

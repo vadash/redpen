@@ -51,13 +51,25 @@ function applySettings(current, initial) {
     if (current[key] === undefined) delete current[key]
   }
   Object.assign(current, { ...initial, ...current })
+  normalizeControls(current, initial)
+  return current
+}
+
+/**
+ * Clamp stored slider values and normalize array-typed settings in place.
+ * @param {Record<string, any>} current
+ * @param {Record<string, any>} initial
+ */
+function normalizeControls(current, initial) {
   if (current.threshold !== undefined)
     current.threshold = sliderValue(current.threshold, initial.threshold, 94, 97, 1)
   for (const key of ['maxCutFraction', 'scorchFallback']) {
     if (current[key] !== undefined)
       current[key] = sliderValue(current[key], initial[key], 25, 35, 5)
   }
-  return current
+  if (current.customPrototypes !== undefined && !Array.isArray(current.customPrototypes)) {
+    current.customPrototypes = []
+  }
 }
 
 /**

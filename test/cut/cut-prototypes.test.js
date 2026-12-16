@@ -1,0 +1,89 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+// biome-ignore lint/performance/noNamespaceImport: loadUdParser takes the transformers namespace object
+import * as transformers from '@huggingface/transformers'
+import { DEFAULTS, fingerprintOf, redpen } from '../../src/cut/cut.js'
+import { configureTransformers, loadTokenizer } from '../../src/cut/model.js'
+import { loadUdParser } from '../../src/scorch/ud.js'
+import { encodeUnitVectorInt8 } from '../../src/scorch/ud-embeddings.js'
+import { assertSpanInvariant, scorer } from '../scorer.js'
+
+const SETTINGS = { ...DEFAULTS, useDefaultWords: true, customWords: '' }
+
+configureTransformers(transformers)
+const sharedTokenizer = await loadTokenizer(transformers)
+const embedUd = await loadUdParser(transformers, sharedTokenizer)
+
+test('custom Ban Vibe prototype cuts semantically similar narration and dialogue even with default packs off', async () => {
+  assert.ok(embedUd.embed)
+
+  const [seedVec] = await embedUd.embed([
+    'A hollow weight settled behind his ribs as the room grew silent.',
+  ])
+  const customPrototypes = [
+    {
+      id: 'v-hollow',
+      text: 'A hollow weight settled behind his ribs as the room grew silent.',
+      vector: encodeUnitVectorInt8(seedVec),
+    },
+  ]
+
+  const text =
+    'She unlocked the back door. A heavy emptiness pooled behind her ribs as the kitchen went quiet. She set the groceries down.'
+  const res = await redpen(
+    text,
+    scorer([], 0.01, embedUd),
+    { ...DEFAULTS, useDefaultWords: false, customWords: '', customPrototypes },
+    [],
+  )
+  assert.equal(res.text, 'She unlocked the back door. She set the groceries down.')
+  assertSpanInvariant(text, res.cuts)
+  assert.ok(res.cuts.some((cut) => cut.why?.hits.some((h) => h.entry === 'vibe:v-hollow')))
+
+  const ignoredRes = await redpen(
+    text,
+    scorer([], 0.01, embedUd),
+    {
+      ...DEFAULTS,
+      useDefaultWords: false,
+      customWords: '',
+      customPrototypes,
+      ignoredKeys: ['vibe:v-hollow'],
+    },
+    [],
+  )
+  assert.equal(ignoredRes.text, text)
+  assert.equal(ignoredRes.cuts.length, 0)
+})
+
+test('two-key narration semantic check cuts warm paraphrased slop confirmed by 4th ELECTRA head while sparing clean narration', async () => {
+  const slopLine = 'She spoke with the quiet precision of someone who had rehearsed every goodbye.'
+  const slopText = `She hung her coat by the stairs. ${slopLine} She walked into the kitchen.`
+  const res = await redpen(slopText, scorer([slopLine], 0.84, embedUd), SETTINGS, [])
+  assert.equal(res.text, 'She hung her coat by the stairs. She walked into the kitchen.')
+  assertSpanInvariant(slopText, res.cuts)
+  assert.ok(
+    res.cuts.some((cut) => cut.why?.hits.some((h) => h.entry === 'trope:semantic-melodrama')),
+  )
+
+  const cleanText =
+    'She hung her coat by the stairs. Warm bread cooled on the wire rack beside the sink.'
+  const cleanRes = await redpen(
+    cleanText,
+    scorer(['Warm bread cooled on the wire rack beside the sink'], 0.84, embedUd),
+    SETTINGS,
+    [],
+  )
+  assert.equal(cleanRes.text, cleanText)
+  assert.equal(cleanRes.cuts.length, 0)
+})
+
+test('fingerprintOf changes when customPrototypes change and ignores prototype array order', () => {
+  const a = { id: 'v1', text: 'one', vector: 'AAAA' }
+  const b = { id: 'v2', text: 'two', vector: 'BBBB' }
+  assert.notEqual(fingerprintOf({ ...DEFAULTS, customPrototypes: [a] }), fingerprintOf(DEFAULTS))
+  assert.equal(
+    fingerprintOf({ ...DEFAULTS, customPrototypes: [a, b] }),
+    fingerprintOf({ ...DEFAULTS, customPrototypes: [b, a] }),
+  )
+})

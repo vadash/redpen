@@ -8,6 +8,7 @@ import { mountSettings } from './src/app/settings-ui.js'
 import { clearTicCache } from './src/app/tic.js'
 import { createTicUi } from './src/app/tic-ui.js'
 import { applySettings } from './src/app/ui-helpers.js'
+import { createVibeUi } from './src/app/vibe-ui.js'
 import { loadScorer } from './src/cut/model.js'
 /** @typedef {import('./src/core/types.js').RedpenDeps} RedpenDeps */
 /** @typedef {import('./src/core/types.js').Settings} Settings */
@@ -46,6 +47,9 @@ const deps = {
   ignoreCountEl: null,
   ignoreRowsEl: null,
   ignoreInputEl: null,
+  vibeCountEl: null,
+  vibeRowsEl: null,
+  vibeInputEl: null,
   wordsEl: null,
   batchRunning: false,
   batchCancelled: false,
@@ -65,8 +69,11 @@ const deps = {
 
 /** @type {ReturnType<typeof createIgnoreLifecycle>} */
 let ignoreLifecycle
-const ticUi = createTicUi(deps, (key, gone, messageIndex) =>
-  ignoreLifecycle.editIgnore(key, gone, messageIndex),
+const vibeUi = createVibeUi(deps, () => ignoreLifecycle.queueAllRecut())
+const ticUi = createTicUi(
+  deps,
+  (key, gone, messageIndex) => ignoreLifecycle.editIgnore(key, gone, messageIndex),
+  (text) => vibeUi.banSimilarText(text),
 )
 const pipeline = createMessagePipeline(deps, ticUi.refreshTics)
 ignoreLifecycle = createIgnoreLifecycle(deps, pipeline)
@@ -186,6 +193,7 @@ async function init() {
     ignoreLifecycle.clearRecutQueue()
     ignoreLifecycle.syncIgnoreReplicas()
     ticUi.renderIgnoreRows()
+    vibeUi.renderVibeRows()
     if (deps.batchRunning) deps.chatChanged = true
     pipeline.sweep(undefined)
     refreshCounts()
@@ -213,6 +221,7 @@ async function init() {
   await mountSettings(deps, {
     pipeline,
     ticUi,
+    vibeUi,
     syncIgnoreReplicas: ignoreLifecycle.syncIgnoreReplicas,
   })
   ignoreLifecycle.syncIgnoreReplicas()

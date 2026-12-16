@@ -37,6 +37,7 @@ interface RedpenExtensionSettings {
   packMelodrama?: boolean
   packBody?: boolean
   packErotica?: boolean
+  customPrototypes?: import('../src/core/types.js').CustomPrototype[]
   ignoredKeys?: string[]
   ignoreMap?: import('../src/core/types.js').IgnoreMap
   useDefaultOpaqueTags?: boolean

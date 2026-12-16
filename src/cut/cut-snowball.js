@@ -19,6 +19,7 @@ import { hitMatchesIgnore } from '../core/ignore-store.js'
 import { overlaps } from '../core/text.js'
 import { collectSnowballEvidence, extractSentenceTriples } from '../scorch/snowball.js'
 import { arcRule } from '../scorch/ud-arcs.js'
+import { copyUdEmbeddings } from '../scorch/ud-embeddings.js'
 import { buildPieceMap } from '../scorch/ud-frames-core.js'
 import { carriesReference, dropsEvent, hasAntecedent } from './cut-model-actions.js'
 import { matchIgnored, tropeHit } from './cut-scorch-matchers.js'
@@ -54,11 +55,14 @@ async function ensureUdParsed(wanted, allSentences, masked, udParse, udBySentenc
   )
   missing.forEach((idx, at) => {
     const offset = allSentences[idx].start
-    udBySentence[idx] = (parsed[at] ?? []).map((tok) => ({
+    const local = parsed[at] ?? []
+    const shifted = local.map((tok) => ({
       ...tok,
       start: tok.start + offset,
       end: tok.end + offset,
     }))
+    copyUdEmbeddings(local, shifted)
+    udBySentence[idx] = shifted
   })
 }
 

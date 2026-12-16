@@ -9,7 +9,7 @@ import { regexOf, splitList } from '../lists/lists.js'
 import { adoptionEntry, chatTics } from './tic.js'
 import { ensureTicListsOf, ticListsOf } from './ui-helpers.js'
 
-/** @typedef {{ busy: boolean, refreshTimer: ReturnType<typeof setTimeout> | undefined, refreshSeq: number, rows: Awaited<ReturnType<typeof chatTics>>, phraseShown: number, wordShown: number, wordsOpen: boolean, wordsEl: HTMLDetailsElement | null }} TicUiState */
+/** @typedef {{ busy: boolean, refreshTimer: ReturnType<typeof setTimeout> | undefined, refreshSeq: number, rows: Awaited<ReturnType<typeof chatTics>>, phraseShown: number, wordShown: number, wordsOpen: boolean, wordsEl: HTMLDetailsElement | null, banSimilar?: (text: string) => Promise<boolean> }} TicUiState */
 const WRAPPED_PATTERN = /^\/(.*)\/[a-z]*$/isu
 const ROW_PAGE = 5
 const SCOPE_HINT = 'Add saves to every chat. Dismiss hides only here.'
@@ -175,7 +175,14 @@ function ticRowEl(row, deps, state, editIgnore) {
   dismiss.setAttribute('aria-label', `Dismiss ${row.phrase} in this chat`)
   const actions = document.createElement('div')
   actions.className = 'rp-tic-actions'
-  actions.append(add, dismiss)
+  actions.append(add)
+  if (state.banSimilar) {
+    const sample = row.context[0]?.sentences[0]?.text || row.phrase
+    const ban = ticButton('Ban similar', () => void state.banSimilar?.(sample), state.busy)
+    ban.setAttribute('aria-label', `Ban vibes similar to ${row.phrase}`)
+    actions.append(ban)
+  }
+  actions.append(dismiss)
   block.append(main, context, actions)
   return block
 }
@@ -547,8 +554,10 @@ async function clearTics(deps, state, editIgnore) {
  * Create the tic UI for one host wiring.
  * @param {RedpenDeps} deps
  * @param {(key: string, gone: boolean, messageIndex?: number) => void} editIgnore
+ * @param {(text: string) => Promise<boolean>} [banSimilar]
  */
-function createTicUi(deps, editIgnore) {
+function createTicUi(deps, editIgnore, banSimilar) {
+  /** @type {TicUiState} */
   const state = {
     busy: false,
     refreshTimer: undefined,
@@ -558,6 +567,7 @@ function createTicUi(deps, editIgnore) {
     wordShown: ROW_PAGE,
     wordsOpen: false,
     wordsEl: null,
+    banSimilar,
   }
   return {
     addIgnoreFromInput: () => addIgnoreFromInput(deps, state, editIgnore),

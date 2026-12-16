@@ -451,7 +451,7 @@ function contextKey(settings) {
   return hash
 }
 
-const RULES_REVISION = 11
+const RULES_REVISION = 12
 
 /**
  * Build a reply-scoped shared scorer that caches both `score` and `udParse` results across
@@ -512,6 +512,7 @@ function createSharedScore(text, score, config) {
       }
       return texts.map((value) => parsed.get(value) ?? [])
     }
+    if (parse.embed) sharedScore.udParse.embed = parse.embed
   }
   return sharedScore
 }
@@ -553,6 +554,7 @@ export const DEFAULTS = Object.freeze({
   scorchFallback: 0.35,
   useDefaultWords: true,
   customWords: '',
+  customPrototypes: Object.freeze([]),
   ignoredKeys: Object.freeze([]),
   useDefaultOpaqueTags: true,
   customOpaqueTags: '',
@@ -576,6 +578,9 @@ export const DEFAULTS = Object.freeze({
 export function fingerprintOf(settings) {
   const config = configOf(settings)
   const values = [...Object.keys(DEFAULTS), 'opaqueTags'].map((name) => {
+    if (name === 'customPrototypes') {
+      return (config.customPrototypes ?? []).map((item) => `${item.id}:${item.vector}`).sort()
+    }
     const value = config[/** @type {keyof Settings} */ (name)]
     return typeof value === 'string' || Array.isArray(value) ? splitList(value).sort() : value
   })

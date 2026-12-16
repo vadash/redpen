@@ -13,6 +13,7 @@
 /** @typedef {import('../core/types.js').UdToken} UdToken */
 
 import { contains } from '../core/text.js'
+import { copyUdEmbeddings } from './ud-embeddings.js'
 import { authorityFrames } from './ud-frames-authority.js'
 import { BODY_HINT, MOUTH_HINT, bodyFrames, multiSentenceBodyFrames } from './ud-frames-body.js'
 import { bookkeepingFrames } from './ud-frames-bookkeeping.js'
@@ -514,11 +515,14 @@ async function runUdFrames({ masked, sentences, tagged, lane, packs, udParse, pr
     )
     missing.forEach((idx, at) => {
       const offset = sentences[idx].start
-      udBySentence[idx] = (parsed[at] ?? []).map((tok) => ({
+      const local = parsed[at] ?? []
+      const shifted = local.map((tok) => ({
         ...tok,
         start: tok.start + offset,
         end: tok.end + offset,
       }))
+      copyUdEmbeddings(local, shifted)
+      udBySentence[idx] = shifted
     })
   }
   const pieceMap = buildPieceMap(tagged)

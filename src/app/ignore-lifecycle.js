@@ -214,7 +214,7 @@ async function recutRecent(lifecycle) {
 
 // Run queued recut requests against the current chat.
 async function drainRecutQueue(lifecycle) {
-  if (lifecycle.queued.size === 0) return
+  if (lifecycle.queued.size === 0 && !lifecycle.restored) return
   const current = lifecycle.deps.context()
   const epoch = lifecycle.deps.chatEpoch
   const keys = [...lifecycle.queued]
@@ -362,6 +362,7 @@ function createIgnoreLifecycle(deps, { finalize, refreshCutsPopup }) {
     clearRecutQueue: () => clearRecutQueue(lifecycle),
     editIgnore: (key, gone, messageIndex) => editIgnore(lifecycle, key, gone, messageIndex),
     pinnedMesid,
+    queueAllRecut: () => scheduleRecut(lifecycle, [], true),
     syncIgnoreReplicas: () => syncIgnoreReplicas(lifecycle),
   }
 }

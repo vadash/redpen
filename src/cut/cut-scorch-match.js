@@ -19,6 +19,7 @@ import { pieces as textPieces } from '../core/text.js'
 import { addSnowballTics } from './cut-snowball.js'
 import { protectDialogue } from './cut-dialogue.js'
 import { addDialogueFusion } from './cut-dialogue-fusion.js'
+import { addSemanticMatches } from './cut-prototypes.js'
 import { addFormulas } from './cut-formulas.js'
 import { addReconstruction } from './cut-reconstruction.js'
 import { addRhythmMatches } from './cut-rhythm.js'
@@ -266,6 +267,18 @@ async function addBuiltins(
       })
     }
   }
+  await addSemanticMatches({
+    resolved,
+    lane,
+    settings,
+    ignored,
+    authoredPatterns: patterns,
+    tagged,
+    allSentences,
+    udParse,
+    udBySentence,
+    score,
+  })
   addFormulas(resolved, lane)
   return udBySentence
 }
@@ -369,7 +382,26 @@ async function builtinMatches(
   udParse,
   score,
 ) {
-  if (!settings.useDefaultWords) return []
+  if (!settings.useDefaultWords) {
+    if (!thought && (settings.customPrototypes?.length ?? 0) > 0) {
+      /** @type {(UdToken[] | undefined)[]} */
+      const udBySentence = []
+      await addSemanticMatches({
+        resolved,
+        lane,
+        settings,
+        ignored,
+        authoredPatterns,
+        tagged,
+        allSentences,
+        udParse,
+        udBySentence,
+        score,
+      })
+      return udBySentence
+    }
+    return []
+  }
   if (thought) {
     await thoughtBuiltins(
       resolved,
@@ -426,7 +458,14 @@ async function scorchMatches(
   const repeatWords = tiers.repeat.map(({ entry }) => entry)
   const packs = structuralPacks(settings)
   const needStructural = packs.legal || packs.body
-  if (custom.length === 0 && firstWords.length === 0 && repeatWords.length === 0 && !needStructural)
+  const hasCustomPrototypes = (settings.customPrototypes?.length ?? 0) > 0
+  if (
+    custom.length === 0 &&
+    firstWords.length === 0 &&
+    repeatWords.length === 0 &&
+    !needStructural &&
+    !hasCustomPrototypes
+  )
     return null
   const matchers = [custom, firstWords, repeatWords].flatMap((words) => matchersFor(words))
   const maps = tierMaps(custom, tiers.first, tiers.repeat)
@@ -449,7 +488,7 @@ async function scorchMatches(
     unionLemmas,
     packs,
     ignored,
-    narration: settings.useDefaultWords && settings.packMelodrama,
+    narration: (settings.useDefaultWords && settings.packMelodrama) || hasCustomPrototypes,
     dialogue:
       settings.useDefaultWords &&
       Boolean(
