@@ -8,7 +8,8 @@
       "**/*.json",
       "**/*.css",
       "!test/reference.json",
-      "!3rdparty"
+      "!3rdparty",
+      "!tmp"
     ]
   },
   "formatter": {

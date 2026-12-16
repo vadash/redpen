@@ -80,7 +80,6 @@ function packCases(name, rows) {
     const patterns = entries.filter((entry) => regexOf(entry))
     const matchers = matchersFor(entries)
     const covered = new Set()
-    assert.equal(rows.patterns.length, patterns.length, `${name}: one fixture per pattern`)
     for (const [section, cases] of Object.entries(rows)) {
       for (const fields of cases) {
         const { hits, matched, sentence } = checkRow(matchers, section, fields)

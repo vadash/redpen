@@ -1,0 +1,1267 @@
+{
+  "slop": [
+    {
+      "id": "law-01",
+      "category": "lawyermaxxing",
+      "mode": "dialogue",
+      "carrierBefore": "She taps the counter once.",
+      "target": "\"That is a new rule. I just made it.\"",
+      "carrierAfter": "She slides the keys toward the lamp."
+    },
+    {
+      "id": "law-02",
+      "category": "lawyermaxxing",
+      "mode": "dialogue",
+      "carrierBefore": "He leans against the doorframe.",
+      "target": "\"I do not make the rules, I only enforce them.\"",
+      "carrierAfter": "He pulls his jacket straight."
+    },
+    {
+      "id": "law-03",
+      "category": "lawyermaxxing",
+      "mode": "dialogue",
+      "carrierBefore": "She lifts her mug off the coaster.",
+      "target": "\"There are rules in this house, and that one is binding.\"",
+      "carrierAfter": "She takes a slow sip."
+    },
+    {
+      "id": "law-04",
+      "category": "lawyermaxxing",
+      "mode": "dialogue",
+      "carrierBefore": "He points at the empty chair.",
+      "target": "\"That is illegal and you know it.\"",
+      "carrierAfter": "He reaches for the kettle."
+    },
+    {
+      "id": "law-05",
+      "category": "lawyermaxxing",
+      "mode": "dialogue",
+      "carrierBefore": "She folds the receipt in half.",
+      "target": "\"It is basic arithmetic, not an opinion.\"",
+      "carrierAfter": "She tucks it into her coat pocket."
+    },
+    {
+      "id": "law-06",
+      "category": "lawyermaxxing",
+      "mode": "dialogue",
+      "carrierBefore": "She sets the phone face down.",
+      "target": "\"For privacy reasons, I refuse to yield the floor, and that precedent is now law.\"",
+      "carrierAfter": "She switches off the porch light."
+    },
+    {
+      "id": "law-07",
+      "category": "lawyermaxxing",
+      "mode": "dialogue",
+      "carrierBefore": "He drops the towel on the chair.",
+      "target": "\"You do not have my permission, and my verdict stands without appeal.\"",
+      "carrierAfter": "He heads down the hall."
+    },
+    {
+      "id": "law-08",
+      "category": "lawyermaxxing",
+      "mode": "dialogue",
+      "carrierBefore": "She adjusts the collar of her shirt.",
+      "target": "\"Objection overruled, case closed, moving on.\"",
+      "carrierAfter": "She grabs the grocery tote."
+    },
+    {
+      "id": "law-09",
+      "category": "lawyermaxxing",
+      "mode": "narration",
+      "carrierBefore": "Mara checks the stove burner.",
+      "target": "She did not make the rules, she merely witnessed them.",
+      "carrierAfter": "She turns the knob to off."
+    },
+    {
+      "id": "law-10",
+      "category": "lawyermaxxing",
+      "mode": "narration",
+      "carrierBefore": "Devon closes the pantry door.",
+      "target": "It was a new rule, invented on the spot and effective immediately.",
+      "carrierAfter": "He carries the bowl to the table."
+    },
+    {
+      "id": "law-11",
+      "category": "lawyermaxxing",
+      "mode": "narration",
+      "carrierBefore": "She hangs her scarf on the hook.",
+      "target": "The verdict came down guilty on all counts before he could answer.",
+      "carrierAfter": "She kicks off her boots."
+    },
+    {
+      "id": "law-12",
+      "category": "lawyermaxxing",
+      "mode": "narration",
+      "carrierBefore": "He opens the back gate.",
+      "target": "That became official canon the moment it left her mouth.",
+      "carrierAfter": "He steps onto the gravel path."
+    },
+    {
+      "id": "law-13",
+      "category": "lawyermaxxing",
+      "mode": "narration",
+      "carrierBefore": "She pours water into the saucer.",
+      "target": "It was simple arithmetic, cold and undeniable.",
+      "carrierAfter": "The cat trots over from the rug.",
+      "tags": ["<div class=\"scene\">", "</div>"]
+    },
+    {
+      "id": "law-14",
+      "category": "lawyermaxxing",
+      "mode": "dialogue",
+      "carrierBefore": "He raises two fingers.",
+      "target": "\"I am adding that to the statute book right now.\"",
+      "carrierAfter": "He unlocks the patio latch."
+    },
+    {
+      "id": "law-15",
+      "category": "lawyermaxxing",
+      "mode": "narration",
+      "carrierBefore": "Elena pulls the curtain aside.",
+      "target": "No appeals, no amendments, no exceptions.",
+      "carrierAfter": "Rain taps against the lower pane."
+    },
+    {
+      "id": "law-16",
+      "category": "lawyermaxxing",
+      "mode": "dialogue",
+      "carrierBefore": "She leans over the sink.",
+      "target": "\"I do not make the format, I just live inside it.\"",
+      "carrierAfter": "She rinses the knife under cold water."
+    },
+    {
+      "id": "proh-01",
+      "category": "prohibition",
+      "mode": "dialogue",
+      "carrierBefore": "She freezes beside the table.",
+      "target": "\"You can't just say that and turn around.\"",
+      "carrierAfter": "She sets the plate down hard."
+    },
+    {
+      "id": "proh-02",
+      "category": "prohibition",
+      "mode": "dialogue",
+      "carrierBefore": "He stops halfway up the stairs.",
+      "target": "\"You can't just decide the night is over.\"",
+      "carrierAfter": "He grips the wooden rail."
+    },
+    {
+      "id": "proh-03",
+      "category": "prohibition",
+      "mode": "dialogue",
+      "carrierBefore": "Mara lowers the folder.",
+      "target": "\"You can't just say sorry like it erases Tuesday.\"",
+      "carrierAfter": "She walks to the window."
+    },
+    {
+      "id": "proh-04",
+      "category": "prohibition",
+      "mode": "dialogue",
+      "carrierBefore": "He wipes his hands on a dishcloth.",
+      "target": "\"You don't get to walk in here and act surprised.\"",
+      "carrierAfter": "He hangs the cloth over the handle."
+    },
+    {
+      "id": "proh-05",
+      "category": "prohibition",
+      "mode": "dialogue",
+      "carrierBefore": "She glances up from her laptop.",
+      "target": "\"You don't get to rewrite what happened.\"",
+      "carrierAfter": "She closes the lid with a soft click."
+    },
+    {
+      "id": "proh-06",
+      "category": "prohibition",
+      "mode": "dialogue",
+      "carrierBefore": "He pauses at the elevator button.",
+      "target": "\"You can't simply announce that and expect applause.\"",
+      "carrierAfter": "The doors slide open."
+    },
+    {
+      "id": "proh-07",
+      "category": "prohibition",
+      "mode": "dialogue",
+      "carrierBefore": "She pulls her hair back with a clip.",
+      "target": "\"You are not allowed to look that calm right now.\"",
+      "carrierAfter": "She opens the fridge."
+    },
+    {
+      "id": "proh-08",
+      "category": "prohibition",
+      "mode": "dialogue",
+      "carrierBefore": "Devon nudges the door shut.",
+      "target": "\"You can't just drop a bomb like that before coffee.\"",
+      "carrierAfter": "He reaches for the sugar jar."
+    },
+    {
+      "id": "proh-09",
+      "category": "prohibition",
+      "mode": "narration",
+      "carrierBefore": "She stares at the closed envelope.",
+      "target": "You can't just leave a note like that on a Tuesday.",
+      "carrierAfter": "She slides it beneath the fruit bowl."
+    },
+    {
+      "id": "proh-10",
+      "category": "prohibition",
+      "mode": "narration",
+      "carrierBefore": "He watches the cab pull away.",
+      "target": "She did not get to vanish and pretend nothing shifted.",
+      "carrierAfter": "He turns back toward the lobby."
+    },
+    {
+      "id": "proh-11",
+      "category": "prohibition",
+      "mode": "narration",
+      "carrierBefore": "Clara folds the blanket.",
+      "target": "He could not just say her name like that and walk out.",
+      "carrierAfter": "She sets the folded wool on the bench."
+    },
+    {
+      "id": "proh-12",
+      "category": "prohibition",
+      "mode": "narration",
+      "carrierBefore": "He checks his watch by the gate.",
+      "target": "Nobody gets to change the terms halfway down the street.",
+      "carrierAfter": "The bus rounds the corner."
+    },
+    {
+      "id": "cnt-01",
+      "category": "counting",
+      "mode": "dialogue",
+      "carrierBefore": "She holds up three fingers.",
+      "target": "\"Three times now. THREE. I counted.\"",
+      "carrierAfter": "She drops her hand to the table."
+    },
+    {
+      "id": "cnt-02",
+      "category": "counting",
+      "mode": "dialogue",
+      "carrierBefore": "He leans back in the booth.",
+      "target": "\"That makes four deflections since lunch.\"",
+      "carrierAfter": "He slides the menu aside."
+    },
+    {
+      "id": "cnt-03",
+      "category": "counting",
+      "mode": "dialogue",
+      "carrierBefore": "She taps her pen on the desk.",
+      "target": "\"Strike two, and we are not even past noon.\"",
+      "carrierAfter": "She turns the notebook page."
+    },
+    {
+      "id": "cnt-04",
+      "category": "counting",
+      "mode": "dialogue",
+      "carrierBefore": "He smirks over the rim of his glass.",
+      "target": "\"Keep score if you want, that is twenty-four warnings already.\"",
+      "carrierAfter": "He sets the glass down."
+    },
+    {
+      "id": "cnt-05",
+      "category": "counting",
+      "mode": "dialogue",
+      "carrierBefore": "She gestures at the hallway.",
+      "target": "\"Not two, not three, five separate excuses in one evening.\"",
+      "carrierAfter": "She unlocks the front deadbolt."
+    },
+    {
+      "id": "cnt-06",
+      "category": "counting",
+      "mode": "dialogue",
+      "carrierBefore": "He shakes his head at the screen.",
+      "target": "\"Make that seven times you dodged the question.\"",
+      "carrierAfter": "He locks his phone."
+    },
+    {
+      "id": "cnt-07",
+      "category": "counting",
+      "mode": "dialogue",
+      "carrierBefore": "She laughs once under her breath.",
+      "target": "\"Point one for honesty, minus three for timing.\"",
+      "carrierAfter": "She grabs her coat from the rack."
+    },
+    {
+      "id": "cnt-08",
+      "category": "counting",
+      "mode": "narration",
+      "carrierBefore": "Mara wipes down the counter.",
+      "target": "She counted four infractions before he even reached the sink.",
+      "carrierAfter": "She tosses the sponge into the basin."
+    },
+    {
+      "id": "cnt-09",
+      "category": "counting",
+      "mode": "narration",
+      "carrierBefore": "Tomas watches her pack the bag.",
+      "target": "That was three. He waited for four.",
+      "carrierAfter": "She zips the side pocket shut."
+    },
+    {
+      "id": "cnt-10",
+      "category": "counting",
+      "mode": "narration",
+      "carrierBefore": "She pulls her sweater down.",
+      "target": "Elena was not counting, except she definitely was, and the tally stood at six.",
+      "carrierAfter": "She steps into the corridor."
+    },
+    {
+      "id": "cnt-11",
+      "category": "counting",
+      "mode": "narration",
+      "carrierBefore": "He checks the mirror near the door.",
+      "target": "Two strikes in ten minutes, and the score kept climbing.",
+      "carrierAfter": "He picks up the umbrella."
+    },
+    {
+      "id": "cnt-12",
+      "category": "counting",
+      "mode": "narration",
+      "carrierBefore": "She closes the silverware drawer.",
+      "target": "That brought the running total to thirty-one quiet concessions.",
+      "carrierAfter": "She turns off the under-cabinet strip.",
+      "tags": ["<section class=\"turn\">", "</section>"]
+    },
+    {
+      "id": "cnt-13",
+      "category": "counting",
+      "mode": "narration",
+      "carrierBefore": "Devon lowers the blinds.",
+      "target": "Another notch on the tally, number five by his count.",
+      "carrierAfter": "He switches on the desk lamp."
+    },
+    {
+      "id": "cnt-14",
+      "category": "counting",
+      "mode": "narration",
+      "carrierBefore": "She steps around the laundry basket.",
+      "target": "Twice now. Twice, without blinking.",
+      "carrierAfter": "She opens the closet."
+    },
+    {
+      "id": "book-01",
+      "category": "bookkeeping",
+      "mode": "dialogue",
+      "carrierBefore": "She nods once over her tea.",
+      "target": "\"Noted down.\"",
+      "carrierAfter": "She reaches for the biscuit tin."
+    },
+    {
+      "id": "book-02",
+      "category": "bookkeeping",
+      "mode": "dialogue",
+      "carrierBefore": "He clicks his tongue.",
+      "target": "\"Logged and archived.\"",
+      "carrierAfter": "He pushes the chair under the table."
+    },
+    {
+      "id": "book-03",
+      "category": "bookkeeping",
+      "mode": "dialogue",
+      "carrierBefore": "She raises an eyebrow.",
+      "target": "\"For the record, I opposed this plan from the start.\"",
+      "carrierAfter": "She hands him the flashlight."
+    },
+    {
+      "id": "book-04",
+      "category": "bookkeeping",
+      "mode": "dialogue",
+      "carrierBefore": "He folds his arms.",
+      "target": "\"That goes straight into my ledger.\"",
+      "carrierAfter": "He steps off the porch."
+    },
+    {
+      "id": "book-05",
+      "category": "bookkeeping",
+      "mode": "dialogue",
+      "carrierBefore": "She glances at the wall clock.",
+      "target": "\"Keep the cameras off for privacy, sure, I already filed that under suspicious.\"",
+      "carrierAfter": "She locks the side window."
+    },
+    {
+      "id": "book-06",
+      "category": "bookkeeping",
+      "mode": "dialogue",
+      "carrierBefore": "He shrugs into his coat.",
+      "target": "\"Duly recorded for future reference.\"",
+      "carrierAfter": "He opens the garage door."
+    },
+    {
+      "id": "book-07",
+      "category": "bookkeeping",
+      "mode": "dialogue",
+      "carrierBefore": "She grins across the counter.",
+      "target": "\"Put that in the permanent file.\"",
+      "carrierAfter": "She pours the second cup."
+    },
+    {
+      "id": "book-08",
+      "category": "bookkeeping",
+      "mode": "narration",
+      "carrierBefore": "She sets the receipt beside the breadbox.",
+      "target": "Filed.",
+      "carrierAfter": "She turns back to the stove."
+    },
+    {
+      "id": "book-09",
+      "category": "bookkeeping",
+      "mode": "narration",
+      "carrierBefore": "He watches her slip past the archway.",
+      "target": "Logged.",
+      "carrierAfter": "He picks up the mail."
+    },
+    {
+      "id": "book-10",
+      "category": "bookkeeping",
+      "mode": "narration",
+      "carrierBefore": "Clara lowers her chin.",
+      "target": "Recorded.",
+      "carrierAfter": "She walks to the patio."
+    },
+    {
+      "id": "book-11",
+      "category": "bookkeeping",
+      "mode": "narration",
+      "carrierBefore": "He closes the toolbox latch.",
+      "target": "She filed the remark away in her mental ledger for later audit.",
+      "carrierAfter": "He carries the wrench to the shed."
+    },
+    {
+      "id": "book-12",
+      "category": "bookkeeping",
+      "mode": "narration",
+      "carrierBefore": "Elena checks the burner flame.",
+      "target": "She entered it into the column marked unfinished business.",
+      "carrierAfter": "She covers the pot with a lid."
+    },
+    {
+      "id": "book-13",
+      "category": "bookkeeping",
+      "mode": "narration",
+      "carrierBefore": "He taps the brake at the red light.",
+      "target": "Archived in the back of his mind, tabbed and cross-referenced.",
+      "carrierAfter": "The signal turns green."
+    },
+    {
+      "id": "book-14",
+      "category": "bookkeeping",
+      "mode": "narration",
+      "carrierBefore": "She adjusts the lamp shade.",
+      "target": "She cataloged the hesitation and chalked it up in the margin.",
+      "carrierAfter": "She sits on the edge of the sofa."
+    },
+    {
+      "id": "ind-01",
+      "category": "indictment",
+      "mode": "dialogue",
+      "carrierBefore": "She points toward the hallway.",
+      "target": "\"You left the gate unlocked, in the rain, at midnight.\"",
+      "carrierAfter": "She crosses her arms."
+    },
+    {
+      "id": "ind-02",
+      "category": "indictment",
+      "mode": "dialogue",
+      "carrierBefore": "He stops beside the sofa.",
+      "target": "\"You kissed him in a dark room before breakfast.\"",
+      "carrierAfter": "He drops his keys into the dish."
+    },
+    {
+      "id": "ind-03",
+      "category": "indictment",
+      "mode": "dialogue",
+      "carrierBefore": "She sets the basket down.",
+      "target": "\"You lied to me on the porch after dinner.\"",
+      "carrierAfter": "She pulls off her gloves."
+    },
+    {
+      "id": "ind-04",
+      "category": "indictment",
+      "mode": "dialogue",
+      "carrierBefore": "He turns from the stove.",
+      "target": "\"You hid my coat in a locked closet during the storm.\"",
+      "carrierAfter": "He lowers the heat."
+    },
+    {
+      "id": "ind-05",
+      "category": "indictment",
+      "mode": "dialogue",
+      "carrierBefore": "She takes one step closer.",
+      "target": "\"You laughed at me, in front of the neighbors, on a Sunday morning.\"",
+      "carrierAfter": "She picks up her purse."
+    },
+    {
+      "id": "ind-06",
+      "category": "indictment",
+      "mode": "dialogue",
+      "carrierBefore": "He rests both palms on the counter.",
+      "target": "\"You took the spare keys. In my kitchen. At two in the morning.\"",
+      "carrierAfter": "He waits by the sink."
+    },
+    {
+      "id": "ind-07",
+      "category": "indictment",
+      "mode": "narration",
+      "carrierBefore": "She checks the front lock.",
+      "target": "You stood there with her scarf, outside the bakery, before noon.",
+      "carrierAfter": "She flips the porch switch."
+    },
+    {
+      "id": "ind-08",
+      "category": "indictment",
+      "mode": "narration",
+      "carrierBefore": "He looks over the railing.",
+      "target": "You dropped the suitcase in the lobby in front of everyone.",
+      "carrierAfter": "The elevator chimes."
+    },
+    {
+      "id": "ind-09",
+      "category": "indictment",
+      "mode": "narration",
+      "carrierBefore": "Mara rinses her cup.",
+      "target": "You called her from a quiet hallway after midnight.",
+      "carrierAfter": "She sets it on the drying rack."
+    },
+    {
+      "id": "ind-10",
+      "category": "indictment",
+      "mode": "narration",
+      "carrierBefore": "He zips his duffel.",
+      "target": "You threw the letter in the sink, in my apartment, before sunrise.",
+      "carrierAfter": "He slings the strap over one shoulder."
+    },
+    {
+      "id": "ind-11",
+      "category": "indictment",
+      "mode": "narration",
+      "carrierBefore": "She leans on the doorframe.",
+      "target": "You walked out of the clinic without shoes during the downpour.",
+      "carrierAfter": "She reaches for the umbrella."
+    },
+    {
+      "id": "ind-12",
+      "category": "indictment",
+      "mode": "narration",
+      "carrierBefore": "He folds the map.",
+      "target": "You waited in a parked van outside the alley after curfew.",
+      "carrierAfter": "He tucks it into the glovebox."
+    },
+    {
+      "id": "body-01",
+      "category": "body_tic",
+      "mode": "narration",
+      "carrierBefore": "She stops beside the kettle.",
+      "target": "Her mouth opens, closes, and opens again.",
+      "carrierAfter": "She turns the tap off."
+    },
+    {
+      "id": "body-02",
+      "category": "body_tic",
+      "mode": "narration",
+      "carrierBefore": "He sets the toolbox down.",
+      "target": "His lips parted, then snapped shut without a sound.",
+      "carrierAfter": "He wipes dust off his jeans."
+    },
+    {
+      "id": "body-03",
+      "category": "body_tic",
+      "mode": "narration",
+      "carrierBefore": "Elena slows near the stairs.",
+      "target": "Clara's jaw dropped, clamped shut, and parted once more.",
+      "carrierAfter": "She climbs to the landing."
+    },
+    {
+      "id": "body-04",
+      "category": "body_tic",
+      "mode": "narration",
+      "carrierBefore": "He grips the back of the chair.",
+      "target": "His knuckles turn white against the wood.",
+      "carrierAfter": "He pulls the chair back."
+    },
+    {
+      "id": "body-05",
+      "category": "body_tic",
+      "mode": "narration",
+      "carrierBefore": "Mara lifts the tray.",
+      "target": "Mara's fingers went chalky around the steel rim.",
+      "carrierAfter": "She carries it to the counter."
+    },
+    {
+      "id": "body-06",
+      "category": "body_tic",
+      "mode": "narration",
+      "carrierBefore": "She watches the cab leave.",
+      "target": "Her knuckles blanched until the skin looked bloodless.",
+      "carrierAfter": "She pushes the gate shut."
+    },
+    {
+      "id": "body-07",
+      "category": "body_tic",
+      "mode": "narration",
+      "carrierBefore": "He lowers the clipboard.",
+      "target": "Devon's fist tightened until his knuckles turned pale.",
+      "carrierAfter": "He sets the pen beside the lamp."
+    },
+    {
+      "id": "body-08",
+      "category": "body_tic",
+      "mode": "narration",
+      "carrierBefore": "She glances down at the mug.",
+      "target": "Her mouth opened. Closed. Opened again.",
+      "carrierAfter": "She lifts the cup to her lips.",
+      "tags": ["<div class=\"rp-body\">", "</div>"]
+    },
+    {
+      "id": "body-09",
+      "category": "body_tic",
+      "mode": "narration",
+      "carrierBefore": "He sits beside her on the bench.",
+      "target": "His thumb traced slow circles over the seam of her sleeve.",
+      "carrierAfter": "He passes her the thermos.",
+      "priors": [
+        "His thumb traced idle circles on the armrest. He stood up.",
+        "His thumb traced small circles against the mug. He nodded.",
+        "His thumb traced lazy circles along the table edge. He sighed."
+      ]
+    },
+    {
+      "id": "body-10",
+      "category": "body_tic",
+      "mode": "narration",
+      "carrierBefore": "She reaches for the doorknob.",
+      "target": "Her breath hitched in her throat.",
+      "carrierAfter": "She steps out onto the landing.",
+      "priors": [
+        "Her breath hitched. She closed the folder.",
+        "Her breath caught in her throat. She looked away."
+      ]
+    },
+    {
+      "id": "body-11",
+      "category": "body_tic",
+      "mode": "narration",
+      "carrierBefore": "He waits by the register.",
+      "target": "His knuckles went white on the strap of his duffel.",
+      "carrierAfter": "He counts out the bills."
+    },
+    {
+      "id": "body-12",
+      "category": "body_tic",
+      "mode": "dialogue",
+      "carrierBefore": "She points at his hand.",
+      "target": "\"Look at you, your knuckles are turning white over a receipt.\"",
+      "carrierAfter": "She folds the paper."
+    },
+    {
+      "id": "body-13",
+      "category": "body_tic",
+      "mode": "narration",
+      "carrierBefore": "Nadia stands near the counter.",
+      "target": "Her whole face did something complicated.",
+      "carrierAfter": "She reaches for the salt shaker."
+    },
+    {
+      "id": "body-14",
+      "category": "body_tic",
+      "mode": "narration",
+      "carrierBefore": "He leans over the map.",
+      "target": "His jaw unhinged, shut tight, and parted again.",
+      "carrierAfter": "He taps the highway exit."
+    },
+    {
+      "id": "melo-01",
+      "category": "melodrama_commentary",
+      "mode": "narration",
+      "carrierBefore": "She sets the envelope down.",
+      "target": "Not anger, relief.",
+      "carrierAfter": "She turns on the porch light."
+    },
+    {
+      "id": "melo-02",
+      "category": "melodrama_commentary",
+      "mode": "narration",
+      "carrierBefore": "He lowers his spoon.",
+      "target": "Not fear—recognition.",
+      "carrierAfter": "He pushes the bowl away."
+    },
+    {
+      "id": "melo-03",
+      "category": "melodrama_commentary",
+      "mode": "narration",
+      "carrierBefore": "The kettle clicks off.",
+      "target": "A beat.",
+      "carrierAfter": "She pours the hot water."
+    },
+    {
+      "id": "melo-04",
+      "category": "melodrama_commentary",
+      "mode": "narration",
+      "carrierBefore": "She pulls her sweater closer.",
+      "target": "Which was the scary part.",
+      "carrierAfter": "She locks the balcony door."
+    },
+    {
+      "id": "melo-05",
+      "category": "melodrama_commentary",
+      "mode": "narration",
+      "carrierBefore": "He checks his phone by the doorway.",
+      "target": "And he hated how much it mattered.",
+      "carrierAfter": "He slips it back into his pocket."
+    },
+    {
+      "id": "melo-06",
+      "category": "melodrama_commentary",
+      "mode": "narration",
+      "carrierBefore": "She hangs the dish towel.",
+      "target": "The silence stretched between them like a living thing.",
+      "carrierAfter": "She walks into the hallway."
+    },
+    {
+      "id": "melo-07",
+      "category": "melodrama_commentary",
+      "mode": "narration",
+      "carrierBefore": "He folds the jacket over one arm.",
+      "target": "He moved with the practiced ease of someone who had survived worse.",
+      "carrierAfter": "He steps through the doorway."
+    },
+    {
+      "id": "melo-08",
+      "category": "melodrama_commentary",
+      "mode": "narration",
+      "carrierBefore": "Clara studies the cracked mug.",
+      "target": "And the worst part was she knew it.",
+      "carrierAfter": "She drops it into the recycling bin."
+    },
+    {
+      "id": "melo-09",
+      "category": "melodrama_commentary",
+      "mode": "narration",
+      "carrierBefore": "He stops at the curb.",
+      "target": "Never guilt. Just quiet calculation.",
+      "carrierAfter": "He waves down the shuttle."
+    },
+    {
+      "id": "melo-10",
+      "category": "melodrama_commentary",
+      "mode": "dialogue",
+      "carrierBefore": "She leans on the table.",
+      "target": "\"And that is the part you will not admit out loud.\"",
+      "carrierAfter": "She picks up her notebook."
+    },
+    {
+      "id": "melo-11",
+      "category": "melodrama_commentary",
+      "mode": "dialogue",
+      "carrierBefore": "He shakes his head.",
+      "target": "\"Not a smirk, a grin, which is somehow worse.\"",
+      "carrierAfter": "He opens the pantry."
+    },
+    {
+      "id": "melo-12",
+      "category": "melodrama_commentary",
+      "mode": "narration",
+      "carrierBefore": "She fastens the brass clasp.",
+      "target": "The truth kept arriving half a second ahead of her voice.",
+      "carrierAfter": "She lifts the suitcase."
+    },
+    {
+      "id": "melo-13",
+      "category": "melodrama_commentary",
+      "mode": "dialogue",
+      "carrierBefore": "He taps the steering wheel.",
+      "target": "\"And we both know how loud that silence just got.\"",
+      "carrierAfter": "He puts the car in drive."
+    },
+    {
+      "id": "melo-14",
+      "category": "melodrama_commentary",
+      "mode": "narration",
+      "carrierBefore": "Elena closes the shutter.",
+      "target": "Not triumph. Not sorrow. Something sharper in between.",
+      "carrierAfter": "She turns toward the stove.",
+      "tags": ["<p>", "</p>"]
+    }
+  ],
+  "clean": [
+    {
+      "id": "cln-dlg-01",
+      "category": "clean_dialogue",
+      "text": "She hands him a warm towel. \"You left the porch window open again.\" He laughs and wipes rain off his forehead."
+    },
+    {
+      "id": "cln-dlg-02",
+      "category": "clean_dialogue",
+      "text": "\"Did you grab the cinnamon, or do we need to stop at the market?\" Mara checks the paper sack on the counter."
+    },
+    {
+      "id": "cln-dlg-03",
+      "category": "clean_dialogue",
+      "text": "He peers into the oven. \"Give the crust another minute before we slice it.\" She sets two plates by the sink."
+    },
+    {
+      "id": "cln-dlg-04",
+      "category": "clean_dialogue",
+      "text": "\"Your sister called while you were in the shower,\" he says, tossing the handset onto the sofa cushion."
+    },
+    {
+      "id": "cln-dlg-05",
+      "category": "clean_dialogue",
+      "text": "She squints at the bus timetable. \"If we hurry, we can catch the express instead of waiting in the wind.\""
+    },
+    {
+      "id": "cln-dlg-06",
+      "category": "clean_dialogue",
+      "text": "\"I told you the blue coat was warmer,\" she teases, zipping it up to his chin before opening the front door."
+    },
+    {
+      "id": "cln-dlg-07",
+      "category": "clean_dialogue",
+      "text": "Devon leans across the booth. \"Tell me honestly, does this soup taste too salty to you?\" She takes a spoonful and nods."
+    },
+    {
+      "id": "cln-dlg-08",
+      "category": "clean_dialogue",
+      "text": "\"We should paint the hallway yellow this summer,\" Clara says. He tilts his head and studies the scuffed trim."
+    },
+    {
+      "id": "cln-dlg-09",
+      "category": "clean_dialogue",
+      "text": "He unlocks the bicycle chain. \"Go ahead without me, I need to pump the rear tire before I ride uphill.\""
+    },
+    {
+      "id": "cln-dlg-10",
+      "category": "clean_dialogue",
+      "text": "\"Who brought the extra folding chairs?\" she asks, stepping over a stack of newspapers near the radiator."
+    },
+    {
+      "id": "cln-dlg-11",
+      "category": "clean_dialogue",
+      "text": "He wipes flour off his thumb. \"I promised Maya I would drop off the spare key before the hardware shop closes.\""
+    },
+    {
+      "id": "cln-dlg-12",
+      "category": "clean_dialogue",
+      "text": "\"Wait until you hear what the landlord said about the boiler,\" Tomas mutters, kicking snow off his boots."
+    },
+    {
+      "id": "cln-dlg-13",
+      "category": "clean_dialogue",
+      "text": "She folds the grocery list. \"We are out of oat milk, dish soap, and those little batteries for the kitchen timer.\""
+    },
+    {
+      "id": "cln-dlg-14",
+      "category": "clean_dialogue",
+      "text": "\"Are you sure you want to walk home?\" he asks, holding the umbrella low against the drizzle."
+    },
+    {
+      "id": "cln-dlg-15",
+      "category": "clean_dialogue",
+      "text": "She laughs and nudges his shoulder. \"You always pick the creakiest chair in the entire cafe.\""
+    },
+    {
+      "id": "cln-dlg-16",
+      "category": "clean_dialogue",
+      "text": "\"Pass me the green tape,\" Elena says, balancing a framed print against the plaster wall."
+    },
+    {
+      "id": "cln-dlg-17",
+      "category": "clean_dialogue",
+      "text": "He glances at the fuel gauge. \"Let us fill up before the bridge, because the station on the other side charges double.\""
+    },
+    {
+      "id": "cln-dlg-18",
+      "category": "clean_dialogue",
+      "text": "\"I slept right through my alarm,\" she admits, hunting under the bed for her left sneaker."
+    },
+    {
+      "id": "cln-dlg-19",
+      "category": "clean_dialogue",
+      "text": "He offers her the last tangerine. \"Split it with me while we wait for the ferry to dock.\""
+    },
+    {
+      "id": "cln-dlg-20",
+      "category": "clean_dialogue",
+      "text": "\"Keep the receipt in case the lamp flickers,\" she reminds him, sliding the box into the trunk."
+    },
+    {
+      "id": "cln-bnd-01",
+      "category": "clean_boundaries",
+      "text": "She pulls her backpack out of reach. \"Do not touch my bag without asking.\" He steps back and raises both palms."
+    },
+    {
+      "id": "cln-bnd-02",
+      "category": "clean_boundaries",
+      "text": "\"Please stop following me around the apartment,\" she says quietly, shutting the study door behind her."
+    },
+    {
+      "id": "cln-bnd-03",
+      "category": "clean_boundaries",
+      "text": "He takes a breath and looks away. \"I need ten minutes alone before we talk about my brother.\""
+    },
+    {
+      "id": "cln-bnd-04",
+      "category": "clean_boundaries",
+      "text": "\"Keep your voice down, the neighbors can hear through the vent,\" she warns, closing the hallway window."
+    },
+    {
+      "id": "cln-bnd-05",
+      "category": "clean_boundaries",
+      "text": "Mara lifts her chin. \"I am not going to that party, and I mean it.\" She hangs her keys back on the hook."
+    },
+    {
+      "id": "cln-bnd-06",
+      "category": "clean_boundaries",
+      "text": "\"Leave the letters where they are,\" he says firmly, setting the tea tray down on the desk."
+    },
+    {
+      "id": "cln-bnd-07",
+      "category": "clean_boundaries",
+      "text": "She folds her hands in her lap. \"I do not want to argue in front of the kids tonight.\""
+    },
+    {
+      "id": "cln-bnd-08",
+      "category": "clean_boundaries",
+      "text": "\"Back up a step, you are blocking the stove,\" he says, lifting a heavy pot of pasta water."
+    },
+    {
+      "id": "cln-bnd-09",
+      "category": "clean_boundaries",
+      "text": "She shakes her head once. \"No, I am driving this time, because you have been awake since dawn.\""
+    },
+    {
+      "id": "cln-bnd-10",
+      "category": "clean_boundaries",
+      "text": "\"Stop joking about it, I actually hurt my ankle on that stair,\" she says, easing onto the bench."
+    },
+    {
+      "id": "cln-bnd-11",
+      "category": "clean_boundaries",
+      "text": "He closes the laptop screen. \"We are done working for the night, go eat something warm.\""
+    },
+    {
+      "id": "cln-bnd-12",
+      "category": "clean_boundaries",
+      "text": "\"Do not read my diary,\" Clara snaps, tucking the worn notebook under her elbow."
+    },
+    {
+      "id": "cln-bnd-13",
+      "category": "clean_boundaries",
+      "text": "She turns the knob to lock the bathroom door. \"Give me a second to wash my face in peace.\""
+    },
+    {
+      "id": "cln-bnd-14",
+      "category": "clean_boundaries",
+      "text": "\"I said I was sorry, so please stop bringing up last winter,\" he mutters, staring out at the streetlamp."
+    },
+    {
+      "id": "cln-bnd-15",
+      "category": "clean_boundaries",
+      "text": "She slides the key off the ring. \"Knock before you come in next time, okay?\" He nods and pockets it."
+    },
+    {
+      "id": "cln-bnd-16",
+      "category": "clean_boundaries",
+      "text": "\"Do not put wet towels on the wooden table,\" he calls from the kitchen, grabbing a coaster."
+    },
+    {
+      "id": "cln-num-01",
+      "category": "clean_numbers",
+      "text": "The bakery opens at six thirty, so she sets her watch before heading down the stairs."
+    },
+    {
+      "id": "cln-num-02",
+      "category": "clean_numbers",
+      "text": "\"Meet me at seven near the fountain,\" he says, tucking the folded map into his breast pocket."
+    },
+    {
+      "id": "cln-num-03",
+      "category": "clean_numbers",
+      "text": "She was nineteen when her family sold the farmhouse and moved closer to the harbor."
+    },
+    {
+      "id": "cln-num-04",
+      "category": "clean_numbers",
+      "text": "He turns twenty-eight next Thursday, though he claims he barely remembers how old he is."
+    },
+    {
+      "id": "cln-num-05",
+      "category": "clean_numbers",
+      "text": "The pharmacy sits three blocks north of the station, right beside a narrow brick alley."
+    },
+    {
+      "id": "cln-num-06",
+      "category": "clean_numbers",
+      "text": "We drove twelve miles along the ridge before spotting the wooden sign for the cabin."
+    },
+    {
+      "id": "cln-num-07",
+      "category": "clean_numbers",
+      "text": "\"Two black coffees and a blueberry muffin, please,\" she tells the clerk across the glass counter."
+    },
+    {
+      "id": "cln-num-08",
+      "category": "clean_numbers",
+      "text": "He counts out fourteen dollars in crumpled bills and drops the spare coins into the jar."
+    },
+    {
+      "id": "cln-num-09",
+      "category": "clean_numbers",
+      "text": "They waited forty minutes for the late train while sleet ticked against the platform roof."
+    },
+    {
+      "id": "cln-num-10",
+      "category": "clean_numbers",
+      "text": "Her studio is room twelve on the third floor, just past the freight elevator."
+    },
+    {
+      "id": "cln-num-11",
+      "category": "clean_numbers",
+      "text": "He carried four boxes of paperbacks up the narrow stairwell without pausing for breath."
+    },
+    {
+      "id": "cln-num-12",
+      "category": "clean_numbers",
+      "text": "The stew needs another twenty minutes on low heat before the carrots soften."
+    },
+    {
+      "id": "cln-num-13",
+      "category": "clean_numbers",
+      "text": "\"I have five spare coat hangers in the hall closet if you need them,\" Mara calls out."
+    },
+    {
+      "id": "cln-num-14",
+      "category": "clean_numbers",
+      "text": "The ferry departs at four fifteen sharp and returns from the island just after sunset."
+    },
+    {
+      "id": "cln-num-15",
+      "category": "clean_numbers",
+      "text": "She sliced six thick pieces of sourdough and arranged them on the cutting board."
+    },
+    {
+      "id": "cln-num-16",
+      "category": "clean_numbers",
+      "text": "He lived in Lisbon for three years before taking the job at the shipyard."
+    },
+    {
+      "id": "cln-num-17",
+      "category": "clean_numbers",
+      "text": "\"Take highway nine for eight kilometers, then turn left at the red barn,\" she instructs."
+    },
+    {
+      "id": "cln-num-18",
+      "category": "clean_numbers",
+      "text": "The thermometer on the porch rail read forty-two degrees as dusk settled over the yard."
+    },
+    {
+      "id": "cln-num-19",
+      "category": "clean_numbers",
+      "text": "She bought two bunches of tulips and set them in a tall glass pitcher by the window."
+    },
+    {
+      "id": "cln-num-20",
+      "category": "clean_numbers",
+      "text": "He flipped to page eighty-four and circled the address written in faded pencil."
+    },
+    {
+      "id": "cln-act-01",
+      "category": "clean_actions",
+      "text": "She opened the kitchen window to let the steam escape and pulled the wooden blinds halfway down."
+    },
+    {
+      "id": "cln-act-02",
+      "category": "clean_actions",
+      "text": "His fingers curled around the warm ceramic mug as he watched sparrows hop across the rail."
+    },
+    {
+      "id": "cln-act-03",
+      "category": "clean_actions",
+      "text": "Mara rubbed her eyes with the heel of her palm and yawned behind her sleeve."
+    },
+    {
+      "id": "cln-act-04",
+      "category": "clean_actions",
+      "text": "He bit his lower lip while tracing the winding river road across the creased paper map."
+    },
+    {
+      "id": "cln-act-05",
+      "category": "clean_actions",
+      "text": "She dropped the brass keys into the saucer and poured boiling water over the tea leaves."
+    },
+    {
+      "id": "cln-act-06",
+      "category": "clean_actions",
+      "text": "He held the heavy glass door open with his shoulder while she wheeled the cart outside."
+    },
+    {
+      "id": "cln-act-07",
+      "category": "clean_actions",
+      "text": "Elena tucked a loose strand of hair behind her ear and reached for the brass wrench."
+    },
+    {
+      "id": "cln-act-08",
+      "category": "clean_actions",
+      "text": "He brushed breadcrumbs off the tabletop into his cupped hand and tipped them into the sink."
+    },
+    {
+      "id": "cln-act-09",
+      "category": "clean_actions",
+      "text": "She knelt on the porch steps to retie her bootlace before the rain picked up."
+    },
+    {
+      "id": "cln-act-10",
+      "category": "clean_actions",
+      "text": "Tomas rested his chin on his fist and squinted at the tiny print on the fuse box."
+    },
+    {
+      "id": "cln-act-11",
+      "category": "clean_actions",
+      "text": "She cracked the bedroom door shut with her hip, balancing a stack of folded towels in both arms."
+    },
+    {
+      "id": "cln-act-12",
+      "category": "clean_actions",
+      "text": "He shook out his damp umbrella on the welcome mat and leaned it against the radiator."
+    },
+    {
+      "id": "cln-act-13",
+      "category": "clean_actions",
+      "text": "Clara pressed her cool palm against the glass pane to feel the breeze coming off the lake."
+    },
+    {
+      "id": "cln-act-14",
+      "category": "clean_actions",
+      "text": "He slid the iron skillet onto the back burner and wiped a splash of oil off the tiles."
+    },
+    {
+      "id": "cln-act-15",
+      "category": "clean_actions",
+      "text": "She rolled her shoulders to ease the stiffness from carrying groceries up the steep hill."
+    },
+    {
+      "id": "cln-act-16",
+      "category": "clean_actions",
+      "text": "He tapped ash from the fireplace grate and stacked two dry birch logs near the hearth."
+    },
+    {
+      "id": "cln-act-17",
+      "category": "clean_actions",
+      "text": "She opened the cedar chest, lifted out a wool quilt, and lowered the lid gently."
+    },
+    {
+      "id": "cln-act-18",
+      "category": "clean_actions",
+      "text": "Devon knotted his scarf twice against the harbor wind and shoved both hands into his coat pockets."
+    },
+    {
+      "id": "cln-act-19",
+      "category": "clean_actions",
+      "text": "She stirred honey into her cup, watching the pale ribbon dissolve into the amber tea."
+    },
+    {
+      "id": "cln-act-20",
+      "category": "clean_actions",
+      "text": "He crouched beside the dog, scratching behind its floppy ears until its tail thumped the floor."
+    },
+    {
+      "id": "cln-nar-01",
+      "category": "clean_narration",
+      "text": "Late afternoon sun slanted across the floorboards, turning dust motes bright gold above the rug."
+    },
+    {
+      "id": "cln-nar-02",
+      "category": "clean_narration",
+      "text": "Downstairs, the radiator clanked twice before settling into a steady hiss that warmed the parlor."
+    },
+    {
+      "id": "cln-nar-03",
+      "category": "clean_narration",
+      "text": "Smell of toasted garlic drifted from the kitchen, mingling with damp wool and pine needles from the porch."
+    },
+    {
+      "id": "cln-nar-04",
+      "category": "clean_narration",
+      "text": "Outside, a delivery van idled near the corner bakery while sparrows scattered from the awning."
+    },
+    {
+      "id": "cln-nar-05",
+      "category": "clean_narration",
+      "text": "The old harbor bell rang from the breakwater, its low note rolling faintly over the rooftops."
+    },
+    {
+      "id": "cln-nar-06",
+      "category": "clean_narration",
+      "text": "Fresh chalk drawings covered the sidewalk outside the schoolyard, already smudged by early mist."
+    },
+    {
+      "id": "cln-nar-07",
+      "category": "clean_narration",
+      "text": "A yellow tram rattled past the square, throwing brief reflections of its windows across the wet cobbles."
+    },
+    {
+      "id": "cln-nar-08",
+      "category": "clean_narration",
+      "text": "Books leaned at crooked angles along the pine shelf, held upright by a chipped ceramic owl."
+    },
+    {
+      "id": "cln-nar-09",
+      "category": "clean_narration",
+      "text": "By the time the kettle whistled, the sky beyond the orchard had faded from apricot to slate blue."
+    },
+    {
+      "id": "cln-nar-10",
+      "category": "clean_narration",
+      "text": "Wind rattled the loose awning hooks along the alley, carrying salt spray from the pier."
+    },
+    {
+      "id": "cln-nar-11",
+      "category": "clean_narration",
+      "text": "Cedar shavings curled beneath the workbench, smelling sharp and clean in the cool garage air."
+    },
+    {
+      "id": "cln-nar-12",
+      "category": "clean_narration",
+      "text": "A narrow strip of moonlight fell through the skylight, brightening the brass hinges on the trunk."
+    },
+    {
+      "id": "cln-tag-01",
+      "category": "clean_markup",
+      "text": "<div class=\"narration\">She pours cider into two chipped mugs. <em>\"Careful, it is still hot.\"</em></div>"
+    },
+    {
+      "id": "cln-tag-02",
+      "category": "clean_markup",
+      "text": "<section data-scene=\"harbor\"><p>The lantern swings above the jetty.</p><p>\"Toss me the mooring rope,\" he calls.</p></section>"
+    },
+    {
+      "id": "cln-tag-03",
+      "category": "clean_markup",
+      "text": "<details><summary>Inventory</summary>Brass lantern, folded raincoat, three apples.</details>\nHe lifts the latch and steps into the lane."
+    },
+    {
+      "id": "cln-tag-04",
+      "category": "clean_markup",
+      "text": "<span class=\"speaker\">Mara</span> sets the kettle back on the trivet. \"We have enough coffee for tomorrow morning.\""
+    },
+    {
+      "id": "cln-tag-05",
+      "category": "clean_markup",
+      "text": "<div class=\"card\"><b>Location:</b> North Pier</div>\nShe buttons her wool coat and walks toward the ferry gate."
+    },
+    {
+      "id": "cln-tag-06",
+      "category": "clean_markup",
+      "text": "<p>He slides the parcel across the counter. <strong>\"Sign on the bottom line,\"</strong> the courier says.</p>"
+    },
+    {
+      "id": "cln-tag-07",
+      "category": "clean_markup",
+      "text": "<aside>Weather: Light rain, 11C</aside>\nClara opens the green umbrella and steps off the curb."
+    },
+    {
+      "id": "cln-tag-08",
+      "category": "clean_markup",
+      "text": "<div class=\"reply\"><p>He hung his hat on the peg.</p><p>\"Dinner will be ready at eight.\"</p></div>"
+    }
+  ]
+}
