@@ -1,9 +1,11 @@
 // Offline trainer for Track 6A (4th tiny JS head on frozen ELECTRA-small) and Track 6B (built-in prototype bank).
 // Extracts 256d L2-normalized clause embeddings using the exact vendored quantized ELECTRA encoder,
-// trains a 2-layer GELU MLP (256 -> 32 -> 5) with AdamW on an 80/20 stratified split,
-// quantizes weights to per-row int8, verifies quantized fidelity, and writes artifacts into 3rdparty/.
+// evaluates a regularized 2-layer GELU MLP via leak-free stratified grouped 5-fold cross-validation,
+// trains the final SWA model on the full holdout-excluded dataset, quantizes weights to per-row int8,
+// verifies quantized fidelity, and writes artifacts into 3rdparty/.
 
 import { writeFileSync } from 'node:fs'
+import process from 'node:process'
 // biome-ignore lint/performance/noNamespaceImport: loadUdParser takes the transformers namespace object
 import * as transformers from '@huggingface/transformers'
 import { configureTransformers, loadTokenizer } from '../../src/cut/model.js'
@@ -17,15 +19,44 @@ import {
 import { decodeSlopHead, unpackSlopHead } from '../../src/scorch/ud-slop-head.js'
 import { LABELS, buildPrototypeSpecs, buildTrainingDataset, makePrng } from './dataset.mjs'
 
-const HIDDEN = 32
-const EPOCHS = 55
-const BATCH_SIZE = 48
-const LR = 0.008
-const WEIGHT_DECAY = 0.015
-const POS_WEIGHT = 1.0
+const numEnv = (name, fallback) => {
+  const raw = process.env[name]
+  if (raw === undefined || raw === '') return fallback
+  const parsed = Number(raw)
+  return Number.isFinite(parsed) ? parsed : fallback
+}
+
+const HIDDEN = Math.round(numEnv('SLOP_HIDDEN', 48))
+const EPOCHS = Math.round(numEnv('SLOP_EPOCHS', 34))
+const WARMUP_EPOCHS = Math.round(numEnv('SLOP_WARMUP', 3))
+const SWA_EPOCHS = Math.round(numEnv('SLOP_SWA', 6))
+const BATCH_SIZE = Math.round(numEnv('SLOP_BATCH', 48))
+const LR = numEnv('SLOP_LR', 0.006)
+const WEIGHT_DECAY = numEnv('SLOP_WD', 0.035)
+const INPUT_NOISE = numEnv('SLOP_NOISE', 0.02)
+const HIDDEN_DROPOUT = numEnv('SLOP_DROPOUT', 0.22)
+const POS_WEIGHT = numEnv('SLOP_POS_WEIGHT', 1.4)
+const SPOKEN_POS_WEIGHT = numEnv('SLOP_SPOKEN_POS_WEIGHT', 1.75)
+const CLEAN_WEIGHT = numEnv('SLOP_CLEAN_WEIGHT', 1.65)
+const CLEAN_FOCAL = numEnv('SLOP_CLEAN_FOCAL', 2.5)
+const FOLDS = 5
+const DRY_RUN = process.env.SLOP_DRY_RUN === '1'
+
+const LABEL_POS_WEIGHTS = [POS_WEIGHT, POS_WEIGHT, POS_WEIGHT * 1.05, POS_WEIGHT, SPOKEN_POS_WEIGHT]
+
+const LABEL_THRESHOLDS = {
+  lawyermaxxing: 0.72,
+  counting_bookkeeping: 0.72,
+  meta_commentary: 0.76,
+  body_tic: 0.74,
+  spoken_slop: 0.84,
+}
 
 const gelu = (x) => 0.5 * x * (1 + Math.tanh(0.7978845608028654 * (x + 0.044715 * x * x * x)))
 
+/**
+ * Derivative of the tanh-approximation GELU activation.
+ */
 function geluGrad(x) {
   const c = 0.7978845608028654
   const inner = c * (x + 0.044715 * x * x * x)
@@ -36,6 +67,9 @@ function geluGrad(x) {
 
 const sigmoid = (x) => (x >= 0 ? 1 / (1 + Math.exp(-x)) : Math.exp(x) / (1 + Math.exp(x)))
 
+/**
+ * In-place Fisher-Yates shuffle using a deterministic PRNG.
+ */
 function shuffle(arr, rand) {
   for (let i = arr.length - 1; i > 0; i--) {
     const j = Math.floor(rand() * (i + 1))
@@ -43,6 +77,57 @@ function shuffle(arr, rand) {
     arr[i] = arr[j]
     arr[j] = tmp
   }
+}
+
+/**
+ * Primary stratification bucket for a labeled row.
+ */
+function bucketOf(row) {
+  for (let i = 0; i < 4; i++) {
+    if (row.y[i] === 1) return LABELS[i]
+  }
+  return 'clean'
+}
+
+/**
+ * Assign dataset rows into `k` stratified group folds so no template family crosses train/val.
+ */
+function makeStratifiedGroupFolds(rows, k, rand) {
+  /** @type {Map<string, { group: string, bucket: string, indices: number[] }>} */
+  const byGroup = new Map()
+  rows.forEach((row, idx) => {
+    const existing = byGroup.get(row.group)
+    if (existing) {
+      existing.indices.push(idx)
+    } else {
+      byGroup.set(row.group, { group: row.group, bucket: bucketOf(row), indices: [idx] })
+    }
+  })
+
+  /** @type {Map<string, Array<{ group: string, indices: number[] }>>} */
+  const byBucket = new Map()
+  for (const entry of byGroup.values()) {
+    const list = byBucket.get(entry.bucket)
+    if (list) list.push(entry)
+    else byBucket.set(entry.bucket, [entry])
+  }
+
+  /** @type {number[][]} */
+  const folds = Array.from({ length: k }, () => [])
+  for (const groups of byBucket.values()) {
+    shuffle(groups, rand)
+    groups.sort((a, b) => b.indices.length - a.indices.length)
+    const sizes = new Int32Array(k)
+    for (const grp of groups) {
+      let bestFold = 0
+      for (let f = 1; f < k; f++) {
+        if (sizes[f] < sizes[bestFold]) bestFold = f
+      }
+      for (const idx of grp.indices) folds[bestFold].push(idx)
+      sizes[bestFold] += grp.indices.length
+    }
+  }
+  return folds
 }
 
 /**
@@ -71,7 +156,7 @@ function quantizeRows(mat, rows, cols) {
 }
 
 /**
- * Forward pass through layer 1 of the MLP.
+ * Forward pass through layer 1 of the MLP (deterministic inference path).
  */
 function forwardHidden(vec, w1, b1, dim, z1, h1) {
   for (let i = 0; i < HIDDEN; i++) {
@@ -84,43 +169,98 @@ function forwardHidden(vec, w1, b1, dim, z1, h1) {
 }
 
 /**
- * Compute mean BCE validation loss over `rows`.
+ * Forward pass through the full MLP, returning per-label probabilities for one vector.
  */
-function evalValidationLoss(rows, w1, b1, w2, b2, dim) {
-  const outDim = LABELS.length
-  let loss = 0
+function predictFloat64(vec, model, dim) {
   const z1 = new Float64Array(HIDDEN)
   const h1 = new Float64Array(HIDDEN)
-  for (const row of rows) {
-    forwardHidden(row.vec, w1, b1, dim, z1, h1)
-    for (let l = 0; l < outDim; l++) {
-      let s = b2[l]
-      const base = l * HIDDEN
-      for (let i = 0; i < HIDDEN; i++) s += w2[base + i] * h1[i]
-      const p = Math.min(1 - 1e-7, Math.max(1e-7, sigmoid(s)))
-      const y = row.y[l]
-      loss -= y * Math.log(p) + (1 - y) * Math.log(1 - p)
-    }
+  forwardHidden(vec, model.w1, model.b1, dim, z1, h1)
+  /** @type {Record<string, number>} */
+  const out = {}
+  for (let l = 0; l < LABELS.length; l++) {
+    let s = model.b2[l]
+    const base = l * HIDDEN
+    for (let i = 0; i < HIDDEN; i++) s += model.w2[base + i] * h1[i]
+    out[LABELS[l]] = sigmoid(s)
   }
-  return loss / (rows.length * outDim)
+  return out
 }
 
 /**
- * Accumulate backprop gradients for one sample into `grads`.
+ * Compute mean clean-aware BCE validation loss over `rows`.
  */
-function accumulateSampleGrads(row, params, grads, scratch, dim, bsz) {
+function evalValidationLoss(rows, model, dim) {
+  const outDim = LABELS.length
+  let loss = 0
+  let weightSum = 0
+  const z1 = new Float64Array(HIDDEN)
+  const h1 = new Float64Array(HIDDEN)
+  for (const row of rows) {
+    forwardHidden(row.vec, model.w1, model.b1, dim, z1, h1)
+    const w = row.isClean ? 1.25 : 1
+    for (let l = 0; l < outDim; l++) {
+      let s = model.b2[l]
+      const base = l * HIDDEN
+      for (let i = 0; i < HIDDEN; i++) s += model.w2[base + i] * h1[i]
+      const p = Math.min(1 - 1e-7, Math.max(1e-7, sigmoid(s)))
+      const y = row.y[l]
+      loss -= w * (y * Math.log(p) + (1 - y) * Math.log(1 - p))
+      weightSum += w
+    }
+  }
+  return loss / Math.max(1, weightSum)
+}
+
+/**
+ * Fill `xNoisy` with variance-matched uniform embedding noise for training regularization.
+ */
+function perturbInput(vec, xNoisy, dim, rand) {
+  const uScale = INPUT_NOISE * 1.7320508
+  if (uScale <= 0) {
+    for (let d = 0; d < dim; d++) xNoisy[d] = vec[d]
+    return
+  }
+  for (let d = 0; d < dim; d++) xNoisy[d] = vec[d] + (rand() * 2 - 1) * uScale
+}
+
+/**
+ * Run layer 1 forward pass with inverted hidden dropout during training.
+ */
+function forwardHiddenDropout(xNoisy, w1, b1, dim, scratch, rand) {
+  const { z1, h1, dropMask } = scratch
+  const invKeep = HIDDEN_DROPOUT < 1 ? 1 / (1 - HIDDEN_DROPOUT) : 1
+  for (let i = 0; i < HIDDEN; i++) {
+    let s = b1[i]
+    const base = i * dim
+    for (let d = 0; d < dim; d++) s += w1[base + d] * xNoisy[d]
+    z1[i] = s
+    const keep = HIDDEN_DROPOUT > 0 && rand() < HIDDEN_DROPOUT ? 0 : invKeep
+    dropMask[i] = keep
+    h1[i] = gelu(s) * keep
+  }
+}
+
+/**
+ * Accumulate backprop gradients for one sample with input noise, hidden dropout,
+ * per-label positive weighting, and hard-negative focal clean weighting.
+ */
+function accumulateSampleGrads(row, params, grads, scratch, dim, bsz, rand) {
   const [w1, b1, w2, b2] = params
   const [gw1, gb1, gw2, gb2] = grads
-  const { z1, h1, dh1 } = scratch
-  forwardHidden(row.vec, w1, b1, dim, z1, h1)
+  const { xNoisy, z1, h1, dropMask, dh1 } = scratch
+  perturbInput(row.vec, xNoisy, dim, rand)
+  forwardHiddenDropout(xNoisy, w1, b1, dim, scratch, rand)
+
   dh1.fill(0)
   for (let l = 0; l < LABELS.length; l++) {
     let s = b2[l]
     const base = l * HIDDEN
     for (let i = 0; i < HIDDEN; i++) s += w2[base + i] * h1[i]
     const p = sigmoid(s)
-    const y = row.y[l]
-    const dl = ((y === 1 ? POS_WEIGHT : 1) * (p - y)) / bsz
+    const rawY = row.y[l]
+    const negW = row.isClean ? CLEAN_WEIGHT * (1 + CLEAN_FOCAL * p * p) : 1
+    const w = rawY === 1 ? LABEL_POS_WEIGHTS[l] : negW
+    const dl = (w * (p - rawY)) / bsz
     gb2[l] += dl
     for (let i = 0; i < HIDDEN; i++) {
       gw2[base + i] += dl * h1[i]
@@ -128,10 +268,12 @@ function accumulateSampleGrads(row, params, grads, scratch, dim, bsz) {
     }
   }
   for (let i = 0; i < HIDDEN; i++) {
-    const dz = dh1[i] * geluGrad(z1[i])
+    const mask = dropMask[i]
+    if (mask === 0) continue
+    const dz = dh1[i] * mask * geluGrad(z1[i])
     gb1[i] += dz
     const base = i * dim
-    for (let d = 0; d < dim; d++) gw1[base + d] += dz * row.vec[d]
+    for (let d = 0; d < dim; d++) gw1[base + d] += dz * xNoisy[d]
   }
 }
 
@@ -156,108 +298,126 @@ function applyAdamW(params, grads, m, v, decays, lr, step) {
 }
 
 /**
- * Train a 2-layer GELU MLP `[dim -> hidden -> outDim]` with AdamW and cosine LR decay.
+ * Add current `params` into running SWA sum arrays.
  */
-function trainMlp(train, val, dim) {
+function accumulateSwa(swa, params) {
+  for (let pi = 0; pi < params.length; pi++) {
+    const dst = swa[pi]
+    const src = params[pi]
+    for (let i = 0; i < src.length; i++) dst[i] += src[i]
+  }
+}
+
+/**
+ * Convert accumulated SWA sum arrays into an averaged model snapshot.
+ */
+function finalizeSwa(swa, count) {
+  const inv = 1 / Math.max(1, count)
+  const scaled = swa.map((arr) => {
+    const out = new Float64Array(arr.length)
+    for (let i = 0; i < arr.length; i++) out[i] = arr[i] * inv
+    return out
+  })
+  return { w1: scaled[0], b1: scaled[1], w2: scaled[2], b2: scaled[3] }
+}
+
+/**
+ * Clone parameter tuple into a plain model snapshot object.
+ */
+function snapshotParams(params) {
+  return {
+    w1: Float64Array.from(params[0]),
+    b1: Float64Array.from(params[1]),
+    w2: Float64Array.from(params[2]),
+    b2: Float64Array.from(params[3]),
+  }
+}
+
+/**
+ * Initialize MLP parameter arrays and optimizer state.
+ */
+function initMlpState(dim, seed) {
   const outDim = LABELS.length
-  const rand = makePrng(42)
+  const rand = makePrng(seed)
   const w1 = new Float64Array(HIDDEN * dim)
   const b1 = new Float64Array(HIDDEN)
   const w2 = new Float64Array(outDim * HIDDEN)
   const b2 = new Float64Array(outDim)
   for (let i = 0; i < w1.length; i++) w1[i] = (rand() * 2 - 1) * Math.sqrt(2 / dim)
   for (let i = 0; i < w2.length; i++) w2[i] = (rand() * 2 - 1) * Math.sqrt(2 / HIDDEN)
-  b2.fill(-1.0)
-
+  b2.fill(-0.8)
   const params = [w1, b1, w2, b2]
-  const decays = [WEIGHT_DECAY, 0, WEIGHT_DECAY, 0]
-  const m = params.map((p) => new Float64Array(p.length))
-  const v = params.map((p) => new Float64Array(p.length))
-  const grads = params.map((p) => new Float64Array(p.length))
-  const scratch = {
-    z1: new Float64Array(HIDDEN),
-    h1: new Float64Array(HIDDEN),
-    dh1: new Float64Array(HIDDEN),
+  return {
+    rand,
+    params,
+    swa: params.map((p) => new Float64Array(p.length)),
+    decays: [WEIGHT_DECAY, 0, WEIGHT_DECAY, 0],
+    m: params.map((p) => new Float64Array(p.length)),
+    v: params.map((p) => new Float64Array(p.length)),
+    grads: params.map((p) => new Float64Array(p.length)),
+    scratch: {
+      xNoisy: new Float64Array(dim),
+      z1: new Float64Array(HIDDEN),
+      h1: new Float64Array(HIDDEN),
+      dropMask: new Float64Array(HIDDEN),
+      dh1: new Float64Array(HIDDEN),
+    },
   }
-  const indices = train.map((_, idx) => idx)
-  let step = 0
-  let bestValLoss = Infinity
-  let bestSnapshot = null
+}
 
-  for (let epoch = 0; epoch < EPOCHS; epoch++) {
-    shuffle(indices, rand)
-    const lr = LR * (0.1 + 0.9 * 0.5 * (1 + Math.cos((Math.PI * epoch) / EPOCHS)))
+/**
+ * Learning rate schedule with linear warmup followed by cosine annealing.
+ */
+function learningRateAt(epoch, totalEpochs) {
+  if (WARMUP_EPOCHS > 0 && epoch < WARMUP_EPOCHS) {
+    return LR * ((epoch + 1) / WARMUP_EPOCHS)
+  }
+  const progress = (epoch - WARMUP_EPOCHS) / Math.max(1, totalEpochs - WARMUP_EPOCHS)
+  return LR * (0.05 + 0.95 * 0.5 * (1 + Math.cos(Math.PI * Math.min(1, progress))))
+}
+
+/**
+ * Train a regularized 2-layer GELU MLP `[dim -> hidden -> outDim]` with AdamW and tail SWA.
+ */
+function trainMlp(train, val, dim, { totalEpochs = EPOCHS, seed = 42 } = {}) {
+  const state = initMlpState(dim, seed)
+  const indices = train.map((_, idx) => idx)
+  const swaStart = Math.max(0, totalEpochs - SWA_EPOCHS)
+  let step = 0
+  let swaCount = 0
+
+  for (let epoch = 0; epoch < totalEpochs; epoch++) {
+    shuffle(indices, state.rand)
+    const lr = learningRateAt(epoch, totalEpochs)
     for (let start = 0; start < indices.length; start += BATCH_SIZE) {
       const end = Math.min(indices.length, start + BATCH_SIZE)
-      for (const g of grads) g.fill(0)
+      for (const g of state.grads) g.fill(0)
       for (let bi = start; bi < end; bi++) {
-        accumulateSampleGrads(train[indices[bi]], params, grads, scratch, dim, end - start)
+        accumulateSampleGrads(
+          train[indices[bi]],
+          state.params,
+          state.grads,
+          state.scratch,
+          dim,
+          end - start,
+          state.rand,
+        )
       }
       step++
-      applyAdamW(params, grads, m, v, decays, lr, step)
+      applyAdamW(state.params, state.grads, state.m, state.v, state.decays, lr, step)
     }
-    const valLoss = evalValidationLoss(val, w1, b1, w2, b2, dim)
-    if (valLoss < bestValLoss) {
-      bestValLoss = valLoss
-      bestSnapshot = {
-        w1: Float64Array.from(w1),
-        b1: Float64Array.from(b1),
-        w2: Float64Array.from(w2),
-        b2: Float64Array.from(b2),
-      }
+    if (epoch >= swaStart) {
+      accumulateSwa(state.swa, state.params)
+      swaCount++
     }
   }
-  return { ...bestSnapshot, bestValLoss }
+  const model = swaCount > 0 ? finalizeSwa(state.swa, swaCount) : snapshotParams(state.params)
+  const valLoss = val && val.length > 0 ? evalValidationLoss(val, model, dim) : 0
+  return { ...model, valLoss }
 }
 
 /**
- * Evaluate one label on validation predictions.
- */
-function reportLabelMetric(val, preds, labelIdx) {
-  const name = LABELS[labelIdx]
-  const thr = name === 'spoken_slop' ? 0.84 : 0.72
-  let tp = 0
-  let fp = 0
-  let fn = 0
-  val.forEach((row, idx) => {
-    const pred = preds[idx][name] >= thr ? 1 : 0
-    const truth = row.y[labelIdx]
-    if (pred === 1 && truth === 1) tp++
-    else if (pred === 1 && truth === 0) fp++
-    else if (pred === 0 && truth === 1) fn++
-  })
-  const prec = tp + fp > 0 ? tp / (tp + fp) : 1
-  const rec = tp + fn > 0 ? tp / (tp + fn) : 1
-  const f1 = prec + rec > 0 ? (2 * prec * rec) / (prec + rec) : 0
-  console.log(
-    `  ${name.padEnd(22)} P=${(prec * 100).toFixed(1)}%  R=${(rec * 100).toFixed(1)}%  F1=${(f1 * 100).toFixed(1)}%  (tp=${tp} fp=${fp} fn=${fn})`,
-  )
-}
-
-/**
- * Evaluate quantized head on validation rows.
- */
-function reportValidation(val, head) {
-  console.log('\nValidation metrics (quantized int8 head):')
-  const preds = val.map((row) => decodeSlopHead(row.vec, head))
-  for (let l = 0; l < LABELS.length; l++) reportLabelMetric(val, preds, l)
-  let cleanFpAt72 = 0
-  let cleanTotal = 0
-  val.forEach((row, idx) => {
-    if (!row.y.every((v) => v === 0)) return
-    cleanTotal++
-    const p = preds[idx]
-    if (Math.max(p.lawyermaxxing, p.counting_bookkeeping, p.meta_commentary, p.body_tic) >= 0.72) {
-      cleanFpAt72++
-    }
-  })
-  console.log(
-    `  Clean negative domain FP @ 0.72: ${cleanFpAt72}/${cleanTotal} (${((cleanFpAt72 / Math.max(1, cleanTotal)) * 100).toFixed(2)}%)`,
-  )
-}
-
-/**
- * Evaluate contrastive prototype margin separation on validation rows.
+ * Compute corpus mean embedding vector for isotropic mean-centering.
  */
 function computeMeanVector(rows, dim) {
   const mean = new Float32Array(dim)
@@ -269,30 +429,172 @@ function computeMeanVector(rows, dim) {
   return mean
 }
 
-function reportPrototypeMargins(val, posVecs, negVecs) {
+/**
+ * Serialize a trained model into the `slop-head.json` wire format.
+ */
+function serializeHead(model, meanVec, dim) {
+  const w1q = quantizeRows(model.w1, HIDDEN, dim)
+  const w2q = quantizeRows(model.w2, LABELS.length, HIDDEN)
+  return {
+    version: 1,
+    dim,
+    hidden: HIDDEN,
+    labels: LABELS,
+    mean: Array.from(meanVec, (v) => Number(v.toPrecision(5))),
+    w1_q: w1q.q,
+    w1_scale: w1q.scales,
+    b1: Array.from(model.b1, (v) => Number(v.toPrecision(6))),
+    w2_q: w2q.q,
+    w2_scale: w2q.scales,
+    b2: Array.from(model.b2, (v) => Number(v.toPrecision(6))),
+    thresholds: { ...LABEL_THRESHOLDS },
+  }
+}
+
+/**
+ * Evaluate one label on out-of-fold validation predictions.
+ */
+function reportLabelMetric(rows, preds, labelIdx) {
+  const name = LABELS[labelIdx]
+  const thr = LABEL_THRESHOLDS[name] ?? 0.72
+  let tp = 0
+  let fp = 0
+  let fn = 0
+  rows.forEach((row, idx) => {
+    const pred = preds[idx][name] >= thr ? 1 : 0
+    const truth = row.y[labelIdx]
+    if (pred === 1 && truth === 1) tp++
+    else if (pred === 1 && truth === 0) fp++
+    else if (pred === 0 && truth === 1) fn++
+  })
+  const prec = tp + fp > 0 ? tp / (tp + fp) : 1
+  const rec = tp + fn > 0 ? tp / (tp + fn) : 1
+  const f1 = prec + rec > 0 ? (2 * prec * rec) / (prec + rec) : 0
+  console.log(
+    `  ${name.padEnd(22)} @${thr.toFixed(2)}  P=${(prec * 100).toFixed(1)}%  R=${(rec * 100).toFixed(1)}%  F1=${(f1 * 100).toFixed(1)}%  (tp=${tp} fp=${fp} fn=${fn})`,
+  )
+  return f1
+}
+
+/**
+ * Report out-of-fold quantized grouped CV metrics across every row in the dataset.
+ */
+function reportOutOfFoldMetrics(rows, preds) {
+  console.log('\nGrouped 5-fold OOF metrics (unseen template families, quantized int8 head):')
+  let macroF1 = 0
+  for (let l = 0; l < LABELS.length; l++) macroF1 += reportLabelMetric(rows, preds, l)
+  macroF1 /= LABELS.length
+
+  let cleanTotal = 0
+  let cleanFpDial = 0
+  let cleanFpNarr = 0
+  rows.forEach((row, idx) => {
+    if (!row.isClean) return
+    cleanTotal++
+    const p = preds[idx]
+    if (
+      p.lawyermaxxing >= 0.72 ||
+      p.counting_bookkeeping >= 0.72 ||
+      p.meta_commentary >= 0.76 ||
+      p.body_tic >= 0.74
+    ) {
+      cleanFpDial++
+    }
+    if (
+      p.lawyermaxxing >= 0.84 ||
+      p.counting_bookkeeping >= 0.84 ||
+      p.meta_commentary >= 0.86 ||
+      p.body_tic >= 0.91
+    ) {
+      cleanFpNarr++
+    }
+  })
+  console.log(
+    `  Macro F1: ${(macroF1 * 100).toFixed(2)}% | Clean FP (dial thr): ${cleanFpDial}/${cleanTotal} (${((cleanFpDial / Math.max(1, cleanTotal)) * 100).toFixed(2)}%) | Clean FP (narr thr): ${cleanFpNarr}/${cleanTotal} (${((cleanFpNarr / Math.max(1, cleanTotal)) * 100).toFixed(2)}%)`,
+  )
+}
+
+/**
+ * Evaluate contrastive prototype margin separation on centered dataset rows and audit self-margins.
+ */
+function reportPrototypeMargins(rows, posVecs, negVecs, specs) {
   let posHits = 0
   let cleanFps = 0
   let cleanMaxMargin = -1
-  for (const row of val) {
+  let posTotal = 0
+  let cleanTotal = 0
+  for (const row of rows) {
     const maxPos = Math.max(...posVecs.map((pv) => cosineSim(row.vec, pv)))
     const maxNeg = Math.max(...negVecs.map((nv) => cosineSim(row.vec, nv)))
     const margin = maxPos - maxNeg
     const hit = margin >= 0.14 && maxPos >= 0.52
-    if (row.y.every((v) => v === 0)) {
+    if (row.isClean) {
+      cleanTotal++
       if (hit) cleanFps++
       if (margin > cleanMaxMargin) cleanMaxMargin = margin
-    } else if (hit) {
-      posHits++
+    } else {
+      posTotal++
+      if (hit) posHits++
     }
   }
-  const valPosCount = val.filter((r) => r.y.some((v) => v === 1)).length
-  const valCleanCount = val.length - valPosCount
+  const weakPos = specs.positive.filter((_, idx) => {
+    const maxNeg = Math.max(...negVecs.map((nv) => cosineSim(posVecs[idx], nv)))
+    return 1 - maxNeg < 0.25
+  })
   console.log(
-    `Prototype margin validation (@ sim>=0.52, margin>=0.14): pos=${posHits}/${valPosCount}, cleanFP=${cleanFps}/${valCleanCount} (maxCleanMargin=${cleanMaxMargin.toFixed(3)})`,
+    `Prototype margin audit (@ sim>=0.52, margin>=0.14): pos=${posHits}/${posTotal} (${((posHits / Math.max(1, posTotal)) * 100).toFixed(1)}%), cleanFP=${cleanFps}/${cleanTotal} (${((cleanFps / Math.max(1, cleanTotal)) * 100).toFixed(2)}%, maxCleanMargin=${cleanMaxMargin.toFixed(3)}, lowMarginProtos=${weakPos.length})`,
   )
 }
 
+/**
+ * Run stratified grouped K-fold CV and return out-of-fold quantized predictions.
+ */
+function runGroupedCv(embedded, dim) {
+  const folds = makeStratifiedGroupFolds(embedded, FOLDS, makePrng(999))
+  /** @type {Array<Record<string, number>>} */
+  const oofPreds = new Array(embedded.length)
+  let lossSum = 0
+
+  for (let f = 0; f < FOLDS; f++) {
+    const valSet = new Set(folds[f])
+    const rawTrain = embedded.filter((_, idx) => !valSet.has(idx))
+    const rawVal = embedded.filter((_, idx) => valSet.has(idx))
+    const meanVec = computeMeanVector(rawTrain, dim)
+    const train = rawTrain.map((row) => ({ ...row, vec: centerUnitVector(row.vec, meanVec) }))
+    const val = rawVal.map((row) => ({ ...row, vec: centerUnitVector(row.vec, meanVec) }))
+
+    const trained = trainMlp(train, val, dim, { totalEpochs: EPOCHS, seed: 42 + f * 17 })
+    lossSum += trained.valLoss
+
+    const unpacked = unpackSlopHead(serializeHead(trained, meanVec, dim))
+    for (const idx of folds[f]) {
+      oofPreds[idx] = decodeSlopHead(embedded[idx].vec, unpacked)
+    }
+  }
+  console.log(`Grouped ${FOLDS}-fold CV mean val BCE: ${(lossSum / FOLDS).toFixed(4)}`)
+  return oofPreds
+}
+
+/**
+ * Verify max probability divergence introduced by int8 row quantization.
+ */
+function measureQuantDrift(centeredRows, rawRows, floatModel, unpackedHead, dim) {
+  let maxDrift = 0
+  for (let i = 0; i < rawRows.length; i++) {
+    const fp = predictFloat64(centeredRows[i].vec, floatModel, dim)
+    const qp = decodeSlopHead(rawRows[i].vec, unpackedHead)
+    for (const label of LABELS) {
+      const diff = Math.abs(fp[label] - qp[label])
+      if (diff > maxDrift) maxDrift = diff
+    }
+  }
+  return maxDrift
+}
+
 async function main() {
+  console.log(
+    `Config: hidden=${HIDDEN} epochs=${EPOCHS} warmup=${WARMUP_EPOCHS} swa=${SWA_EPOCHS} lr=${LR} wd=${WEIGHT_DECAY} noise=${INPUT_NOISE} dropout=${HIDDEN_DROPOUT} posWeight=${POS_WEIGHT}/${SPOKEN_POS_WEIGHT} cleanWeight=${CLEAN_WEIGHT} cleanFocal=${CLEAN_FOCAL}`,
+  )
   console.log('Loading vendored ELECTRA-small UD encoder...')
   configureTransformers(transformers)
   const tokenizer = await loadTokenizer(transformers)
@@ -300,8 +602,9 @@ async function main() {
   if (!udParse.embed) throw new Error('udParse.embed missing')
 
   const { rows, leakedFiltered } = buildTrainingDataset()
+  const cleanCount = rows.filter((r) => r.y.every((v) => v === 0)).length
   console.log(
-    `Dataset built: ${rows.length} unique clauses (${leakedFiltered} holdout overlaps excluded)`,
+    `Dataset built: ${rows.length} unique clauses (${rows.length - cleanCount} positive, ${cleanCount} clean, ${leakedFiltered} holdout overlaps excluded)`,
   )
 
   const started = performance.now()
@@ -312,47 +615,30 @@ async function main() {
   )
 
   const embedded = rows
-    .map((row, idx) => ({ ...row, vec: vectors[idx] }))
+    .map((row, idx) => ({
+      ...row,
+      isClean: row.y.every((v) => v === 0),
+      vec: vectors[idx],
+    }))
     .filter((row) => row.vec.length === dim)
 
-  const rand = makePrng(999)
-  shuffle(embedded, rand)
-  const split = Math.floor(embedded.length * 0.8)
-  const rawTrain = embedded.slice(0, split)
-  const rawVal = embedded.slice(split)
-  const meanVec = computeMeanVector(rawTrain, dim)
-  const meanSerialized = Array.from(meanVec, (v) => Number(v.toPrecision(5)))
-  const train = rawTrain.map((row) => ({ ...row, vec: centerUnitVector(row.vec, meanVec) }))
-  const val = rawVal.map((row) => ({ ...row, vec: centerUnitVector(row.vec, meanVec) }))
+  const oofPreds = runGroupedCv(embedded, dim)
+  reportOutOfFoldMetrics(embedded, oofPreds)
 
-  console.log(
-    `Training 2-layer GELU MLP (${dim} -> ${HIDDEN} -> ${LABELS.length}) on ${train.length} train / ${val.length} val...`,
-  )
-  const trained = trainMlp(train, val, dim)
-  console.log(`Best validation BCE loss: ${trained.bestValLoss.toFixed(4)}`)
-
-  const w1q = quantizeRows(trained.w1, HIDDEN, dim)
-  const w2q = quantizeRows(trained.w2, LABELS.length, HIDDEN)
-  const serializedHead = {
-    version: 1,
-    dim,
-    hidden: HIDDEN,
-    labels: LABELS,
-    mean: meanSerialized,
-    w1_q: w1q.q,
-    w1_scale: w1q.scales,
-    b1: Array.from(trained.b1, (v) => Number(v.toPrecision(6))),
-    w2_q: w2q.q,
-    w2_scale: w2q.scales,
-    b2: Array.from(trained.b2, (v) => Number(v.toPrecision(6))),
-    thresholds: {
-      lawyermaxxing: 0.72,
-      counting_bookkeeping: 0.72,
-      meta_commentary: 0.76,
-      body_tic: 0.74,
-      spoken_slop: 0.84,
-    },
+  if (DRY_RUN) {
+    console.log('\nDry run complete; skipping artifact writes.')
+    return
   }
+
+  const fullMean = computeMeanVector(embedded, dim)
+  const fullCentered = embedded.map((row) => ({ ...row, vec: centerUnitVector(row.vec, fullMean) }))
+  console.log(
+    `\nTraining final SWA model (${dim} -> ${HIDDEN} -> ${LABELS.length}) on ${fullCentered.length} clauses for ${EPOCHS} epochs (swa=${SWA_EPOCHS})...`,
+  )
+  const finalModel = trainMlp(fullCentered, null, dim, { totalEpochs: EPOCHS, seed: 2026 })
+  const serializedHead = serializeHead(finalModel, fullMean, dim)
+  const unpackedHead = unpackSlopHead(serializedHead)
+  const maxDrift = measureQuantDrift(fullCentered, embedded, finalModel, unpackedHead, dim)
 
   const headOutUrl = new URL(
     '../../3rdparty/redpen-ud-electra-small-q8/slop-head.json',
@@ -360,23 +646,22 @@ async function main() {
   )
   const headJson = JSON.stringify(serializedHead)
   writeFileSync(headOutUrl, headJson)
-  console.log(`Wrote slop-head.json (${(headJson.length / 1024).toFixed(1)} KB)`)
-
-  const unpacked = unpackSlopHead(serializedHead)
-  reportValidation(rawVal, unpacked)
+  console.log(
+    `Wrote slop-head.json (${(headJson.length / 1024).toFixed(1)} KB; max int8 prob drift=${maxDrift.toFixed(4)})`,
+  )
 
   console.log('\nEmbedding built-in prototype bank...')
   const specs = buildPrototypeSpecs()
   const posVecs = (await udParse.embed(specs.positive.map((p) => p.text))).map((v) =>
-    centerUnitVector(v, meanVec),
+    centerUnitVector(v, fullMean),
   )
   const negVecs = (await udParse.embed(specs.negative.map((n) => n.text))).map((v) =>
-    centerUnitVector(v, meanVec),
+    centerUnitVector(v, fullMean),
   )
   const serializedBank = {
     version: 1,
     dim,
-    mean: meanSerialized,
+    mean: serializedHead.mean,
     positive: specs.positive.map((p, idx) => ({
       id: p.id,
       pack: p.pack,
@@ -397,7 +682,7 @@ async function main() {
     `Wrote prototypes.json (${(protoJson.length / 1024).toFixed(1)} KB; ${serializedBank.positive.length} positive, ${serializedBank.negative.length} negative)`,
   )
 
-  reportPrototypeMargins(val, posVecs, negVecs)
+  reportPrototypeMargins(fullCentered, posVecs, negVecs, specs)
 }
 
 await main()
