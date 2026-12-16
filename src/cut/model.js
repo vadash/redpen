@@ -147,7 +147,7 @@ function localModelPath() {
 }
 
 /**
- * Point transformers at the vendored models and WASM; no CDN. The single-segment name resolves against `env.localModelPath`. Caches stay off so a stale copy cannot hide a missing vendored file. Set WASM paths in browser only, because under Node they dump stack noise.
+ * Point transformers at the vendored models and WASM; no CDN. The single-segment name resolves against `env.localModelPath`. Caches stay off so a stale copy cannot hide a missing vendored file. Set WASM paths and worker proxy in browser only, because under Node they dump stack noise and main-thread WASM freezes the UI on multi-reply recuts.
  * @param {typeof import('@huggingface/transformers')} transformers
  */
 export function configureTransformers(transformers) {
@@ -164,6 +164,7 @@ export function configureTransformers(transformers) {
       mjs: `${wasmRoot}ort-wasm-simd-threaded.asyncify.mjs`,
       wasm: `${wasmRoot}ort-wasm-simd-threaded.asyncify.wasm`,
     }
+    if (typeof Worker !== 'undefined') wasm.proxy = true
   }
 }
 

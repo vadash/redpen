@@ -284,8 +284,7 @@ async function recutKeys(lifecycle, changedKeys, epoch, restored = false, pinned
     if (outcome === 'abort') {
       return 'abort'
     }
-    if (outcome !== 'changed') return
-    changed.push({ index: target.index, message: target.message })
+    if (outcome === 'changed') changed.push({ index: target.index, message: target.message })
     await new Promise((wake) => setTimeout(wake, 0))
   })
   if (epoch !== lifecycle.deps.chatEpoch) return

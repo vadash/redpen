@@ -5,7 +5,7 @@ import { test } from 'node:test'
 // biome-ignore lint/performance/noNamespaceImport: loadScorer takes the transformers namespace object
 import * as transformers from '@huggingface/transformers'
 import { DEFAULTS, redpen } from '../../src/cut/cut.js'
-import { loadScorer } from '../../src/cut/model.js'
+import { configureTransformers, loadScorer } from '../../src/cut/model.js'
 const score = await loadScorer(transformers)
 const reference = JSON.parse(readFileSync(new URL('../reference.json', import.meta.url), 'utf8'))
 
@@ -62,4 +62,35 @@ test('a run-on sentence past the token limit still scores its tail', async () =>
   const scored = await score(text)
   const tail = scored.slice(-8)
   assert.ok(Math.max(...tail.map((piece) => piece.prob)) > 0.5)
+})
+
+test('configureTransformers enables ONNX WASM worker proxy in browser environments with Worker support', () => {
+  const hadWindow = Object.hasOwn(globalThis, 'window')
+  const hadWorker = Object.hasOwn(globalThis, 'Worker')
+  const prevWindow = globalThis.window
+  const prevWorker = globalThis.Worker
+  try {
+    globalThis.window = /** @type {Window & typeof globalThis} */ ({})
+    globalThis.Worker = /** @type {typeof Worker} */ (/** @type {unknown} */ (() => undefined))
+    /** @type {{ env: { allowLocalModels: boolean, allowRemoteModels: boolean, useBrowserCache: boolean, useWasmCache: boolean, localModelPath: string, backends: { onnx: { wasm: { wasmPaths?: unknown, proxy?: boolean } } } } }} */
+    const stub = {
+      env: {
+        allowLocalModels: false,
+        allowRemoteModels: true,
+        useBrowserCache: true,
+        useWasmCache: true,
+        localModelPath: '',
+        backends: { onnx: { wasm: {} } },
+      },
+    }
+    configureTransformers(
+      /** @type {typeof import('@huggingface/transformers')} */ (/** @type {unknown} */ (stub)),
+    )
+    assert.equal(stub.env.backends.onnx.wasm.proxy, true)
+  } finally {
+    if (hadWindow) globalThis.window = prevWindow
+    else Reflect.deleteProperty(globalThis, 'window')
+    if (hadWorker) globalThis.Worker = prevWorker
+    else Reflect.deleteProperty(globalThis, 'Worker')
+  }
 })

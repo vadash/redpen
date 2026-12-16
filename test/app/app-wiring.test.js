@@ -127,3 +127,78 @@ test('a lifecycle recut routes through its own pipeline callbacks', async () => 
   assert.equal(chat[1].mes, 'She crosses the room. He sets the cup down.')
   assert.deepEqual(errors, [])
 })
+
+test('queueAllRecut yields a macrotask between unchanged targets so long chats do not starve the UI', async () => {
+  const original = 'She crosses the room. He sets the cup down.'
+  const record = {
+    original,
+    result: original,
+    spans: [],
+    cuts: [],
+  }
+  const chat = [
+    { mes: 'Greeting.' },
+    { mes: original, extra: { redpen: { ...record } } },
+    { mes: original, extra: { redpen: { ...record } } },
+    { mes: original, extra: { redpen: { ...record } } },
+    { mes: original, extra: { redpen: { ...record } } },
+  ]
+  const settings = {
+    ...DEFAULTS,
+    enabled: true,
+    useDefaultWords: false,
+    customWords: '',
+    ignoredKeys: [],
+  }
+  let scoredTargets = 0
+  let macrotasksBetweenTargets = 0
+  let inRecut = false
+  let done = false
+  const fastScore = Object.assign(() => Promise.resolve([]), {
+    batch: (texts) => {
+      if (scoredTargets === 0) {
+        inRecut = true
+        // Poll macrotasks once target scoring starts to detect event-loop yields.
+        const poll = () => {
+          if (!inRecut) return
+          macrotasksBetweenTargets++
+          setTimeout(poll, 0)
+        }
+        setTimeout(poll, 0)
+      }
+      scoredTargets++
+      return Promise.resolve(texts.map(() => []))
+    },
+    udParse: (texts) => Promise.resolve(texts.map(() => [])),
+  })
+  const deps = /** @type {RedpenDeps} */ (
+    /** @type {unknown} */ ({
+      context: () => ({
+        chat,
+        chatMetadata: { redpen: { ignore: {} } },
+        saveSettingsDebounced: () => undefined,
+      }),
+      settings: () => settings,
+      trySave: async () => true,
+      reportError: () => undefined,
+      loadedScorer: async () => fastScore,
+      renderMessage: () => undefined,
+    })
+  )
+  const lifecycle = createIgnoreLifecycle(deps, {
+    finalize: () => Promise.resolve(),
+    refreshCutsPopup: () => {
+      inRecut = false
+      done = true
+    },
+  })
+
+  lifecycle.queueAllRecut()
+
+  assert.ok(await until(() => done), 'timed out waiting for queueAllRecut')
+  assert.ok(scoredTargets >= 4, `expected all 4 targets to score, got ${scoredTargets}`)
+  assert.ok(
+    macrotasksBetweenTargets >= 3,
+    `expected macrotask yields between unchanged targets, observed ${macrotasksBetweenTargets}`,
+  )
+})
