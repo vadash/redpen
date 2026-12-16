@@ -14,6 +14,7 @@
 
 import { contains } from '../core/text.js'
 import { authorityFrames } from './ud-frames-authority.js'
+import { BODY_HINT, MOUTH_HINT, bodyFrames, multiSentenceBodyFrames } from './ud-frames-body.js'
 import { bookkeepingFrames } from './ud-frames-bookkeeping.js'
 import { commentaryFrames, multiSentenceCommentaryAndContrast } from './ud-frames-commentary.js'
 import {
@@ -73,6 +74,14 @@ const NEG_LEAD_HINT = /^\s*["“«*_]*(?:not|never)\b/iu
 const BARE_I_COUNTED = /^i counted$/iu
 const COUNT_CORE_VERBS = new Set(['be', 'make', 'count', 'tally', 'have', 'get'])
 
+/** @type {string[]} */
+const STRUCTURAL_DESCRIPTIONS = [
+  'goldfish mouth: mouth/lips/jaw with opposite open/close polarity predicates (UD frame, single- and multi-sentence)',
+  'body color/tension state: knuckles/fingers/hands/fists/lips turning pale, white, ashen, chalky, bloodless, or tight (UD frame)',
+  'snowball radar: recurring dependency triples across prior replies or >=2 inactive swipes (UD + frequency weighting)',
+  'indictment: second-person past accusation with two or more spatial/temporal/evidential PPs (UD frame)',
+]
+
 /**
  * Cheap pre-filter deciding whether one sentence slice can match any enabled UD frame family.
  * @param {string} slice
@@ -85,6 +94,7 @@ function hasFrameCandidate(slice, packs) {
   if (packs.quips && PROHIBITION_HINT.test(slice)) return true
   if (packs.clerical && BOOKKEEPING_HINT.test(slice)) return true
   if (packs.melodrama && COMMENTARY_HINT.test(slice)) return true
+  if (packs.body && BODY_HINT.test(slice)) return true
   return false
 }
 
@@ -117,6 +127,7 @@ function candidateSentenceIndices(masked, allSentences, packs) {
     if (packs.legal && INDICTMENT_LEAD.test(slice)) addNeighbors(wanted, at, 3, total)
     if (packs.melodrama && NEG_LEAD_HINT.test(slice)) addNeighbors(wanted, at, 2, total)
     if (packs.counting && COUNTING_HINT.test(slice)) addNeighbors(wanted, at, 1, total)
+    if (packs.body && MOUTH_HINT.test(slice)) addNeighbors(wanted, at, 2, total)
   }
   return [...wanted].sort((a, b) => a - b)
 }
@@ -466,6 +477,7 @@ function framesInSentence(tokens, pieceMap, masked, sentence, lane, packs) {
     if (ind) hits.push(ind)
   }
   if (packs.melodrama) hits.push(...commentaryFrames(tokens, pieceMap, masked, sentence))
+  if (packs.body) hits.push(...bodyFrames(tokens, pieceMap, masked, sentence))
   return hits
 }
 
@@ -478,7 +490,14 @@ function framesInSentence(tokens, pieceMap, masked, sentence, lane, packs) {
 async function runUdFrames({ masked, sentences, tagged, lane, packs, udParse, preParsed }) {
   /** @type {(UdToken[] | undefined)[]} */
   const udBySentence = preParsed ? [...preParsed] : sentences.map(() => undefined)
-  if (!packs.counting && !packs.legal && !packs.clerical && !packs.quips && !packs.melodrama) {
+  if (
+    !packs.counting &&
+    !packs.legal &&
+    !packs.clerical &&
+    !packs.quips &&
+    !packs.melodrama &&
+    !packs.body
+  ) {
     return { hits: [], udBySentence }
   }
   if (!udParse) {
@@ -523,7 +542,10 @@ async function runUdFrames({ masked, sentences, tagged, lane, packs, udParse, pr
   if (packs.melodrama) {
     hits.push(...multiSentenceCommentaryAndContrast(sentences, udBySentence, masked, lane, hits))
   }
+  if (packs.body) {
+    hits.push(...multiSentenceBodyFrames(sentences, udBySentence, pieceMap, masked, lane, hits))
+  }
   return { hits, udBySentence }
 }
 
-export { hasFrameCandidate, runUdFrames }
+export { STRUCTURAL_DESCRIPTIONS, hasFrameCandidate, runUdFrames }

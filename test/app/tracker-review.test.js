@@ -106,7 +106,7 @@ test('non-protected notes report matched pack entries and single words stay out'
 test('regex pack hits render pack tier indices instead of raw regex source', async () => {
   const review = trackerReview(DEFAULTS)
   await review.observe(
-    snapshot("GM'S NOTEBOOK", '- [T] She stayed calm, her knuckles go white on the wheel.'),
+    snapshot("GM'S NOTEBOOK", '- [T] She stayed calm, her breath hitches at the wheel.'),
     '',
     8,
   )

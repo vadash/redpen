@@ -109,6 +109,8 @@ function entryIsRegex(entry) {
 const TROPE_TIERS = {
   indictment: { tier: 'first', pack: 'legal' },
   goldfish: { tier: 'first', pack: 'body' },
+  'body-state': { tier: 'first', pack: 'body' },
+  snowball: { tier: 'repeat', pack: 'body' },
 }
 
 /**

@@ -97,7 +97,7 @@ test('tiered pool partitions every built-in entry exactly once', () => {
   assert.equal(new Set(repeatEntries).size, repeatEntries.length)
   assert.ok(firstEntries.some((entry) => entry.includes('(okay|wait|stop')))
   assert.ok(firstEntries.some((entry) => entry.includes('hitches')))
-  assert.ok(repeatEntries.some((entry) => entry.includes('bite|bites')))
+  assert.ok(repeatEntries.some((entry) => entry.includes('meet|meets|met')))
   assert.ok(repeatEntries.includes('court'))
   assert.ok(repeatEntries.includes('judge'))
   assert.ok(!firstEntries.includes('court'))

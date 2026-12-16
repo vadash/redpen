@@ -15,7 +15,7 @@
 import { splitList, structuralPacks, tieredBuiltinWords } from '../lists/lists.js'
 import { LANES, parseMarkup } from '../core/markup.js'
 import { pieces as textPieces } from '../core/text.js'
-import { addAutomaticTics } from './cut-auto-tics.js'
+import { addSnowballTics } from './cut-snowball.js'
 import { protectDialogue } from './cut-dialogue.js'
 import { addFormulas } from './cut-formulas.js'
 import { addReconstruction } from './cut-reconstruction.js'
@@ -217,20 +217,32 @@ async function addBuiltins(
     allSentences,
     udParse,
   })
-  if (settings.packBody)
-    await addAutomaticTics(
-      resolved,
-      text,
-      priorTexts,
-      settings,
+  if (settings.packBody) {
+    await addSnowballTics({
+      kept: resolved,
       lane,
+      settings,
+      priors: priorTexts,
+      ignored,
+      authoredPatterns: patterns,
+      tagged,
+      allSentences,
+      udParse,
+      udBySentence,
+    })
+  }
+  if (settings.packMelodrama) {
+    await addRhythmMatches(
+      resolved,
+      lane,
+      settings,
+      priorTexts,
       ignored,
       patterns,
       tagged,
       udParse,
+      udBySentence,
     )
-  if (settings.packMelodrama) {
-    await addRhythmMatches(resolved, lane, settings, priorTexts, ignored, patterns, tagged, udParse)
     await addReconstruction(resolved, lane, settings, priorTexts, ignored, patterns, tagged)
   }
   if (lane.quotes.length > 0) {

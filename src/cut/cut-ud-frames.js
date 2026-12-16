@@ -243,6 +243,7 @@ function framePacks(settings) {
     clerical: Boolean(settings.packClerical),
     quips: Boolean(settings.packQuips),
     melodrama: Boolean(settings.packMelodrama),
+    body: Boolean(settings.packBody),
   }
 }
 
@@ -435,7 +436,9 @@ function pushFrameMatch(resolved, lane, hit, ignored, tagged, authoredPatterns, 
     resolved.some(
       (other) =>
         overlaps(hit.start, hit.end, other.start, other.end) &&
-        (other.tier === 'custom' || (hit.family === 'commentary' && other.pack === 'melodrama')),
+        (other.tier === 'custom' ||
+          (hit.family === 'commentary' && other.pack === 'melodrama') ||
+          (hit.family === 'body-state' && other.pack === 'body' && other.tier === 'first')),
     )
   ) {
     return

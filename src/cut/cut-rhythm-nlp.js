@@ -1,8 +1,7 @@
 // @ts-strict
 
-// NLP-driven rhythm and discourse-padding cuts: cross-reply discourse openers
-// (Then / Meanwhile / Suddenly), paragraph-final zero-overlap ambient scenery,
-// and UD-verified structural antithesis pairs (Not X. Y.).
+// NLP-driven rhythm cuts: paragraph-final zero-overlap ambient scenery
+// (including single-sentence paragraphs) and UD-verified structural antithesis pairs (Not X. Y.).
 
 /** @typedef {import('../core/types.js').AnnotatedPiece} AnnotatedPiece */
 /** @typedef {import('../core/types.js').Lane} Lane */
@@ -17,15 +16,11 @@ import { LANES, parseMarkup } from '../core/markup.js'
 import { sentences as sentenceRanges } from '../core/text.js'
 import { analyzeSentences } from '../scorch/pos.js'
 import { isDeterminer, isNoun, isPronoun, isProperNoun, isVerb } from '../scorch/pos-tags.js'
-import { arcRule } from '../scorch/ud-arcs.js'
-import { dropsEvent } from './cut-model-actions.js'
+import { resolveLocalUd } from './cut-rhythm-openers.js'
 import { bareLemmaOf } from './cut-scorch-gates.js'
 import { matchIgnored, tropeHit } from './cut-scorch-matchers.js'
 import { touchesProtected } from './cut-text.js'
 
-const OPENER_RE =
-  /^(Then|Meanwhile|Suddenly)(?:,[ \t]+|[ \t]+)(?=(?:he|she|they|we|you|it|the|a|an|her|his|their|your|my|our|that|this|there|[\p{Lu}][\p{L}]+)\b)/u
-const CONDITIONAL_LEAD = /^(?:if|when|whenever|unless|once)\b/iu
 const DISTAL_LOCATIVE =
   /\b(?:outside|somewhere|overhead|down\s+the\s+(?:hall|hallway|corridor|street|road|block|stairs|driveway)|in\s+the\s+(?:distance|next\s+room|hall|hallway|yard|street|driveway|alley|kitchen|background)|across\s+the\s+(?:street|yard|room|hall|lot|alley|courtyard)|far\s+off|from\s+outside|out\s+in\s+the)\b/iu
 const CHARACTER_PRONOUN =
@@ -35,190 +30,7 @@ const NEG_LEAD = /^(?:Not|No|Never)\b/u
 const WORD_SPLIT = /\s+/u
 const AMBIENT_MIN_PRIORS = 3
 const CONTRAST_MIN_PRIORS = 2
-const OPENER_LOCAL_MIN = 3
-const OPENER_PRIOR_MIN = 3
-const OPENER_ALWAYS_PRIOR_MIN = 4
 const MAX_CONTRAST_LEN = 48
-
-/**
- * Extract sentence-initial discourse openers (`then`, `meanwhile`, `suddenly`) in narration.
- * @param {Lane} lane
- * @param {Sentence[]} ranges
- * @returns {Array<{ key: string, word: string, start: number, trimEnd: number, sentence: Sentence, index: number }>}
- */
-function findOpeners(lane, ranges) {
-  /** @type {Array<{ key: string, word: string, start: number, trimEnd: number, sentence: Sentence, index: number }>} */
-  const found = []
-  for (let at = 0; at < ranges.length; at++) {
-    const sentence = ranges[at]
-    if (touchesProtected(lane, sentence.start, sentence.end)) continue
-    const slice = lane.masked.slice(sentence.start, sentence.end)
-    const matched = OPENER_RE.exec(slice)
-    if (!matched) continue
-    if (at > 0) {
-      const prev = lane.masked.slice(ranges[at - 1].start, ranges[at - 1].end).trim()
-      if (CONDITIONAL_LEAD.test(prev) || prev.endsWith(':')) continue
-    }
-    const [, word] = matched
-    const hasComma = slice[word.length] === ','
-    found.push({
-      key: word.toLowerCase(),
-      word,
-      start: sentence.start,
-      trimEnd: sentence.start + word.length + (hasComma ? 1 : 0),
-      sentence,
-      index: at,
-    })
-  }
-  return found
-}
-
-/**
- * Count distinct prior replies containing each needed opener key.
- * @param {Set<string>} wanted
- * @param {string[]} priors
- * @param {Settings} settings
- * @returns {Map<string, { count: number, first: number }>}
- */
-function openerPriorVotes(wanted, priors, settings) {
-  /** @type {Map<string, { count: number, first: number }>} */
-  const votes = new Map()
-  if (priors.length < OPENER_PRIOR_MIN || wanted.size === 0) return votes
-  priors.forEach((prior, at) => {
-    const lane = parseMarkup(prior, { opaqueTags: settings.opaqueTags }).lane(LANES.scorch)
-    const keys = new Set(findOpeners(lane, sentenceRanges(lane.masked)).map(({ key }) => key))
-    for (const key of keys) {
-      if (!wanted.has(key)) continue
-      const entry = votes.get(key)
-      if (entry) entry.count++
-      else votes.set(key, { count: 1, first: at })
-    }
-  })
-  return votes
-}
-
-/**
- * Verify via UD that removing the opener leaves a finite clause and does not break coordination
- * (protecting idioms like `Then and only then does he call.` and verbless fragments like `Then the bathroom.`).
- * @param {UdToken[]} tokens
- * @param {number} trimLen
- * @returns {boolean}
- */
-function openerUdSafe(tokens, trimLen) {
-  if (tokens.length < 3) return false
-  const [first] = tokens
-  if (first.deprel !== 'advmod') return false
-  const hasCoordinatedOpener = tokens.some(
-    (token, at) => at > 0 && token.head === 1 && (token.deprel === 'conj' || token.deprel === 'cc'),
-  )
-  if (hasCoordinatedOpener) return false
-  /** @type {Set<number>} */
-  const deleted = new Set()
-  tokens.forEach((token, at) => {
-    if (token.start < trimLen) deleted.add(at)
-  })
-  if (arcRule(tokens, deleted).promote) return false
-  const kept = tokens.filter((_, at) => !deleted.has(at))
-  const hasRootClause = kept.some(
-    (token) =>
-      token.deprel === 'root' &&
-      (token.upos === 'VERB' ||
-        kept.some((child) => child.deprel === 'cop' || child.deprel === 'aux')),
-  )
-  const hasSubject = kept.some(
-    (token) =>
-      token.deprel.startsWith('nsubj') ||
-      token.deprel.startsWith('csubj') ||
-      token.deprel === 'expl',
-  )
-  return hasRootClause && hasSubject
-}
-
-/**
- * Map one opener group to its trim candidates under local burst or cross-reply thresholds.
- * @param {ReturnType<typeof findOpeners>} list
- * @param {{ count: number, first: number } | undefined} prior
- * @returns {Array<{ opener: ReturnType<typeof findOpeners>[number], local: boolean, repeatFrom?: number }>}
- */
-function openerGroupCandidates(list, prior) {
-  if (list.length >= OPENER_LOCAL_MIN)
-    return list.slice(1).map((opener) => ({ opener, local: true }))
-  if (!prior) return []
-  if (prior.count >= OPENER_ALWAYS_PRIOR_MIN)
-    return list.map((opener) => ({ opener, local: false, repeatFrom: prior.first }))
-  if (prior.count >= OPENER_PRIOR_MIN && list.length >= 2)
-    return list.slice(1).map((opener) => ({ opener, local: false, repeatFrom: prior.first }))
-  return []
-}
-
-/**
- * Select which discourse openers exceed local burst or cross-reply thresholds.
- * @param {ReturnType<typeof findOpeners>} openers
- * @param {string[]} priors
- * @param {Settings} settings
- * @returns {Array<{ opener: ReturnType<typeof findOpeners>[number], local: boolean, repeatFrom?: number }>}
- */
-function selectOpenerCandidates(openers, priors, settings) {
-  /** @type {Map<string, ReturnType<typeof findOpeners>>} */
-  const byKey = new Map()
-  for (const opener of openers) {
-    const list = byKey.get(opener.key)
-    if (list) list.push(opener)
-    else byKey.set(opener.key, [opener])
-  }
-  const votes = openerPriorVotes(new Set(byKey.keys()), priors, settings)
-  return [...byKey.entries()].flatMap(([key, list]) => openerGroupCandidates(list, votes.get(key)))
-}
-
-/**
- * Trim excess sentence-initial discourse openers (`Then`, `Meanwhile`, `Suddenly`) using
- * both local burst evidence (>=3 in one reply) and cross-reply frequency (>=3 priors with >=2 local,
- * or >=4 priors with >=1 local).
- * @param {Match[]} kept
- * @param {Sentence[]} ranges
- * @param {Lane} lane
- * @param {Settings} settings
- * @param {string[]} priors
- * @param {ReadonlySet<string>} ignored
- * @param {ReadonlySet<string>} authoredPatterns
- * @param {UdParse | undefined} udParse
- */
-async function trimDiscourseOpeners(
-  kept,
-  ranges,
-  lane,
-  settings,
-  priors,
-  ignored,
-  authoredPatterns,
-  udParse,
-) {
-  const openers = findOpeners(lane, ranges)
-  if (openers.length === 0) return
-  const candidates = selectOpenerCandidates(openers, priors, settings)
-  if (candidates.length === 0) return
-  const parsed = udParse
-    ? await udParse(
-        candidates.map(({ opener }) =>
-          lane.masked.slice(opener.sentence.start, opener.sentence.end),
-        ),
-      )
-    : null
-  candidates.forEach(({ opener, local, repeatFrom }, at) => {
-    const { start, trimEnd, word, sentence } = opener
-    if (kept.some((match) => match.start < sentence.end && sentence.start < match.end)) return
-    if (parsed && !openerUdSafe(parsed[at] ?? [], trimEnd - start)) return
-    const hit = tropeHit(start, trimEnd, `${opener.key}-opener`)
-    if (matchIgnored(hit, word, ignored, authoredPatterns, { text: lane.masked })) return
-    kept.push({
-      ...hit,
-      pack: 'melodrama',
-      tier: 'repeat',
-      safeTrim: true,
-      ...(local ? { repeatInReply: true } : { repeatFrom }),
-    })
-  })
-}
 
 /**
  * Group sentence ranges into paragraph slices separated by newlines in `masked`.
@@ -265,17 +77,25 @@ function nominalLemmasIn(pieces, start, end) {
 }
 
 /**
- * Whether `lastNominals` shares any content noun with the earlier paragraph or next sentence.
+ * Whether `lastNominals` shares any content noun with the earlier paragraph, preceding paragraph
+ * (for single-sentence paragraphs), or next sentence.
  * @param {Set<string>} lastNominals
  * @param {Sentence[]} paragraph
+ * @param {Sentence[] | undefined} prevParagraph
  * @param {Sentence | undefined} nextSentence
  * @param {AnnotatedPiece[]} pieces
  * @returns {boolean}
  */
-function overlapsContextNominals(lastNominals, paragraph, nextSentence, pieces) {
+function overlapsContextNominals(lastNominals, paragraph, prevParagraph, nextSentence, pieces) {
   const last = paragraph[paragraph.length - 1]
-  const earlier = nominalLemmasIn(pieces, paragraph[0].start, last.start)
-  if ([...lastNominals].some((lemma) => earlier.has(lemma))) return true
+  if (paragraph.length >= 2) {
+    const earlier = nominalLemmasIn(pieces, paragraph[0].start, last.start)
+    if ([...lastNominals].some((lemma) => earlier.has(lemma))) return true
+  } else if (prevParagraph && prevParagraph.length > 0) {
+    const prevEnd = prevParagraph[prevParagraph.length - 1].end
+    const earlier = nominalLemmasIn(pieces, prevParagraph[0].start, prevEnd)
+    if ([...lastNominals].some((lemma) => earlier.has(lemma))) return true
+  }
   if (!nextSentence) return false
   const next = nominalLemmasIn(pieces, nextSentence.start, nextSentence.end)
   return [...lastNominals].some((lemma) => next.has(lemma))
@@ -306,15 +126,17 @@ function ambientSubjectAndVerb(slice, masked, last) {
 }
 
 /**
- * Inspect one paragraph's final sentence as an isolated ambient scenery candidate.
+ * Inspect one paragraph's final sentence (including single-sentence paragraphs inside multi-paragraph replies)
+ * as an isolated ambient scenery candidate.
  * @param {Lane} lane
- * @param {Sentence[]} paragraph
- * @param {Sentence | undefined} nextSentence
+ * @param {Sentence[][]} paragraphs
+ * @param {number} pAt
  * @param {AnnotatedPiece[]} pieces
  * @returns {{ sentence: Sentence, keys: string[], subjectLemma: string } | null}
  */
-function ambientCandidateIn(lane, paragraph, nextSentence, pieces) {
-  if (paragraph.length < 2) return null
+function ambientCandidateIn(lane, paragraphs, pAt, pieces) {
+  const paragraph = paragraphs[pAt]
+  if (paragraphs.length < 2 && paragraph.length < 2) return null
   const last = paragraph[paragraph.length - 1]
   if (touchesProtected(lane, last.start, last.end)) return null
   const text = lane.masked.slice(last.start, last.end)
@@ -326,7 +148,17 @@ function ambientCandidateIn(lane, paragraph, nextSentence, pieces) {
   if (!pair) return null
   const lastNominals = nominalLemmasIn(pieces, last.start, last.end)
   if (lastNominals.size === 0) return null
-  if (overlapsContextNominals(lastNominals, paragraph, nextSentence, pieces)) return null
+  if (
+    overlapsContextNominals(
+      lastNominals,
+      paragraph,
+      paragraphs[pAt - 1],
+      paragraphs[pAt + 1]?.[0],
+      pieces,
+    )
+  ) {
+    return null
+  }
   const subjectLemma = pair.subject.lemma
     ? bareLemmaOf(pair.subject.lemma)
     : pair.subject.text.toLowerCase()
@@ -350,7 +182,7 @@ function ambientCandidates(lane, ranges, pieces) {
   /** @type {Array<{ sentence: Sentence, keys: string[], subjectLemma: string }>} */
   const found = []
   for (let pAt = 0; pAt < paragraphs.length; pAt++) {
-    const candidate = ambientCandidateIn(lane, paragraphs[pAt], paragraphs[pAt + 1]?.[0], pieces)
+    const candidate = ambientCandidateIn(lane, paragraphs, pAt, pieces)
     if (candidate) found.push(candidate)
   }
   return found
@@ -380,10 +212,9 @@ async function ambientKeysOf(text, settings) {
  * Verify via UD that an ambient candidate has a common-noun inanimate `nsubj` and no
  * direct object transfer or concrete character event.
  * @param {UdToken[]} tokens
- * @param {string} body
  * @returns {boolean}
  */
-function ambientUdSafe(tokens, body) {
+function ambientUdSafe(tokens) {
   if (tokens.length < 3) return false
   const root = tokens.findIndex((token) => token.deprel === 'root' && token.upos === 'VERB')
   if (root < 0) return false
@@ -392,15 +223,13 @@ function ambientUdSafe(tokens, body) {
       token.head === root + 1 && (token.deprel.startsWith('nsubj') || token.deprel === 'compound'),
   )
   if (subject?.upos !== 'NOUN') return false
-  const hasCoreObject = tokens.some(
+  return !tokens.some(
     (token) =>
       token.deprel === 'obj' ||
       token.deprel === 'iobj' ||
       token.deprel === 'ccomp' ||
       token.upos === 'PROPN',
   )
-  if (hasCoreObject) return false
-  return !dropsEvent(tokens, { start: 0, end: body.length }, body)
 }
 
 /**
@@ -415,6 +244,7 @@ function ambientUdSafe(tokens, body) {
  * @param {ReadonlySet<string>} authoredPatterns
  * @param {AnnotatedPiece[]} tagged
  * @param {UdParse | undefined} udParse
+ * @param {(UdToken[] | undefined)[]} [udBySentence]
  */
 async function addAmbientCuts(
   kept,
@@ -426,6 +256,7 @@ async function addAmbientCuts(
   authoredPatterns,
   tagged,
   udParse,
+  udBySentence,
 ) {
   if (priors.length < AMBIENT_MIN_PRIORS || !udParse) return
   const current = ambientCandidates(lane, ranges, tagged)
@@ -455,13 +286,16 @@ async function addAmbientCuts(
     })
     .filter((entry) => entry !== null)
   if (supported.length === 0) return
-  const parsed = await udParse(
-    supported.map(({ sentence }) => lane.masked.slice(sentence.start, sentence.end)),
+  const udMap = await resolveLocalUd(
+    supported.map(({ sentence }) => sentence),
+    ranges,
+    lane,
+    udParse,
+    udBySentence,
   )
-  supported.forEach(({ sentence, repeatFrom }, at) => {
+  supported.forEach(({ sentence, repeatFrom }) => {
     if (kept.some((other) => other.start < sentence.end && sentence.start < other.end)) return
-    const body = lane.masked.slice(sentence.start, sentence.end)
-    if (!ambientUdSafe(parsed[at] ?? [], body)) return
+    if (!ambientUdSafe(udMap.get(sentence) ?? [])) return
     const end = sentence.end - 1
     if (
       ignored.size > 0 &&
@@ -576,6 +410,7 @@ function contrastPriorEvidence(priors, settings) {
  * @param {ReadonlySet<string>} authoredPatterns
  * @param {AnnotatedPiece[]} tagged
  * @param {UdParse | undefined} udParse
+ * @param {(UdToken[] | undefined)[]} [udBySentence]
  */
 async function addContrastCuts(
   kept,
@@ -587,6 +422,7 @@ async function addContrastCuts(
   authoredPatterns,
   tagged,
   udParse,
+  udBySentence,
 ) {
   if (!udParse) return
   const pairs = contrastPairs(lane, ranges)
@@ -594,14 +430,16 @@ async function addContrastCuts(
   const local = pairs.length >= 2
   const prior = local ? { count: 0, first: undefined } : contrastPriorEvidence(priors, settings)
   if (!local && prior.count < CONTRAST_MIN_PRIORS) return
-  const texts = pairs.flatMap(({ neg, pos }) => [
-    lane.masked.slice(neg.start, neg.end),
-    lane.masked.slice(pos.start, pos.end),
-  ])
-  const parsed = await udParse(texts)
-  pairs.forEach(({ neg }, at) => {
-    const negTokens = parsed[at * 2] ?? []
-    const posTokens = parsed[at * 2 + 1] ?? []
+  const udMap = await resolveLocalUd(
+    pairs.flatMap(({ neg, pos }) => [neg, pos]),
+    ranges,
+    lane,
+    udParse,
+    udBySentence,
+  )
+  pairs.forEach(({ neg, pos }) => {
+    const negTokens = udMap.get(neg) ?? []
+    const posTokens = udMap.get(pos) ?? []
     if (!contrastUdSafe(negTokens, posTokens)) return
     const end = neg.end - 1
     if (kept.some((other) => other.start < end && neg.start < other.end)) return
@@ -626,4 +464,4 @@ async function addContrastCuts(
   })
 }
 
-export { addAmbientCuts, addContrastCuts, trimDiscourseOpeners }
+export { addAmbientCuts, addContrastCuts }

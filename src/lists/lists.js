@@ -33,7 +33,7 @@ import {
   QUIPS_PATTERNS,
   QUIPS_PLAIN_WORDS,
 } from './list-quips.js'
-import { STRUCTURAL_DESCRIPTIONS } from '../scorch/pos-tropes.js'
+import { STRUCTURAL_DESCRIPTIONS } from '../scorch/ud-frames.js'
 
 /** @typedef {import('../core/types.js').Pack} Pack */
 /** @typedef {import('../core/types.js').TieredEntry} TieredEntry */

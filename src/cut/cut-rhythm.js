@@ -11,7 +11,8 @@ import { hitMatchesIgnore } from '../core/ignore-store.js'
 import { LANES, parseMarkup } from '../core/markup.js'
 import { sentences } from '../core/text.js'
 import { analyzeSentences } from '../scorch/pos.js'
-import { addAmbientCuts, addContrastCuts, trimDiscourseOpeners } from './cut-rhythm-nlp.js'
+import { addAmbientCuts, addContrastCuts } from './cut-rhythm-nlp.js'
+import { trimDiscourseOpeners } from './cut-rhythm-openers.js'
 import { matchIgnored, tropeHit } from './cut-scorch-matchers.js'
 import { touchesProtected } from './cut-text.js'
 
@@ -20,9 +21,20 @@ const ECHO = /^(?:actually|just|really|truly|genuinely) (\p{L}+)$/u
 const MANNER =
   /^(?:slowly|carefully|deliberately|precisely|methodically|gently|softly|quietly|silently|steadily|intentionally|painfully|agonizingly|agonisingly|tentatively|hesitantly|patiently|reverently|firmly|cautiously|reluctantly|purposefully)$/u
 const NEGATIVE =
-  /^(?:(he|she|they|i|you|we) )?(does|do|did)(?:n't| not) (?:even )?(?:move|speak|blink|breathe|flinch|react|respond|answer|stir|budge|hesitate|look away|say a word)$/u
+  /^(?:(he|she|they|i|you|we) )?(?:(does|do|did|could|would|should|might|will)(?:n't| not)|(can)(?:'t| not|not)|(wo)n't) (?:even )?(?:move|speak|blink|breathe|flinch|react|respond|answer|stir|budge|hesitate|look away|say a word)$/u
 const EMPHASIS = /^(?:very|really|utterly|absolutely|completely|[a-z]+ly) ([a-z]+)$/u
 const REQUIRED_PRIORS = 2
+
+/**
+ * Normalize matched negative auxiliary so `won't`/`will not` and `can't`/`cannot` share one identity.
+ * @param {RegExpExecArray} matched
+ * @returns {string}
+ */
+function negativeAux(matched) {
+  if (matched[3]) return 'can'
+  if (matched[4]) return 'will'
+  return matched[2] ?? ''
+}
 
 /**
  * Match grammatical roles before discarding the variable words. A negative
@@ -36,7 +48,7 @@ function fingerprint(anchor, next) {
   const negative = NEGATIVE.exec(next)
   if (negative && !negative[1]) {
     const lead = NEGATIVE.exec(anchor)
-    if (lead?.[1] && lead[2] === negative[2]) return 'negative'
+    if (lead?.[1] && negativeAux(lead) === negativeAux(negative)) return 'negative'
   }
   const echo = ECHO.exec(next)
   if (echo && ANCHOR.exec(anchor)?.[1] === echo[1]) return 'echo'
@@ -148,6 +160,7 @@ async function ignoredBeats(current, text, ignored) {
  * @param {ReadonlySet<string>} authoredPatterns
  * @param {import('../core/types.js').AnnotatedPiece[]} [tagged]
  * @param {import('../core/types.js').UdParse} [udParse]
+ * @param {(import('../core/types.js').UdToken[] | undefined)[]} [udBySentence]
  */
 async function addRhythmMatches(
   kept,
@@ -158,6 +171,7 @@ async function addRhythmMatches(
   authoredPatterns,
   tagged,
   udParse,
+  udBySentence,
 ) {
   const ranges = sentences(lane.masked)
   await trimDiscourseOpeners(
@@ -168,7 +182,9 @@ async function addRhythmMatches(
     priors,
     ignored,
     authoredPatterns,
+    tagged,
     udParse,
+    udBySentence,
   )
   if (tagged) {
     await addAmbientCuts(
@@ -181,6 +197,7 @@ async function addRhythmMatches(
       authoredPatterns,
       tagged,
       udParse,
+      udBySentence,
     )
     await addContrastCuts(
       kept,
@@ -192,6 +209,7 @@ async function addRhythmMatches(
       authoredPatterns,
       tagged,
       udParse,
+      udBySentence,
     )
   }
   const current = rhythms(lane, ranges)

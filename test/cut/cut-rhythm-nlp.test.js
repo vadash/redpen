@@ -39,6 +39,18 @@ test('cross-reply Then and Meanwhile openers trim when recurring across recent r
     (await scorch(meanwhile, settings, meanwhilePriors)).text,
     'She locks the car. He checks the fuses.',
   )
+
+  const eventuallyPriors = [
+    'Eventually, he locks the gate.',
+    'Eventually, she folds the towel.',
+    'Eventually, he clears the sink.',
+    'Eventually, she checks the stove.',
+  ]
+  const eventually = 'She pours the tea. Eventually, he opens the door.'
+  assert.equal(
+    (await scorch(eventually, settings, eventuallyPriors)).text,
+    'She pours the tea. He opens the door.',
+  )
 })
 
 test('paragraph-final zero-overlap ambient scenery cuts on recurrence and spares connected or user-mentioned nouns', async () => {
@@ -68,6 +80,13 @@ test('paragraph-final zero-overlap ambient scenery cuts on recurrence and spares
     priors,
   )
   assert.equal(userMentioned.text, text)
+
+  const singleSentencePara = 'She locks the pantry door.\n\nOutside, the sprinkler ticks.'
+  const singleSentenceRes = await scorch(singleSentencePara, settings, priors)
+  assert.equal(singleSentenceRes.text, 'She locks the pantry door.')
+
+  const connectedPrevPara = 'She checks the sprinkler valve.\n\nOutside, the sprinkler ticks.'
+  assert.equal((await scorch(connectedPrevPara, settings, priors)).text, connectedPrevPara)
 })
 
 test('UD structural contrast Not X. Y. trims the negated setup on recurrence and spares finite clauses', async () => {

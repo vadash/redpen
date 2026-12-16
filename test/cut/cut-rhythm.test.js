@@ -38,9 +38,23 @@ test('escalating modifiers preserve the initial judgement', async () => {
   assert.equal((await scorch(text, settings)).text, 'Bad. She checks the lock.')
 })
 
-test('a negated reaction triplet can mix apostrophes and add emphasis', async () => {
+test('a negated reaction triplet can mix apostrophes, modals, and add emphasis', async () => {
   const text = "He doesn't move. Doesn’t breathe. Doesn't even blink. The gate swings open."
   assert.equal((await scorch(text, settings)).text, "He doesn't move. The gate swings open.")
+  for (const [sample, expected] of [
+    [
+      "He couldn't move. Couldn't breathe. Could not even flinch. She left.",
+      "He couldn't move. She left.",
+    ],
+    [
+      "She wouldn't blink. Wouldn't answer. Would not stir. He waited.",
+      "She wouldn't blink. He waited.",
+    ],
+    ["He won't stir. Won't respond. Will not say a word. She left.", "He won't stir. She left."],
+    ["She can't move. Can't breathe. Cannot even speak. He waited.", "She can't move. He waited."],
+  ]) {
+    assert.equal((await scorch(sample, settings)).text, expected, sample)
+  }
 })
 
 const history = [

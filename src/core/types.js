@@ -89,7 +89,7 @@
  * } Annotation
  */
 /** @typedef {{ start: number, end: number, pack: string, family: string, tier: 'first' | 'repeat', safeTrim?: boolean, repeatKey?: string, minPriors?: number, cluster?: boolean, narrationOnly?: boolean }} FrameHit */
-/** @typedef {{ counting: boolean, legal: boolean, clerical: boolean, quips: boolean, melodrama: boolean }} FramePacks */
+/** @typedef {{ counting: boolean, legal: boolean, clerical: boolean, quips: boolean, melodrama: boolean, body?: boolean }} FramePacks */
 /**
  * @typedef {{ start: number, end: number, kind?: 'legal' | 'body', trope?: string }
  * } MatchRange

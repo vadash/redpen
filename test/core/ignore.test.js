@@ -105,23 +105,21 @@ test('hits carry their entry for word, lemma, and regex sources', async () => {
     },
     ['His knuckles turned white around the cup.', 'His knuckles turned white around the cup.'],
   )
-  assert.deepEqual(knuckles.cuts[0]?.why?.hits, [
-    {
-      text: 'His knuckles turned white',
-      source: 'regex',
-      entry: patternKey(
-        BODY_FIRST_PATTERNS.find(
-          (pattern) => pattern.includes('knuckles\\s+(?:that') && !pattern.startsWith('/,'),
-        ) ?? '',
-      ),
-      pack: 'body',
-    },
-  ])
+  assert.equal(knuckles.text, 'He nods there. She sits down.')
+  assert.equal(knuckles.cuts[0]?.why?.hits[0]?.source, 'structural')
+  assert.equal(knuckles.cuts[0]?.why?.hits[0]?.entry, 'trope:body-state')
+  assert.equal(knuckles.cuts[0]?.why?.hits[0]?.pack, 'body')
   assert.equal(knuckles.cuts[0]?.why?.verdict, 'whole')
-  assert.ok(knuckles.cuts[0]?.why?.guards.includes('fraction'))
-  assert.equal(knuckles.cuts[0]?.why?.fraction, 4 / 7)
-  assert.equal(knuckles.cuts[0]?.why?.keptPieces, 3)
-  assert.equal(knuckles.cuts[0]?.why?.keptContent, 1)
+
+  const hitches = await scorch(
+    'He nods there. Her breath hitches in the hall today now. She sits down.',
+    { useDefaultWords: true, customWords: '' },
+  )
+  assert.equal(hitches.cuts[0]?.why?.hits[0]?.source, 'regex')
+  assert.equal(
+    hitches.cuts[0]?.why?.hits[0]?.entry,
+    patternKey(BODY_FIRST_PATTERNS.find((pattern) => pattern.includes('hitches')) ?? ''),
+  )
 })
 
 test('structural hits carry their trope entry', async () => {

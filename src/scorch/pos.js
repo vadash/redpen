@@ -1,7 +1,6 @@
 // @ts-strict
 
 import { pieces as textPieces, sentences } from '../core/text.js'
-import { hasStructuralHint, structuralInSentence } from './pos-tropes.js'
 import { nlpFactory, termsOf, typedLemmaOf } from './pos-wink.js'
 
 /** @typedef {import('../core/types.js').Piece} Piece */
@@ -64,42 +63,19 @@ function storeSlice(key, found) {
  * computes the structural spans.
  * @param {any} nlp
  * @param {string} slice
- * @param {boolean} [structural]
  * @returns {CachedSentence}
  */
-function analyzeSlice(nlp, slice, structural = true) {
-  if (!structural) {
-    const warm = cachedSlice(`s:${slice}`)
-    if (warm) return warm
-  }
-  const key = structural ? `s:${slice}` : `p:${slice}`
-  const hit = cachedSlice(key)
+function analyzeSlice(nlp, slice) {
+  const hit = cachedSlice(slice)
   if (hit) return hit
   /** @type {CachedSentence} */
   const found = { annotations: [], structural: [] }
   if (slice.trim()) {
     const terms = termsOf(nlp, slice)
     found.annotations = annotationsOf(terms)
-    if (structural && hasStructuralHint(slice)) {
-      found.structural = structuralInSentence(slice, terms)
-    }
-    storeSlice(key, found)
+    storeSlice(slice, found)
   }
   return found
-}
-
-/**
- * @param {CachedSentence} cached
- * @param {MatchRange[]} structural
- * @param {{ legal?: boolean, body?: boolean }} packs
- * @param {number} offset
- * @returns {void}
- */
-function pushStructural(cached, structural, packs, offset) {
-  for (const span of cached.structural) {
-    if (span.kind && packs[span.kind] === false) continue
-    structural.push({ ...span, start: span.start + offset, end: span.end + offset })
-  }
 }
 
 /**
@@ -160,22 +136,17 @@ async function analyzeSentences(text, ranges = sentences(text), options = {}) {
   /** @type {MatchRange[]} */
   const structural = []
   if (ranges.length === 0 || !text.trim()) return { pieces: annotated, structural }
-  const packs = options.packs ?? {}
-  const wantStructural =
-    options.structural !== false && (packs.legal !== false || packs.body !== false)
   const nlp = await nlpFactory()
   for (const range of ranges) {
     const slice = text.slice(range.start, range.end)
     if (!slice.trim()) continue
-    const cached = analyzeSlice(nlp, slice, wantStructural)
+    const cached = analyzeSlice(nlp, slice)
     annotateInRange(annotated, cached, range)
-    if (!wantStructural) continue
-    pushStructural(cached, structural, packs, range.start)
   }
   return { pieces: annotated, structural }
 }
 
 export { analyzeSentences }
-// biome-ignore lint/performance/noBarrelFile: this module is the public seam importers use; wink adapter and tropes live in their own modules so each export has one home
+// biome-ignore lint/performance/noBarrelFile: this module is the public seam importers use; wink adapter and frames live in their own modules so each export has one home
 export { ensureWink, entryLemmas, verbForm, wordLemma, wordUpos } from './pos-wink.js'
-export { STRUCTURAL_DESCRIPTIONS } from './pos-tropes.js'
+export { STRUCTURAL_DESCRIPTIONS } from './ud-frames.js'

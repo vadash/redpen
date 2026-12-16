@@ -206,7 +206,7 @@ test('a comma trim never exempts unrelated matches from the fallback fraction', 
 
 test('a leading trim never exempts unrelated matches in the surviving clause', async () => {
   const original =
-    'He waits there. Her chest rises under the light, and she slowly carefully quietly carries the cup upstairs. She leaves now.'
+    'He waits there. Her breath caught under the light, and she slowly carefully quietly carries the cup upstairs. She leaves now.'
   const result = await scorch(
     original,
     {
@@ -214,7 +214,7 @@ test('a leading trim never exempts unrelated matches in the surviving clause', a
       customWords: 'slowly|carefully|quietly',
       scorchFallback: 0.25,
     },
-    ['Her chest rises.'],
+    ['Her breath caught.'],
   )
   assert.equal(result.text, 'He waits there. She leaves now.')
   assertSpanInvariant(original, result.cuts)
