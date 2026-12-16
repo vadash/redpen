@@ -449,7 +449,7 @@ function contextKey(settings) {
   return hash
 }
 
-const RULES_REVISION = 7
+const RULES_REVISION = 8
 
 /**
  * A UD asset failure aborts the operation because no fail-open parse exists. The caller supplies windowed prior replies. Repeats within the reply are eligible even without priors.

@@ -7,6 +7,7 @@
 import { hitMatchesIgnore } from '../core/ignore-store.js'
 import { effectiveOpaqueTags } from '../lists/lists.js'
 import { cachedAnalysis } from '../scorch/tic-skeleton.js'
+import { addFrameTics } from './cut-auto-frames.js'
 import { bareLemmaOf } from './cut-scorch-gates.js'
 import { matchIgnored, tropeHit } from './cut-scorch-matchers.js'
 
@@ -285,8 +286,7 @@ async function gestureEvidence(current, priors, users, tags) {
 }
 
 /**
- * Only current candidates need evidence. Keep the first prior index for provenance
- * and give each reply at most one vote for each habit.
+ * Add recurring body-gesture matches from prior replies.
  * @param {Match[]} kept
  * @param {string} text
  * @param {string[]} priors
@@ -294,18 +294,10 @@ async function gestureEvidence(current, priors, users, tags) {
  * @param {import('../core/types.js').Lane} lane
  * @param {ReadonlySet<string>} ignored
  * @param {ReadonlySet<string>} authoredPatterns
+ * @param {string[]} tags
  */
-export async function addAutomaticTics(
-  kept,
-  text,
-  priors,
-  settings,
-  lane,
-  ignored,
-  authoredPatterns,
-) {
-  if (priors.length < MIN_PRIORS || !BODY.test(lane.masked)) return
-  const tags = effectiveOpaqueTags(settings)
+async function addGestureTics(kept, text, priors, settings, lane, ignored, authoredPatterns, tags) {
+  if (!BODY.test(lane.masked)) return
   const current = await gestures(text, tags, ignored)
   if (current.length === 0) return
   const evidence = await gestureEvidence(current, priors, settings.ticExclusions ?? [], tags)
@@ -323,4 +315,44 @@ export async function addAutomaticTics(
     if (safeTrim) match.safeTrim = true
     kept.push(match)
   }
+}
+
+/**
+ * Add recurring gesture and syntactic-frame auto-tics.
+ * @param {Match[]} kept
+ * @param {string} text
+ * @param {string[]} priors
+ * @param {import('../core/types.js').Settings} settings
+ * @param {import('../core/types.js').Lane} lane
+ * @param {ReadonlySet<string>} ignored
+ * @param {ReadonlySet<string>} authoredPatterns
+ * @param {import('../core/types.js').AnnotatedPiece[]} [tagged]
+ * @param {import('../core/types.js').UdParse} [udParse]
+ */
+export async function addAutomaticTics(
+  kept,
+  text,
+  priors,
+  settings,
+  lane,
+  ignored,
+  authoredPatterns,
+  tagged,
+  udParse,
+) {
+  if (priors.length < MIN_PRIORS) return
+  const tags = effectiveOpaqueTags(settings)
+  await addGestureTics(kept, text, priors, settings, lane, ignored, authoredPatterns, tags)
+  if (tagged)
+    await addFrameTics(
+      kept,
+      priors,
+      settings,
+      lane,
+      ignored,
+      authoredPatterns,
+      tagged,
+      udParse,
+      tags,
+    )
 }

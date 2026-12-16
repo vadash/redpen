@@ -11,6 +11,7 @@ import { hitMatchesIgnore } from '../core/ignore-store.js'
 import { LANES, parseMarkup } from '../core/markup.js'
 import { sentences } from '../core/text.js'
 import { analyzeSentences } from '../scorch/pos.js'
+import { addAmbientCuts, addContrastCuts, trimDiscourseOpeners } from './cut-rhythm-nlp.js'
 import { matchIgnored, tropeHit } from './cut-scorch-matchers.js'
 
 const ANCHOR = /^(?:he|she|they|i|you|we) (\p{L}+)$/u
@@ -21,7 +22,6 @@ const NEGATIVE =
   /^(?:(he|she|they|i|you|we) )?(does|do|did)(?:n't| not) (?:even )?(?:move|speak|blink|breathe|flinch|react|respond|answer|stir|budge|hesitate|look away|say a word)$/u
 const EMPHASIS = /^(?:very|really|utterly|absolutely|completely|[a-z]+ly) ([a-z]+)$/u
 const REQUIRED_PRIORS = 2
-const THEN_OPENER = /^Then[ \t]+(?=(?:he|she|they|we|you|it|the|a|an|her|his|their|your)\b)/u
 
 /**
  * Check the gap too. Masked status lines and tags can disappear between beats.
@@ -157,56 +157,93 @@ async function ignoredBeats(current, text, ignored) {
 }
 
 /**
- * The opener is expendable only when another cut cannot take the action after it.
- * @param {Match[]} kept
- * @param {Sentence[]} ranges
- * @param {Lane} lane
- * @param {ReadonlySet<string>} ignored
- * @param {ReadonlySet<string>} authoredPatterns
- */
-function trimThen(kept, ranges, lane, ignored, authoredPatterns) {
-  const openers = ranges.filter(
-    ({ start, end }) =>
-      THEN_OPENER.test(lane.masked.slice(start, end)) && !protectedSpan(lane, start, end),
-  )
-  if (openers.length < 3) return
-  for (const { start, end } of openers.slice(1)) {
-    if (kept.some((match) => match.start < end && start < match.end)) continue
-    const hit = tropeHit(start, start + 4, 'then-opener')
-    if (matchIgnored(hit, 'Then', ignored, authoredPatterns, { text: lane.masked })) continue
-    kept.push({ ...hit, pack: 'melodrama', tier: 'repeat', safeTrim: true, repeatInReply: true })
-  }
-}
-
-/**
  * @param {Match[]} kept
  * @param {Lane} lane
  * @param {import('../core/types.js').Settings} settings
  * @param {string[]} priors
  * @param {ReadonlySet<string>} ignored
  * @param {ReadonlySet<string>} authoredPatterns
+ * @param {import('../core/types.js').AnnotatedPiece[]} [tagged]
+ * @param {import('../core/types.js').UdParse} [udParse]
  */
-export async function addRhythmMatches(kept, lane, settings, priors, ignored, authoredPatterns) {
+async function addRhythmMatches(
+  kept,
+  lane,
+  settings,
+  priors,
+  ignored,
+  authoredPatterns,
+  tagged,
+  udParse,
+) {
   const ranges = sentences(lane.masked)
-  trimThen(kept, ranges, lane, ignored, authoredPatterns)
+  await trimDiscourseOpeners(
+    kept,
+    ranges,
+    lane,
+    settings,
+    priors,
+    ignored,
+    authoredPatterns,
+    udParse,
+  )
+  if (tagged) {
+    await addAmbientCuts(
+      kept,
+      ranges,
+      lane,
+      settings,
+      priors,
+      ignored,
+      authoredPatterns,
+      tagged,
+      udParse,
+    )
+    await addContrastCuts(
+      kept,
+      ranges,
+      lane,
+      settings,
+      priors,
+      ignored,
+      authoredPatterns,
+      tagged,
+      udParse,
+    )
+  }
   const current = rhythms(lane, ranges)
   if (current.length === 0) return
   const evidence = priorEvidence(current, priors, settings)
   const skipped = await ignoredBeats(current, lane.masked, ignored)
   for (const rhythm of current) {
-    const local = hasLocalEvidence(rhythm)
-    if (!local && !evidence.has(rhythm.key)) continue
-    for (const { start, end } of rhythm.tails) {
-      if (skipped.has(start) || kept.some((other) => other.start < end && start < other.end))
-        continue
-      const surface = lane.masked.slice(start, end)
-      const match = tropeHit(start, end, 'rhythm')
-      if (matchIgnored(match, surface, ignored, authoredPatterns, { text: lane.masked })) continue
-      match.pack = 'melodrama'
-      match.tier = 'repeat'
-      if (local) match.repeatInReply = true
-      else match.repeatFrom = evidence.get(rhythm.key)
-      kept.push(match)
-    }
+    pushRhythmTails(kept, rhythm, evidence, skipped, lane, ignored, authoredPatterns)
   }
 }
+
+/**
+ * Push non-ignored rhythm tails when supported by local or prior evidence.
+ * @param {Match[]} kept
+ * @param {Rhythm} rhythm
+ * @param {Map<Fingerprint, number>} evidence
+ * @param {Set<number>} skipped
+ * @param {Lane} lane
+ * @param {ReadonlySet<string>} ignored
+ * @param {ReadonlySet<string>} authoredPatterns
+ */
+function pushRhythmTails(kept, rhythm, evidence, skipped, lane, ignored, authoredPatterns) {
+  const local = hasLocalEvidence(rhythm)
+  if (!local && !evidence.has(rhythm.key)) return
+  for (const { start, end } of rhythm.tails) {
+    if (skipped.has(start) || kept.some((other) => other.start < end && start < other.end)) continue
+    const surface = lane.masked.slice(start, end)
+    const match = tropeHit(start, end, 'rhythm')
+    if (matchIgnored(match, surface, ignored, authoredPatterns, { text: lane.masked })) continue
+    match.pack = 'melodrama'
+    match.tier = 'repeat'
+    if (local) match.repeatInReply = true
+    else match.repeatFrom = evidence.get(rhythm.key)
+    kept.push(match)
+  }
+}
+
+export { addRhythmMatches }

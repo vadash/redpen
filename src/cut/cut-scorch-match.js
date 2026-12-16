@@ -166,12 +166,33 @@ async function resolveGate({
  * @param {ReadonlySet<string>} patterns
  * @param {import('../core/types.js').AnnotatedPiece[]} tagged
  * @param {string} text
+ * @param {UdParse | undefined} udParse
  */
-async function addBuiltins(resolved, lane, settings, priorTexts, ignored, patterns, tagged, text) {
+async function addBuiltins(
+  resolved,
+  lane,
+  settings,
+  priorTexts,
+  ignored,
+  patterns,
+  tagged,
+  text,
+  udParse,
+) {
   if (settings.packBody)
-    await addAutomaticTics(resolved, text, priorTexts, settings, lane, ignored, patterns)
+    await addAutomaticTics(
+      resolved,
+      text,
+      priorTexts,
+      settings,
+      lane,
+      ignored,
+      patterns,
+      tagged,
+      udParse,
+    )
   if (settings.packMelodrama) {
-    await addRhythmMatches(resolved, lane, settings, priorTexts, ignored, patterns)
+    await addRhythmMatches(resolved, lane, settings, priorTexts, ignored, patterns, tagged, udParse)
     addCommentary(resolved, lane, settings, priorTexts, ignored, patterns, tagged)
     await addReconstruction(resolved, lane, settings, priorTexts, ignored, patterns, tagged)
   }
@@ -217,8 +238,9 @@ function thoughtBuiltins(resolved, lane, parsed, settings, priors, ignored, patt
  * @param {string[]} [priors] Windowed by caller.
  * @param {CutAudit} [audit]
  * @param {boolean} [thought]
+ * @param {UdParse} [udParse]
  */
-async function scorchMatches(text, settings, priors, audit, thought = false) {
+async function scorchMatches(text, settings, priors, audit, thought = false, udParse = undefined) {
   const priorTexts = priors ?? []
   const custom = splitList(settings.customWords)
   const tiers = tieredBuiltinWords(settings)
@@ -296,6 +318,7 @@ async function scorchMatches(text, settings, priors, audit, thought = false) {
       maps.authoredPatterns,
       tagged,
       text,
+      udParse,
     )
   const kept = protectDialogue(resolved, lane, settings).filter(
     (match) => !match.safeTrim || !lane.guarded.some(([a, b]) => a < match.end && match.start < b),
@@ -312,7 +335,7 @@ async function scorchMatches(text, settings, priors, audit, thought = false) {
  * @returns {Promise<ScorchContext | null>}
  */
 async function scorchContext(text, settings, priors, udParse, audit) {
-  const result = await scorchMatches(text, settings, priors, audit)
+  const result = await scorchMatches(text, settings, priors, audit, false, udParse)
   if (!result) return null
   const { lane, kept, tagged, allSentences, ranges } = result
   const { masked } = lane
