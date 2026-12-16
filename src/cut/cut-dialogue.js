@@ -16,6 +16,7 @@ const LEGAL_JOKE =
 const RULE_HEADER = /\b(?:rules? recap|one more rule|new rule|rule (?:number )?\w+)\s*[.:!?]?\s*$/iu
 const DOMAIN_PACK = new Set(['legal', 'clerical', 'counting'])
 const CLAUSE_BREAK = /[,;—–:]/gu
+const LEAD_CLAUSE_SEP = /^[,;—–:\s]+/u
 const MOCK_RULE =
   /,\s*that['‘’]s a (?:new )?rule i (?:just )?(?:invented|made up),\s*it['‘’]s (?:legally )?binding(?=[.!?])/iu
 const MOCK_COUNSEL =
@@ -117,6 +118,26 @@ function tailMatch(match, from, tail, lane) {
 }
 
 /**
+ * Whether `match` hits any hard boundary clause inside `line`.
+ * @param {Match} match
+ * @param {number} start
+ * @param {number} end
+ * @param {ReturnType<typeof dialogueLines>[number]} line
+ * @param {Lane} lane
+ * @param {boolean} isFusionTrim
+ * @returns {boolean}
+ */
+function hitsHardClause(match, start, end, line, lane, isFusionTrim) {
+  const leadSep = isFusionTrim
+    ? (LEAD_CLAUSE_SEP.exec(lane.masked.slice(match.start, match.end))?.[0].length ?? 0)
+    : 0
+  const checkStart = Math.min(end, start + leadSep)
+  return line.clauses.some(
+    (clause) => clause.hard && overlaps(checkStart, end, clause.start, clause.end),
+  )
+}
+
+/**
  * @param {Match} match
  * @param {number} from
  * @param {ReturnType<typeof dialogueLines>} lines
@@ -126,8 +147,9 @@ function tailMatch(match, from, tail, lane) {
 function guardedMatch(match, from, lines, lane) {
   const start = match.start - from
   const end = match.end - from
+  const isFusionTrim = match.safeTrim === true && match.entry === 'trope:dialogue-slop'
   const tailPack = match.pack === 'legal' || match.pack === 'clerical' || match.pack === 'quips'
-  const domain = match.pack !== undefined && DOMAIN_PACK.has(match.pack)
+  const clauseLocal = (match.pack !== undefined && DOMAIN_PACK.has(match.pack)) || isFusionTrim
   for (const line of lines) {
     if (!overlaps(start, end, line.start, line.end)) continue
     const { tail } = line
@@ -138,11 +160,8 @@ function guardedMatch(match, from, lines, lane) {
       contains(start, end, tail.start, tail.end)
     )
       return tailMatch(match, from, tail, lane)
-    if (domain) {
-      if (
-        line.clauses.some((clause) => clause.hard && overlaps(start, end, clause.start, clause.end))
-      )
-        return null
+    if (clauseLocal) {
+      if (hitsHardClause(match, start, end, line, lane, isFusionTrim)) return null
       continue
     }
     if (line.protect) return null

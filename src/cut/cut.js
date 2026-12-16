@@ -17,6 +17,7 @@ import {
   shiftedIndex,
 } from './cut-capitalise.js'
 import { cleanup } from './cut-cleanup.js'
+import { dialogueScoreBodies } from './cut-dialogue-fusion.js'
 import { modelCuts, modelRecheck } from './cut-model.js'
 import { countChars } from './cut-model-budget.js'
 import { plan } from './cut-scorch.js'
@@ -239,6 +240,7 @@ async function applyCuts(text, model, settings, priors, udParse, audit, score) {
     priors,
     udParse,
     audit,
+    score,
   )
   const scorchCuts = planned.ranges
     .map((range, at) => ({ ...cutOf(intermediate, 'scorch', range), why: planned.whys[at] }))
@@ -449,20 +451,53 @@ function contextKey(settings) {
   return hash
 }
 
-const RULES_REVISION = 10
+const RULES_REVISION = 11
 
 /**
- * A UD asset failure aborts the operation because no fail-open parse exists. The caller supplies windowed prior replies. Repeats within the reply are eligible even without priors.
+ * Build a reply-scoped shared scorer that caches both `score` and `udParse` results across
+ * narration, Two-Key Dialogue Scoring, and post-scorch recheck, piggybacking quoted dialogue
+ * sentences onto the first `score.batch` call so narration and dialogue run in one ONNX batch.
  * @param {string} text
  * @param {Score} score
- * @param {Partial<Settings>} [settings]
- * @param {string[]} [priors]
- * @param {import('../core/types.js').CutAudit} [audit] Only the debug export collects rejected candidates.
- * @returns {Promise<{ text: string, cuts: Cut[], spans: Range[], failed: boolean }>}
+ * @param {EffectiveSettings} config
+ * @returns {Score}
  */
-export async function redpen(text, score, settings, priors, audit) {
-  const config = configOf(settings)
-  const sharedScore = Object.assign((value) => score(value), score)
+function createSharedScore(text, score, config) {
+  /** @type {Map<string, import('../core/types.js').ScoredPiece[]>} */
+  const scoreCache = new Map()
+  const batchFn = typeof score.batch === 'function' ? score.batch : null
+  let pendingDialogue = batchFn ? dialogueScoreBodies(text, config) : []
+  /** @param {string[]} texts */
+  const fill = async (texts) => {
+    if (!batchFn) return
+    const extra = pendingDialogue.length > 0 ? pendingDialogue : []
+    pendingDialogue = []
+    const combined = [...new Set([...texts, ...extra].filter((value) => !scoreCache.has(value)))]
+    if (combined.length === 0) return
+    const out = await batchFn(combined)
+    combined.forEach((value, at) => {
+      scoreCache.set(value, out[at] ?? [])
+    })
+  }
+  // Cached scorer serving reply-wide hits before calling through to the base scorer.
+  const sharedScore = /** @type {Score} */ (
+    async (value) => {
+      const hit = scoreCache.get(value)
+      if (hit) return hit
+      const out = await score(value)
+      scoreCache.set(value, out)
+      return out
+    }
+  )
+  if (batchFn) {
+    sharedScore.batch = async (texts) => {
+      await fill(texts)
+      return texts.map((value) => scoreCache.get(value) ?? [])
+    }
+    sharedScore.prefetch = fill
+  } else if (score.prefetch) {
+    sharedScore.prefetch = score.prefetch
+  }
   if (score.udParse) {
     const parse = score.udParse
     /** @type {Map<string, import('../core/types.js').UdToken[]>} */
@@ -478,6 +513,21 @@ export async function redpen(text, score, settings, priors, audit) {
       return texts.map((value) => parsed.get(value) ?? [])
     }
   }
+  return sharedScore
+}
+
+/**
+ * A UD asset failure aborts the operation because no fail-open parse exists. The caller supplies windowed prior replies. Repeats within the reply are eligible even without priors.
+ * @param {string} text
+ * @param {Score} score
+ * @param {Partial<Settings>} [settings]
+ * @param {string[]} [priors]
+ * @param {import('../core/types.js').CutAudit} [audit] Only the debug export collects rejected candidates.
+ * @returns {Promise<{ text: string, cuts: Cut[], spans: Range[], failed: boolean }>}
+ */
+export async function redpen(text, score, settings, priors, audit) {
+  const config = configOf(settings)
+  const sharedScore = createSharedScore(text, score, config)
   /** @type {ModelDecision[]} */
   let model
   try {

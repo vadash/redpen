@@ -190,10 +190,12 @@ function keepContainerWords(context, planned, initialRanges, kind) {
  * @param {string[]} [priors] Windowed by caller.
  * @param {import('../core/types.js').UdParse} [udParse]
  * @param {import('../core/types.js').CutAudit} [audit]
+ * @param {import('../core/types.js').Score} [score]
  * @returns {Promise<{ ranges: Range[], whys: ScorchWhy[] }>}
  */
-async function plan(text, settings, surface, priors, udParse, audit) {
-  const context = await scorchContext(text, settings, priors, udParse, audit)
+async function plan(text, settings, surface, priors, udParse, audit, score) {
+  const context = await scorchContext(text, settings, priors, udParse, audit, score)
+
   const { planned, ranges } = context ? proseDecisions(context) : { planned: [], ranges: [] }
   if (settings.cleanTrackers) {
     const fields = await trackerDecisions(text, settings, priors, udParse)

@@ -111,6 +111,7 @@ const TROPE_TIERS = {
   goldfish: { tier: 'first', pack: 'body' },
   'body-state': { tier: 'first', pack: 'body' },
   snowball: { tier: 'repeat', pack: 'body' },
+  'dialogue-slop': { tier: 'first', pack: 'melodrama' },
 }
 
 /**

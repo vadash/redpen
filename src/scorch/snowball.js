@@ -558,10 +558,9 @@ function stemFilterFor(triples) {
 function candidateSentencesOf(text, opaqueTags, stemRe, allowQuotes) {
   if (typeof text !== 'string' || !text.trim()) return []
   const lane = parseMarkup(text, { opaqueTags }).lane(LANES.scorch)
-  const ranges = sentenceRanges(lane.masked)
   /** @type {string[]} */
   const out = []
-  for (const { start, end } of ranges) {
+  for (const { start, end } of sentenceRanges(lane.masked)) {
     if (
       !allowQuotes &&
       (lane.quotes.some(([a, b]) => overlaps(start, end, a, b)) ||
@@ -621,16 +620,25 @@ function keysFromSlices(slices) {
  * @param {{ count: number, first: number } | undefined} priorVote
  * @param {number} swipeCount
  * @param {ReadonlySet<string>} userKeys
+ * @param {number} [minPriors]
+ * @param {number} [burstThreshold]
  * @returns {SnowballVerdict}
  */
-function evaluateSnowball(triple, priorVote, swipeCount, userKeys) {
+function evaluateSnowball(
+  triple,
+  priorVote,
+  swipeCount,
+  userKeys,
+  minPriors = 3,
+  burstThreshold = BURSTINESS_THRESHOLD,
+) {
   if (userKeys.has(triple.key)) return { triggered: false, score: 0 }
   if (swipeCount >= 2 && triple.weight >= SWIPE_MIN_WEIGHT) {
     return { triggered: true, repeatSwipes: swipeCount, score: swipeCount * triple.weight }
   }
   if (!priorVote) return { triggered: false, score: 0 }
   const burstiness = priorVote.count * triple.weight
-  if (priorVote.count >= 3 && burstiness >= BURSTINESS_THRESHOLD) {
+  if (priorVote.count >= minPriors && burstiness >= burstThreshold) {
     return { triggered: true, repeatFrom: priorVote.first, score: burstiness }
   }
   if (triple.anatomy && priorVote.count >= 2 && burstiness >= ANATOMY_BURST_THRESHOLD) {
@@ -642,7 +650,7 @@ function evaluateSnowball(triple, priorVote, swipeCount, userKeys) {
 /**
  * Collect prior-reply votes, inactive-swipe consensus, and user exclusions for `currentTriples`
  * in one batched UD call (with sentence-level LRU caching).
- * @param {{ currentTriples: readonly SnowballTriple[], priors: readonly string[], alternateSwipes: readonly string[], userExclusions: readonly string[], opaqueTags?: string | string[], udParse: UdParse }} input
+ * @param {{ currentTriples: readonly SnowballTriple[], priors: readonly string[], alternateSwipes: readonly string[], userExclusions: readonly string[], opaqueTags?: string | string[], udParse: UdParse, sliceOf?: (text: string, stemRe: RegExp) => string[], minPriors?: number, burstThreshold?: number }} input
  * @returns {Promise<{ verdicts: Map<string, SnowballVerdict>, userKeys: Set<string> }>}
  */
 async function collectSnowballEvidence({
@@ -652,6 +660,9 @@ async function collectSnowballEvidence({
   userExclusions,
   opaqueTags,
   udParse,
+  sliceOf,
+  minPriors = 3,
+  burstThreshold = BURSTINESS_THRESHOLD,
 }) {
   /** @type {Map<string, SnowballVerdict>} */
   const verdicts = new Map()
@@ -660,13 +671,13 @@ async function collectSnowballEvidence({
   if (currentTriples.length === 0) return { verdicts, userKeys }
   const stemRe = stemFilterFor(currentTriples)
   if (!stemRe) return { verdicts, userKeys }
-  const priorSlices = priors.map((text) => candidateSentencesOf(text, opaqueTags, stemRe, false))
-  const swipeSlices = alternateSwipes.map((text) =>
-    candidateSentencesOf(text, opaqueTags, stemRe, false),
-  )
+  const extract = sliceOf ?? ((text, re) => candidateSentencesOf(text, opaqueTags, re, false))
+  const priorSlices = priors.map((text) => extract(text, stemRe))
+  const swipeSlices = alternateSwipes.map((text) => extract(text, stemRe))
   const userSlices = userExclusions.map((text) =>
     candidateSentencesOf(text, opaqueTags, stemRe, true),
   )
+
   const allPool = [...priorSlices.flat(), ...swipeSlices.flat(), ...userSlices.flat()]
   await warmSentenceCache(allPool, udParse)
   for (const slices of userSlices) {
@@ -697,6 +708,8 @@ async function collectSnowballEvidence({
         priorVotes.get(triple.key),
         swipeVotes.get(triple.key) ?? 0,
         userKeys,
+        minPriors,
+        burstThreshold,
       ),
     )
   }

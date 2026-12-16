@@ -8,6 +8,7 @@
 /** @typedef {import('../core/types.js').AnnotatedPiece} AnnotatedPiece */
 /** @typedef {import('../core/types.js').Match} Match */
 /** @typedef {import('../core/types.js').ScorchContext} ScorchContext */
+/** @typedef {import('../core/types.js').Score} Score */
 /** @typedef {import('../core/types.js').UdToken} UdToken */
 /** @typedef {import('../core/types.js').UdParse} UdParse */
 /** @typedef {import('../core/types.js').CutAudit} CutAudit */
@@ -17,6 +18,7 @@ import { LANES, parseMarkup } from '../core/markup.js'
 import { pieces as textPieces } from '../core/text.js'
 import { addSnowballTics } from './cut-snowball.js'
 import { protectDialogue } from './cut-dialogue.js'
+import { addDialogueFusion } from './cut-dialogue-fusion.js'
 import { addFormulas } from './cut-formulas.js'
 import { addReconstruction } from './cut-reconstruction.js'
 import { addRhythmMatches } from './cut-rhythm.js'
@@ -205,6 +207,7 @@ async function addBuiltins(
   text,
   allSentences,
   udParse,
+  score,
 ) {
   const udBySentence = await addUdFrames({
     resolved,
@@ -247,6 +250,21 @@ async function addBuiltins(
   }
   if (lane.quotes.length > 0) {
     addSpeechTics(resolved, lane, settings, priorTexts, ignored, patterns, tagged, text)
+    if (score) {
+      await addDialogueFusion({
+        resolved,
+        lane,
+        settings,
+        priors: priorTexts,
+        ignored,
+        authoredPatterns: patterns,
+        tagged,
+        allSentences,
+        udParse,
+        udBySentence,
+        score,
+      })
+    }
   }
   addFormulas(resolved, lane)
   return udBySentence
@@ -349,6 +367,7 @@ async function builtinMatches(
   allSentences,
   thought,
   udParse,
+  score,
 ) {
   if (!settings.useDefaultWords) return []
   if (thought) {
@@ -376,6 +395,7 @@ async function builtinMatches(
     text,
     allSentences,
     udParse,
+    score,
   )
 }
 
@@ -388,8 +408,17 @@ async function builtinMatches(
  * @param {CutAudit} [audit]
  * @param {boolean} [thought]
  * @param {UdParse} [udParse]
+ * @param {Score} [score]
  */
-async function scorchMatches(text, settings, priors, audit, thought = false, udParse = undefined) {
+async function scorchMatches(
+  text,
+  settings,
+  priors,
+  audit,
+  thought = false,
+  udParse = undefined,
+  score = undefined,
+) {
   const priorTexts = priors ?? []
   const custom = splitList(settings.customWords)
   const tiers = tieredBuiltinWords(settings)
@@ -428,7 +457,8 @@ async function scorchMatches(text, settings, priors, audit, thought = false, udP
           settings.packQuips ||
           settings.packLegal ||
           settings.packClerical ||
-          settings.packMelodrama,
+          settings.packMelodrama ||
+          settings.packBody,
       ),
   })
   if (!scanned) return null
@@ -457,6 +487,7 @@ async function scorchMatches(text, settings, priors, audit, thought = false, udP
     allSentences,
     thought,
     udParse,
+    score,
   )
   const kept = protectDialogue(resolved, lane, settings).filter(
     (match) => !match.safeTrim || !lane.guarded.some(([a, b]) => a < match.end && match.start < b),
@@ -470,10 +501,12 @@ async function scorchMatches(text, settings, priors, audit, thought = false, udP
  * @param {string[]} [priors]
  * @param {UdParse} [udParse]
  * @param {CutAudit} [audit]
+ * @param {Score} [score]
  * @returns {Promise<ScorchContext | null>}
  */
-async function scorchContext(text, settings, priors, udParse, audit) {
-  const result = await scorchMatches(text, settings, priors, audit, false, udParse)
+async function scorchContext(text, settings, priors, udParse, audit, score) {
+  const result = await scorchMatches(text, settings, priors, audit, false, udParse, score)
+
   if (!result) return null
   const { lane, kept, tagged, allSentences, ranges, udBySentence } = result
   const { masked } = lane
