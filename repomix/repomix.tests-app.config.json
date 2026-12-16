@@ -1,0 +1,16 @@
+{
+  "$schema": "https://repomix.com/schemas/latest/schema.json",
+  "output": {
+    "filePath": "repomix/repomix-output-tests-app.md",
+    "style": "markdown",
+    "compress": false,
+    "tokenBudget": 85000,
+    "headerText": "Redpen app & core tests pack (6 of 6 orthogonal packs): full raw tests for src/core/ and src/app/ (markup, ignore store, history, pipeline, settings, tic/vibe UI, debug export/review). Companion packs: repomix-output-app.md, repomix-output-scorch.md, repomix-output-cut.md, repomix-output-lists.md, repomix-output-tests-engine.md. Scripts and test/scripts/** are excluded from every pack. Run with: node --test \"test/**/*.test.js\". Generated with npm run repomix."
+  },
+  "include": ["test/core/**/*.js", "test/app/**/*.js"],
+  "ignore": {
+    "useGitignore": true,
+    "useDefaultPatterns": true,
+    "customPatterns": ["repomix/repomix-output*.md"]
+  }
+}

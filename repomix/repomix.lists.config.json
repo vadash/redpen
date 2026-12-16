@@ -4,8 +4,8 @@
     "filePath": "repomix/repomix-output-lists.md",
     "style": "markdown",
     "compress": false,
-    "tokenBudget": 80000,
-    "headerText": "Redpen lists pack: slop word-list data plus their tests and fixtures. Raw: src/lists/**/*.js (list-*.js data modules and lists.js assembly), test/lists/**/*.js, test/lists/cases/**/*.txt. Companion packs: repomix/repomix-output.md (runtime, extension, docs; list data is structure-only there) and repomix/repomix-output-tests.md (all other tests). JSDoc comments are kept on purpose: they carry the checkJs types. No test bodies or list entries are compressed: the data and assertions are the point of this pack. Generated with npm run repomix."
+    "tokenBudget": 75000,
+    "headerText": "Redpen lists pack (4 of 6 orthogonal packs): sole copy of src/lists/**/*.js (pack registry lists.js, repeat-families.js, and list-*.js data modules) plus test/lists/**/*.js and test/lists/cases/**/*.txt. Companion packs: repomix-output-app.md, repomix-output-scorch.md, repomix-output-cut.md, repomix-output-tests-engine.md, repomix-output-tests-app.md. JSDoc comments are kept on purpose: they carry the checkJs types. Generated with npm run repomix."
   },
   "include": ["src/lists/**/*.js", "test/lists/**/*.js", "test/lists/cases/**/*.txt"],
   "ignore": {

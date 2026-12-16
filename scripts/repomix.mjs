@@ -6,9 +6,12 @@ import { spawnSync } from 'node:child_process'
 import process from 'node:process'
 
 const configs = [
-  'repomix/repomix.config.json',
+  'repomix/repomix.app.config.json',
+  'repomix/repomix.scorch.config.json',
+  'repomix/repomix.cut.config.json',
   'repomix/repomix.lists.config.json',
-  'repomix/repomix.tests.config.json',
+  'repomix/repomix.tests-engine.config.json',
+  'repomix/repomix.tests-app.config.json',
 ]
 
 let failed = false

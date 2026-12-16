@@ -1,0 +1,40 @@
+{
+  "$schema": "https://repomix.com/schemas/latest/schema.json",
+  "output": {
+    "filePath": "repomix/repomix-output-app.md",
+    "style": "markdown",
+    "compress": false,
+    "patterns": [
+      { "pattern": "src/scorch/**/*.js", "directoryStructureOnly": true },
+      { "pattern": "src/cut/**/*.js", "directoryStructureOnly": true },
+      { "pattern": "src/lists/**/*.js", "directoryStructureOnly": true },
+      { "pattern": "test/**/*.js", "directoryStructureOnly": true },
+      { "pattern": "test/lists/cases/**/*.txt", "directoryStructureOnly": true }
+    ],
+    "tokenBudget": 120000,
+    "headerText": "Redpen app & core pack (1 of 6 orthogonal packs): host entry, extension UI, configs, live docs, src/core/, and src/app/. Sibling source/test paths appear in the directory tree only; full contents live in repomix-output-scorch.md (src/scorch/), repomix-output-cut.md (src/cut/), repomix-output-lists.md (src/lists/ + test/lists/), repomix-output-tests-engine.md (test/cut/ + test/scorch/ + scorer + reference), and repomix-output-tests-app.md (test/core/ + test/app/). JSDoc comments are kept on purpose: they carry the checkJs types. Omitted on purpose: docs/nlp-overhaul-plan.md, scripts/, test/scripts/, package-lock.json, LICENSE, assets/, 3rdparty/, proto/, wordlist-input/, .github/, .vscode/, .githooks/, repomix/repomix-output*.md. Generated with npm run repomix."
+  },
+  "include": [
+    "index.js",
+    "settings.html",
+    "style.css",
+    "manifest.json",
+    "types/globals.d.ts",
+    "ts-slopcop.json",
+    "package.json",
+    "tsconfig.json",
+    "biome.json",
+    "README.md",
+    "GLOSSARY.md",
+    "AGENTS.md",
+    "docs/**/*.md",
+    "src/**/*.js",
+    "test/**/*.js",
+    "test/lists/cases/**/*.txt"
+  ],
+  "ignore": {
+    "useGitignore": true,
+    "useDefaultPatterns": true,
+    "customPatterns": ["docs/nlp-overhaul-plan.md", "test/scripts/**", "repomix/repomix-output*.md"]
+  }
+}
