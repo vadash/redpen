@@ -204,3 +204,23 @@ test('the report identifies recurring dialogue intensifiers without suggesting a
   const report = await buildDebugReport({ chat, score: scorer([]), settings })
   assert.ok(report?.includes('literally | 6/'), report ?? '')
 })
+
+test('review surfaces model guard counts and unclosed non-opaque tag warnings', async () => {
+  const blinded =
+    'She opens the door. <hotpink>He walks across the room, sets down the heavy bag, and speaks without pausing once.'
+  const protectedOpaque =
+    'She opens the door. <details>This long opaque block is intentionally opaque and should not warn.'
+  const action = 'She crosses the room, and stays there.'
+  const chat = [greeting, { mes: `${action} ${blinded}` }, { mes: protectedOpaque }]
+  const report = await buildDebugReport({
+    chat,
+    score: scorer(['and stays there'], 0.97),
+    settings,
+  })
+  assert.ok(report)
+  assert.ok(report.includes('model guards: tailDropsClause=1'), report)
+  assert.ok(report.includes('## Unclosed-tag warnings'), report)
+  assert.ok(report.includes('- M2 <hotpink> blinds '), report)
+  assert.ok(report.includes('- Unclosed tag warning: <hotpink> blinds '), report)
+  assert.ok(!report.includes('<details> blinds'), report)
+})

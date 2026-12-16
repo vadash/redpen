@@ -15,15 +15,9 @@
 
 import { LANES, parseMarkup } from '../core/markup.js'
 import { HAS_WORD, mergeRanges, sentences, subtractRanges } from '../core/text.js'
-import { STILL_SLOP } from './cut-model-candidates.js'
 import { budgetCuts } from './cut-model-budget.js'
-import {
-  carriesReference,
-  commentaryTail,
-  dropsEvent,
-  hasAntecedent,
-  isPureBeatSentence,
-} from './cut-model-actions.js'
+import { commentaryTail, isPureBeatSentence } from './cut-model-actions.js'
+import { guardDecisions, recordRejection } from './cut-model-guards.js'
 import { subtreeTailCandidates } from './cut-model-subtrees.js'
 import {
   bestOmission,
@@ -62,6 +56,7 @@ import { overlapsGuarded } from './cut-text.js'
  *   presentTense: boolean,
  *   rejectedPartial: boolean,
  *   rejectedModifier: boolean,
+ *   rejectedGuards: Set<string>,
  *   whole: SentenceDecision | null,
  *   decision?: SentenceDecision | null,
  *   headDecision?: SentenceDecision,
@@ -234,6 +229,7 @@ async function sentenceStates(context, settings, score, repeated) {
       presentTense: false,
       rejectedPartial: false,
       rejectedModifier: false,
+      rejectedGuards: new Set(),
       whole: null,
     }
   })
@@ -291,14 +287,22 @@ async function parseCandidates(states, score, settings) {
 function filterParsedState(state, settings) {
   state.presentTense = presentTenseSentence(state.bodyTokens)
   addUdTails(state, settings)
-  state.tails = state.candidates.tails.filter(
-    (span) =>
-      !tailStrands(state.bodyTokens, span) &&
-      !tailDropsClause(state.bodyTokens, span, state.held.body),
-  )
+  state.tails = state.candidates.tails.filter((span) => {
+    if (tailStrands(state.bodyTokens, span)) {
+      state.rejectedGuards.add('tailStrands')
+      return false
+    }
+    if (tailDropsClause(state.bodyTokens, span, state.held.body)) {
+      state.rejectedGuards.add('tailDropsClause')
+      return false
+    }
+    return true
+  })
   state.heads = state.candidates.heads.filter((_, at) => {
     const tokens = state.headTokens[at]
-    return tokens ? headRemainderHasVerb(tokens, state.presentTense) : false
+    const ok = tokens ? headRemainderHasVerb(tokens, state.presentTense) : false
+    if (!ok) state.rejectedGuards.add('headNoVerb')
+    return ok
   })
   state.rejectedPartial ||=
     state.tails.length < state.candidates.tails.length ||
@@ -607,54 +611,6 @@ async function batchedScore(text, score, settings, context) {
 }
 
 /**
- * @param {SentenceState} state
- * @param {Settings} settings
- * @param {import('../core/types.js').CutAudit} [audit]
- */
-function recordRejection(state, settings, audit) {
-  if (!audit) return
-  const { top } = state.candidates
-  if (state.rejectedPartial) audit.grammar.push(state.held.body)
-  else if (top >= STILL_SLOP && top < wholeSentenceThreshold(state, settings))
-    audit.near.push({ text: state.held.body, score: top })
-}
-
-/** @param {SentenceState} state */
-function dropsPayload({ decision, bodyTokens, held: { body } }) {
-  if (!decision) return false
-  if (decision.kind === 'both')
-    return (
-      dropsEvent(bodyTokens, decision.head, body) || dropsEvent(bodyTokens, decision.tail, body)
-    )
-  const span = decision.kind === 'sentence' ? { start: 0, end: body.length } : decision
-  return dropsEvent(bodyTokens, span, body)
-}
-
-/**
- * A stock beat between an antecedent and a reference can itself disappear.
- * A dialogue or HUD boundary ends the chain.
- * @param {SentenceState[]} states
- * @param {ModelContext} context
- */
-function guardDecisions(states, context) {
-  /** @type {SentenceState | undefined} */
-  let antecedent
-  for (const state of states) {
-    if (dropsPayload(state)) state.decision = null
-    if (
-      antecedent &&
-      carriesReference(state.held.body, state.bodyTokens) &&
-      !overlapsGuarded([[antecedent.sentence.end, state.sentence.start]], context.guarded)
-    ) {
-      antecedent.decision = null
-      if (state.decision?.kind === 'sentence') state.decision = null
-    }
-    if (state.decision?.kind !== 'sentence') antecedent = undefined
-    else if (hasAntecedent(state.bodyTokens)) antecedent = state
-  }
-}
-
-/**
  * @param {SentenceState[]} states
  * @param {ModelContext} context
  * @param {Settings} settings
@@ -666,7 +622,7 @@ function planDecisions(states, context, settings, audit) {
   const planned = []
   for (const state of states) {
     if (!state.decision) {
-      recordRejection(state, settings, audit)
+      recordRejection(state, settings, wholeSentenceThreshold(state, settings), audit)
       continue
     }
     const decision = mapDecision(state.sentence, context, state.held, state.decision)

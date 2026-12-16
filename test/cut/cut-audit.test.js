@@ -57,3 +57,19 @@ test('missed slop reports only the surviving first occurrence of a repeated tic'
   assert.equal(result.text, 'She met his eyes. He sat down.')
   assert.deepEqual(audit.gated, ['She met his eyes'])
 })
+
+test('guard attribution separates tailDropsClause and shortThreshold rejections', async () => {
+  const audit = { ...auditOf(), guards: {} }
+  const action = 'She crosses the room, and stays there.'
+  const shortLine = 'She stares at the red wine.'
+  const text = `${action} ${shortLine} She ties the rope.`
+  await redpen(
+    text,
+    scorer(['and stays there', 'She stares at the red wine'], 0.97),
+    modelOnly,
+    [],
+    audit,
+  )
+  assert.equal(audit.guards.tailDropsClause, 1)
+  assert.equal(audit.guards.shortThreshold, 1)
+})

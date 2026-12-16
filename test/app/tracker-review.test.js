@@ -3,6 +3,8 @@ import { test } from 'node:test'
 import { trackerReview } from '../../src/app/tracker-review.js'
 import { DEFAULTS } from '../../src/cut/cut.js'
 
+const PACK_TIER_INDEX = /(?:first|repeat)#\d+/u
+
 function snapshot(section, body) {
   return `<internal_states><details><summary>INTERNAL STATES (Turn: 1)</summary><details><summary>${section}</summary><br>${body}<br></details></details></internal_states>`
 }
@@ -99,4 +101,17 @@ test('non-protected notes report matched pack entries and single words stay out'
   await unigram.observe(thoughts('Sleep.'), '', 1)
   await unigram.observe(thoughts('Sleep.'), '', 2)
   assert.deepEqual(unigram.summary(), [])
+})
+
+test('regex pack hits render pack tier indices instead of raw regex source', async () => {
+  const review = trackerReview(DEFAULTS)
+  await review.observe(
+    snapshot("GM'S NOTEBOOK", '- [T] She stayed calm, her knuckles go white on the wheel.'),
+    '',
+    8,
+  )
+  const report = review.summary().join('\n')
+  assert.ok(report.includes('- Pack hits | body |'), report)
+  assert.match(report, PACK_TIER_INDEX)
+  assert.ok(!report.includes('(?:'), report)
 })

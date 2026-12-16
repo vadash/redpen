@@ -10,7 +10,7 @@
 /** @typedef {import('../core/types.js').ScorchPiece} ScorchPiece */
 /** @typedef {{ start: number, punctStart: number, punctEnd: number, punct: string, tokens: ScorchPiece[] }} Segment */
 
-import { isAdjective, isDeterminer, isPronoun, uposOf } from '../scorch/pos-tags.js'
+import { isAdjective, isDeterminer, isPronoun, isVerb, uposOf } from '../scorch/pos-tags.js'
 import { tropeHit } from './cut-scorch-matchers.js'
 
 const DELIM = /(?:\.{2,3}|…|\.|[—–]|[!?]+|\n)/gu
@@ -23,7 +23,8 @@ const VOCATIVE_LEAD = /^[\p{L}'’-]+,[ \t]+/u
 const VOCALIZATION = /^(?:[hmnau]+[gh]*|[aeiou]*h+|[mn]{2,}|n+g+h+|uh+|um+|ah+|oh+|mm+|hh+)$/iu
 const AUX_CONTRACTION =
   /^(?:i['’](?:m|ve|ll|d)|(?:you|we|they)['’](?:re|ve|ll|d)|(?:he|she|it|that|there|this|what|who)['’](?:s|ll|d)|(?:can|won|don|doesn|didn|isn|aren|wasn|weren|haven|hasn|hadn|couldn|wouldn|shouldn)['’]t)(?:\b|$)/iu
-const OPEN_PRON = /^(?:i|you|we|they|he|she|it|this|that|my|your|his|her|its|our|their)$/iu
+const ALWAYS_OPEN_PRON = /^(?:i|we|they|he|she|my|your|his|her|its|our|their)$/iu
+const BARE_OPEN_PRON = /^(?:you|it|this|that)$/iu
 const OPEN_POS = new Set(['DET', 'ADP', 'AUX', 'SCONJ', 'CCONJ', 'PART', 'ADV'])
 const RESTART_WORD = /[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)?/gu
 const FILLER_MODIFIER =
@@ -105,10 +106,16 @@ function isOpenEnd(tokens) {
   if (!last) return false
   const pos = uposOf(last)
   if (OPEN_POS.has(pos) || AUX_CONTRACTION.test(last.text)) return true
-  if (isPronoun(last) && OPEN_PRON.test(last.text)) return true
+  if (isPronoun(last)) {
+    if (ALWAYS_OPEN_PRON.test(last.text)) return true
+    if (BARE_OPEN_PRON.test(last.text)) {
+      const prev = tokens.length >= 2 ? tokens[tokens.length - 2] : undefined
+      return !prev || !isVerb(prev)
+    }
+  }
   if (isAdjective(last) && tokens.length >= 2) {
     const prev = tokens[tokens.length - 2]
-    return isDeterminer(prev) || (isPronoun(prev) && OPEN_PRON.test(prev.text))
+    return isDeterminer(prev) || (isPronoun(prev) && ALWAYS_OPEN_PRON.test(prev.text))
   }
   return false
 }
@@ -214,7 +221,7 @@ function matchCandidateAt(lane, seg, nextSeg, nextText, nextSets, at, isDash, br
   const clauseStart = at === 0 || CLAUSE_GAP.test(gap.trimEnd())
   const open = clauseStart
     ? isIncompletePrefix(fragTokens, isDash, fragSlice)
-    : fragTokens.length >= 2 && isOpenEnd(fragTokens)
+    : !bridged && !isDash && fragTokens.length >= 2 && isOpenEnd(fragTokens)
   if (!open) return null
   const fragWords = restartWords(fragSlice)
   if (fragWords.length === 0 || fragWords.length > 5) return null

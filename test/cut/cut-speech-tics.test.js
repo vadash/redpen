@@ -214,6 +214,14 @@ test('POS stutter trimmer catches open constituents, vocal bridges, and dash res
   )
   assert.equal((await dialogue('"Sir. SIR."')).text, '"Sir. SIR."')
   assert.equal((await dialogue('"Wait! Wait for me."')).text, '"Wait! Wait for me."')
+  assert.equal(
+    (await dialogue('"I need it. I actually need it, friend."')).text,
+    '"I need it. I actually need it, friend."',
+  )
+  assert.equal(
+    (await dialogue('"You\'re the only— nnh— the ONLY witness."')).text,
+    '"You\'re the only— nnh— the ONLY witness."',
+  )
 })
 
 test('rolling 10-reply window exhausts modifier allowance despite 2-reply gaps', async () => {

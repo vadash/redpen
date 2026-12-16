@@ -12,7 +12,7 @@
 /** @typedef {{ start: number, end: number, lead: number, trail: number }} Core */
 /** @typedef {{ enabled?: boolean, threshold: number, maxCutFraction: number, scorchFallback: number, useDefaultWords: boolean, customWords: string | string[], ignoredKeys?: readonly string[], ignoreMap?: IgnoreMap, opaqueTags?: string | string[], useDefaultOpaqueTags?: boolean, customOpaqueTags?: string | string[], scorchOpaque?: boolean, cleanTrackers?: boolean, packClerical?: boolean, packLegal?: boolean, packCounting?: boolean, packQuips?: boolean, packMelodrama?: boolean, packBody?: boolean, packErotica?: boolean, ticExclusions?: readonly string[], alternateSwipes?: readonly string[], extendedPriors?: readonly string[] }} Settings User, alternate and extended-prior text are transient cut context. */
 /** @typedef {{ kind: 'sentence' | 'tail' | 'head' | 'middle' | 'both', score: number, ranges: Range[] }} ModelDecision */
-/** @typedef {{ near: { text: string, score: number }[], gated: string[], grammar: string[], budget: string[] }} CutAudit */
+/** @typedef {{ near: { text: string, score: number }[], gated: string[], grammar: string[], budget: string[], guards?: Record<string, number> }} CutAudit */
 /** @typedef {'word' | 'lemma' | 'regex' | 'structural'} MatchSource */
 /** @typedef {{ gone: boolean, ts: number }} IgnoreEntry */
 /** @typedef {Record<string, IgnoreEntry>} IgnoreMap */

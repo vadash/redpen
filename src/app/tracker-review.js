@@ -3,7 +3,7 @@
 import { trackerFields, trackerSuffix } from '../core/markup-trackers.js'
 import { isStopWord } from '../core/text.js'
 import { matchersFor } from '../cut/cut-scorch-matchers.js'
-import { regexOf, tieredBuiltinWords } from '../lists/lists.js'
+import { PACKS, regexOf, tieredBuiltinWords } from '../lists/lists.js'
 import { entryLemmas } from '../scorch/pos.js'
 import { cachedAnalysis } from '../scorch/tic-skeleton.js'
 import { TIC_INTENSIFIER } from './tic.js'
@@ -153,18 +153,32 @@ function summaryLines(sections) {
     for (const [pack, ids] of section.protectedHits)
       lines.push(`- Protected state | ${pack} pack | ${snapshots(ids)}`)
     for (const [pack, hit] of section.packHits) {
-      const entries = [...hit.entries].sort().slice(0, 8).map(entryLabel).join(', ')
+      const entries = [...hit.entries]
+        .sort()
+        .slice(0, 8)
+        .map((entry) => entryLabel(pack, entry))
+        .join(', ')
       lines.push(`- Pack hits | ${pack} | ${entries} | ${snapshots(hit.ids)}`)
     }
   }
   return lines.length > 0 ? ['', '## Tracker review', ...lines] : []
 }
 
-/** @param {string} entry */
-function entryLabel(entry) {
-  const match = REGEX_ENTRY.exec(entry)
-  if (!match) return entry
-  return match[1].length > 60 ? `${match[1].slice(0, 57)}…` : match[1]
+/**
+ * Format a built-in pack entry without leaking raw regex source into the report.
+ * @param {string} packKey
+ * @param {string} entry
+ */
+function entryLabel(packKey, entry) {
+  if (!REGEX_ENTRY.test(entry)) return entry
+  const pack = PACKS.find(({ key }) => key === packKey)
+  if (pack) {
+    for (const tier of /** @type {const} */ (['first', 'repeat'])) {
+      const at = pack[tier].indexOf(entry)
+      if (at >= 0) return `${tier}#${at + 1}`
+    }
+  }
+  return 'pattern'
 }
 
 /** @param {Settings} settings @returns {Promise<PackIndex[]>} */
