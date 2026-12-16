@@ -1,21 +1,23 @@
 // @ts-strict
 
 // Post-decision model guards and audit attribution: protects concrete events
-// and cross-sentence antecedents, and attributes grammar and short-threshold
-// rejections by guard name for debug review.
+// and cross-sentence antecedents across both whole-sentence and partial cuts,
+// and attributes grammar and short-threshold rejections by guard name.
 
 /** @typedef {import('../core/types.js').CutAudit} CutAudit */
 /** @typedef {import('../core/types.js').ModelContext} ModelContext */
-/** @typedef {import('../core/types.js').ModelDecision} ModelDecision */
 /** @typedef {import('../core/types.js').Sentence} Sentence */
 /** @typedef {import('../core/types.js').SentenceDecision} SentenceDecision */
 /** @typedef {import('../core/types.js').Settings} Settings */
+/** @typedef {import('../core/types.js').Span} Span */
 /** @typedef {import('../core/types.js').UdToken} UdToken */
 /** @typedef {{ sentence: Sentence, held: { inner: import('../core/types.js').Core, body: string, keptCredit: number }, candidates: { top: number, wordCount: number }, bodyTokens: UdToken[], rejectedPartial: boolean, rejectedGuards: Set<string>, decision?: SentenceDecision | null }} GuardState */
 
 import { carriesReference, dropsEvent, hasAntecedent } from './cut-model-actions.js'
-import { STILL_SLOP } from './cut-model-candidates.js'
+import { stillSlop } from './cut-model-candidates.js'
 import { overlapsGuarded } from './cut-text.js'
+
+const LEAD_PUNCT_GAP = /^[\s,;—–(]+/u
 
 /**
  * Increment one guard counter on `audit.guards` when attribution is enabled.
@@ -48,10 +50,54 @@ function recordRejection(state, settings, wholeBar, audit) {
     for (const reason of state.rejectedGuards) bumpGuard(audit, reason)
     return
   }
-  if (top >= STILL_SLOP && top < wholeBar) {
+  if (top >= stillSlop(settings.threshold) && top < wholeBar) {
     audit.near.push({ text: state.held.body, score: top })
     if (top >= settings.threshold) bumpGuard(audit, 'shortThreshold')
   }
+}
+
+/**
+ * Spans removed by `decision` in `body` coordinates.
+ * @param {SentenceDecision} decision
+ * @param {string} body
+ * @returns {Span[]}
+ */
+function decisionSpans(decision, body) {
+  if (decision.kind === 'sentence') return [{ start: 0, end: body.length }]
+  if (decision.kind === 'both') return [decision.head, decision.tail]
+  return [decision]
+}
+
+/**
+ * UD tokens overlapping the omitted span(s) of `state.decision`.
+ * @param {GuardState} state
+ * @returns {UdToken[]}
+ */
+function omittedTokensOf(state) {
+  if (!state.decision) return []
+  if (state.decision.kind === 'sentence') return state.bodyTokens
+  const spans = decisionSpans(state.decision, state.held.body)
+  return state.bodyTokens.filter((token) =>
+    spans.some((span) => token.start < span.end && span.start < token.end),
+  )
+}
+
+/**
+ * Whether any omitted span of `state.decision` itself carries an anaphoric reference.
+ * @param {GuardState} state
+ * @returns {boolean}
+ */
+function omittedCarriesReference(state) {
+  if (!state.decision) return false
+  if (state.decision.kind === 'sentence') return carriesReference(state.held.body, state.bodyTokens)
+  const spans = decisionSpans(state.decision, state.held.body)
+  return spans.some((span) => {
+    const slice = state.held.body.slice(span.start, span.end).replace(LEAD_PUNCT_GAP, '')
+    const subTokens = state.bodyTokens.filter(
+      (token) => token.start < span.end && span.start < token.end,
+    )
+    return carriesReference(slice, subTokens)
+  })
 }
 
 /**
@@ -61,17 +107,13 @@ function recordRejection(state, settings, wholeBar, audit) {
  */
 function dropsPayload({ decision, bodyTokens, held: { body } }) {
   if (!decision) return false
-  if (decision.kind === 'both')
-    return (
-      dropsEvent(bodyTokens, decision.head, body) || dropsEvent(bodyTokens, decision.tail, body)
-    )
-  const span = decision.kind === 'sentence' ? { start: 0, end: body.length } : decision
-  return dropsEvent(bodyTokens, span, body)
+  return decisionSpans(decision, body).some((span) => dropsEvent(bodyTokens, span, body))
 }
 
 /**
- * A stock beat between an antecedent and a reference can itself disappear.
- * A dialogue or HUD boundary ends the chain.
+ * Protect antecedents across both whole-sentence and partial cuts. A deleted
+ * stock beat between an antecedent and a reference can itself disappear; a
+ * dialogue or HUD boundary ends the chain.
  * @param {GuardState[]} states
  * @param {ModelContext} context
  * @returns {void}
@@ -91,13 +133,18 @@ function guardDecisions(states, context) {
     ) {
       antecedent.decision = null
       antecedent.rejectedGuards.add('antecedent')
-      if (state.decision?.kind === 'sentence') {
+      if (state.decision && omittedCarriesReference(state)) {
         state.decision = null
         state.rejectedGuards.add('antecedent')
       }
     }
-    if (state.decision?.kind !== 'sentence') antecedent = undefined
-    else if (hasAntecedent(state.bodyTokens)) antecedent = state
+    if (!state.decision) {
+      antecedent = undefined
+    } else if (hasAntecedent(omittedTokensOf(state))) {
+      antecedent = state
+    } else if (state.decision.kind !== 'sentence') {
+      antecedent = undefined
+    }
   }
 }
 

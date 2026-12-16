@@ -1,6 +1,7 @@
 // @ts-strict
 
-// Model lane: scored-piece spans, batched sentence decisions, and the pre-score behind `modelCuts`.
+// Model lane: scored-piece spans, UD-first candidate generation, batched
+// sentence decisions, and the pre-score behind `modelCuts`.
 /** @typedef {import('../core/types.js').Range} Range */
 /** @typedef {import('../core/types.js').Span} Span */
 /** @typedef {import('../core/types.js').Score} Score */
@@ -15,37 +16,50 @@
 
 import { LANES, parseMarkup } from '../core/markup.js'
 import { HAS_WORD, mergeRanges, sentences, subtractRanges } from '../core/text.js'
+import { ensureWink } from '../scorch/pos.js'
 import { budgetCuts } from './cut-model-budget.js'
 import { commentaryTail, isPureBeatSentence } from './cut-model-actions.js'
+import {
+  punctHeadCandidates,
+  punctTailCandidates,
+  scoreSummary,
+  spanFloor,
+  spanStats,
+  spansStats,
+  stillSlop,
+} from './cut-model-candidates.js'
 import { guardDecisions, recordRejection } from './cut-model-guards.js'
-import { subtreeTailCandidates } from './cut-model-subtrees.js'
+import { subtreeHeadCandidates, subtreeTailCandidates } from './cut-model-subtrees.js'
 import {
   bestOmission,
+  hasModifierEvidence,
   modifierFloor,
   modifiersOf,
   modifierValid,
   narrationRepeats,
 } from './cut-model-modifiers.js'
 import {
+  bodyHeadCoreValid,
   headCore,
   headCoreValid,
   headRemainderHasVerb,
   isClean,
-  partialCandidates,
+  keptTokensHaveVerb,
   presentTenseSentence,
   tailDropsClause,
   tailStrands,
+  tokensInSpan,
 } from './cut-model-validate.js'
 import { core, headRange, offsetSpan, sentenceRange, tailRange } from './cut-span.js'
 import { overlapsGuarded } from './cut-text.js'
 
 /**
- * One sentence's candidates and the stage state that later batches fill. A `decision` of `undefined` is unresolved; `null` means resolved with no cut.
+ * One sentence's summary and the stage state that later batches fill. A `decision` of `undefined` is unresolved; `null` means resolved with no cut.
  * @typedef {{
  *   sentence: Sentence,
  *   held: { inner: Core, body: string, keptCredit: number },
  *   pieces: ScoredPiece[],
- *   candidates: ReturnType<typeof partialCandidates>,
+ *   candidates: { top: number, wordCount: number, hotCount: number, tails: Span[], heads: Span[] },
  *   modifiers: ReturnType<typeof modifiersOf>,
  *   tails: Span[],
  *   heads: Span[],
@@ -97,15 +111,13 @@ function modelBody(sentence, context) {
   )
   return { inner, body, keptCredit: leadQuote ? 1 : 0 }
 }
+
 /**
  * @param {ModelContext} context
  * @returns {{ body: string, keptCredit: number }[]}
  */
 function modelBodies(context) {
-  /**
-   * @type {{ body: string, keptCredit: number }[]
-   * }
-   */
+  /** @type {{ body: string, keptCredit: number }[]} */
   const bodies = []
   for (const sentence of context.sentences) {
     const held = modelBody(sentence, context)
@@ -183,14 +195,13 @@ async function scoreAll(texts, score) {
 }
 
 /**
- * Score every sentence body and enumerate its candidates. Bodies come from the batch pre-score, so the batch path serves cache hits.
+ * Score every sentence body and compute its probability summary before UD parsing.
  * @param {ModelContext} context
  * @param {Settings} settings
  * @param {Score} score
- * @param {(value: string) => boolean} repeated
  * @returns {Promise<SentenceState[]>}
  */
-async function sentenceStates(context, settings, score, repeated) {
+async function sentenceStates(context, settings, score) {
   const entries = context.sentences.flatMap((sentence) => {
     const held = modelBody(sentence, context)
     return held ? [{ sentence, held }] : []
@@ -199,27 +210,16 @@ async function sentenceStates(context, settings, score, repeated) {
     entries.map((entry) => entry.held.body),
     score,
   )
+  const floor = spanFloor(settings.threshold)
   /** @type {SentenceState[]} */
   return entries.map((entry, at) => {
     const pieces = scored[at] ?? []
-    const { body, keptCredit } = entry.held
-    const candidates = partialCandidates(
-      body,
-      pieces,
-      modifierFloor(settings.threshold),
-      keptCredit,
-    )
-    const modifiers = modifiersOf(body, pieces, candidates, settings, repeated)
-    if (candidates.top < settings.threshold) {
-      candidates.tails = []
-      candidates.heads = []
-      candidates.headTexts = []
-    }
+    const summary = scoreSummary(pieces, floor)
     return {
       ...entry,
       pieces,
-      candidates,
-      modifiers,
+      candidates: { ...summary, tails: [], heads: [] },
+      modifiers: [],
       tails: [],
       heads: [],
       tailRemainders: [],
@@ -236,101 +236,183 @@ async function sentenceStates(context, settings, score, repeated) {
 }
 
 /**
- * One UD batch for every head remainder and every body that needs a tail or verb check, then filter the candidates.
- * @param {SentenceState[]} states
- * @param {Score} score
- * @param {Settings} settings
- * @returns {Promise<void>}
+ * Append spans without duplicating an existing `(start, end)`.
+ * @param {Span[]} target
+ * @param {readonly Span[]} extra
+ * @returns {void}
  */
-async function parseCandidates(states, score, settings) {
-  /** @type {{ state: SentenceState, headAt?: number, modifier?: SentenceState['modifiers'][number], text: string }[]} */
-  const live = []
-  for (const state of states) {
-    const { candidates, held } = state
-    const parseableHeads = candidates.headTexts.filter((text) => text !== null)
-    if (
-      candidates.tails.length > 0 ||
-      parseableHeads.length > 0 ||
-      state.modifiers.length > 0 ||
-      (candidates.top >= settings.threshold && (wholeIsHot(state) || candidates.hotCount >= 2))
-    )
-      live.push({ state, text: held.body })
-    for (const modifier of state.modifiers) live.push({ state, modifier, text: modifier.remainder })
-    candidates.headTexts.forEach((text, headAt) => {
-      if (text !== null) live.push({ state, headAt, text })
-    })
+function mergeUniqueSpans(target, extra) {
+  for (const span of extra) {
+    if (!target.some((other) => other.start === span.start && other.end === span.end))
+      target.push(span)
   }
-  if (live.length === 0) return
-  const { udParse } = score
-  if (!udParse) throw new Error('redpen: score.udParse is required for a model cut')
-  const parsed = await udParse(live.map((entry) => entry.text))
-  live.forEach((entry, at) => {
-    const tokens = parsed[at] ?? []
-    const { state, modifier, headAt } = entry
-    if (modifier) {
-      if (!modifierValid(modifier, state.bodyTokens, tokens, state.held.body)) {
-        state.modifiers = state.modifiers.filter((candidate) => candidate !== modifier)
-        state.rejectedModifier = true
-      }
-    } else if (headAt !== undefined) state.headTokens[headAt] = tokens
-    else state.bodyTokens = tokens
-  })
-  for (const state of states) filterParsedState(state, settings)
 }
 
 /**
- * Append UD-discovered tail candidates and apply arc/clause filters for one state.
+ * Populate UD-discovered tail, head, and modifier candidates for one parsed sentence.
  * @param {SentenceState} state
  * @param {Settings} settings
+ * @param {(value: string) => boolean} repeated
  * @returns {void}
  */
-function filterParsedState(state, settings) {
-  state.presentTense = presentTenseSentence(state.bodyTokens)
-  addUdTails(state, settings)
+function populateCandidates(state, settings, repeated) {
+  const { candidates, held, pieces, bodyTokens } = state
+  const modFloor = modifierFloor(settings.threshold)
+  if (candidates.top < modFloor) return
+  const tokenFloor = spanFloor(settings.threshold)
+  state.presentTense = presentTenseSentence(bodyTokens)
+  const partial = candidates.hotCount > 0 && candidates.hotCount < candidates.wordCount
+  if (partial) {
+    const tails = subtreeTailCandidates(
+      held.body,
+      bodyTokens,
+      pieces,
+      held.keptCredit,
+      tokenFloor,
+      modFloor,
+    )
+    mergeUniqueSpans(
+      tails,
+      punctTailCandidates(pieces, bodyTokens, held.keptCredit, tokenFloor).filter(
+        (span) => spanStats(pieces, span).peak >= modFloor,
+      ),
+    )
+    const heads =
+      bodyTokens.length > 0
+        ? subtreeHeadCandidates(held.body, bodyTokens, pieces, tokenFloor, modFloor)
+        : punctHeadCandidates(pieces, tokenFloor).filter(
+            (span) => spanStats(pieces, span).peak >= modFloor,
+          )
+    candidates.tails = tails
+    candidates.heads = heads
+  } else if (
+    candidates.hotCount === candidates.wordCount &&
+    candidates.top >= settings.threshold &&
+    bodyTokens.length > 0
+  ) {
+    const tail = commentaryTail(held.body, bodyTokens)
+    if (tail) candidates.tails = [tail]
+  }
+  state.modifiers = modifiersOf(held.body, pieces, bodyTokens, candidates, settings, repeated)
+  if (candidates.top < settings.threshold) {
+    candidates.tails = []
+    candidates.heads = []
+  } else {
+    candidates.tails = candidates.tails.filter(
+      (span) =>
+        candidates.hotCount === candidates.wordCount ||
+        spanStats(pieces, span).peak >= settings.threshold,
+    )
+    candidates.heads = candidates.heads.filter(
+      (span) => spanStats(pieces, span).peak >= settings.threshold,
+    )
+  }
+}
+
+/**
+ * Validate tails, heads, and modifiers directly on `bodyTokens` via `arcRule()` and kept-subgraph verb checks.
+ * @param {SentenceState} state
+ * @returns {void}
+ */
+function filterParsedState(state) {
+  const { bodyTokens, held } = state
   state.tails = state.candidates.tails.filter((span) => {
-    if (tailStrands(state.bodyTokens, span)) {
+    if (tailStrands(bodyTokens, span)) {
       state.rejectedGuards.add('tailStrands')
       return false
     }
-    if (tailDropsClause(state.bodyTokens, span, state.held.body)) {
+    if (tailDropsClause(bodyTokens, span, held.body)) {
       state.rejectedGuards.add('tailDropsClause')
       return false
     }
     return true
   })
-  state.heads = state.candidates.heads.filter((_, at) => {
-    const tokens = state.headTokens[at]
-    const ok = tokens ? headRemainderHasVerb(tokens, state.presentTense) : false
-    if (!ok) state.rejectedGuards.add('headNoVerb')
-    return ok
-  })
+  if (bodyTokens.length > 0) {
+    state.heads = state.candidates.heads.filter((span) => {
+      const deleted = tokensInSpan(bodyTokens, span)
+      const ok = keptTokensHaveVerb(bodyTokens, deleted, state.presentTense)
+      if (!ok) state.rejectedGuards.add('headNoVerb')
+      return ok
+    })
+  } else {
+    state.heads = state.candidates.heads.filter((_, at) => {
+      const tokens = state.headTokens[at]
+      const ok = tokens ? headRemainderHasVerb(tokens, state.presentTense) : false
+      if (!ok) state.rejectedGuards.add('headNoVerb')
+      return ok
+    })
+  }
+  const keptModifiers = state.modifiers.filter((modifier) =>
+    modifierValid(modifier, bodyTokens, held.body),
+  )
+  if (keptModifiers.length < state.modifiers.length) state.rejectedModifier = true
+  state.modifiers = keptModifiers
   state.rejectedPartial ||=
     state.tails.length < state.candidates.tails.length ||
     state.heads.length < state.candidates.heads.length
 }
 
 /**
+ * Parse unparsed fallback head remainders only when a sentence had an empty body UD parse.
+ * @param {SentenceState[]} states
+ * @param {import('../core/types.js').UdParse} udParse
+ * @returns {Promise<void>}
+ */
+async function parseFallbackHeads(states, udParse) {
+  /** @type {{ state: SentenceState, headAt: number, text: string }[]} */
+  const fallback = []
+  for (const state of states) {
+    if (state.bodyTokens.length > 0 || state.candidates.heads.length === 0) continue
+    state.candidates.heads.forEach((span, headAt) => {
+      const remainder = state.held.body.slice(span.end).trimStart()
+      if (remainder) fallback.push({ state, headAt, text: remainder })
+    })
+  }
+  if (fallback.length === 0) return
+  const parsed = await udParse(fallback.map((entry) => entry.text))
+  fallback.forEach((entry, at) => {
+    entry.state.headTokens[entry.headAt] = parsed[at] ?? []
+  })
+}
+
+/**
+ * Whether a sentence needs UD parsing: any sentence at/above `threshold`, or a
+ * partially hot borderline sentence with secondary modifier evidence.
  * @param {SentenceState} state
  * @param {Settings} settings
- * @returns {void}
+ * @param {(value: string) => boolean} repeated
+ * @param {number} modFloor
+ * @returns {boolean}
  */
-function addUdTails(state, settings) {
-  if (state.bodyTokens.length === 0 || state.candidates.top < settings.threshold) return
-  if (state.candidates.hotCount === state.candidates.wordCount) {
-    const tail = commentaryTail(state.held.body, state.bodyTokens)
-    if (tail) state.candidates.tails.push(tail)
-    return
-  }
-  state.candidates.tails.push(
-    ...subtreeTailCandidates(
-      state.held.body,
-      state.bodyTokens,
-      state.pieces,
-      state.candidates.tails,
-      state.held.keptCredit,
-      settings.threshold,
-    ),
-  )
+function needsUdParse(state, settings, repeated, modFloor) {
+  const { top, hotCount, wordCount } = state.candidates
+  if (top >= settings.threshold) return true
+  if (top < modFloor || hotCount === 0 || hotCount === wordCount) return false
+  return hasModifierEvidence(state.held.body, state.pieces, settings, repeated)
+}
+
+/**
+ * UD-first candidate batch: parse every sentence needing UD once, generate
+ * detachable subtrees from the UD parse, and validate them directly on `bodyTokens`.
+ * @param {SentenceState[]} states
+ * @param {Score} score
+ * @param {Settings} settings
+ * @param {(value: string) => boolean} repeated
+ * @returns {Promise<void>}
+ */
+async function parseCandidates(states, score, settings, repeated) {
+  const modFloor = modifierFloor(settings.threshold)
+  const live = states.filter((state) => needsUdParse(state, settings, repeated, modFloor))
+  if (live.length === 0) return
+  const { udParse } = score
+  if (!udParse) throw new Error('redpen: score.udParse is required for a model cut')
+  const parsed = await udParse(live.map((state) => state.held.body))
+  live.forEach((state, at) => {
+    state.bodyTokens = parsed[at] ?? []
+    populateCandidates(state, settings, repeated)
+  })
+  await parseFallbackHeads(live, udParse)
+  for (const state of live) filterParsedState(state)
 }
 
 /**
@@ -383,12 +465,13 @@ function seedDecisions(states, settings) {
 }
 
 /**
- * Give each unresolved sentence its first clean tail, in candidate order.
+ * Give each unresolved sentence its first clean tail, scored by its span-local probability.
  * @param {SentenceState[]} states
  * @param {Score} score
+ * @param {number} cleanLimit
  * @returns {Promise<void>}
  */
-async function resolveTails(states, score) {
+async function resolveTails(states, score, cleanLimit) {
   const tails = states.filter((state) => state.decision === undefined)
   const scores = await scoreAll(
     tails.flatMap((state) => state.tailRemainders),
@@ -397,39 +480,62 @@ async function resolveTails(states, score) {
   let at = 0
   for (const state of tails) {
     const count = state.tailRemainders.length
-    const cleanAt = scores.slice(at, at + count).findIndex(isClean)
+    const cleanAt = scores.slice(at, at + count).findIndex((pieces) => isClean(pieces, cleanLimit))
     at += count
-    if (cleanAt >= 0)
-      state.decision = { kind: 'tail', score: state.candidates.top, ...state.tails[cleanAt] }
+    if (cleanAt >= 0) {
+      const span = state.tails[cleanAt]
+      state.decision = {
+        kind: 'tail',
+        score: spanStats(state.pieces, span).score,
+        ...span,
+      }
+    }
   }
 }
 
 /**
- * Batch the stripped-core UD parse and score, then keep the first valid core per sentence.
+ * Validate stripped cores on `bodyTokens` (falling back to UD parse only when `bodyTokens` is empty)
+ * and score each accepted `both` cut by the combined span-local score of its head and tail.
  * @param {PendingHead[]} pending
  * @param {Score} score
+ * @param {number} cleanLimit
  * @returns {Promise<void>}
  */
-async function resolveHeadCores(pending, score) {
-  const { udParse } = score
-  if (!udParse) throw new Error('redpen: score.udParse is required for a tail remainder check')
+async function resolveHeadCores(pending, score, cleanLimit) {
   await score.prefetch?.(pending.map((entry) => entry.cut.coreText))
   const coreScores = await scoreAll(
     pending.map((entry) => entry.cut.coreText),
     score,
   )
-  const parsed = await udParse(pending.flatMap((entry) => [entry.remainder, entry.cut.coreText]))
+  const unparsed = pending.filter((entry) => entry.state.bodyTokens.length === 0)
+  /** @type {Map<PendingHead, [UdToken[], UdToken[]]>} */
+  const fallbackParsed = new Map()
+  if (unparsed.length > 0) {
+    const { udParse } = score
+    if (!udParse) throw new Error('redpen: score.udParse is required for a tail remainder check')
+    const parsed = await udParse(unparsed.flatMap((entry) => [entry.remainder, entry.cut.coreText]))
+    unparsed.forEach((entry, at) => {
+      fallbackParsed.set(entry, [parsed[at * 2] ?? [], parsed[at * 2 + 1] ?? []])
+    })
+  }
   pending.forEach((entry, index) => {
     if (entry.state.headDecision) return
-    const tokens = parsed[index * 2] ?? []
-    const coreTokens = parsed[index * 2 + 1] ?? []
-    if (!headCoreValid(tokens, coreTokens, entry.cut.inner, entry.state.presentTense)) return
-    if (!isClean(coreScores[index] ?? [])) return
-    entry.state.headDecision = {
+    const { state, head, cut } = entry
+    const valid =
+      state.bodyTokens.length > 0
+        ? bodyHeadCoreValid(state.bodyTokens, head, cut.tail, state.held.body, state.presentTense)
+        : headCoreValid(
+            fallbackParsed.get(entry)?.[0] ?? [],
+            fallbackParsed.get(entry)?.[1] ?? [],
+            cut.inner,
+            state.presentTense,
+          )
+    if (!valid || !isClean(coreScores[index] ?? [], cleanLimit)) return
+    state.headDecision = {
       kind: 'both',
-      score: entry.state.candidates.top,
-      head: entry.head,
-      tail: entry.cut.tail,
+      score: spansStats(state.pieces, [head, cut.tail]).score,
+      head,
+      tail: cut.tail,
     }
   })
 }
@@ -457,13 +563,16 @@ function headEntriesOf(states) {
 }
 
 /**
- * Split head candidates into plain clean heads and stripped cores that still need validation. A clean head wins over every later head in its sentence.
+ * Split head candidates into plain clean heads and stripped cores that still need validation.
  * @param {SentenceState[]} states
  * @param {HeadEntry[]} entries
  * @param {ScoredPiece[][]} scores
+ * @param {Settings} settings
  * @returns {{ pending: PendingHead[], fallbackHead: Map<SentenceState, SentenceDecision> }}
  */
-function splitHeads(states, entries, scores) {
+function splitHeads(states, entries, scores, settings) {
+  const cleanLimit = stillSlop(settings.threshold)
+  const tokenFloor = spanFloor(settings.threshold)
   /** @type {PendingHead[]} */
   const pending = []
   /** @type {Map<SentenceState, SentenceDecision>} */
@@ -477,12 +586,16 @@ function splitHeads(states, entries, scores) {
       const scored = scores[entryAt] ?? []
       entryAt++
       if (clean || !entry) continue
-      if (isClean(scored)) {
-        fallbackHead.set(state, { kind: 'head', score: state.candidates.top, ...head })
+      if (isClean(scored, cleanLimit)) {
+        fallbackHead.set(state, {
+          kind: 'head',
+          score: spanStats(state.pieces, head).score,
+          ...head,
+        })
         clean = true
         continue
       }
-      const cut = headCore(state.held.body, head, scored, state.held.keptCredit)
+      const cut = headCore(state.held.body, head, scored, state.held.keptCredit, tokenFloor)
       if (cut) pending.push({ state, head, remainder: entry.remainder, cut })
     }
   }
@@ -493,16 +606,17 @@ function splitHeads(states, entries, scores) {
  * Resolve head decisions in two batches: plain remainders first, then stripped cores whose remainder still reads hot.
  * @param {SentenceState[]} states
  * @param {Score} score
+ * @param {Settings} settings
  * @returns {Promise<void>}
  */
-async function resolveHeads(states, score) {
+async function resolveHeads(states, score, settings) {
   const entries = headEntriesOf(states)
   const scores = await scoreAll(
     entries.map((entry) => entry.remainder),
     score,
   )
-  const { pending, fallbackHead } = splitHeads(states, entries, scores)
-  if (pending.length > 0) await resolveHeadCores(pending, score)
+  const { pending, fallbackHead } = splitHeads(states, entries, scores, settings)
+  if (pending.length > 0) await resolveHeadCores(pending, score, stillSlop(settings.threshold))
   for (const [state, decision] of fallbackHead) {
     if (!state.headDecision) state.decision = decision
   }
@@ -565,8 +679,8 @@ async function resolveModifiers(states, score) {
 async function decideSentences(states, settings, score) {
   await resolveModifiers(states, score)
   seedDecisions(states, settings)
-  await resolveTails(states, score)
-  await resolveHeads(states, score)
+  await resolveTails(states, score, stillSlop(settings.threshold))
+  await resolveHeads(states, score, settings)
   finaliseDecisions(states, settings)
 }
 
@@ -644,10 +758,11 @@ function planDecisions(states, context, settings, audit) {
  */
 async function runModelContext(context, score, settings, priors, audit, priorSpent = 0) {
   if (context.sentences.length === 0) return []
+  await ensureWink()
   const scoreFn = await batchedScore('', score, settings, context)
   const repeated = narrationRepeats(priors, settings)
-  const states = await sentenceStates(context, settings, scoreFn, repeated)
-  await parseCandidates(states, scoreFn, settings)
+  const states = await sentenceStates(context, settings, scoreFn)
+  await parseCandidates(states, scoreFn, settings, repeated)
   buildRemainderTexts(states)
   const remainders = states.flatMap((state) => [
     ...state.tailRemainders,

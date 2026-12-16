@@ -177,5 +177,5 @@ async function analyzeSentences(text, ranges = sentences(text), options = {}) {
 
 export { analyzeSentences }
 // biome-ignore lint/performance/noBarrelFile: this module is the public seam importers use; wink adapter and tropes live in their own modules so each export has one home
-export { entryLemmas } from './pos-wink.js'
+export { ensureWink, entryLemmas, verbForm, wordLemma, wordUpos } from './pos-wink.js'
 export { STRUCTURAL_DESCRIPTIONS } from './pos-tropes.js'

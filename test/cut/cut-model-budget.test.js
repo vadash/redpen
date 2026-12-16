@@ -68,3 +68,33 @@ test('budget floor caps at 55% on tiny replies instead of letting 75 chars take 
   assert.equal(result.text, `${keeper} ${slopB}`)
   assert.deepEqual(audit.budget, [slopB])
 })
+
+test('competing partial tails break ties by span-local score rather than sentence-wide max', async () => {
+  const first =
+    'She steps across the bright kitchen toward the sunlit porch window, eyes darting nervously across every quiet corner of the room.'
+  const second =
+    'He sets the warm iron kettle beside the blue stoneware mugs, breath hitching sharply against his tight ribs for a second.'
+  const text = `${first} ${second}`
+  const tailA = 'eyes darting nervously across every quiet corner of the room'
+  const tailB = 'breath hitching sharply against his tight ribs for a second'
+  const baseA = scorer([tailA], 0.999)
+  const baseB = scorer([tailB], 0.995)
+  const score = Object.assign(
+    (candidate) => {
+      if (candidate.includes('eyes darting')) {
+        return baseA(candidate).map((piece) =>
+          piece.word && piece.prob >= 0.5 && piece.text !== 'eyes'
+            ? { ...piece, prob: 0.55 }
+            : piece,
+        )
+      }
+      return baseB(candidate)
+    },
+    { udParse: baseA.udParse },
+  )
+  const result = await redpen(text, score, {
+    useDefaultWords: false,
+    maxCutFraction: 0.25,
+  })
+  assert.equal(result.text, `${first} He sets the warm iron kettle beside the blue stoneware mugs.`)
+})

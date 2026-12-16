@@ -1,29 +1,399 @@
 // @ts-strict
 
+// Eventivity, scene-prop transitivity, and cross-sentence reference checks
+// for the model lane, using wink bare lemmas and UD dependency structure.
 /** @typedef {import('../core/types.js').UdToken} UdToken */
 /** @typedef {import('../core/types.js').Span} Span */
 
 import { MIN_WORDS_KEPT } from '../core/text.js'
+import { verbForm, wordLemma } from '../scorch/pos.js'
 
-const OBJECT_ACTION =
-  /^(?:hand|pass|offer|deliver|return|collect|bring|give|gave|given|brought|send|sent|slide|slid|set|put|place|lay|laid|drop|take|took|taken|pick|push|pull|throw|threw|catch|caught|receive|carry|carri|switch|turn|lock|unlock|open|close|shut|press|tap|grab|kiss|touch|strike|struck|hide|hid)(?:s|es|ed|d|ing|ting|ping|ving)?$/iu
-const SCENE_SUBJECT =
-  /^(?:door(?:bell)?|bell|buzzer|alarm|chime|phone|mobile|screen|display|monitor|camera|radio|speaker|clock|timer|watch|device|engine|motor|lift|elevator|car|train|bus|light|bulb|lamp|switch|lock|window|glass|floor|board|headboard|chair|table|plate|cup|tray|kettle|sprinkler|fan|water|fire|wind|rain|snow|thunder|lightning|footstep|knock|siren)s?$/iu
-const BEAT =
-  /^(?:breath|breathing|air|sigh|smile|laugh|smirk|grin|shudder|pause|moment|beat|silence|heart|pulse|jaw|knuckles|gaze|eyes?|mouth|lips?|shoulders?|chest|brows?|throat|expression|face|voice|head|sentence|sentences|words?|word|sound|sounds|noise|moan|whine|squeal|squeak|yelp|scream|sob|giggle|whisper|purr|gasp|argument|tone|volume|pitch)$/iu
-const BEAT_SUBJECT =
-  /^(?:breath|breathing|air|voice|sound|sounds|noise|laugh|moan|whine|squeal|squeak|yelp|scream|sob|giggle|whisper|purr|gasp|sigh|words?|sentences?|argument|face|expression|gaze|jaw|knuckles|heart|pulse|grin|smile|smirk|tone|volume|pitch|pause|beat|silence)$/iu
-const GENERIC_OBJ =
-  /^(?:thing|things|nothing|something|anything|everything|all|it|itself|words?|consonants?|vowels?|volume|fight)$/iu
-const STATIVE_BEAT_VERB =
-  /^(?:go(?:es|ing)?|went|gone|paus(?:e|es|ed|ing)|hesitat(?:e|es|ed|ing)|still(?:s|ed|ing)?|freez(?:e|es|ing)|froze|fad(?:e|es|ed|ing)|di(?:e|es|ed|ying)|crack(?:s|ed|ing)?|break(?:s|ing)?|broke|thin(?:s|ned|ning)?|drop(?:s|ped|ping)?|catch(?:es|ing)?|caught|hitch(?:es|ed|ing)?|stutter(?:s|ed|ing)?|falter(?:s|ed|ing)?|trembl(?:e|es|ed|ing)|shiver(?:s|ed|ing)?|shudder(?:s|ed|ing)?|flush(?:es|ed|ing)?|burn(?:s|ed|ing)?|tighten(?:s|ed|ing)?|clench(?:es|ed|ing)?|stiffen(?:s|ed|ing)?|soften(?:s|ed|ing)?|darken(?:s|ed|ing)?|widen(?:s|ed|ing)?|narrow(?:s|ed|ing)?)$/iu
+const CONTACT_ACTION_VERBS = new Set([
+  'hand',
+  'pass',
+  'offer',
+  'deliver',
+  'return',
+  'collect',
+  'bring',
+  'give',
+  'send',
+  'slide',
+  'set',
+  'put',
+  'place',
+  'lay',
+  'drop',
+  'take',
+  'pick',
+  'push',
+  'pull',
+  'throw',
+  'catch',
+  'receive',
+  'carry',
+  'switch',
+  'turn',
+  'lock',
+  'unlock',
+  'open',
+  'close',
+  'shut',
+  'press',
+  'tap',
+  'grab',
+  'kiss',
+  'touch',
+  'strike',
+  'hide',
+])
+
+const SCENE_SUBJECT_NOUNS = new Set([
+  'door',
+  'doorbell',
+  'bell',
+  'buzzer',
+  'alarm',
+  'chime',
+  'phone',
+  'mobile',
+  'screen',
+  'display',
+  'monitor',
+  'camera',
+  'radio',
+  'speaker',
+  'clock',
+  'timer',
+  'watch',
+  'device',
+  'engine',
+  'motor',
+  'lift',
+  'elevator',
+  'car',
+  'train',
+  'bus',
+  'light',
+  'bulb',
+  'lamp',
+  'switch',
+  'lock',
+  'window',
+  'glass',
+  'floor',
+  'board',
+  'headboard',
+  'chair',
+  'table',
+  'plate',
+  'cup',
+  'tray',
+  'kettle',
+  'sprinkler',
+  'fan',
+  'water',
+  'fire',
+  'wind',
+  'rain',
+  'snow',
+  'thunder',
+  'lightning',
+  'footstep',
+  'knock',
+  'siren',
+])
+
+const BEAT_NOUNS = new Set([
+  'breath',
+  'breathing',
+  'air',
+  'sigh',
+  'smile',
+  'laugh',
+  'smirk',
+  'grin',
+  'shudder',
+  'pause',
+  'moment',
+  'beat',
+  'silence',
+  'heart',
+  'pulse',
+  'jaw',
+  'knuckle',
+  'gaze',
+  'eye',
+  'mouth',
+  'lip',
+  'shoulder',
+  'chest',
+  'brow',
+  'throat',
+  'expression',
+  'face',
+  'voice',
+  'head',
+  'sentence',
+  'word',
+  'sound',
+  'noise',
+  'moan',
+  'whine',
+  'squeal',
+  'squeak',
+  'yelp',
+  'scream',
+  'sob',
+  'giggle',
+  'whisper',
+  'purr',
+  'gasp',
+  'argument',
+  'tone',
+  'volume',
+  'pitch',
+])
+
+const BEAT_SUBJECT_NOUNS = new Set([
+  'breath',
+  'breathing',
+  'air',
+  'voice',
+  'sound',
+  'noise',
+  'laugh',
+  'moan',
+  'whine',
+  'squeal',
+  'squeak',
+  'yelp',
+  'scream',
+  'sob',
+  'giggle',
+  'whisper',
+  'purr',
+  'gasp',
+  'sigh',
+  'word',
+  'sentence',
+  'argument',
+  'face',
+  'expression',
+  'gaze',
+  'jaw',
+  'knuckle',
+  'heart',
+  'pulse',
+  'grin',
+  'smile',
+  'smirk',
+  'tone',
+  'volume',
+  'pitch',
+  'pause',
+  'beat',
+  'silence',
+])
+
+const GENERIC_OBJ_NOUNS = new Set([
+  'thing',
+  'nothing',
+  'something',
+  'anything',
+  'everything',
+  'all',
+  'it',
+  'itself',
+  'word',
+  'consonant',
+  'vowel',
+  'volume',
+  'fight',
+])
+
+const ABSTRACT_OBJ_NOUNS = new Set([
+  'edge',
+  'space',
+  'distance',
+  'time',
+  'second',
+  'minute',
+  'way',
+  'kind',
+  'sort',
+  'part',
+  'fact',
+  'truth',
+  'point',
+  'sense',
+  'thought',
+  'idea',
+  'feeling',
+  'emotion',
+  'question',
+  'answer',
+  'memory',
+  'attention',
+  'focus',
+  'control',
+  'balance',
+  'composure',
+  'temper',
+  'grip',
+  'rule',
+  'law',
+  'policy',
+  'statute',
+  'record',
+  'ledger',
+  'count',
+  'tally',
+  'score',
+  'number',
+  'name',
+  'reason',
+  'excuse',
+  'detail',
+  'habit',
+  'pattern',
+  'stance',
+  'posture',
+  'weight',
+  'heat',
+  'cold',
+  'warmth',
+  'chill',
+  'tension',
+  'pressure',
+  'effort',
+  'relief',
+  'anger',
+  'fear',
+  'doubt',
+  'guilt',
+  'shame',
+  'pride',
+])
+
+const STATIVE_BEAT_VERBS = new Set([
+  'go',
+  'pause',
+  'hesitate',
+  'still',
+  'freeze',
+  'fade',
+  'die',
+  'crack',
+  'break',
+  'thin',
+  'drop',
+  'catch',
+  'hitch',
+  'stutter',
+  'falter',
+  'tremble',
+  'shiver',
+  'shudder',
+  'flush',
+  'burn',
+  'tighten',
+  'clench',
+  'stiffen',
+  'soften',
+  'darken',
+  'widen',
+  'narrow',
+])
+
+const PASSIVE_VERBS = new Set([
+  'wait',
+  'hesitate',
+  'pause',
+  'blink',
+  'smile',
+  'sigh',
+  'exhale',
+  'inhale',
+  'swallow',
+  'nod',
+  'tremble',
+  'shiver',
+  'shudder',
+  'stare',
+  'look',
+  'seem',
+  'feel',
+  'breathe',
+  'count',
+  'catch',
+])
+
+const NON_EVENT_VERBS = new Set([
+  'have',
+  'be',
+  'do',
+  'make',
+  'let',
+  'get',
+  'keep',
+  'find',
+  'know',
+  'think',
+  'want',
+  'need',
+  'try',
+  'mean',
+  'hold',
+  'grip',
+  'clutch',
+  'trace',
+  'watch',
+  'see',
+  'hear',
+  'notice',
+  'register',
+  'file',
+  'log',
+  'note',
+  'record',
+  'archive',
+  'catalog',
+  'tally',
+  'add',
+  'mark',
+  'play',
+  'lose',
+  'gain',
+  'cross',
+  'cover',
+  'match',
+  'say',
+  'tell',
+  'speak',
+  'ask',
+  'call',
+  'answer',
+  'repeat',
+  'declare',
+  'decree',
+  'invent',
+  'write',
+  'cite',
+  'enforce',
+  'follow',
+  'rule',
+  'judge',
+  'audit',
+  'itemize',
+  'score',
+  'reach',
+  'fill',
+  'echo',
+])
+
+const TRANSITION_VERBS = new Set(['leave', 'exit', 'depart', 'arrive', 'return'])
 const SECOND_PERSON_POSS = /^your$/iu
-const PASSIVE =
-  /^(?:wait|hesitat|paus|blink|smil|sigh|exhal|inhal|swallow|nod|trembl|shiver|shudder|stare|look|seem|feel|breathe|count|catch|caught)\w*$/iu
-const TRANSITION =
-  /^(?:leav(?:e|es|ing)|left|exit(?:s|ed|ing)?|depart(?:s|ed|ing)?|arriv(?:e|es|ed|ing)|return(?:s|ed|ing)?)$/iu
-const HANG_UP = /^(?:hang(?:s|ing)?|hung)$/iu
-const PARTICLE_UP = /^up$/iu
 
 const CONDITION =
   /\b(?:unless|(?<!as )if|only when|as long as|provided that|until|without (?:\w+ ){0,3}(?:word|permission|consent|approval|signal|say[- ]so|go[- ]ahead|order|instruction|nod)|permission|consent|refus\w*|forbid\w*|instruct\w*|(?:told|asked|ordered) (?:\w+ )?(?:not )?to|(?:says?|said) (?:no|stop|yes))\b/iu
@@ -33,11 +403,18 @@ const REFERENCE =
 const IMPERSONAL = /^it (?:was|is|seem\w*|felt|feels?) (?:as (?:if|though)|like)\b/iu
 const OBJECT_REFERENCE = /\b(?:it|them|that|those)\b/iu
 const COMMENTARY = /,\s+(?:as (?:if|though)|like (?:a|an|the)|which (?:is|was|somehow|seems?))\b/iu
-const WORD = /^words?$/iu
 const PREDICATE = /^(?:root|conj|parataxis)$/u
-const PARTICIPLE = /ing$/iu
 const INSTRUCTION =
   /^(?:no|yes|stop|wait|enough|don['’]t|go|stay|leave|continue|proceed|halt|run)[.!?]*$/iu
+
+/**
+ * Bare wink lemma for a UD token.
+ * @param {UdToken} token
+ * @returns {string}
+ */
+function tokenLemma(token) {
+  return wordLemma(token.text, token.upos)
+}
 
 /**
  * @param {string} body
@@ -48,29 +425,72 @@ function carriesReference(body, tokens) {
   if (REFERENCE.test(body)) return true
   return tokens.length === 0
     ? OBJECT_REFERENCE.test(body)
-    : tokens.some((token) => token.deprel === 'obj' && OBJECT_REFERENCE.test(token.text))
+    : tokens.some(
+        (token) =>
+          (token.deprel === 'obj' || token.deprel === 'obl') && OBJECT_REFERENCE.test(token.text),
+      )
 }
 
 /** @param {UdToken[]} tokens */
 function hasAntecedent(tokens) {
-  return tokens.some(
-    (token) =>
-      (token.upos === 'NOUN' || token.upos === 'PROPN') &&
-      (!BEAT.test(token.text) || WORD.test(token.text)),
-  )
+  return tokens.some((token) => {
+    if (token.upos !== 'NOUN' && token.upos !== 'PROPN') return false
+    const lemma = tokenLemma(token)
+    return !BEAT_NOUNS.has(lemma) || lemma === 'word'
+  })
 }
 
 /**
  * @param {UdToken[]} tokens
  * @param {number} at
+ * @param {string} lemma
  * @param {boolean} subject
  * @param {boolean} beat
  */
-function transitionEvent(tokens, at, subject, beat) {
+function transitionEvent(tokens, at, lemma, subject, beat) {
   if (!subject || beat) return false
-  const verb = tokens[at].text
-  if (HANG_UP.test(verb)) return PARTICLE_UP.test(tokens[at + 1]?.text ?? '')
-  return TRANSITION.test(verb)
+  if (lemma === 'hang') return (tokens[at + 1]?.text.toLowerCase() ?? '') === 'up'
+  return TRANSITION_VERBS.has(lemma)
+}
+
+/**
+ * Whether a transitive object child represents a concrete scene prop or target.
+ * Contact/transfer verbs protect any non-beat object (including pronouns like `kiss her`),
+ * while general non-stative/non-passive verbs protect concrete non-body nouns.
+ * @param {string} verbLemma
+ * @param {UdToken} objToken
+ * @param {boolean} beatSubject
+ * @returns {boolean}
+ */
+function isConcreteObjectEvent(verbLemma, objToken, beatSubject) {
+  const objLemma = tokenLemma(objToken)
+  if (BEAT_NOUNS.has(objLemma)) return false
+  if (CONTACT_ACTION_VERBS.has(verbLemma)) return true
+  if (beatSubject) return false
+  if (objToken.upos !== 'NOUN' && objToken.upos !== 'PROPN') return false
+  if (GENERIC_OBJ_NOUNS.has(objLemma) || ABSTRACT_OBJ_NOUNS.has(objLemma)) return false
+  return (
+    !PASSIVE_VERBS.has(verbLemma) &&
+    !STATIVE_BEAT_VERBS.has(verbLemma) &&
+    !NON_EVENT_VERBS.has(verbLemma)
+  )
+}
+
+/**
+ * Whether an infinitival/subordinate verb with no own subject inherits a beat subject from its head.
+ * @param {UdToken[]} tokens
+ * @param {number} at
+ * @returns {boolean}
+ */
+function inheritsBeatSubject(tokens, at) {
+  const headIdx = tokens[at].head - 1
+  if (headIdx < 0 || headIdx >= tokens.length) return false
+  return tokens.some(
+    (child) =>
+      child.head === headIdx + 1 &&
+      child.deprel.startsWith('nsubj') &&
+      BEAT_NOUNS.has(tokenLemma(child)),
+  )
 }
 
 /**
@@ -78,24 +498,31 @@ function transitionEvent(tokens, at, subject, beat) {
  * @param {number} at
  */
 function predicateKind(tokens, at) {
+  const verbLemma = tokenLemma(tokens[at])
   let generic = false
   let subject = false
+  /** @type {UdToken[]} */
+  const objects = []
   for (const child of tokens) {
     if (child.head !== at + 1) continue
     if (child.deprel.startsWith('nsubj')) {
-      if (SCENE_SUBJECT.test(child.text)) return 'event'
+      const subjLemma = tokenLemma(child)
+      if (SCENE_SUBJECT_NOUNS.has(subjLemma)) return 'event'
       subject = true
+      generic ||= BEAT_NOUNS.has(subjLemma)
     } else if (child.deprel === 'obj') {
-      if (!BEAT.test(child.text) && OBJECT_ACTION.test(tokens[at].text)) return 'event'
-    } else continue
-    generic ||= BEAT.test(child.text)
+      objects.push(child)
+      generic ||= BEAT_NOUNS.has(tokenLemma(child))
+    }
   }
-  if (transitionEvent(tokens, at, subject, generic)) return 'event'
-  return generic || PASSIVE.test(tokens[at].text) ? 'beat' : 'action'
+  if (!subject) generic ||= inheritsBeatSubject(tokens, at)
+  if (objects.some((child) => isConcreteObjectEvent(verbLemma, child, generic))) return 'event'
+  if (transitionEvent(tokens, at, verbLemma, subject, generic)) return 'event'
+  return generic || PASSIVE_VERBS.has(verbLemma) ? 'beat' : 'action'
 }
 
 /**
- * Dependencies distinguish transfers from body tics such as taking a breath.
+ * Dependencies distinguish transfers and concrete transitive actions from body tics.
  * A second predicate can be a reaction if the first carries the action.
  * @param {UdToken[]} tokens
  * @param {Span} span
@@ -110,7 +537,7 @@ function dropsEvent(tokens, span, body) {
     if (token.upos !== 'VERB' || token.start < span.start || token.end > span.end) continue
     const kind = predicateKind(tokens, at)
     if (kind === 'event') return true
-    if (!PREDICATE.test(token.deprel) || PARTICIPLE.test(token.text)) continue
+    if (!PREDICATE.test(token.deprel) || verbForm(token.text) === 'participle') continue
     predicates++
     if (kind === 'action') action = true
   }
@@ -161,14 +588,13 @@ function beatConjChildren(children, span) {
       (child.deprel.startsWith('nsubj') || child.deprel.startsWith('csubj')) &&
       insideSpan(child, span),
   )
-  if (subjects.length === 0 || subjects.some((child) => !BEAT_SUBJECT.test(child.text)))
+  if (subjects.length === 0 || subjects.some((child) => !BEAT_SUBJECT_NOUNS.has(tokenLemma(child))))
     return false
-  return !children.some(
-    (child) =>
-      (child.deprel === 'obj' || child.deprel === 'iobj') &&
-      !BEAT_SUBJECT.test(child.text) &&
-      !GENERIC_OBJ.test(child.text),
-  )
+  return !children.some((child) => {
+    if (child.deprel !== 'obj' && child.deprel !== 'iobj') return false
+    const lemma = tokenLemma(child)
+    return !BEAT_SUBJECT_NOUNS.has(lemma) && !GENERIC_OBJ_NOUNS.has(lemma)
+  })
 }
 
 /**
@@ -196,11 +622,13 @@ function isPureBeatSentence(tokens, body) {
   if (dropsEvent(tokens, { start: 0, end: body.length }, body)) return false
   if (carriesReference(body, tokens)) return false
   for (const token of tokens) {
-    if (token.upos === 'PROPN' || SCENE_SUBJECT.test(token.text)) return false
+    const lemma = tokenLemma(token)
+    if (token.upos === 'PROPN' || SCENE_SUBJECT_NOUNS.has(lemma)) return false
     if (SECOND_PERSON_POSS.test(token.text)) return false
     if (
       (token.deprel === 'obj' || token.deprel === 'iobj' || token.deprel.startsWith('obl')) &&
-      !BEAT_SUBJECT.test(token.text)
+      !BEAT_SUBJECT_NOUNS.has(lemma) &&
+      !(token.deprel === 'obj' && GENERIC_OBJ_NOUNS.has(lemma))
     )
       return false
   }
@@ -209,14 +637,17 @@ function isPureBeatSentence(tokens, body) {
   )
   if (verbRoots.length === 0) {
     return tokens.some(
-      (token) => token.head === 0 && token.upos === 'NOUN' && BEAT_SUBJECT.test(token.text),
+      (token) =>
+        token.head === 0 && token.upos === 'NOUN' && BEAT_SUBJECT_NOUNS.has(tokenLemma(token)),
     )
   }
   return verbRoots.every((at) => {
-    if (STATIVE_BEAT_VERB.test(tokens[at].text)) return true
+    if (STATIVE_BEAT_VERBS.has(tokenLemma(tokens[at]))) return true
     const hasBeatSubj = tokens.some(
       (child) =>
-        child.head === at + 1 && child.deprel.startsWith('nsubj') && BEAT_SUBJECT.test(child.text),
+        child.head === at + 1 &&
+        child.deprel.startsWith('nsubj') &&
+        BEAT_SUBJECT_NOUNS.has(tokenLemma(child)),
     )
     return hasBeatSubj && predicateKind(tokens, at) === 'beat'
   })

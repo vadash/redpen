@@ -11,6 +11,8 @@ import { NEGATION_PART, isNoun } from './pos-tags.js'
 
 /** @type {Promise<any> | null} */
 let loading = null
+/** @type {any} */
+let loadedNlp = null
 /** @type {string} */
 const WINK_PATH = '../../3rdparty/wink-nlp-2.4.0.mjs'
 
@@ -24,7 +26,8 @@ async function nlpFactory() {
   loading ??= import(WINK_PATH)
   try {
     const loaded = await loading
-    return loaded.default
+    loadedNlp = loaded.default
+    return loadedNlp
   } catch (error) {
     if (error !== null && typeof error === 'object') {
       const marked = /** @type {CodedError} */ (error)
@@ -32,6 +35,14 @@ async function nlpFactory() {
     }
     throw error
   }
+}
+
+/**
+ * Ensure the vendored wink instance is loaded for synchronous morphology helpers.
+ * @returns {Promise<void>}
+ */
+async function ensureWink() {
+  await nlpFactory()
 }
 
 /**
@@ -248,4 +259,136 @@ async function entryLemmas(words) {
   return new Set(await cached)
 }
 
-export { entryLemmas, nlpFactory, termsOf, typedLemmaOf }
+const MORPH_CACHE_LIMIT = 4096
+/** @type {Map<string, 'base' | 'present' | 'past' | 'participle'>} */
+const verbFormCache = new Map()
+/** @type {Map<string, string>} */
+const wordLemmaCache = new Map()
+/** @type {Map<string, string>} */
+const wordUposCache = new Map()
+const PRESENT_IRREGULARS = new Set(['am', 'is', 'are', 'does', 'has'])
+const PAST_IRREGULARS = new Set(['was', 'were', 'did', 'had'])
+const SMART_APOS = /[‘’]/gu
+
+/**
+ * Whether `surface` is the regular third-person singular present inflection of `lemma`.
+ * @param {string} surface
+ * @param {string} lemma
+ * @returns {boolean}
+ */
+function isThirdSingular(surface, lemma) {
+  if (surface === `${lemma}s` || surface === `${lemma}es`) return true
+  return lemma.endsWith('y') && surface === `${lemma.slice(0, -1)}ies`
+}
+
+/**
+ * Store a key in a bounded cache map.
+ * @template V
+ * @param {Map<string, V>} cache
+ * @param {string} key
+ * @param {V} value
+ * @returns {V}
+ */
+function putBounded(cache, key, value) {
+  cache.set(key, value)
+  if (cache.size > MORPH_CACHE_LIMIT) {
+    const oldest = cache.keys().next().value
+    if (oldest !== undefined) cache.delete(oldest)
+  }
+  return value
+}
+
+/**
+ * Probe one framed wink parse (`to <word>` or `she <word>`) for verb morphology.
+ * @param {string} frame
+ * @param {string} word
+ * @param {boolean} allowBase
+ * @returns {'base' | 'present' | 'past' | 'participle' | null}
+ */
+function probeVerbFrame(frame, word, allowBase) {
+  const { its } = loadedNlp
+  const doc = loadedNlp.readDoc(frame)
+  const pos = /** @type {string} */ (doc.tokens().out(its.pos)[1] ?? '')
+  if (pos !== 'VERB' && pos !== 'AUX') return null
+  const lemma = /** @type {string} */ (doc.tokens().out(its.lemma)[1] ?? word).toLowerCase()
+  if (lemma === word) return allowBase ? 'base' : null
+  if (word.endsWith('ing')) return 'participle'
+  if (isThirdSingular(word, lemma)) return 'present'
+  return 'past'
+}
+
+/**
+ * Classify a verb/aux surface form using wink POS and lemmatization in infinitive and finite frames.
+ * @param {string} surface
+ * @returns {'base' | 'present' | 'past' | 'participle'}
+ */
+function verbForm(surface) {
+  const word = surface.toLowerCase().replace(SMART_APOS, "'")
+  if (!word) return 'present'
+  const cached = verbFormCache.get(word)
+  if (cached) return cached
+  if (word.startsWith("'") || PRESENT_IRREGULARS.has(word))
+    return putBounded(verbFormCache, word, 'present')
+  if (PAST_IRREGULARS.has(word)) return putBounded(verbFormCache, word, 'past')
+  if (!loadedNlp) {
+    if (word.endsWith('ing')) return 'participle'
+    return word.endsWith('ed') ? 'past' : 'present'
+  }
+  const probed =
+    probeVerbFrame(`to ${word}`, word, true) ?? probeVerbFrame(`she ${word}`, word, false)
+  if (probed) return putBounded(verbFormCache, word, probed)
+  if (word.endsWith('ing')) return putBounded(verbFormCache, word, 'participle')
+  if (word.endsWith('s') && !word.endsWith('ss')) return putBounded(verbFormCache, word, 'present')
+  return putBounded(verbFormCache, word, 'past')
+}
+
+/**
+ * Build a minimal context frame for single-word wink lemmatization.
+ * @param {string} word
+ * @param {string} upos
+ * @returns {{ text: string, index: number }}
+ */
+function lemmaFrame(word, upos) {
+  if (upos === 'NOUN') return { text: `the ${word}`, index: 1 }
+  if (upos === 'VERB' || upos === 'AUX') return { text: `she ${word}`, index: 1 }
+  return { text: word, index: 0 }
+}
+
+/**
+ * Bare wink lemma for a single word surface, framed by its UD UPOS when supplied.
+ * @param {string} surface
+ * @param {string} [upos]
+ * @returns {string}
+ */
+function wordLemma(surface, upos = '') {
+  const word = surface.toLowerCase().replace(SMART_APOS, "'")
+  if (!word || !loadedNlp) return word
+  const key = `${upos}:${word}`
+  const cached = wordLemmaCache.get(key)
+  if (cached !== undefined) return cached
+  const { its } = loadedNlp
+  const frame = lemmaFrame(word, upos)
+  const doc = loadedNlp.readDoc(frame.text)
+  const lemma = /** @type {string} */ (
+    doc.tokens().out(its.lemma)[frame.index] ?? word
+  ).toLowerCase()
+  return putBounded(wordLemmaCache, key, lemma)
+}
+
+/**
+ * Fallback wink UPOS tag for an isolated word when no UD parse is available.
+ * @param {string} surface
+ * @returns {string}
+ */
+function wordUpos(surface) {
+  const word = surface.toLowerCase().replace(SMART_APOS, "'")
+  if (!word || !loadedNlp) return ''
+  const cached = wordUposCache.get(word)
+  if (cached !== undefined) return cached
+  const { its } = loadedNlp
+  const doc = loadedNlp.readDoc(word)
+  const pos = /** @type {string} */ (doc.tokens().out(its.pos)[0] ?? '')
+  return putBounded(wordUposCache, word, pos)
+}
+
+export { ensureWink, entryLemmas, nlpFactory, termsOf, typedLemmaOf, verbForm, wordLemma, wordUpos }

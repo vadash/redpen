@@ -606,7 +606,7 @@ test('head remainder UD checks batch across sentences into one parse call', asyn
     'She drops her voice until she speaks again today. He presses harder against you now.',
   )
   assert.equal(calls.length, 1)
-  assert.equal(calls[0]?.length, 4)
+  assert.equal(calls[0]?.length, 2)
   assert.ok(calls[0]?.some((candidate) => candidate.startsWith('Her breath hitches')))
   assert.ok(calls[0]?.some((candidate) => candidate.startsWith('His chest heaves')))
 })

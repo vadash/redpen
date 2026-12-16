@@ -114,3 +114,35 @@ test('an event survives a commentary trim inside markup', async () => {
     '<scene>Her phone lights up.</scene>',
   )
 })
+
+test('UD transitivity protects concrete non-body object verbs outside fixed action lists', async () => {
+  for (const event of ['She folds the map.', 'He pours the tea.', 'She unzips the jacket.']) {
+    const text = `${event} He waits outside.`
+    const result = await modelRun(text, [event], {}, 1)
+    assert.equal(result.text, text, event)
+  }
+})
+
+test('antecedent guard protects partial cuts that delete a referenced noun', async () => {
+  const first = 'She stepped inside, watching a brass lantern.'
+  const next = 'It flickered in the draft.'
+  assert.equal(await run(`${first} ${next}`, ['watching a brass lantern']), `${first} ${next}`)
+  assert.equal(
+    await run(`${first} He waited quietly.`, ['watching a brass lantern']),
+    'She stepped inside. He waited quietly.',
+  )
+})
+
+test('antecedent guard protects a referencing partial cut while still allowing unrelated tail trims', async () => {
+  const fact = 'A red mark covers the page.'
+  const refTail = 'She stepped back, staring at it carefully.'
+  assert.equal(
+    await run(`${fact} ${refTail}`, [fact, 'staring at it carefully']),
+    `${fact} ${refTail}`,
+  )
+  const unrelatedTail = 'It matches the stamp on the envelope, jaw tight.'
+  assert.equal(
+    await run(`${fact} ${unrelatedTail}`, [fact, 'jaw tight']),
+    `${fact} It matches the stamp on the envelope.`,
+  )
+})
