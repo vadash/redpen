@@ -102,9 +102,19 @@ for (const [line, expected] of [
     "Ask me first, that's a new rule I just invented, it's legally binding.",
     'She paused. “Ask me first.”',
   ],
+  ["That's the format, locked.", 'She paused.'],
+  ["That's the policy now. I wrote the rules. No exceptions.", 'She paused.'],
+  ["I don't make the laws, I just report them.", 'She paused.'],
 ]) {
   test(`legal rhetoric handles ${JSON.stringify(line)}`, async () => {
     const result = await redpen(`She paused. “${line}”`, scorer([]), {})
     assert.equal(result.text, expected)
   })
 }
+
+test('conditional rules and standalone authority clauses stay intact', async () => {
+  const conditional = 'She paused. “If you wiggle, the application is void.”'
+  assert.equal((await redpen(conditional, scorer([]), {})).text, conditional)
+  const standalone = 'She paused. “That’s the format now.”'
+  assert.equal((await redpen(standalone, scorer([]), {})).text, standalone)
+})

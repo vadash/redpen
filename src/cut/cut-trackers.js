@@ -116,10 +116,13 @@ function thoughtHistory(field, priors, history) {
 async function trackerDecisions(text, settings, priors = []) {
   const fields = trackerFields(text).filter((field) => field.kind !== 'protected')
   if (fields.length === 0) return []
-  const scoped = { ...settings, alternateSwipes: [], scorchOpaque: false }
-  const history = fields.some((field) => field.kind === 'thought')
-    ? priors.map((prior) => trackerFields(prior))
-    : []
+  const hasThought = fields.some((field) => field.kind === 'thought')
+  const history = hasThought ? priors.map((prior) => trackerFields(prior)) : []
+  const extSource =
+    hasThought && settings.extendedPriors && settings.extendedPriors.length > priors.length
+      ? [...settings.extendedPriors]
+      : null
+  const extHistory = extSource ? extSource.map((prior) => trackerFields(prior)) : null
   const decisions = await Promise.all(
     fields.map(async (field) => {
       const value = text.slice(field.start, field.end)
@@ -128,6 +131,14 @@ async function trackerDecisions(text, settings, priors = []) {
         return hit && fieldDecision(field.start, value, [hit], settings.scorchFallback)
       }
       const priorValues = thoughtHistory(field, priors, history)
+      const extValues =
+        extSource && extHistory ? thoughtHistory(field, extSource, extHistory) : undefined
+      const scoped = {
+        ...settings,
+        alternateSwipes: [],
+        scorchOpaque: false,
+        ...(extValues ? { extendedPriors: extValues } : { extendedPriors: undefined }),
+      }
       const result = await scorchMatches(value, scoped, priorValues, undefined, true)
       return result
         ? fieldDecision(field.start, value, result.kept, settings.scorchFallback)

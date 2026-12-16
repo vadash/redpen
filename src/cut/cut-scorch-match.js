@@ -204,6 +204,15 @@ async function addBuiltins(
 }
 
 /**
+ * Wrap one prior thought string as a single quoted speaker utterance for dialogue rules.
+ * @param {string} prior
+ * @returns {string}
+ */
+function wrapPriorQuote(prior) {
+  return `“${prior.replace(PRIOR_QUOTES, ' ')}”`
+}
+
+/**
  * Treat the whole thought as one speaker for dialogue rules. Only commentary
  * backed by prior replies qualifies, even when several endings appear together.
  * @param {Match[]} resolved
@@ -217,10 +226,12 @@ async function addBuiltins(
  */
 function thoughtBuiltins(resolved, lane, parsed, settings, priors, ignored, patterns, tagged) {
   addRhetoric(resolved, lane, settings, priors, ignored, patterns)
-  const dialogue = settings.packQuips
-    ? priors.map((prior) => `“${prior.replace(PRIOR_QUOTES, ' ')}”`)
-    : []
-  addSpeechTics(resolved, lane, settings, dialogue, ignored, patterns, tagged, lane.masked)
+  const dialogue = settings.packQuips ? priors.map(wrapPriorQuote) : []
+  const speechSettings =
+    settings.packQuips && settings.extendedPriors?.length
+      ? { ...settings, extendedPriors: settings.extendedPriors.map(wrapPriorQuote) }
+      : settings
+  addSpeechTics(resolved, lane, speechSettings, dialogue, ignored, patterns, tagged, lane.masked)
   if (settings.packMelodrama) {
     /** @type {Match[]} */
     const editorial = []

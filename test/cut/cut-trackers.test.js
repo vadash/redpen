@@ -179,3 +179,20 @@ test('model cuts before a tracker leave original cut and span coordinates', asyn
     ['Her breath hitched.', 'Okay. Okay. Okay.'],
   )
 })
+
+test('thoughts apply upgraded stutter, rhetoric and 10-reply speaker-isolated intensifier budgets', async () => {
+  const prior = thoughts('He is a whole disaster.')
+  const clean = thoughts('Nothing happened today.')
+  const extended = [prior, prior, clean, prior, clean, prior, clean, clean, prior]
+  const text = thoughts(
+    "I'm. Hhh. I'm losing it. He is a whole disaster. That's the format, locked.",
+  )
+  const result = await redpen(
+    text,
+    scorer([]),
+    { ...enabled, extendedPriors: extended },
+    extended.slice(-5),
+  )
+  assertSpanInvariant(text, result.cuts)
+  assert.equal(result.text, thoughts("Hhh. I'm losing it. He is a disaster."))
+})

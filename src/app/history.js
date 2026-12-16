@@ -131,6 +131,7 @@ function eligible(message, index) {
 }
 
 const PRIOR_WINDOW = 5
+const EXTENDED_PRIOR_WINDOW = 10
 const TRAILING_BLANK_RUN = /(?:\r?\n[ \t]*){2,}$/u
 const LEADING_BLANKS_AND_SPACES = /^((?:\r?\n[ \t]*){2,})[ \t]+/u
 const LEADING_SPACES = /^[ \t]+/u
@@ -153,10 +154,10 @@ function priorText(message, record = recordOf(message)) {
  * @param {string[]} [users]
  * @returns {string[]}
  */
-function priorTexts(chat, index, users) {
+function priorTexts(chat, index, users, limit = PRIOR_WINDOW) {
   /** @type {string[]} */
   const texts = []
-  for (let at = Math.min(index, chat.length) - 1; at >= 0 && texts.length < PRIOR_WINDOW; at--) {
+  for (let at = Math.min(index, chat.length) - 1; at >= 0 && texts.length < limit; at--) {
     const message = chat[at]
     if (at > 0 && message?.is_user && !message.is_system && message.mes) users?.push(message.mes)
     if (!message || !eligible(message, at)) continue
@@ -198,14 +199,17 @@ function replyContext(chat, index, settings) {
   /** @type {string[]} */
   const users = []
   const priors = priorTexts(chat, index, users)
+  const extended = priorTexts(chat, index, undefined, EXTENDED_PRIOR_WINDOW)
   const alternatives = alternateSwipes(chat[index])
-  if (users.length === 0 && alternatives.length < 2) return { priors, options: settings }
+  if (users.length === 0 && alternatives.length < 2 && extended.length <= priors.length)
+    return { priors, options: settings }
   return {
     priors,
     options: {
       ...settings,
       ...(users.length > 0 ? { ticExclusions: users } : {}),
       ...(alternatives.length >= 2 ? { alternateSwipes: alternatives } : {}),
+      ...(extended.length > priors.length ? { extendedPriors: extended } : {}),
     },
   }
 }

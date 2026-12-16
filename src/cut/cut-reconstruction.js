@@ -5,19 +5,27 @@
 /** @typedef {import('../core/types.js').Match} Match */
 /** @typedef {import('../core/types.js').Settings} Settings */
 /** @typedef {import('../core/types.js').Sentence} Sentence */
-/** @typedef {Sentence & { text: string, actions: string[], pairs: string[] }} Beat */
+/** @typedef {{ verbs: string[], nouns: string[], verbObjs: [string, string][], locNouns: string[], hasConcreteNoun: boolean }} LemmaInfo */
+/** @typedef {Sentence & { text: string, actions: string[], pairs: string[], lemmas: LemmaInfo }} Beat */
+/** @typedef {{ actions: Set<string>, pairs: Set<string>, verbs: Set<string>, nouns: Set<string>, verbToObjs: Map<string, Set<string>>, objToVerbs: Map<string, Set<string>> }} UserProfile */
 
 import { hitMatchesIgnore } from '../core/ignore-store.js'
 import { LANES, parseMarkup } from '../core/markup.js'
 import { contains, overlaps, sentences } from '../core/text.js'
 import { analyzeSentences } from '../scorch/pos.js'
-import { isPronoun } from '../scorch/pos-tags.js'
+import { isPreposition, isPronoun } from '../scorch/pos-tags.js'
 import { matchIgnored, tropeHit } from './cut-scorch-matchers.js'
 
 const EMPHASIS =
   /\byou(?:['’](?:re|ve|ll|d))? (?:actually|really|literally|seriously|genuinely)\b/iu
+const CAPS_EMPHASIS = /\b[A-Z]{3,}\b/u
 const INCREDULOUS =
   /^(?:who (?:even )?are you|who (?:even )?does that|how (?:even )?is that possible|are you (?:serious|kidding me)|what is wrong with you)\?!*$/iu
+const RHETORICAL_CUE =
+  /\b(?:who|what|how|seriously|really|kidding|for real|insane|unbelievable|audacity|excuse me)\b/iu
+const PRACTICAL_QUESTION = /\b(?:where|when|which|whose|key|keys|time|name|address|number)\b/iu
+const CLOSER_PUNCT = /[?!]+$/u
+const WORD_SPLIT = /\s+/u
 const UNSAFE =
   /\b(?:not|never|no|if|unless|but|because|must|should|would|could|will|may|might|need|permission|consent|privacy|recording|instead|without)\b|[;:\n?]/iu
 const ARTICLE = /^(?:a|an|the)$/u
@@ -31,6 +39,9 @@ const PERSPECTIVE = new Map([
 const JOIN = /^(?:and|then)$/iu
 const PERSONAL =
   /^(?:i|me|my|mine|you|your|yours|he|him|his|she|her|hers|it|its|we|us|our|ours|they|them|their|theirs)$/iu
+const INDEFINITE = /^(?:everything|something|anything|nothing)$/iu
+const LIGHT_VERB = new Set(['V:be', 'V:have', 'V:do', 'V:get'])
+const LOC_PREP = /^(?:in|on|at|to|into|onto|under|over|beside|near|behind|from)$/iu
 const VOCATIVE = String.raw`(?:(?:[\p{L}'’-]+(?:[ \t]+[\p{L}'’-]+)*)[,!][ \t]+)?`
 const FIRST_PERSON = new RegExp(String.raw`^${VOCATIVE}i(?:['’][a-z]+)?\b`, 'iu')
 const SECOND_PERSON = new RegExp(String.raw`^${VOCATIVE}you(?:['’][a-z]+)?\b`, 'iu')
@@ -40,6 +51,11 @@ const LOCATION = / (on|in|at) my /u
 const YOU = /\byou\b/iu
 const OPEN = /^["“«]/u
 const CLOSE = /["”»]$/u
+
+/** @returns {LemmaInfo} */
+function emptyLemmas() {
+  return { verbs: [], nouns: [], verbObjs: [], locNouns: [], hasConcreteNoun: false }
+}
 
 /** @param {Lane} lane @param {number} start @param {number} end */
 function continuous(lane, start, end) {
@@ -116,6 +132,57 @@ function pairOf(words, user) {
   return concrete ? terms.join(' ') : ''
 }
 
+/**
+ * Extract a concrete noun key for a chunk token, allowing noun-compound location heads.
+ * @param {AnnotatedPiece} piece
+ * @param {boolean} inLoc
+ * @returns {string}
+ */
+function chunkNounKey(piece, inLoc) {
+  const word = piece.text.toLowerCase()
+  if (ARTICLE.test(word) || PERSONAL.test(word) || INDEFINITE.test(word)) return ''
+  if (!objectNoun(piece) && !(inLoc && !isPronoun(piece) && piece.lemma)) return ''
+  return piece.lemma.startsWith('N:') ? piece.lemma : `N:${word}`
+}
+
+/**
+ * Extract one action chunk's content verb, object nouns, and prepositional destinations into `info`.
+ * @param {AnnotatedPiece[]} part
+ * @param {LemmaInfo} info
+ */
+function addChunkLemmas(part, info) {
+  const verb = part[0]?.lemma
+  if (!verb?.startsWith('V:')) return
+  const contentVerb = !LIGHT_VERB.has(verb)
+  if (contentVerb) info.verbs.push(verb)
+  let inLoc = false
+  for (let i = 1; i < part.length; i++) {
+    const piece = part[i]
+    if (isPreposition(part, i) && LOC_PREP.test(piece.text)) {
+      inLoc = true
+      continue
+    }
+    const nounKey = chunkNounKey(piece, inLoc)
+    if (!nounKey) continue
+    info.hasConcreteNoun = true
+    info.nouns.push(nounKey)
+    if (inLoc) info.locNouns.push(nounKey)
+    else if (contentVerb) info.verbObjs.push([verb, nounKey])
+  }
+}
+
+/**
+ * Extract content verbs, concrete nouns, verb-object pairs and prepositional destinations
+ * from verb-led action chunks for order-tolerant lemma overlap matching.
+ * @param {AnnotatedPiece[][]} chunks
+ * @returns {LemmaInfo}
+ */
+function lemmasOf(chunks) {
+  const info = emptyLemmas()
+  for (const part of chunks) addChunkLemmas(part, info)
+  return info
+}
+
 /** @param {AnnotatedPiece[]} words @param {string} text */
 function actionChunks(words, text) {
   const first = words.findIndex((piece) => piece.lemma?.startsWith('V:'))
@@ -142,9 +209,10 @@ function actionsOf(words, text, user) {
   const chunks = actionChunks(words, text)
   const actions = chunks.map((part) => action(part, user))
   const pairs = chunks.map((part) => pairOf(part, user))
+  const lemmas = lemmasOf(chunks)
   return actions.every(Boolean) && pairs.every(Boolean)
-    ? { actions, pairs }
-    : { actions: [], pairs: [] }
+    ? { actions, pairs, lemmas }
+    : { actions: [], pairs: [], lemmas: emptyLemmas() }
 }
 
 /** @param {Lane} lane @param {AnnotatedPiece[]} tagged @param {boolean} user */
@@ -162,6 +230,7 @@ function beats(lane, tagged, user) {
       text,
       actions: /** @type {string[]} */ ([]),
       pairs: /** @type {string[]} */ ([]),
+      lemmas: emptyLemmas(),
     }
     found.push(beat)
     if (!(user ? FIRST_PERSON : SECOND_PERSON).test(text) || UNSAFE.test(text)) continue
@@ -173,8 +242,57 @@ function beats(lane, tagged, user) {
     const parsed = actionsOf(tagged.slice(first, at), lane.masked, user)
     beat.actions = parsed.actions
     beat.pairs = parsed.pairs
+    beat.lemmas = parsed.lemmas
   }
   return found
+}
+
+/**
+ * Build the user-turn action and lemma index used by strict and overlap matching.
+ * @param {Beat[]} userBeats
+ * @returns {UserProfile}
+ */
+function buildUserProfile(userBeats) {
+  const actions = new Set(userBeats.flatMap((line) => line.actions))
+  const pairs = new Set(userBeats.flatMap((line) => line.pairs))
+  const verbs = new Set(userBeats.flatMap((line) => line.lemmas.verbs))
+  const nouns = new Set(userBeats.flatMap((line) => line.lemmas.nouns))
+  /** @type {Map<string, Set<string>>} */
+  const verbToObjs = new Map()
+  /** @type {Map<string, Set<string>>} */
+  const objToVerbs = new Map()
+  for (const line of userBeats) {
+    for (const [verb, obj] of line.lemmas.verbObjs) {
+      const objs = verbToObjs.get(verb) ?? new Set()
+      objs.add(obj)
+      verbToObjs.set(verb, objs)
+      const vs = objToVerbs.get(obj) ?? new Set()
+      vs.add(verb)
+      objToVerbs.set(obj, vs)
+    }
+  }
+  return { actions, pairs, verbs, nouns, verbToObjs, objToVerbs }
+}
+
+/**
+ * Generalized incredulous / rhetorical closer beyond a fixed phrase list.
+ * @param {string} text
+ * @returns {boolean}
+ */
+function isRhetoricalCloser(text) {
+  const trimmed = text.trim()
+  if (INCREDULOUS.test(trimmed)) return true
+  if (!CLOSER_PUNCT.test(trimmed) || PRACTICAL_QUESTION.test(trimmed)) return false
+  const words = trimmed.split(WORD_SPLIT)
+  return words.length <= 7 && RHETORICAL_CUE.test(trimmed)
+}
+
+/**
+ * @param {string} text
+ * @returns {boolean}
+ */
+function hasEmphasis(text) {
+  return EMPHASIS.test(text) || CAPS_EMPHASIS.test(text)
 }
 
 /**
@@ -231,13 +349,67 @@ function recapsActions(actions, pairs, user, userPairs) {
 }
 
 /**
+ * Reject swapped verb-object roles (`opened the bags, carried the door`)
+ * and changed prepositional destinations (`on the floor` vs `on the counter`).
+ * @param {Beat[]} slice
+ * @param {UserProfile} profile
+ * @returns {boolean}
+ */
+function rolesConsistent(slice, profile) {
+  for (const beat of slice) {
+    if (!beat.lemmas.hasConcreteNoun) return false
+    for (const loc of beat.lemmas.locNouns) {
+      if (!profile.nouns.has(loc)) return false
+    }
+    for (const [verb, obj] of beat.lemmas.verbObjs) {
+      const expectedObjs = profile.verbToObjs.get(verb)
+      const expectedVerbs = profile.objToVerbs.get(obj)
+      if (expectedObjs && expectedVerbs && !expectedObjs.has(obj)) return false
+    }
+  }
+  return true
+}
+
+/**
+ * Content-lemma overlap check for rephrased or reordered 2nd-person recaps of the user turn.
+ * Requires high shared verb+noun overlap, zero novel concrete nouns, at most one novel verb,
+ * and consistent verb-object and destination roles.
+ * @param {Beat[]} slice
+ * @param {UserProfile} profile
+ * @returns {boolean}
+ */
+function recapsByLemmas(slice, profile) {
+  if (!rolesConsistent(slice, profile)) return false
+  const replyVerbs = new Set(slice.flatMap((beat) => beat.lemmas.verbs))
+  const replyNouns = new Set(slice.flatMap((beat) => beat.lemmas.nouns))
+  let matchedVerbs = 0
+  let novelVerbs = 0
+  for (const verb of replyVerbs) {
+    if (profile.verbs.has(verb)) matchedVerbs++
+    else novelVerbs++
+  }
+  let matchedNouns = 0
+  let novelNouns = 0
+  for (const noun of replyNouns) {
+    if (profile.nouns.has(noun)) matchedNouns++
+    else novelNouns++
+  }
+  return (
+    matchedVerbs >= 1 &&
+    matchedNouns >= 1 &&
+    matchedVerbs + matchedNouns >= 2 &&
+    novelNouns === 0 &&
+    novelVerbs <= 1
+  )
+}
+
+/**
  * @param {Lane} lane
  * @param {Beat[]} lines
  * @param {number} at
- * @param {Set<string>} user
- * @param {Set<string>} userPairs
+ * @param {UserProfile} profile
  */
-function recap(lane, lines, at, user, userPairs) {
+function recap(lane, lines, at, profile) {
   const first = lines[at]
   if (first.actions.length === 0) return
   /** @type {string[]} */
@@ -251,14 +423,16 @@ function recap(lane, lines, at, user, userPairs) {
     if (!continuous(lane, first.start, line.end)) break
     actions.push(...line.actions)
     pairs.push(...line.pairs)
-    emphasis ||= EMPHASIS.test(line.text)
+    emphasis ||= hasEmphasis(line.text)
     if (actions.length < 2) continue
     const next = lines[i + 1]
-    const closer = next && INCREDULOUS.test(next.text) && continuous(lane, first.start, next.end)
+    const closer = next && isRhetoricalCloser(next.text) && continuous(lane, first.start, next.end)
     if (!emphasis && !closer) continue
+    const slice = lines.slice(at, i + 1)
     if (
-      recapsActions(actions, pairs, user, userPairs) ||
-      (closer && emphasis && acquisition(actions, user))
+      recapsActions(actions, pairs, profile.actions, profile.pairs) ||
+      recapsByLemmas(slice, profile) ||
+      (closer && emphasis && acquisition(actions, profile.actions))
     )
       end = i
     else break
@@ -289,7 +463,7 @@ export async function addReconstruction(
     return
   const lines = beats(lane, tagged, false)
   if (lines.every((line) => line.actions.length === 0)) return
-  if (!lines.some((line) => EMPHASIS.test(line.text) || INCREDULOUS.test(line.text))) return
+  if (!lines.some((line) => hasEmphasis(line.text) || isRhetoricalCloser(line.text))) return
   const source = parseMarkup(latest, { opaqueTags: settings.opaqueTags }).lane(LANES.tic)
   const { pieces } = await analyzeSentences(source.masked, undefined, { structural: false })
   const userBeats = beats(
@@ -297,11 +471,10 @@ export async function addReconstruction(
     pieces.filter((p) => p.word),
     true,
   )
-  const user = new Set(userBeats.flatMap((line) => line.actions))
-  const userPairs = new Set(userBeats.flatMap((line) => line.pairs))
-  if (user.size === 0) return
+  const profile = buildUserProfile(userBeats)
+  if (profile.actions.size === 0) return
   for (let i = 0; i < lines.length; i++) {
-    const last = recap(lane, lines, i, user, userPairs)
+    const last = recap(lane, lines, i, profile)
     if (last === undefined) continue
     const { start } = lines[i]
     const { end } = lines[last]

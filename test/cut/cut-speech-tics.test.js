@@ -14,7 +14,8 @@ const reply = `"You're literally a machine." She waved. "That's literally why yo
 
 test('one prior reply gets one vote even with repeated dialogue', async () => {
   const prose = 'He literally ran home.'
-  assert.equal((await dialogue(reply, [habit, prose, prose, prose, prose, habit])).text, reply)
+  const tenWithOne = [habit, ...Array(9).fill(prose), habit]
+  assert.equal((await dialogue(reply, tenWithOne)).text, reply)
 })
 
 test('two prior replies allow two uses across quotes, then trim only the modifier', async () => {
@@ -91,7 +92,7 @@ test('one named speaker and an untagged quote share one allowance and labels do 
 })
 
 for (const [fragment, complete, expected] of [
-  ["I know, that's the.", "That's the big one.", '"I know, That\'s the big one."'],
+  ["I know, that's the.", "That's the big one.", '"I know. That\'s the big one."'],
   ['You can.', 'You can come.', '"You can come."'],
   ["That's a whole.", "That's a whole thing.", '"That\'s a whole thing."'],
   ["That's my.", "That's my point.", '"That\'s my point."'],
@@ -192,4 +193,65 @@ test('independent pack switches and ignores protect exact trims', async () => {
   )
   const ignoredKeys = ['word:i was', 'word:literally']
   assert.equal((await dialogue(line, priors, { ignoredKeys })).text, line)
+})
+
+test('POS stutter trimmer catches open constituents, vocal bridges, and dash restarts', async () => {
+  assert.equal(
+    (await dialogue('"Like some kind of. Like some kind of trap."')).text,
+    '"Like some kind of trap."',
+  )
+  assert.equal(
+    (await dialogue('"You\'re literally. Hhh. You\'re hitting the wrong key."')).text,
+    '"Hhh. You\'re hitting the wrong key."',
+  )
+  assert.equal(
+    (await dialogue('"I\'m. Hhh. I\'m almost there."')).text,
+    '"Hhh. I\'m almost there."',
+  )
+  assert.equal(
+    (await dialogue('"I can\'t bel— I can\'t believe you did that."')).text,
+    '"I can\'t believe you did that."',
+  )
+  assert.equal((await dialogue('"Sir. SIR."')).text, '"Sir. SIR."')
+  assert.equal((await dialogue('"Wait! Wait for me."')).text, '"Wait! Wait for me."')
+})
+
+test('rolling 10-reply window exhausts modifier allowance despite 2-reply gaps', async () => {
+  const clean = '"It rained outside."'
+  const line = '"I literally ran home."'
+  const priors = [habit, habit, clean, habit, clean, habit, clean, clean, habit]
+  assert.equal((await dialogue(line, priors)).text, '"I ran home."')
+  const extendedResult = await dialogue(line, priors.slice(-5), { extendedPriors: priors })
+  assert.equal(extendedResult.text, '"I ran home."')
+})
+
+test('pre-nominal a whole intensifier trims when repeated while keeping literal quantities', async () => {
+  const prior = '"That is a whole circus in there."'
+  const priors = [prior, prior, prior, prior]
+  assert.equal(
+    (await dialogue('"We have a whole doctor waiting here."', priors)).text,
+    '"We have a doctor waiting here."',
+  )
+  assert.equal(
+    (await dialogue('"We waited a whole hour for a whole pizza."', priors)).text,
+    '"We waited a whole hour for a whole pizza."',
+  )
+  assert.equal((await dialogue('"That is a whole arc."', priors)).text, '"That is a whole arc."')
+})
+
+test('parenthetical like hedges trim cleanly by left context while protecting similes', async () => {
+  const prior = '"It is, like, totally fine."'
+  const priors = [prior, prior, prior, prior]
+  assert.equal(
+    (await dialogue('"It is, like, completely broken."', priors)).text,
+    '"It is completely broken."',
+  )
+  assert.equal(
+    (await dialogue('"Something cooler, like, sandalwood, maybe."', priors)).text,
+    '"Something cooler, sandalwood, maybe."',
+  )
+  assert.equal(
+    (await dialogue('"It feels, like, wrong."', priors)).text,
+    '"It feels, like, wrong."',
+  )
 })

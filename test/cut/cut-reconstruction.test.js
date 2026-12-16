@@ -141,3 +141,11 @@ test('the final recap cannot empty the reply', async () => {
   const result = await cut(echoed, actions)
   assert.ok(result.text.includes('door') || result.text.includes('bags'))
 })
+
+test('content-lemma overlap catches rephrased and ALL-CAPS recaps with generalized closers', async () => {
+  const user = 'I brought warm coffee, opened the front door, and left it on the kitchen counter.'
+  const rephrased = '"You literally brought coffee and left it on my counter. Seriously?!"'
+  assert.equal((await cut(rephrased, user)).text, '"Seriously?!"')
+  const caps = '"You BROUGHT coffee. You opened the door. Are you for real?"'
+  assert.equal((await cut(caps, user)).text, '"Are you for real?"')
+})
