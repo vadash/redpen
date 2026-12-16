@@ -3,6 +3,7 @@
 /** @typedef {import('../core/types.js').Range} Range */
 /** @typedef {import('../core/types.js').Score} Score */
 /** @typedef {import('../core/types.js').Settings} Settings */
+/** @typedef {Settings & { opaqueTags: string[] }} EffectiveSettings */
 /** @typedef {import('../core/types.js').ModelDecision} ModelDecision */
 /** @typedef {import('../core/types.js').Cut} Cut */
 /** @typedef {import('../core/types.js').ReadonlyRange} ReadonlyRange */
@@ -16,7 +17,8 @@ import {
   shiftedIndex,
 } from './cut-capitalise.js'
 import { cleanup } from './cut-cleanup.js'
-import { modelCuts } from './cut-model.js'
+import { modelCuts, modelRecheck } from './cut-model.js'
+import { countChars } from './cut-model-budget.js'
 import { plan } from './cut-scorch.js'
 import { effectiveOpaqueTags, splitList } from '../lists/lists.js'
 import { LANES, parseMarkup, removeRanges } from '../core/markup.js'
@@ -119,7 +121,7 @@ function cutOf(text, kind, span, score) {
 
 /**
  * @param {Partial<Settings>} [settings]
- * @returns {Settings}
+ * @returns {EffectiveSettings}
  */
 function configOf(settings) {
   return { ...DEFAULTS, ...settings, opaqueTags: effectiveOpaqueTags(settings ?? {}) }
@@ -165,24 +167,71 @@ function reportCuts(text, model, scorchCuts, dropped, opaqueTags) {
 }
 
 /**
- * Remove model ranges, capitalise head orphans, plan scorch on the remainder, remove those, capitalise quote orphans, run cleanup, and map scorch spans back. Collapse points mark where dropped segments landed after removals, and cleanup prunes only tags holding a point.
+ * Map recheck decision ranges back through scorch and pass-1 drops into original
+ * text coordinates, splitting around any enclosed scorch removal so reported cuts
+ * stay disjoint and preserve every scorch entry.
+ * @param {string} text
+ * @param {string} intermediate
+ * @param {ModelDecision[]} recheck
+ * @param {Range[]} scorchDropped
+ * @param {Range[]} dropped
+ * @returns {ModelDecision[]}
  */
-async function applyCuts(text, model, settings, priors, udParse, audit) {
+function mapRecheckDecisions(text, intermediate, recheck, scorchDropped, dropped) {
+  return recheck.flatMap((cut) => {
+    const inIntermediate = subtractRanges(
+      mapSpans(intermediate, scorchDropped, cut.ranges),
+      scorchDropped,
+    )
+    const inOriginal = subtractRanges(mapSpans(text, dropped, inIntermediate), dropped)
+    return inOriginal.map((range) => ({
+      kind: cut.kind === 'both' ? 'sentence' : cut.kind,
+      score: cut.score,
+      ranges: [range],
+    }))
+  })
+}
+
+/**
+ * Find character offsets in `cutText` where Scorch partially trimmed prose
+ * narration, so a targeted one-sentence model recheck can catch newly exposed slop.
+ * @param {string} intermediate
+ * @param {Cut[]} scorchCuts
+ * @param {Range[]} scorchDropped
+ * @param {Range[]} trackers
+ * @param {EffectiveSettings} settings
+ * @returns {number[]}
+ */
+function touchedNarrationPoints(intermediate, scorchCuts, scorchDropped, trackers, settings) {
+  const partialCuts = scorchCuts.filter((cut) => cut.why?.verdict === 'partial')
+
+  if (partialCuts.length === 0) return []
+  const lane = parseMarkup(intermediate, { opaqueTags: settings.opaqueTags }).lane(LANES.model)
+  const blocked = [...lane.guarded, ...trackers]
+  /** @type {number[]} */
+  const points = []
+  for (const {
+    span: [start, end],
+  } of partialCuts) {
+    if (blocked.some(([a, b]) => a < end && start < b)) continue
+    points.push(shiftedIndex(scorchDropped, start))
+  }
+  return points
+}
+
+/**
+ * Remove model ranges, capitalise head orphans, plan scorch on the remainder, remove those, capitalise quote orphans, run cleanup, and map scorch spans back. Collapse points mark where dropped segments landed after removals, and cleanup prunes only tags holding a point.
+ * @param {string} text
+ * @param {ModelDecision[]} model
+ * @param {EffectiveSettings} settings
+ * @param {string[] | undefined} priors
+ * @param {Score['udParse']} udParse
+ * @param {import('../core/types.js').CutAudit | undefined} audit
+ * @param {Score} [score]
+ */
+async function applyCuts(text, model, settings, priors, udParse, audit, score) {
   const modelRanges = model.flatMap((cut) => cut.ranges)
-  const heads = model.flatMap((cut) =>
-    cut.kind === 'head' || cut.kind === 'both' ? [cut.ranges[0]] : [],
-  )
-  const removal = modelRanges.length > 0 ? removeRanges(text, modelRanges) : null
-  const intermediate = removal
-    ? capitaliseHeads(
-        text,
-        heads,
-        settings.cleanTrackers ? [...modelRanges, ...trackerRanges(text)] : modelRanges,
-        removal,
-        settings.opaqueTags,
-      )
-    : text
-  const dropped = removal?.dropped ?? []
+  const { text: intermediate, dropped } = applyModelRemovals(text, model, modelRanges, settings)
   const planned = await plan(
     intermediate,
     settings,
@@ -198,51 +247,188 @@ async function applyCuts(text, model, settings, priors, udParse, audit) {
   const trackers = settings.cleanTrackers ? trackerRanges(intermediate) : []
   const proseRanges = trackers.length > 0 ? subtractRanges(scorchRanges, trackers) : scorchRanges
   const guarded = trackers.length > 0 ? [...proseRanges, ...trackers] : proseRanges
-  let cutText = intermediate
-  /** @type {Range[]} */
-  let scorchDropped = []
-  if (scorchRanges.length > 0) {
-    const scorchRemoval = removeRanges(intermediate, scorchRanges)
-    scorchDropped = scorchRemoval.dropped
-    const attributed = capitaliseAttributions(intermediate, proseRanges, scorchRemoval, guarded)
-    cutText = capitaliseScorchHeads(
-      intermediate,
-      proseRanges,
-      {
-        text: attributed,
-        dropped: scorchRemoval.dropped,
-      },
-      settings.opaqueTags,
-      guarded,
-    )
-  }
-  const cuts = reportCuts(text, model, scorchCuts, dropped, settings.opaqueTags)
+  const { text: cutText, dropped: scorchDropped } = applyScorchRemovals(
+    intermediate,
+    scorchRanges,
+    proseRanges,
+    guarded,
+    settings,
+  )
+  const post = await applyRecheck(
+    text,
+    intermediate,
+    cutText,
+    model,
+    scorchCuts,
+    scorchDropped,
+    dropped,
+    trackers,
+    settings,
+    priors,
+    score,
+  )
+  const cuts = reportCuts(
+    text,
+    [...model, ...post.mapped],
+    scorchCuts,
+    dropped,
+    settings.opaqueTags,
+  )
   if (cuts.length === 0) return { text, cuts: [], spans: [], failed: false }
-  const cutPoints = [
-    ...dropped.map(([from]) => shiftedIndex(scorchDropped, shiftedIndex(dropped, from))),
-    ...scorchDropped
-      .filter(([from]) => !trackers.some(([a, b]) => a <= from && from < b))
-      .map(([from]) => shiftedIndex(scorchDropped, from)),
-  ]
+  const cutPoints = collapsePoints(dropped, scorchDropped, post.dropped, trackers)
   const result =
     cutPoints.length > 0
       ? cleanup(
-          cutText,
+          post.text,
           settings.opaqueTags ?? [],
           settings.scorchOpaque ?? false,
           cutPoints,
           settings.cleanTrackers,
         )
-      : cutText
-  if (!result) return { text, cuts: [], spans: [], failed: false }
+      : post.text
+  if (!result || result === text) return { text, cuts: [], spans: [], failed: false }
   if (
     !hasWordOutsideMarkup(result, settings.opaqueTags) &&
     hasWordOutsideMarkup(text, settings.opaqueTags)
   )
     return { text, cuts: [], spans: [], failed: false }
-  if (result === text) return { text, cuts: [], spans: [], failed: false }
-  const spans = mergeRanges([...modelRanges, ...mapSpans(text, dropped, scorchRanges)])
+  const spans = mergeRanges([
+    ...modelRanges,
+    ...post.mapped.flatMap((cut) => cut.ranges),
+    ...mapSpans(text, dropped, scorchRanges),
+  ])
   return { text: result, cuts, spans, failed: false }
+}
+
+/**
+ * Remove pass-1 model ranges and capitalise surviving sentence heads.
+ * @param {string} text
+ * @param {ModelDecision[]} model
+ * @param {Range[]} modelRanges
+ * @param {EffectiveSettings} settings
+ * @returns {{ text: string, dropped: Range[] }}
+ */
+function applyModelRemovals(text, model, modelRanges, settings) {
+  if (modelRanges.length === 0) return { text, dropped: [] }
+  const heads = model.flatMap((cut) =>
+    cut.kind === 'head' || cut.kind === 'both' ? [cut.ranges[0]] : [],
+  )
+  const removal = removeRanges(text, modelRanges)
+  const next = capitaliseHeads(
+    text,
+    heads,
+    settings.cleanTrackers ? [...modelRanges, ...trackerRanges(text)] : modelRanges,
+    removal,
+    settings.opaqueTags,
+  )
+  return { text: next, dropped: removal.dropped }
+}
+
+/**
+ * Remove scorch ranges and restore capitalisation on surviving sentence/quote starts.
+ * @param {string} intermediate
+ * @param {Range[]} scorchRanges
+ * @param {Range[]} proseRanges
+ * @param {Range[]} guarded
+ * @param {EffectiveSettings} settings
+ * @returns {{ text: string, dropped: Range[] }}
+ */
+function applyScorchRemovals(intermediate, scorchRanges, proseRanges, guarded, settings) {
+  if (scorchRanges.length === 0) return { text: intermediate, dropped: [] }
+  const removal = removeRanges(intermediate, scorchRanges)
+  const attributed = capitaliseAttributions(intermediate, proseRanges, removal, guarded)
+  const text = capitaliseScorchHeads(
+    intermediate,
+    proseRanges,
+    { text: attributed, dropped: removal.dropped },
+    settings.opaqueTags,
+    guarded,
+  )
+  return { text, dropped: removal.dropped }
+}
+
+/**
+ * Run targeted one-sentence model recheck after Scorch partial narration trims.
+ * @param {string} text
+ * @param {string} intermediate
+ * @param {string} cutText
+ * @param {ModelDecision[]} model
+ * @param {Cut[]} scorchCuts
+ * @param {Range[]} scorchDropped
+ * @param {Range[]} dropped
+ * @param {Range[]} trackers
+ * @param {EffectiveSettings} settings
+ * @param {string[] | undefined} priors
+ * @param {Score | undefined} score
+ * @returns {Promise<{ text: string, dropped: Range[], mapped: ModelDecision[] }>}
+ */
+async function applyRecheck(
+  text,
+  intermediate,
+  cutText,
+  model,
+  scorchCuts,
+  scorchDropped,
+  dropped,
+  trackers,
+  settings,
+  priors,
+  score,
+) {
+  const empty = { text: cutText, dropped: /** @type {Range[]} */ ([]), mapped: [] }
+  if (!score || scorchDropped.length === 0) return empty
+  const touched = touchedNarrationPoints(
+    intermediate,
+    scorchCuts,
+    scorchDropped,
+    trackers,
+    settings,
+  )
+  if (touched.length === 0) return empty
+  const priorSpent = model.reduce(
+    (total, cut) =>
+      total + cut.ranges.reduce((sum, [a, b]) => sum + countChars(text.slice(a, b)), 0),
+    0,
+  )
+  const recheck = await modelRecheck(cutText, touched, score, settings, priors ?? [], priorSpent)
+  const ranges = recheck.flatMap((cut) => cut.ranges)
+  if (ranges.length === 0) return empty
+  const heads = recheck.flatMap((cut) =>
+    cut.kind === 'head' || cut.kind === 'both' ? [cut.ranges[0]] : [],
+  )
+  const removal = removeRanges(cutText, ranges)
+  const nextText = capitaliseHeads(
+    cutText,
+    heads,
+    settings.cleanTrackers ? [...ranges, ...trackerRanges(cutText)] : ranges,
+    removal,
+    settings.opaqueTags,
+  )
+  return {
+    text: nextText,
+    dropped: removal.dropped,
+    mapped: mapRecheckDecisions(text, intermediate, recheck, scorchDropped, dropped),
+  }
+}
+
+/**
+ * Shift all prose drop offsets into final cut-text coordinates for tag cleanup.
+ * @param {Range[]} dropped
+ * @param {Range[]} scorchDropped
+ * @param {Range[]} recheckDropped
+ * @param {Range[]} trackers
+ * @returns {number[]}
+ */
+function collapsePoints(dropped, scorchDropped, recheckDropped, trackers) {
+  return [
+    ...dropped.map(([from]) =>
+      shiftedIndex(recheckDropped, shiftedIndex(scorchDropped, shiftedIndex(dropped, from))),
+    ),
+    ...scorchDropped
+      .filter(([from]) => !trackers.some(([a, b]) => a <= from && from < b))
+      .map(([from]) => shiftedIndex(recheckDropped, shiftedIndex(scorchDropped, from))),
+    ...recheckDropped.map(([from]) => shiftedIndex(recheckDropped, from)),
+  ]
 }
 
 /**
@@ -263,7 +449,7 @@ function contextKey(settings) {
   return hash
 }
 
-const RULES_REVISION = 6
+const RULES_REVISION = 7
 
 /**
  * A UD asset failure aborts the operation because no fail-open parse exists. The caller supplies windowed prior replies. Repeats within the reply are eligible even without priors.
@@ -307,7 +493,7 @@ export async function redpen(text, score, settings, priors, audit) {
     console.error('redpen: scorer failed', error)
     return { text, cuts: [], spans: [], failed: true }
   }
-  return applyCuts(text, model, config, priors, sharedScore.udParse, audit)
+  return applyCuts(text, model, config, priors, sharedScore.udParse, audit, sharedScore)
 }
 
 /** @type {Readonly<Settings>} */

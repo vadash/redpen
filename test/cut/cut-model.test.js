@@ -294,11 +294,18 @@ test('short slop remains cuttable at every recommended and upper slider threshol
         `${threshold}: ${short}`,
       )
       assert.equal(
-        (await modelRun(text, [short.slice(0, -1)], { threshold }, threshold + 0.001)).text,
+        (await modelRun(text, [short.slice(0, -1)], { threshold }, threshold - 0.005)).text,
         text,
-        `${threshold}: marginal confidence`,
+        `${threshold}: below threshold`,
       )
     }
+    const concrete = 'He waits there. She stares at the red wine.'
+    assert.equal(
+      (await modelRun(concrete, ['She stares at the red wine'], { threshold }, threshold + 0.001))
+        .text,
+      concrete,
+      `${threshold}: concrete short marginal confidence`,
+    )
   }
 })
 
@@ -647,11 +654,11 @@ test('a tail at a bare with-opener is kept, after clause punctuation is cut', as
 test('a coordinated clause tail stays even when an early hot word is context bleed', async () => {
   const byContext = Object.assign(
     (value) => {
-      const bleeding = value.includes('sentence dies')
+      const bleeding = value.includes('guard watches')
       const hotWords = new Set(
         bleeding
-          ? ['grabs', 'the', 'sentence', 'dies', 'in', 'middle']
-          : ['the', 'sentence', 'dies', 'in', 'middle'],
+          ? ['grabs', 'the', 'guard', 'watches', 'from', 'door']
+          : ['the', 'guard', 'watches', 'from', 'door'],
       )
       return pieces(value).map((piece) => ({
         ...piece,
@@ -662,11 +669,11 @@ test('a coordinated clause tail stays even when an early hot word is context ble
   )
   const settings = { ...DEFAULTS, useDefaultWords: false, customWords: '', threshold: 0.9 }
   const { text } = await redpen(
-    'She grabs his sleeve firmly, and the sentence dies in the middle.',
+    'She grabs his sleeve firmly, and the guard watches from the door.',
     byContext,
     settings,
   )
-  assert.equal(text, 'She grabs his sleeve firmly, and the sentence dies in the middle.')
+  assert.equal(text, 'She grabs his sleeve firmly, and the guard watches from the door.')
 })
 
 test('a meta sentence after a closed quote is cut, even when the quote ends in a space', async () => {

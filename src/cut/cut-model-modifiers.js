@@ -145,13 +145,14 @@ export function modifiersOf(body, scored, candidates, settings, repeated) {
  * @param {Modifier} modifier
  * @param {UdToken[]} tokens
  * @param {UdToken[]} kept
+ * @param {string} [body]
  */
-export function modifierValid(modifier, tokens, kept) {
+export function modifierValid(modifier, tokens, kept, body) {
   if (modifier.kind === 'middle') return middleValid(tokens, kept, modifier)
   if (!headRemainderHasVerb(kept, presentTenseSentence(tokens))) return false
   return (
     modifier.kind === 'head' ||
-    (!tailStrands(tokens, modifier) && !tailDropsClause(tokens, modifier))
+    (!tailStrands(tokens, modifier) && !tailDropsClause(tokens, modifier, body))
   )
 }
 

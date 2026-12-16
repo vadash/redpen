@@ -17,7 +17,14 @@ import { LANES, parseMarkup } from '../core/markup.js'
 import { HAS_WORD, mergeRanges, sentences, subtractRanges } from '../core/text.js'
 import { STILL_SLOP } from './cut-model-candidates.js'
 import { budgetCuts } from './cut-model-budget.js'
-import { carriesReference, commentaryTail, dropsEvent, hasAntecedent } from './cut-model-actions.js'
+import {
+  carriesReference,
+  commentaryTail,
+  dropsEvent,
+  hasAntecedent,
+  isPureBeatSentence,
+} from './cut-model-actions.js'
+import { subtreeTailCandidates } from './cut-model-subtrees.js'
 import {
   bestOmission,
   modifierFloor,
@@ -43,6 +50,7 @@ import { overlapsGuarded } from './cut-text.js'
  * @typedef {{
  *   sentence: Sentence,
  *   held: { inner: Core, body: string, keptCredit: number },
+ *   pieces: ScoredPiece[],
  *   candidates: ReturnType<typeof partialCandidates>,
  *   modifiers: ReturnType<typeof modifiersOf>,
  *   tails: Span[],
@@ -214,6 +222,7 @@ async function sentenceStates(context, settings, score, repeated) {
     }
     return {
       ...entry,
+      pieces,
       candidates,
       modifiers,
       tails: [],
@@ -247,7 +256,7 @@ async function parseCandidates(states, score, settings) {
       candidates.tails.length > 0 ||
       parseableHeads.length > 0 ||
       state.modifiers.length > 0 ||
-      (candidates.top >= wholeSentenceThreshold(state, settings) && wholeIsHot(state))
+      (candidates.top >= settings.threshold && (wholeIsHot(state) || candidates.hotCount >= 2))
     )
       live.push({ state, text: held.body })
     for (const modifier of state.modifiers) live.push({ state, modifier, text: modifier.remainder })
@@ -263,30 +272,61 @@ async function parseCandidates(states, score, settings) {
     const tokens = parsed[at] ?? []
     const { state, modifier, headAt } = entry
     if (modifier) {
-      if (!modifierValid(modifier, state.bodyTokens, tokens)) {
+      if (!modifierValid(modifier, state.bodyTokens, tokens, state.held.body)) {
         state.modifiers = state.modifiers.filter((candidate) => candidate !== modifier)
         state.rejectedModifier = true
       }
     } else if (headAt !== undefined) state.headTokens[headAt] = tokens
     else state.bodyTokens = tokens
   })
-  for (const state of states) {
-    state.presentTense = presentTenseSentence(state.bodyTokens)
-    if (state.candidates.hotCount === state.candidates.wordCount && state.bodyTokens.length > 0) {
-      const tail = commentaryTail(state.held.body, state.bodyTokens)
-      if (tail) state.candidates.tails.push(tail)
-    }
-    state.tails = state.candidates.tails.filter(
-      (span) => !tailStrands(state.bodyTokens, span) && !tailDropsClause(state.bodyTokens, span),
-    )
-    state.heads = state.candidates.heads.filter((_, at) => {
-      const tokens = state.headTokens[at]
-      return tokens ? headRemainderHasVerb(tokens, state.presentTense) : false
-    })
-    state.rejectedPartial ||=
-      state.tails.length < state.candidates.tails.length ||
-      state.heads.length < state.candidates.heads.length
+  for (const state of states) filterParsedState(state, settings)
+}
+
+/**
+ * Append UD-discovered tail candidates and apply arc/clause filters for one state.
+ * @param {SentenceState} state
+ * @param {Settings} settings
+ * @returns {void}
+ */
+function filterParsedState(state, settings) {
+  state.presentTense = presentTenseSentence(state.bodyTokens)
+  addUdTails(state, settings)
+  state.tails = state.candidates.tails.filter(
+    (span) =>
+      !tailStrands(state.bodyTokens, span) &&
+      !tailDropsClause(state.bodyTokens, span, state.held.body),
+  )
+  state.heads = state.candidates.heads.filter((_, at) => {
+    const tokens = state.headTokens[at]
+    return tokens ? headRemainderHasVerb(tokens, state.presentTense) : false
+  })
+  state.rejectedPartial ||=
+    state.tails.length < state.candidates.tails.length ||
+    state.heads.length < state.candidates.heads.length
+}
+
+/**
+ * @param {SentenceState} state
+ * @param {Settings} settings
+ * @returns {void}
+ */
+function addUdTails(state, settings) {
+  if (state.bodyTokens.length === 0 || state.candidates.top < settings.threshold) return
+  if (state.candidates.hotCount === state.candidates.wordCount) {
+    const tail = commentaryTail(state.held.body, state.bodyTokens)
+    if (tail) state.candidates.tails.push(tail)
+    return
   }
+  state.candidates.tails.push(
+    ...subtreeTailCandidates(
+      state.held.body,
+      state.bodyTokens,
+      state.pieces,
+      state.candidates.tails,
+      state.held.keptCredit,
+      settings.threshold,
+    ),
+  )
 }
 
 /**
@@ -307,16 +347,17 @@ function buildRemainderTexts(states) {
 }
 
 /**
- * Short whole-sentence cuts need stronger scorer evidence. The model
- * lane runs before Scorch, so this guard uses length and score only.
+ * Short whole-sentence cuts need stronger scorer evidence unless UD confirms
+ * the sentence is a pure non-eventive beat with no concrete objects or props.
  * @param {SentenceState} state
  * @param {Settings} settings
  * @returns {number}
  */
 function wholeSentenceThreshold(state, settings) {
-  return state.candidates.wordCount <= 6
-    ? settings.threshold + Math.min(0.04, 0.8 * (1 - settings.threshold))
-    : settings.threshold
+  if (state.candidates.wordCount > 6) return settings.threshold
+  if (state.bodyTokens.length > 0 && isPureBeatSentence(state.bodyTokens, state.held.body))
+    return settings.threshold
+  return settings.threshold + Math.min(0.04, 0.8 * (1 - settings.threshold))
 }
 
 /**
@@ -637,16 +678,17 @@ function planDecisions(states, context, settings, audit) {
 }
 
 /**
- * @param {string} text
+ * @param {ModelContext} context
  * @param {Score} score
  * @param {Settings} settings
  * @param {string[]} priors
  * @param {import('../core/types.js').CutAudit} [audit]
+ * @param {number} [priorSpent]
  * @returns {Promise<ModelDecision[]>}
  */
-async function modelCuts(text, score, settings, priors, audit) {
-  const context = modelContext(text, settings)
-  const scoreFn = await batchedScore(text, score, settings, context)
+async function runModelContext(context, score, settings, priors, audit, priorSpent = 0) {
+  if (context.sentences.length === 0) return []
+  const scoreFn = await batchedScore('', score, settings, context)
   const repeated = narrationRepeats(priors, settings)
   const states = await sentenceStates(context, settings, scoreFn, repeated)
   await parseCandidates(states, scoreFn, settings)
@@ -660,7 +702,47 @@ async function modelCuts(text, score, settings, priors, audit) {
   await decideSentences(states, settings, scoreFn)
   guardDecisions(states, context)
   const planned = planDecisions(states, context, settings, audit)
-  return budgetCuts(planned, context, settings, audit, repeated)
+  return budgetCuts(planned, context, settings, audit, repeated, priorSpent)
 }
 
-export { modelCuts }
+/**
+ * @param {string} text
+ * @param {Score} score
+ * @param {Settings} settings
+ * @param {string[]} priors
+ * @param {import('../core/types.js').CutAudit} [audit]
+ * @returns {Promise<ModelDecision[]>}
+ */
+function modelCuts(text, score, settings, priors, audit) {
+  return runModelContext(modelContext(text, settings), score, settings, priors, audit)
+}
+
+/**
+ * Re-score only narration sentences modified by a Scorch partial trim,
+ * preserving remaining narration budget and skipping untouched sentences.
+ * @param {string} text
+ * @param {number[]} touchedPoints
+ * @param {Score} score
+ * @param {Settings} settings
+ * @param {string[]} priors
+ * @param {number} priorSpent
+ * @returns {Promise<ModelDecision[]>}
+ */
+function modelRecheck(text, touchedPoints, score, settings, priors, priorSpent) {
+  if (touchedPoints.length === 0) return Promise.resolve([])
+  const full = modelContext(text, settings)
+  const touched = full.sentences.filter((sentence) =>
+    touchedPoints.some((at) => at >= sentence.start && at <= sentence.end),
+  )
+  if (touched.length === 0) return Promise.resolve([])
+  return runModelContext(
+    { ...full, sentences: touched },
+    score,
+    settings,
+    priors,
+    undefined,
+    priorSpent,
+  )
+}
+
+export { modelCuts, modelRecheck }

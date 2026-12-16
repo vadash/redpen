@@ -112,18 +112,23 @@ test('a bare -ed base imperative survives a model head cut', async () => {
 })
 
 test('overwhelmingly hot blocked clauses still permit a whole sentence cut', async () => {
-  const text =
-    'She waits, and she counts every breath like an entry in a ledger. He opens the door.'
+  const text = 'She waits, and she tallies every sigh and pause in silence. He opens the door.'
   assert.equal(
-    await run(text, ['and she counts every breath like an entry in a ledger']),
+    await run(text, ['and she tallies every sigh and pause in silence']),
     'He opens the door.',
   )
 })
 
-test('a long action sentence with one hot third is not deleted whole', async () => {
+test('a long action sentence with one hot third trims a detachable simile instead of deleting whole', async () => {
   const text =
     'She puts the cup by the door and checks the lock like a clerk counting every last coin again. She waits there.'
-  assert.equal(await run(text, ['like a clerk counting every last coin again']), text)
+  assert.equal(
+    await run(text, ['like a clerk counting every last coin again']),
+    'She puts the cup by the door and checks the lock. She waits there.',
+  )
+  const untrimmable =
+    'She puts the cup by the door and checks the heavy rusted brass lock on the porch gate. She waits there.'
+  assert.equal(await run(untrimmable, ['heavy rusted brass lock']), untrimmable)
 })
 
 test('a model tail stranding a kept case token falls to the next clause split', async () => {

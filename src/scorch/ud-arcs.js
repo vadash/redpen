@@ -7,6 +7,7 @@ const COMPLEMENTS = new Set(['obj', 'ccomp', 'xcomp'])
 const REATTACH = new Set(['conj', 'advcl'])
 const CONJUNCTS = new Set(['conj'])
 const AUX_MARK = new Set(['aux', 'mark'])
+const PARTICLE_ARGS = new Set(['obj', 'obl'])
 
 /**
  * Head index of `t` inside `[lo, hi)`, or -1 when the head is root,
@@ -185,7 +186,8 @@ function strandedParticleReason(tokens, deleted, lo, hi, excluded) {
         arcHeadAt(child, lo, hi, excluded) === headIdx &&
         child.deprel === 'compound:prt',
     )
-    if (stranded) return 'particle stranded by deleted object'
+    if (stranded && !hasKeptChildOf(tokens, deleted, lo, hi, excluded, headIdx, PARTICLE_ARGS))
+      return 'particle stranded by deleted object'
   }
   return null
 }

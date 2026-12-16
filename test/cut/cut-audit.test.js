@@ -24,13 +24,13 @@ test('missed slop includes borderline narration and excludes protected text', as
 test('missed slop accounts for the higher short sentence threshold', async () => {
   const audit = auditOf()
   await redpen(
-    'Her breath catches. She ties the rope.',
-    scorer(['Her breath catches'], 0.97),
+    'She stares at the red wine. She ties the rope.',
+    scorer(['She stares at the red wine'], 0.97),
     modelOnly,
     [],
     audit,
   )
-  assert.deepEqual(audit.near, [{ text: 'Her breath catches.', score: 0.97 }])
+  assert.deepEqual(audit.near, [{ text: 'She stares at the red wine.', score: 0.97 }])
 })
 
 test('missed slop distinguishes protected actions from cuts over budget', async () => {

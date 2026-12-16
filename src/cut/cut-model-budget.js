@@ -80,9 +80,10 @@ function extendSentenceOverFragment(cut, context, planned) {
  * @param {Settings} settings
  * @param {CutAudit | undefined} audit
  * @param {(text: string) => boolean} repeated
+ * @param {number} [priorSpent]
  * @returns {ModelDecision[]}
  */
-export function budgetCuts(planned, context, settings, audit, repeated) {
+export function budgetCuts(planned, context, settings, audit, repeated, priorSpent = 0) {
   if (planned.length === 0) return planned
   const size = countChars(context.narration)
   const budget = Math.max(size * settings.maxCutFraction, BUDGET_FLOOR)
@@ -100,7 +101,7 @@ export function budgetCuts(planned, context, settings, audit, repeated) {
   )
   /** @type {ModelDecision[]} */
   const accepted = []
-  let spent = 0
+  let spent = priorSpent
   for (const { cut } of ranked) {
     const [, extendedFrom] = cut.ranges[0]
     extendSentenceOverFragment(cut, context, planned)
@@ -119,3 +120,5 @@ export function budgetCuts(planned, context, settings, audit, repeated) {
   }
   return accepted
 }
+
+export { countChars }

@@ -11,6 +11,7 @@
 /** @typedef {import('../core/types.js').UdToken} UdToken */
 
 import { arcRule } from '../scorch/ud-arcs.js'
+import { dropsEvent, isBeatConjPredicate } from './cut-model-actions.js'
 import {
   STILL_SLOP,
   headCandidates,
@@ -295,14 +296,17 @@ const CLAUSE_COORDINATORS = new Set(['and', 'but', 'or', 'nor', 'so', 'yet'])
 
 /**
  * Whether a tail holds a coordinated clause with its own predicate.
- * That clause carries payload, not padding, so the tail lane keeps it
- * even when every word scores hot. A bare participial conjunct is not
- * a finite clause and stays cuttable.
+ * Concrete coordinated clauses carry payload and stay protected, while an
+ * additive `and` reaction beat (vocal/respiratory/facial subject, no event)
+ * can be trimmed when `body` is provided for eventivity checks.
  * @param {UdToken[]} tokens
  * @param {Span} span
+ * @param {string} [body]
  * @returns {boolean}
  */
-function tailDropsClause(tokens, span) {
+function tailDropsClause(tokens, span, body) {
+  const allowBeat = typeof body === 'string' && body.length > 0 && !dropsEvent(tokens, span, body)
+
   return tokens.some((token, at) => {
     if (!(token.start < span.end && span.start < token.end)) return false
     if (!token.deprel.startsWith('conj')) return false
@@ -321,9 +325,10 @@ function tailDropsClause(tokens, span) {
       return false
     const surface = token.text.toLowerCase()
     if (!copular && surface.endsWith('ing') && !ING_BASE_VERBS.has(surface)) {
-      return tokens.some((child) => child.head === at + 1 && child.deprel.startsWith('aux'))
+      if (!tokens.some((child) => child.head === at + 1 && child.deprel.startsWith('aux')))
+        return false
     }
-    return true
+    return !(allowBeat && isBeatConjPredicate(tokens, at, span))
   })
 }
 
