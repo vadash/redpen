@@ -26,18 +26,20 @@ const numEnv = (name, fallback) => {
   return Number.isFinite(parsed) ? parsed : fallback
 }
 
-const HIDDEN = Math.round(numEnv('SLOP_HIDDEN', 48))
-const EPOCHS = Math.round(numEnv('SLOP_EPOCHS', 34))
+const HIDDEN = Math.round(numEnv('SLOP_HIDDEN', 64))
+const EPOCHS = Math.round(numEnv('SLOP_EPOCHS', 42))
 const WARMUP_EPOCHS = Math.round(numEnv('SLOP_WARMUP', 3))
-const SWA_EPOCHS = Math.round(numEnv('SLOP_SWA', 6))
+const SWA_EPOCHS = Math.round(numEnv('SLOP_SWA', 8))
 const BATCH_SIZE = Math.round(numEnv('SLOP_BATCH', 48))
 const LR = numEnv('SLOP_LR', 0.006)
 const WEIGHT_DECAY = numEnv('SLOP_WD', 0.035)
 const INPUT_NOISE = numEnv('SLOP_NOISE', 0.02)
 const HIDDEN_DROPOUT = numEnv('SLOP_DROPOUT', 0.22)
-const POS_WEIGHT = numEnv('SLOP_POS_WEIGHT', 1.4)
-const SPOKEN_POS_WEIGHT = numEnv('SLOP_SPOKEN_POS_WEIGHT', 1.75)
+const MIXUP_PROB = numEnv('SLOP_MIXUP', 0.2)
+const POS_WEIGHT = numEnv('SLOP_POS_WEIGHT', 2.4)
+const SPOKEN_POS_WEIGHT = numEnv('SLOP_SPOKEN_POS_WEIGHT', 2.8)
 const CLEAN_WEIGHT = numEnv('SLOP_CLEAN_WEIGHT', 1.65)
+const REAL_CLEAN_WEIGHT = numEnv('SLOP_REAL_CLEAN_WEIGHT', 0.85)
 const CLEAN_FOCAL = numEnv('SLOP_CLEAN_FOCAL', 2.5)
 const FOLDS = 5
 const DRY_RUN = process.env.SLOP_DRY_RUN === '1'
@@ -80,13 +82,13 @@ function shuffle(arr, rand) {
 }
 
 /**
- * Primary stratification bucket for a labeled row.
+ * Primary stratification bucket for a labeled row, balancing domain, spoken register, and real vs synthetic clean prose.
  */
 function bucketOf(row) {
   for (let i = 0; i < 4; i++) {
-    if (row.y[i] === 1) return LABELS[i]
+    if (row.y[i] === 1) return `${LABELS[i]}:${row.y[4] === 1 ? 'spoken' : 'narr'}`
   }
-  return 'clean'
+  return row.group.startsWith('real-hum-') ? 'clean:real' : 'clean:synth'
 }
 
 /**
@@ -241,14 +243,39 @@ function forwardHiddenDropout(xNoisy, w1, b1, dim, scratch, rand) {
 }
 
 /**
- * Accumulate backprop gradients for one sample with input noise, hidden dropout,
- * per-label positive weighting, and hard-negative focal clean weighting.
+ * Prepare training input vector and soft targets using spherical embedding mixup or input noise.
  */
-function accumulateSampleGrads(row, params, grads, scratch, dim, bsz, rand) {
+function prepareSample(row, partner, scratch, dim, rand) {
+  const { xNoisy, yEff } = scratch
+  const uScale = INPUT_NOISE * 1.7320508
+  if (partner) {
+    const lam = 0.72 + rand() * 0.25
+    let norm2 = 0
+    for (let d = 0; d < dim; d++) {
+      const n = uScale > 0 ? (rand() * 2 - 1) * uScale : 0
+      const val = lam * row.vec[d] + (1 - lam) * partner.vec[d] + n
+      xNoisy[d] = val
+      norm2 += val * val
+    }
+    const invN = norm2 > 1e-12 ? 1 / Math.sqrt(norm2) : 1
+    for (let d = 0; d < dim; d++) xNoisy[d] *= invN
+    for (let l = 0; l < LABELS.length; l++) yEff[l] = lam * row.y[l] + (1 - lam) * partner.y[l]
+    return row.isClean && partner.isClean ? Math.max(row.cleanBaseW, partner.cleanBaseW) : 0
+  }
+  perturbInput(row.vec, xNoisy, dim, rand)
+  for (let l = 0; l < LABELS.length; l++) yEff[l] = row.y[l]
+  return row.isClean ? row.cleanBaseW : 0
+}
+
+/**
+ * Accumulate backprop gradients for one sample with spherical embedding mixup, input noise,
+ * hidden dropout, per-label positive weighting, and hard-negative focal clean weighting.
+ */
+function accumulateSampleGrads(row, partner, params, grads, scratch, dim, bsz, rand) {
   const [w1, b1, w2, b2] = params
   const [gw1, gb1, gw2, gb2] = grads
-  const { xNoisy, z1, h1, dropMask, dh1 } = scratch
-  perturbInput(row.vec, xNoisy, dim, rand)
+  const { xNoisy, yEff, z1, h1, dropMask, dh1 } = scratch
+  const cleanBaseW = prepareSample(row, partner, scratch, dim, rand)
   forwardHiddenDropout(xNoisy, w1, b1, dim, scratch, rand)
 
   dh1.fill(0)
@@ -257,10 +284,10 @@ function accumulateSampleGrads(row, params, grads, scratch, dim, bsz, rand) {
     const base = l * HIDDEN
     for (let i = 0; i < HIDDEN; i++) s += w2[base + i] * h1[i]
     const p = sigmoid(s)
-    const rawY = row.y[l]
-    const negW = row.isClean ? CLEAN_WEIGHT * (1 + CLEAN_FOCAL * p * p) : 1
-    const w = rawY === 1 ? LABEL_POS_WEIGHTS[l] : negW
-    const dl = (w * (p - rawY)) / bsz
+    const t = yEff[l]
+    const negW = cleanBaseW > 0 ? cleanBaseW * (1 + CLEAN_FOCAL * p * p) : 1
+    const w = t >= 0.5 ? LABEL_POS_WEIGHTS[l] : negW
+    const dl = (w * (p - t)) / bsz
     gb2[l] += dl
     for (let i = 0; i < HIDDEN; i++) {
       gw2[base + i] += dl * h1[i]
@@ -345,7 +372,7 @@ function initMlpState(dim, seed) {
   const b2 = new Float64Array(outDim)
   for (let i = 0; i < w1.length; i++) w1[i] = (rand() * 2 - 1) * Math.sqrt(2 / dim)
   for (let i = 0; i < w2.length; i++) w2[i] = (rand() * 2 - 1) * Math.sqrt(2 / HIDDEN)
-  b2.fill(-0.8)
+  b2.fill(-0.9)
   const params = [w1, b1, w2, b2]
   return {
     rand,
@@ -357,6 +384,7 @@ function initMlpState(dim, seed) {
     grads: params.map((p) => new Float64Array(p.length)),
     scratch: {
       xNoisy: new Float64Array(dim),
+      yEff: new Float64Array(outDim),
       z1: new Float64Array(HIDDEN),
       h1: new Float64Array(HIDDEN),
       dropMask: new Float64Array(HIDDEN),
@@ -377,6 +405,22 @@ function learningRateAt(epoch, totalEpochs) {
 }
 
 /**
+ * Pick an optional spherical-mixup partner sample from `train` at probability `MIXUP_PROB`.
+ */
+function pickMixupPartner(train, indices, rand) {
+  if (MIXUP_PROB <= 0 || rand() >= MIXUP_PROB) return null
+  return train[indices[Math.floor(rand() * indices.length)]]
+}
+
+/**
+ * Base negative weight for a clean clause (distinguishing curated hard negatives from bulk real fiction).
+ */
+function cleanBaseWeightFor(row, isClean) {
+  if (!isClean) return 0
+  return row.group.startsWith('real-hum-') ? REAL_CLEAN_WEIGHT : CLEAN_WEIGHT
+}
+
+/**
  * Train a regularized 2-layer GELU MLP `[dim -> hidden -> outDim]` with AdamW and tail SWA.
  */
 function trainMlp(train, val, dim, { totalEpochs = EPOCHS, seed = 42 } = {}) {
@@ -393,8 +437,10 @@ function trainMlp(train, val, dim, { totalEpochs = EPOCHS, seed = 42 } = {}) {
       const end = Math.min(indices.length, start + BATCH_SIZE)
       for (const g of state.grads) g.fill(0)
       for (let bi = start; bi < end; bi++) {
+        const partner = pickMixupPartner(train, indices, state.rand)
         accumulateSampleGrads(
           train[indices[bi]],
+          partner,
           state.params,
           state.grads,
           state.scratch,
@@ -593,7 +639,7 @@ function measureQuantDrift(centeredRows, rawRows, floatModel, unpackedHead, dim)
 
 async function main() {
   console.log(
-    `Config: hidden=${HIDDEN} epochs=${EPOCHS} warmup=${WARMUP_EPOCHS} swa=${SWA_EPOCHS} lr=${LR} wd=${WEIGHT_DECAY} noise=${INPUT_NOISE} dropout=${HIDDEN_DROPOUT} posWeight=${POS_WEIGHT}/${SPOKEN_POS_WEIGHT} cleanWeight=${CLEAN_WEIGHT} cleanFocal=${CLEAN_FOCAL}`,
+    `Config: hidden=${HIDDEN} epochs=${EPOCHS} warmup=${WARMUP_EPOCHS} swa=${SWA_EPOCHS} lr=${LR} wd=${WEIGHT_DECAY} noise=${INPUT_NOISE} dropout=${HIDDEN_DROPOUT} mixup=${MIXUP_PROB} posWeight=${POS_WEIGHT}/${SPOKEN_POS_WEIGHT} cleanWeight=${CLEAN_WEIGHT}/${REAL_CLEAN_WEIGHT} cleanFocal=${CLEAN_FOCAL}`,
   )
   console.log('Loading vendored ELECTRA-small UD encoder...')
   configureTransformers(transformers)
@@ -615,11 +661,10 @@ async function main() {
   )
 
   const embedded = rows
-    .map((row, idx) => ({
-      ...row,
-      isClean: row.y.every((v) => v === 0),
-      vec: vectors[idx],
-    }))
+    .map((row, idx) => {
+      const isClean = row.y.every((v) => v === 0)
+      return { ...row, isClean, cleanBaseW: cleanBaseWeightFor(row, isClean), vec: vectors[idx] }
+    })
     .filter((row) => row.vec.length === dim)
 
   const oofPreds = runGroupedCv(embedded, dim)

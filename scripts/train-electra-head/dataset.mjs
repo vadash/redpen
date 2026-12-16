@@ -22,6 +22,8 @@ const LINE_SPLIT = /\r?\n/u
 const OUTER_QUOTES = /^["“]|["”]$/gu
 const SPOKEN_PRONOUN = /\b(?:you|your|you're|you've|you'll|i|i'm|i've|my|we|our|us|pal|kid)\b/iu
 const THIRD_PERSON = /\b(?:she|he|her|his|herself|himself|they|their|themselves)\b/iu
+const SPOKEN_FRAGMENT =
+  /^(?:logged|filed|noted|recorded|archived|cataloged|entered|duly noted|duly archived|case closed|motion denied|objection|overruled|sustained|strike\b|for the record|let the record|rules are rules|it(?:'s| is| was) (?:just )?(?:basic |simple )?(?:arithmetic|math)|that(?:'s| is| was) (?:a new |strictly |completely )?(?:rule|law|illegal|unlawful|arithmetic|not nothing)|no (?:exceptions|appeals|loopholes)|effective immediately)/iu
 const QUIP_LEGAL_HINT =
   /\b(?:canon|no right|no business|no position|who do you think|who gave you|what gives you|since when|how dare|aren't allowed|not your call|don't get|who put you|nobody asked|wouldn't dare|not up to you|can't decide|can't just|here's how|here's what|fair warning|full disclosure|by the book|guilty conscience|smoking gun)\b/iu
 
@@ -101,8 +103,49 @@ function makePrng(seed) {
  */
 function isSpokenCase(text) {
   if (text.includes('"') || text.includes('“')) return true
-  const stripped = text.replace(OUTER_QUOTES, '')
-  return SPOKEN_PRONOUN.test(stripped) && !THIRD_PERSON.test(stripped)
+  const stripped = text.replace(OUTER_QUOTES, '').trim()
+  if (THIRD_PERSON.test(stripped)) return false
+  return SPOKEN_PRONOUN.test(stripped) || SPOKEN_FRAGMENT.test(stripped)
+}
+
+/**
+ * Load a JSONL corpus file relative to this module.
+ * @param {string} filename
+ * @returns {Array<Record<string, unknown>>}
+ */
+function loadJsonl(filename) {
+  const url = new URL(`./${filename}`, import.meta.url)
+  const raw = readFileSync(url, 'utf8').split(LINE_SPLIT)
+  /** @type {Array<Record<string, unknown>>} */
+  const out = []
+  for (const line of raw) {
+    const trimmed = line.trim()
+    if (!trimmed) continue
+    out.push(JSON.parse(trimmed))
+  }
+  return out
+}
+
+/**
+ * Append curated real pre-2022 human fiction negatives (WritingPrompts + Gutenberg)
+ * and curated 2025-2026 AI creative-writing slop clauses, grouped by upstream document ID.
+ * @param {Array<{ text: string, labels: Record<string, number>, group: string }>} raw
+ */
+function appendRealCorpora(raw) {
+  for (const row of loadJsonl('corpus-human-fiction.jsonl')) {
+    const text = String(row.text ?? '')
+    const group = `real-hum-${String(row.group ?? 'doc')}`
+    if (text) raw.push({ text, labels: {}, group })
+  }
+  for (const row of loadJsonl('corpus-ai-slop.jsonl')) {
+    const text = String(row.text ?? '')
+    const group = `real-ai-${String(row.group ?? 'doc')}`
+    const labelList = Array.isArray(row.labels) ? row.labels : []
+    /** @type {Record<string, number>} */
+    const labels = {}
+    for (const name of labelList) labels[String(name)] = 1
+    if (text && Object.keys(labels).length > 0) raw.push({ text, labels, group })
+  }
 }
 
 /**
@@ -155,6 +198,7 @@ function buildTrainingDataset() {
     ...buildCleanNegatives(rand),
   ]
   appendListCases(raw)
+  appendRealCorpora(raw)
 
   /** @type {Map<string, { text: string, y: number[], group: string }>} */
   const dedup = new Map()
