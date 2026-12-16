@@ -19,19 +19,20 @@ Dependency rule: `index.js` and `src/app/` may import from the other areas; `cut
 
 ## Host seam
 
-`RedpenDeps` (`src/core/types.js`) is the one shared object: host access, status and error channels, DOM handles, and batch/revert flags. `index.js` builds it once and passes it to the `createTicUi`, `createMessagePipeline`, and `createIgnoreLifecycle` factories. Each factory keeps its own mutable state and receives the callbacks it needs from the composition root. Factory bodies stay composition-only: helpers remain top-level, and mutable state lives in one object per factory. Do not add another host accessor or make app modules construct their own deps.
+`RedpenDeps` (`src/core/types.js`) is the one shared object: host access, status and error channels, DOM handles, and batch/revert flags. `index.js` builds it once and passes it to the `createVibeUi`, `createTicUi`, `createMessagePipeline`, and `createIgnoreLifecycle` factories. Each factory keeps its own mutable state and receives the callbacks it needs from the composition root. Factory bodies stay composition-only: helpers remain top-level, and mutable state lives in one object per factory. Do not add another host accessor or make app modules construct their own deps.
 
 ## Pipeline
 
 ```mermaid
 flowchart TD
   A["original reply"] --> B["markup scan: lane views"]
-  B --> C["model lane: narration decisions"]
+  B --> C["model lane: narration decisions (+ dialogue batch prefetch)"]
   C --> D["apply model cuts"]
-  D --> E["scorch lane: matches, POS, UD guards"]
-  E --> F["finish: capitalisation, cleanup"]
+  D --> E["scorch lane: lists, UD frames, Two-Key dialogue/semantic scoring, UD guards"]
+  E --> F["finish: targeted recheck, capitalisation, cleanup"]
   F --> G["result text + cuts/spans"]
 ```
+
 
 - `redpen(text, score, settings, priors, audit?)` in `src/cut/cut.js` is the pipeline seam. Callers provide the text, the scorer, effective settings, and recent eligible replies for repeat gates. It returns `{ text, cuts, spans, failed }`. Only the debug export supplies a `CutAudit` to collect rejected candidates during a read-only replay.
 - `src/core/markup-trackers.js` identifies fields in the latest `internal_states` snapshot. With tracker cleaning on, `src/cut/cut-trackers.js` supplies Scorch decisions for those fields. Each speaker's thoughts use separate prior text. Generic Scorch and cleanup skip the snapshots.

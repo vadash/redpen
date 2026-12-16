@@ -10,6 +10,15 @@ import { REPEATED_REQUEST } from '../lists/list-melodrama.js'
 const CONSENT_BOUNDARY =
   /\b(?:drop noted|private|confidential|safe ?word|off limits|i (?:said|say) (?:no|stop)|i (?:don['‘’]t|do not) (?:want|agree|allow)|(?:don['‘’]t|do not) (?:touch|film|record|share|post|show|send)|stop (?:when|if)|ask (?:me )?(?:first|before)|(?:nobody|no one) (?:else|sees|gets|watches)|no (?:photos?|videos?|cameras?|recording)|(?:film|record)(?:ing|s|ed)? (?:me|us|it|this)|it (?:films|records)|footage|gets? cut out)\b/iu
 const SOFT_BOUNDARY = /\b(?:consent|permission|privacy|i refuse)\b/iu
+
+/**
+ * Whether a dialogue span expresses a consent, recording, or refusal boundary.
+ * @param {string} text
+ * @returns {boolean}
+ */
+function hasDialogueBoundary(text) {
+  return CONSENT_BOUNDARY.test(text) || SOFT_BOUNDARY.test(text)
+}
 const NON_NEGOTIABLE = /\bnon[- ]negotiable\b/iu
 const LEGAL_JOKE =
   /\b(?:legally binding|rules are rules|in triplicate|no appeals?|just (?:invented|made up))\b/iu
@@ -94,7 +103,8 @@ function dialogueLines(body) {
   return lines.map(({ start, end }, i) => {
     const text = body.slice(start, end)
     const nextText = body.slice(end, lines[i + 1]?.end)
-    const nextHasBoundary = CONSENT_BOUNDARY.test(nextText) || SOFT_BOUNDARY.test(nextText)
+    const nextHasBoundary = hasDialogueBoundary(nextText)
+
     const legalJoke = LEGAL_JOKE.test(text)
     const clauses = sentenceClauses(text, start, legalJoke, nextHasBoundary)
     const protect = clauses.some((clause) => clause.hard)
@@ -175,7 +185,7 @@ function guardedMatch(match, from, lines, lane) {
  * @param {Settings} settings
  * @returns {Match[]}
  */
-export function protectDialogue(matches, lane, settings) {
+function protectDialogue(matches, lane, settings) {
   if (!settings.useDefaultWords || lane.quotes.length === 0 || matches.length === 0) return matches
   /** @type {Map<number, ReturnType<typeof dialogueLines>>} */
   const byQuote = new Map()
@@ -203,3 +213,5 @@ export function protectDialogue(matches, lane, settings) {
   }
   return kept
 }
+
+export { hasDialogueBoundary, protectDialogue }

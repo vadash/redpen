@@ -2,7 +2,8 @@
 
 **Cut raw byte spans, not a rendered DOM.** DOM round-trips strip SillyTavern macros, attribute order, whitespace, custom tags, and raw block contents.
 
-**Model scores narration only.** Measured false positives at 0.99–0.995 deleted valid character voice in dialogue, so the neural pass stays out of dialogue and Scorch handles deterministic dialogue/prose slop.
+**Pass 1 model cuts narration only; dialogue uses Two-Key gating.** Measured false positives at 0.99–0.995 deleted valid character voice when the token classifier cut dialogue on score alone. Pass 1 therefore stays narration-only, while Pass 2 Two-Key Dialogue Scoring (`src/cut/cut-dialogue-fusion.js`) unlocks BERT-mini inside quoted dialogue only when a high neural score (`dialogueThreshold`, linked to `settings.threshold`) coincides with an independent Key-2 prior (UD frame, snowball consensus, 4th ELECTRA slop head, prototype bank, or user-saved custom vibe) and trims at UD-verified clause boundaries without violating consent/refusal guards.
+
 
 **Guarded ranges split model runs.** Quotes, opaque content, and status lines separate narration before scoring and candidate selection. Words on opposite sides never form one head or tail, and a rejected crossing candidate cannot suppress a safe whole-run fallback.
 

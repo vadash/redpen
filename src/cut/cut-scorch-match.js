@@ -16,6 +16,7 @@
 import { splitList, structuralPacks, tieredBuiltinWords } from '../lists/lists.js'
 import { LANES, parseMarkup } from '../core/markup.js'
 import { pieces as textPieces } from '../core/text.js'
+import { copyUdEmbeddings } from '../scorch/ud-embeddings.js'
 import { addSnowballTics } from './cut-snowball.js'
 import { protectDialogue } from './cut-dialogue.js'
 import { addDialogueFusion } from './cut-dialogue-fusion.js'
@@ -68,11 +69,14 @@ async function udForSentences(allSentences, ranges, kept, masked, udParse, prePa
     )
     parseSentences.forEach((sentence, at) => {
       const base = allSentences.indexOf(sentence)
-      ud[base] = (parsed[at] ?? []).map((token) => ({
+      const local = parsed[at] ?? []
+      const shifted = local.map((token) => ({
         ...token,
         start: token.start + sentence.start,
         end: token.end + sentence.start,
       }))
+      copyUdEmbeddings(local, shifted)
+      ud[base] = shifted
     })
   }
   return ud

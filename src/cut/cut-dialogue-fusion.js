@@ -42,6 +42,7 @@
 
 import { hitMatchesIgnore } from '../core/ignore-store.js'
 import { copyUdEmbeddings, selectUdEmbeddings } from '../scorch/ud-embeddings.js'
+import { hasDialogueBoundary } from './cut-dialogue.js'
 import { createDialogueExtraPrior, loadSemanticAssets } from './cut-prototypes.js'
 import { LANES, parseMarkup } from '../core/markup.js'
 import { HAS_WORD, MIN_WORDS_KEPT, overlaps, sentences } from '../core/text.js'
@@ -70,8 +71,6 @@ const LEAD_WS = /^\s+/u
 const TRAIL_WS = /\s+$/u
 const EMPHASIS_CHARS = /[*_]/gu
 const DIALOGUE_SNOWBALL_BURST = 1.2
-const DIALOGUE_BOUNDARY_GUARD =
-  /\b(?:consent|permission|privacy|i refuse|drop noted|private|confidential|safe ?word|off limits|i (?:said|say) (?:no|stop)|i (?:don['‘’]t|do not) (?:want|agree|allow)|(?:don['‘’]t|do not) (?:touch|film|record|share|post|show|send)|stop (?:when|if)|ask (?:me )?(?:first|before)|(?:nobody|no one) (?:else|sees|gets|watches)|no (?:photos?|videos?|cameras?|recording)|(?:film|record)(?:ing|s|ed)? (?:me|us|it|this)|it (?:films|records)|footage|gets? cut out)\b/iu
 
 /**
  * Enabled pack flags relevant to Two-Key Dialogue Scoring.
@@ -389,7 +388,7 @@ function verifyPartialSpan(ctx, span) {
     extraPrior,
   } = ctx
   const slice = entry.body.slice(span.start, span.end)
-  if (DIALOGUE_BOUNDARY_GUARD.test(slice)) return null
+  if (hasDialogueBoundary(slice)) return null
   const docStart = entry.start + span.start
   const docEnd = entry.start + span.end
   if (conflictsWithExisting(resolved, entry.start, entry.end, docStart, docEnd)) return null
@@ -492,7 +491,8 @@ function tryWholeCut(ctx) {
     authoredPatterns,
     extraPrior,
   } = ctx
-  if (DIALOGUE_BOUNDARY_GUARD.test(entry.body)) return null
+  if (hasDialogueBoundary(entry.body)) return null
+
   const fullSpan = { start: 0, end: entry.body.length }
   const stats = spanStats(pieces, fullSpan)
   const strongWhole =

@@ -124,6 +124,9 @@ function bindSettingsButtons(panel, deps, pipeline, ticUi, vibeUi) {
   deps.vibeInputEl = /** @type {HTMLInputElement | null} */ (
     panel.querySelector('[data-redpen-vibe-input]')
   )
+  deps.vibeAddEl = /** @type {HTMLButtonElement | null} */ (
+    panel.querySelector('[data-redpen-vibe-add]')
+  )
   deps.wordsEl = /** @type {HTMLTextAreaElement | null} */ (panel.querySelector('#redpen_words'))
   deps.processButton?.addEventListener('click', () => {
     if (deps.batchRunning) deps.batchCancelled = true
@@ -139,9 +142,10 @@ function bindSettingsButtons(panel, deps, pipeline, ticUi, vibeUi) {
     event.preventDefault()
     ticUi.addIgnoreFromInput()
   })
-  panel.querySelector('[data-redpen-vibe-add]')?.addEventListener('click', () => {
+  deps.vibeAddEl?.addEventListener('click', () => {
     void vibeUi?.addVibeFromInput()
   })
+
   deps.vibeInputEl?.addEventListener('keydown', (event) => {
     if (event.key !== 'Enter') return
     event.preventDefault()

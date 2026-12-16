@@ -50,7 +50,9 @@ const deps = {
   vibeCountEl: null,
   vibeRowsEl: null,
   vibeInputEl: null,
+  vibeAddEl: null,
   wordsEl: null,
+
   batchRunning: false,
   batchCancelled: false,
   revertRunning: false,

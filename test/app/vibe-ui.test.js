@@ -67,8 +67,8 @@ class FakeElement {
     return this.attributes.has(name) ? this.attributes.get(name) : null
   }
 
-  querySelectorAll() {
-    return []
+  querySelectorAll(selector) {
+    return selector === 'button' ? allButtons(this) : []
   }
 
   /** @returns {{ checkVisibility: () => boolean } | null} */
@@ -203,6 +203,119 @@ test('createTicUi exposes Ban similar action wired to the first context sentence
     banBtn.click()
     assert.equal(banned.length, 1)
     assert.ok(banned[0].includes('silver compass rattled softly'))
+  })
+})
+
+test('createVibeUi disables Ban similar and drops concurrent calls while embedding', async () => {
+  await withFakeDocument(async () => {
+    const countEl = new FakeElement('span')
+    const rowsEl = new FakeElement('div')
+    const inputEl = new FakeElement('input')
+    const addBtn = new FakeElement('button')
+    const statusEl = new FakeElement('small')
+    inputEl.value = 'A heavy silence pressed against the walls.'
+    /** @type {Array<(vecs: Float32Array[]) => void>} */
+    const resolvers = []
+    const unitVec = new Float32Array(256)
+    unitVec[0] = 1
+    let embedCalls = 0
+    const fakeScore = Object.assign(async () => [], {
+      udParse: Object.assign(async () => [[]], {
+        embed: () => {
+          embedCalls++
+          return new Promise((resolve) => resolvers.push(resolve))
+        },
+      }),
+    })
+    /** @type {import('../../src/core/types.js').Settings & { customPrototypes: import('../../src/core/types.js').CustomPrototype[] }} */
+    const settings = { ...DEFAULTS, customPrototypes: [] }
+    const deps = /** @type {RedpenDeps} */ (
+      /** @type {unknown} */ ({
+        vibeCountEl: countEl,
+        vibeRowsEl: rowsEl,
+        vibeInputEl: inputEl,
+        vibeAddEl: addBtn,
+        statusEl,
+        setStatus: (text) => {
+          statusEl.textContent = text
+        },
+        settings: () => settings,
+        context: () => ({ saveSettingsDebounced: () => undefined }),
+        loadedScorer: async () => fakeScore,
+        errorToast: () => undefined,
+        reportError: () => undefined,
+      })
+    )
+
+    const vibeUi = createVibeUi(deps, () => undefined)
+    const first = vibeUi.addVibeFromInput()
+    await Promise.resolve()
+    assert.equal(addBtn.disabled, true)
+    assert.equal(statusEl.textContent, 'Embedding…')
+
+    const duplicate = await vibeUi.addVibeFromInput()
+    const duplicateDirect = await vibeUi.banSimilarText('Another line while busy.')
+    assert.equal(duplicate, false)
+    assert.equal(duplicateDirect, false)
+    assert.equal(embedCalls, 1)
+
+    resolvers[0]([unitVec])
+    assert.equal(await first, true)
+    assert.equal(addBtn.disabled, false)
+    assert.equal(statusEl.textContent, '')
+    assert.equal(settings.customPrototypes.length, 1)
+  })
+})
+
+test('createTicUi disables tic buttons and ignores duplicate Ban similar clicks while pending', async () => {
+  await withFakeDocument(async () => {
+    const ticsEl = new FakeElement('div')
+    ticsEl.closest = () => ({ checkVisibility: () => true })
+    /** @type {Array<(ok: boolean) => void>} */
+    const resolvers = []
+    let calls = 0
+    const settings = { ...DEFAULTS, enabled: true, customWords: '' }
+    const chat = [
+      { mes: 'Greeting.' },
+      { mes: 'Her silver compass rattled softly on the table.' },
+      { mes: 'His silver compass rattled softly near the lamp.' },
+      { mes: 'The silver compass rattled softly in her palm.' },
+    ]
+    const deps = /** @type {RedpenDeps} */ (
+      /** @type {unknown} */ ({
+        ticsEl,
+        chatEpoch: 1,
+        settings: () => settings,
+        context: () => ({ chat, chatMetadata: {} }),
+        reportError: () => undefined,
+        trySave: async () => true,
+      })
+    )
+
+    const ticUi = createTicUi(
+      deps,
+      () => undefined,
+      () => {
+        calls++
+        return new Promise((resolve) => resolvers.push(resolve))
+      },
+    )
+    await ticUi.refreshTics()
+    const buttons = allButtons(ticsEl)
+    const banBtn = buttons.find((btn) => btn.textContent === 'Ban similar')
+    assert.ok(banBtn)
+
+    banBtn.click()
+    assert.equal(calls, 1)
+    assert.ok(buttons.every((btn) => btn.disabled))
+
+    banBtn.click()
+    assert.equal(calls, 1)
+
+    resolvers[0](true)
+    await Promise.resolve()
+    await Promise.resolve()
+    assert.ok(buttons.every((btn) => !btn.disabled))
   })
 })
 

@@ -178,7 +178,7 @@ function ticRowEl(row, deps, state, editIgnore) {
   actions.append(add)
   if (state.banSimilar) {
     const sample = row.context[0]?.sentences[0]?.text || row.phrase
-    const ban = ticButton('Ban similar', () => void state.banSimilar?.(sample), state.busy)
+    const ban = ticButton('Ban similar', () => void banTicSimilar(sample, deps, state), state.busy)
     ban.setAttribute('aria-label', `Ban vibes similar to ${row.phrase}`)
     actions.append(ban)
   }
@@ -474,6 +474,24 @@ async function ticAction(message, toastText, action, deps, state, editIgnore) {
   } catch (error) {
     deps.reportError(error, message, toastText)
     renderTics(previous, deps, state, editIgnore)
+  } finally {
+    state.busy = false
+    setTicButtonsDisabled(false, deps)
+  }
+}
+
+/**
+ * Guard a repeated-phrase "Ban similar" click with the shared tic busy flag and button disabling.
+ * @param {string} sample
+ * @param {RedpenDeps} deps
+ * @param {TicUiState} state
+ */
+async function banTicSimilar(sample, deps, state) {
+  if (state.busy || !state.banSimilar) return
+  state.busy = true
+  setTicButtonsDisabled(true, deps)
+  try {
+    await state.banSimilar(sample)
   } finally {
     state.busy = false
     setTicButtonsDisabled(false, deps)

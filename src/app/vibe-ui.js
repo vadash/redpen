@@ -5,11 +5,13 @@
 
 /** @typedef {import('../core/types.js').CustomPrototype} CustomPrototype */
 /** @typedef {import('../core/types.js').RedpenDeps} RedpenDeps */
+/** @typedef {{ busy: boolean }} VibeUiState */
 
 import { encodeUnitVectorInt8 } from '../scorch/ud-embeddings.js'
 
 const MAX_LABEL_CHARS = 72
 const WHITESPACE = /\s+/gu
+const EMBED_STATUS = 'Embedding…'
 
 /**
  * Normalize example text for deduplication and stable ID generation.
@@ -93,22 +95,37 @@ function renderVibeRows(deps, onRemove) {
 }
 
 /**
+ * Toggle the busy state and drawer add-button disabled flag for one vibe-embedding cycle.
+ * @param {boolean} busy
+ * @param {RedpenDeps} deps
+ * @param {VibeUiState} state
+ */
+function setVibeBusy(busy, deps, state) {
+  state.busy = busy
+  if (deps.vibeAddEl) deps.vibeAddEl.disabled = busy
+}
+
+/**
  * Embed one example sentence with the frozen ELECTRA encoder, store it in settings, and queue recut.
  * @param {string} rawText
  * @param {RedpenDeps} deps
+ * @param {VibeUiState} state
  * @param {() => void} onRecut
  * @param {() => void} render
  * @returns {Promise<boolean>}
  */
-async function banSimilarText(rawText, deps, onRecut, render) {
+async function banSimilarText(rawText, deps, state, onRecut, render) {
+  if (state.busy) return false
   const text = normalizeVibeText(rawText)
   if (!text) return false
+  setVibeBusy(true, deps, state)
   try {
     const score = await deps.loadedScorer()
     if (!score.udParse?.embed) {
       deps.errorToast('Semantic vibe banning is unavailable with this scorer.')
       return false
     }
+    deps.setStatus?.(EMBED_STATUS)
     const [vec] = await score.udParse.embed([text])
     if (!vec || vec.length === 0) {
       deps.errorToast('Could not extract an embedding for that text.')
@@ -133,6 +150,9 @@ async function banSimilarText(rawText, deps, onRecut, render) {
       'Redpen could not save that banned vibe.',
     )
     return false
+  } finally {
+    if (deps.statusEl?.textContent === EMBED_STATUS) deps.setStatus?.('')
+    setVibeBusy(false, deps, state)
   }
 }
 
@@ -159,17 +179,20 @@ function removeVibe(id, deps, onRecut, render) {
  * @param {() => void} onRecut
  */
 function createVibeUi(deps, onRecut) {
+  /** @type {VibeUiState} */
+  const state = { busy: false }
   // Re-render the banned-vibes list in place.
   const render = () => renderVibeRows(deps, (id) => removeVibe(id, deps, onRecut, render))
   return {
     addVibeFromInput: async () => {
+      if (state.busy) return false
       const raw = deps.vibeInputEl?.value ?? ''
-      const saved = await banSimilarText(raw, deps, onRecut, render)
+      const saved = await banSimilarText(raw, deps, state, onRecut, render)
       if (saved && deps.vibeInputEl) deps.vibeInputEl.value = ''
       return saved
     },
     /** @param {string} text */
-    banSimilarText: (text) => banSimilarText(text, deps, onRecut, render),
+    banSimilarText: (text) => banSimilarText(text, deps, state, onRecut, render),
     /** @param {string} id */
     removeVibe: (id) => removeVibe(id, deps, onRecut, render),
     renderVibeRows: render,

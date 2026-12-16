@@ -3,9 +3,10 @@ import { test } from 'node:test'
 // biome-ignore lint/performance/noNamespaceImport: loadUdParser takes the transformers namespace object
 import * as transformers from '@huggingface/transformers'
 import { DEFAULTS, fingerprintOf, redpen } from '../../src/cut/cut.js'
+import { scorchContext } from '../../src/cut/cut-scorch-match.js'
 import { configureTransformers, loadTokenizer } from '../../src/cut/model.js'
 import { loadUdParser } from '../../src/scorch/ud.js'
-import { encodeUnitVectorInt8 } from '../../src/scorch/ud-embeddings.js'
+import { encodeUnitVectorInt8, getUdEmbeddings } from '../../src/scorch/ud-embeddings.js'
 import { assertSpanInvariant, scorer } from '../scorer.js'
 
 const SETTINGS = { ...DEFAULTS, useDefaultWords: true, customWords: '' }
@@ -86,4 +87,18 @@ test('fingerprintOf changes when customPrototypes change and ignores prototype a
     fingerprintOf({ ...DEFAULTS, customPrototypes: [a, b] }),
     fingerprintOf({ ...DEFAULTS, customPrototypes: [b, a] }),
   )
+})
+
+test('scorchContext preserves ELECTRA UD embeddings on sentences parsed in udForSentences', async () => {
+  const ctx = await scorchContext(
+    'She opened the door. The silver compass rattled softly on the table.',
+    { ...DEFAULTS, useDefaultWords: false, customWords: 'silver compass' },
+    [],
+    embedUd,
+  )
+  assert.ok(ctx)
+  const parsed = ctx.ud.find((tokens) => tokens.length > 0)
+  assert.ok(parsed)
+  const emb = getUdEmbeddings(parsed)
+  assert.ok(emb && emb.dim > 0 && emb.vectors.length === parsed.length * emb.dim)
 })
