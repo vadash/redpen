@@ -1,5 +1,5 @@
 // @ts-strict
-// Unknown tags are trusted only when a matching close exists; an unpaired unknown tag self-closes only before whitespace, sentence punctuation, or end of text, so a content-hugging unclosed custom tag stays opaque.
+// Unknown tags are trusted when a matching close exists or when unpaired at a boundary / proven inline by a closed same-tag peer; other unclosed inline tags cap at the paragraph break so formatting typos cannot blind later prose.
 // A div is a layout or HUD mock; semantic containers such as section and article hold prose.
 
 /** @typedef {import('./types.js').Range} Range */
@@ -122,6 +122,7 @@ const BOOLEAN_ATTRS = new Set([
 ])
 const ATTR_TOKEN = /^([A-Za-z_][A-Za-z0-9_:.-]*?)(?:=("[^"]*"|'[^']*'|[^\s"'=<>`]+))?\/?$/u
 const WS_CHAR = /\s/u
+const BLANK_LINE = /\r?\n[ \t]*\r?\n/u
 const UNPAIRED_BOUNDARY = /[\s,.;:!?)\]}…—–"'“”‘’«»*_]/u
 const ATTR_NAME_END = /[A-Za-z0-9_-]$/u
 
@@ -288,6 +289,105 @@ function scanFenceOrCode(text, start, state) {
 }
 
 /**
+ * @param {string} name
+ * @returns {string}
+ */
+function baseTagName(name) {
+  const colon = name.indexOf(':')
+  return colon < 0 ? name : name.slice(0, colon)
+}
+
+/**
+ * Whether another tag with the same base name closed cleanly within a single paragraph.
+ * @param {Tag} tag
+ * @param {Tag[]} tags
+ * @param {string} text
+ * @returns {boolean}
+ */
+function hasClosedInlinePeer(tag, tags, text) {
+  const base = baseTagName(tag.name)
+  return tags.some(
+    (other) =>
+      other !== tag &&
+      !other.selfClosing &&
+      !other.unclosed &&
+      other.closeStart !== null &&
+      baseTagName(other.name) === base &&
+      !BLANK_LINE.test(text.slice(other.openEnd, other.closeStart)),
+  )
+}
+
+/**
+ * Cap an unclosed inline tag at the first paragraph break or later structural/same-name open.
+ * @param {Tag} tag
+ * @param {string} text
+ * @param {Tag[]} tags
+ * @param {Set<string>} opaqueNames
+ * @param {number} endBound
+ * @returns {number}
+ */
+function inlineUnclosedEnd(tag, text, tags, opaqueNames, endBound) {
+  let bound = endBound
+  const blank = BLANK_LINE.exec(text.slice(tag.openEnd, bound))
+  if (blank) bound = tag.openEnd + blank.index
+  const base = baseTagName(tag.name)
+  for (const other of tags) {
+    if (other.start < tag.openEnd || other.start >= bound) continue
+    if (
+      BLOCK_TAGS.has(other.name) ||
+      RAW_TAGS.has(other.name) ||
+      TECHNICAL_TAGS.has(other.name) ||
+      opaqueNames.has(other.name) ||
+      baseTagName(other.name) === base
+    ) {
+      bound = other.start
+      break
+    }
+  }
+  return bound
+}
+
+/**
+ * Resolve a tag left unclosed at an ancestor close or EOF.
+ * Unpaired unknown tags at boundary punctuation or proven inline by a closed peer self-close;
+ * other unclosed inline tags cap at the end of their paragraph instead of blinding later prose.
+ * @param {Tag} tag
+ * @param {string} text
+ * @param {ScanState} state
+ * @param {number} endBound
+ * @param {boolean} setCloseStart
+ */
+function resolveUnclosedTag(tag, text, state, endBound, setCloseStart) {
+  const { opaqueNames, tags } = state
+  const isContainer =
+    tag.raw || opaqueNames.has(tag.name) || TECHNICAL_TAGS.has(tag.name) || BLOCK_TAGS.has(tag.name)
+  if (isContainer) {
+    tag.unclosed = true
+    tag.opaque = true
+    if (setCloseStart) tag.closeStart = endBound
+    tag.end = endBound
+    return
+  }
+  const isUnpairedUnknown =
+    !KNOWN_TAGS.has(tag.name) &&
+    (tag.openEnd >= endBound ||
+      UNPAIRED_BOUNDARY.test(text[tag.openEnd] ?? '') ||
+      hasClosedInlinePeer(tag, tags, text))
+  if (isUnpairedUnknown) {
+    tag.selfClosing = true
+    tag.unclosed = false
+    tag.opaque = false
+    tag.end = tag.openEnd
+    return
+  }
+  const capped = inlineUnclosedEnd(tag, text, tags, opaqueNames, endBound)
+  tag.unclosed = true
+  tag.opaque = true
+  if (setCloseStart) tag.closeStart = capped
+  tag.end = capped
+}
+
+/**
  * @param {string} text
  * @param {number} start
  * @param {ScanState} state
@@ -308,10 +408,7 @@ function handleCloseTag(text, start, state) {
     return true
   }
   for (let above = stack.length - 1; above > index; above--) {
-    stack[above].unclosed = true
-    stack[above].opaque = true
-    stack[above].closeStart = start
-    stack[above].end = start
+    resolveUnclosedTag(stack[above], text, state, start, true)
   }
   const tag = stack[index]
   stack.length = index
@@ -381,22 +478,12 @@ function handleOpenTag(text, start, state) {
     }
     return
   }
-  const unknownUnpaired =
-    !KNOWN_TAGS.has(name) &&
-    !opaqueNames.has(name) &&
-    (openEnd >= text.length || UNPAIRED_BOUNDARY.test(text[openEnd] ?? '')) &&
-    !rawClose(name, text, openEnd) &&
-    !(name.includes(':') && rawClose(name.split(':')[0], text, openEnd))
-  if (unknownUnpaired) {
-    tag.selfClosing = true
-    return
-  }
   state.stack.push(tag)
 }
 
 /**
  * Inline code guards markup examples. Ancestor closes end descendants at that position;
- * unclosed tags stay opaque through EOF.
+ * unclosed container tags stay opaque through EOF while inline formatting tags resolve locally.
  * @param {string} text
  * @param {MarkupOptions} [options]
  * @returns {ScanResult}
@@ -428,11 +515,7 @@ function scanMarkup(text, { opaqueTags = [] } = {}) {
     }
     if (!handleCloseTag(text, start, state)) handleOpenTag(text, start, state)
   }
-  for (const tag of state.stack) {
-    tag.unclosed = true
-    tag.opaque = true
-    tag.end = text.length
-  }
+  for (const tag of state.stack) resolveUnclosedTag(tag, text, state, text.length, false)
   const { tags, markupRanges, opaqueRanges, rawRanges, strayCloses } = state
   const excluded = mergeRanges([...markupRanges, ...opaqueRanges, ...rawRanges])
   return {

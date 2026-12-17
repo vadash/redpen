@@ -35,5 +35,5 @@
 
 **Tag and container boundaries.**
 - `div` tags stay default-opaque because they are layout or HUD mocks; semantic prose containers (`section`, `article`, etc.) stay cuttable.
-- Standalone unpaired unknown tags followed by whitespace or boundary punctuation self-close instead of turning opaque to EOF; content-hugging unclosed tags stay opaque.
+- Unpaired unknown tags resolved after matched pairs close self-close at whitespace, boundary punctuation, or when a closed same-tag inline peer exists in the reply; other unclosed inline tags cap at the first blank line or structural tag so formatting typos cannot blind later prose, while unclosed container/opaque/raw tags stay opaque to EOF.
 - Cleanup prunes an emptied content tag only when a cut collapse point lands inside it and never inside an opaque ancestor, preserving pre-existing empty tags and HUD layout elements.

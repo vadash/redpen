@@ -459,3 +459,44 @@ test('a colon-variant custom tag closes on its base-name close', () => {
   assert.equal(masked.includes('<hotpink:heavy>'), false)
   assert.equal(masked.includes('</hotpink>'), false)
 })
+
+test('an unclosed custom inline tag before later matched pairs does not blind following prose', () => {
+  const missingClose = [
+    '<pink>"First line."</pink>',
+    '<pink>"Forgot the closer here."',
+    'She crosses the room and shuts the door.',
+    '<pink>"Later closed line."</pink>',
+  ].join('\n\n')
+  const typoClose = [
+    '<pink>"Typoed closer here."</png>',
+    'She crosses the room and shuts the door.',
+    '<pink>"Later closed line."</pink>',
+  ].join('\n\n')
+  const unquotedPeer = [
+    '<hotpink>Unquoted unclosed line.',
+    'She crosses the room and shuts the door.',
+    '<hotpink>Later closed line.</hotpink>',
+  ].join('\n\n')
+  for (const text of [missingClose, typoClose, unquotedPeer]) {
+    const parsed = parseMarkup(text)
+    assert.equal(parsed.lane(LANES.model).narration.includes('She crosses the room'), true, text)
+    assert.equal(parsed.lane(LANES.scorch).masked.includes('She crosses the room'), true, text)
+  }
+  assert.equal(
+    parseMarkup(typoClose).lane(LANES.scorch).masked.includes('Typoed closer here.'),
+    true,
+  )
+})
+
+test('an unclosed inline formatting tag stops guarding at a blank line while keeping container tags opaque', () => {
+  const inlineTag = '<i>Unclosed italic lead.\n\nShe crosses the room and shuts the door.'
+  const inlineParsed = parseMarkup(inlineTag)
+  assert.equal(inlineParsed.lane(LANES.scorch).masked.includes('Unclosed italic'), false)
+  assert.equal(inlineParsed.lane(LANES.scorch).masked.includes('She crosses the room'), true)
+  assert.equal(inlineParsed.lane(LANES.model).narration.includes('She crosses the room'), true)
+
+  const opaqueTag = '<sola_hud>Unclosed HUD.\n\nShe crosses the room and shuts the door.'
+  const opaqueParsed = parseMarkup(opaqueTag, { opaqueTags: ['sola_hud'] })
+  assert.equal(opaqueParsed.lane(LANES.scorch).masked.includes('She crosses the room'), false)
+  assert.equal(opaqueParsed.lane(LANES.model).narration.includes('She crosses the room'), false)
+})
