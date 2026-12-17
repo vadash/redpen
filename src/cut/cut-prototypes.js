@@ -23,6 +23,14 @@ import { hitMatchesIgnore } from '../core/ignore-store.js'
 import { HAS_WORD, overlaps } from '../core/text.js'
 import { loadPrototypeBank, matchCustomPrototypes, prototypePrior } from '../scorch/prototypes.js'
 import { copyUdEmbeddings, getUdEmbeddings, poolTokenVector } from '../scorch/ud-embeddings.js'
+import { buildPieceMap, lemmaOf, numValue } from '../scorch/ud-frames-core.js'
+import {
+  COUNTING_VERBS,
+  SCORE_NOUNS,
+  TOTAL_NOUNS,
+  isClockTime,
+  isRelativeTime,
+} from '../scorch/ud-frames-counting.js'
 import { decodeSlopHead, loadSlopHead, slopHeadPrior } from '../scorch/ud-slop-head.js'
 import { matchIgnored, tropeHit } from './cut-scorch-matchers.js'
 import { core } from './cut-span.js'
@@ -340,13 +348,10 @@ async function addNarrationSemanticMatches({
   )
   if (warmIdxs.length === 0) return
   await parseAndAttach(warmIdxs, allSentences, udBySentence, lane, udParse)
+  const pieceMap = buildPieceMap(tagged)
   for (const idx of warmIdxs) {
     const tokens = udBySentence[idx]
-    const vec = tokens?.length ? poolTokenVector(tokens) : null
-    if (!vec) continue
-    const hit =
-      (head ? slopHeadPrior(decodeSlopHead(vec, head), packs, head.narrationThresholds) : null) ??
-      prototypePrior(vec, bank, packs, { inDialogue: false })
+    const hit = narrationSemanticHit(tokens, pieceMap, head, bank, packs)
     if (!hit) continue
     const sent = allSentences[idx]
     const match = tropeHit(sent.start, sent.end, `semantic-${hit.pack}`)
@@ -439,6 +444,43 @@ async function addSemanticMatches({
       bank,
     })
   }
+}
+
+/**
+ * Evaluate the 4th ELECTRA head and prototype bank on one narration sentence, sparing clock-only counting hits.
+ * @param {readonly UdToken[] | undefined} tokens
+ * @param {ReadonlyMap<string, AnnotatedPiece>} pieceMap
+ * @param {DecodedSlopHead | null} head
+ * @param {DecodedPrototypeBank | null} bank
+ * @param {FramePacks} packs
+ */
+function narrationSemanticHit(tokens, pieceMap, head, bank, packs) {
+  if (!tokens?.length) return null
+  const vec = poolTokenVector(tokens)
+  if (!vec) return null
+  const hit =
+    (head ? slopHeadPrior(decodeSlopHead(vec, head), packs, head.narrationThresholds) : null) ??
+    prototypePrior(vec, bank, packs, { inDialogue: false })
+  if (!hit) return null
+  return hit.pack === 'counting' && isClockOnlyCounting(tokens, pieceMap) ? null : hit
+}
+
+/**
+ * Whether a semantic-counting candidate sentence only mentions clock/relative times without scorekeeping terms.
+ * @param {readonly UdToken[]} tokens
+ * @param {ReadonlyMap<string, AnnotatedPiece>} pieceMap
+ * @returns {boolean}
+ */
+function isClockOnlyCounting(tokens, pieceMap) {
+  let sawTimeNum = false
+  for (let i = 0; i < tokens.length; i++) {
+    const lemma = lemmaOf(tokens[i], pieceMap)
+    if (SCORE_NOUNS.has(lemma) || COUNTING_VERBS.has(lemma) || TOTAL_NOUNS.has(lemma)) return false
+    if (numValue(tokens, i) === null) continue
+    if (!isClockTime(tokens, i) && !isRelativeTime(tokens, i)) return false
+    sawTimeNum = true
+  }
+  return sawTimeNum
 }
 
 export { addSemanticMatches, createDialogueExtraPrior, loadSemanticAssets }

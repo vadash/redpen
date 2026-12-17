@@ -264,6 +264,30 @@ function parseNumberText(surface) {
  * @param {number} idx
  * @returns {number | null}
  */
+/**
+ * Whether `tokens[idx]` is the tens half before a hyphenated ones numeral (`twenty - five`).
+ * @param {readonly UdToken[]} tokens
+ * @param {number} idx
+ * @returns {boolean}
+ */
+function isHyphenatedTens(tokens, idx) {
+  const token = tokens[idx]
+  if (token?.upos !== 'NUM') return false
+  const tens = parseNumberText(wordOf(token))
+  if (tens === null || tens < 20 || tens % 10 !== 0) return false
+  const sep = tokens[idx + 1]
+  const onesTok = tokens[idx + 2]
+  if (!sep || !onesTok || !HYPHEN_SPLIT.test(sep.text) || onesTok.upos !== 'NUM') return false
+  const ones = parseNumberText(wordOf(onesTok))
+  return ones !== null && ones > 0 && ones < 10
+}
+
+/**
+ * Canonical numeric value for a UD numeral/multiplicative token, folding compound tens (`twenty - four` -> 24).
+ * @param {readonly UdToken[]} tokens
+ * @param {number} idx
+ * @returns {number | null}
+ */
 function numValue(tokens, idx) {
   const token = tokens[idx]
   if (!token) return null
@@ -273,10 +297,16 @@ function numValue(tokens, idx) {
   }
   const base = parseNumberText(lower)
   if (base === null) return null
-  const compoundChild = childrenOf(tokens, idx, 'compound')
-    .map((childIdx) => parseNumberText(wordOf(tokens[childIdx])))
-    .find((val) => val !== null && val >= 20)
-  if (typeof compoundChild === 'number' && base < 10) return compoundChild + base
+  if (base > 0 && base < 10) {
+    const compoundChild = childrenOf(tokens, idx, 'compound')
+      .map((childIdx) => parseNumberText(wordOf(tokens[childIdx])))
+      .find((val) => val !== null && val >= 20)
+    if (typeof compoundChild === 'number') return compoundChild + base
+    if (idx >= 2 && isHyphenatedTens(tokens, idx - 2)) {
+      const tens = parseNumberText(wordOf(tokens[idx - 2]))
+      if (tens !== null) return tens + base
+    }
+  }
   return base
 }
 
@@ -288,7 +318,9 @@ function numValue(tokens, idx) {
  */
 function isCompoundNumPart(tokens, idx) {
   const token = tokens[idx]
-  if (token.upos !== 'NUM' || deprelBase(token) !== 'compound') return false
+  if (token.upos !== 'NUM') return false
+  if (isHyphenatedTens(tokens, idx)) return true
+  if (deprelBase(token) !== 'compound') return false
   const head = tokens[token.head - 1]
   return head !== undefined && head.upos === 'NUM'
 }

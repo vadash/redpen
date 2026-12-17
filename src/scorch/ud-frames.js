@@ -27,7 +27,7 @@ import {
   numValue,
   wordOf,
 } from './ud-frames-core.js'
-import { countingFrames } from './ud-frames-counting.js'
+import { SCORE_NOUNS, countingFrames } from './ud-frames-counting.js'
 import {
   fragmentedIndictments,
   indictmentCaseCount,
@@ -335,7 +335,7 @@ function firstNumIn(tokens) {
  * Whether sentence `at` can open a cross-sentence counting echo (`Two stops in.`, `Three times now.`, `Twice.`, `That was three.`).
  * @param {readonly UdToken[]} tokens
  * @param {ReadonlyMap<string, AnnotatedPiece>} pieceMap
- * @returns {{ val: number, start: number, hasOrdinaryVerb: boolean } | null}
+ * @returns {{ val: number, start: number, hasOrdinaryVerb: boolean, needsCounted: boolean } | null}
  */
 function echoLeadInfo(tokens, pieceMap) {
   const num = firstNumIn(tokens)
@@ -349,7 +349,9 @@ function echoLeadInfo(tokens, pieceMap) {
   if (head && head.upos === 'NOUN' && !COUNT_ECHO_UNITS.has(headLemma)) return null
   const content = tokens.filter((tok) => !isPunctToken(tok))
   if (content.length === 0) return null
-  return { val: num.val, start: content[0].start, hasOrdinaryVerb }
+  const hasScoreNoun = tokens.some((tok) => SCORE_NOUNS.has(lemmaOf(tok, pieceMap)))
+  const needsCounted = hasOrdinaryVerb || (num.val === 1 && !hasScoreNoun)
+  return { val: num.val, start: content[0].start, hasOrdinaryVerb, needsCounted }
 }
 
 /**
@@ -451,7 +453,7 @@ function crossEchoAt(allSentences, udBySentence, pieceMap, masked, lane, at) {
     if (check.echo) sawEcho = true
     lastAt++
   }
-  if (lastAt === at || (lead.hasOrdinaryVerb && !sawCounted)) return null
+  if (lastAt === at || (lead.needsCounted && !sawCounted)) return null
   const { end } = innerSpan(masked, allSentences[lastAt])
   if (!intactSpan(masked, lead.start, end, lane)) return null
   return {

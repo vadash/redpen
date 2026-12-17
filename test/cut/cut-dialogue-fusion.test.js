@@ -34,6 +34,24 @@ test('two-key gating spares clean dialogue even at 0.999 neural probability', as
       'She looked out at the rain. "Not today, maybe tomorrow if the storm clears."',
       ['Not today, maybe tomorrow if the storm clears'],
     ],
+    ['She shook her head. "That doesn\'t count."', ["That doesn't count"]],
+    [
+      'She exhaled slowly. "If it did count, it would be because the other two let me go, and that one doesn\'t."',
+      ["If it did count, it would be because the other two let me go, and that one doesn't"],
+    ],
+    [
+      'She pointed at the closet. "Wear the good shirt or I\'m picking you a worse one."',
+      ["Wear the good shirt or I'm picking you a worse one"],
+    ],
+    ['He glanced at the text. "im doing rounds in 45."', ['im doing rounds in 45']],
+    [
+      "She frowned at him. \"You're twenty-five, I'm eighteen, that's seven years.\"",
+      ["You're twenty-five, I'm eighteen, that's seven years"],
+    ],
+    [
+      'She whispered into his collar. "I wanted you to catch me. Once. Just once."',
+      ['Once', 'Just once'],
+    ],
   ]
   for (const [text, hot] of cases) {
     const res = await redpen(text, scorer(hot, 0.999), SETTINGS)

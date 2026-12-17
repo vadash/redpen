@@ -12,9 +12,11 @@
 /** @typedef {import('../core/types.js').UdToken} UdToken */
 
 import { ANATOMY_NOUNS } from './ud-frames-body.js'
+import { isAgePredicate, isRelativeTime } from './ud-frames-counting.js'
 import {
   childrenOf,
   deprelBase,
+  isCompoundNumPart,
   isPunctToken,
   lemmaOf,
   parseNumberText,
@@ -130,7 +132,6 @@ const RECORD_PREPS = new Set(['for', 'on', 'into', 'under'])
 const DEBT_VERBS = new Set(['collect', 'owe', 'settle'])
 
 const COUNTING_PRIOR_LEMMAS = new Set([
-  'count',
   'tally',
   'scoreboard',
   'scorecard',
@@ -143,6 +144,10 @@ const COUNTING_PRIOR_LEMMAS = new Set([
   'recount',
   'miscount',
 ])
+const ANIMATE_COUNTERS = new Set(['i', 'we', 'you', 'she', 'he', 'they'])
+const ANAPHORIC_PLURAL_DETS = new Set(['the', 'those', 'these'])
+const ANAPHORIC_PLURAL_MODS = new Set(['other', 'same', 'first', 'last', 'next'])
+const ONE_CHILD_RELS = new Set(['det', 'amod', 'compound', 'nmod'])
 
 const CLOCK_PREPS = new Set(['at', 'by', 'until', 'around', 'after', 'before', 'past', 'since'])
 const MUNDANE_NUM_HEADS = new Set([
@@ -388,7 +393,51 @@ function isClericalToken(tokens, idx, pieceMap, spanIdxs) {
 }
 
 /**
- * Whether a numeral token at `idx` is a mundane clock/measure/indefinite number rather than a tally.
+ * Whether `count` at `idx` is scorekeeping rather than evaluative intransitive "matter/qualify"
+ * (`That doesn't count`, `If it did count`, `I count on you`).
+ * @param {readonly UdToken[]} tokens
+ * @param {number} idx
+ * @returns {boolean}
+ */
+function isScorekeepingCount(tokens, idx) {
+  const tok = tokens[idx]
+  if (tok.upos !== 'VERB') return true
+  const obls = childrenOf(tokens, idx, 'obl')
+  if (obls.some((o) => childrenOf(tokens, o, 'case').some((c) => wordOf(tokens[c]) === 'on')))
+    return false
+  if (childrenOf(tokens, idx, new Set(['obj', 'ccomp', 'xcomp'])).length > 0) return true
+  if (obls.some((o) => tokens[o].upos === 'NUM' || parseNumberText(tokens[o].text) !== null))
+    return true
+  const [subIdx] = childrenOf(tokens, idx, 'nsubj')
+  if (subIdx === undefined) return false
+  const sub = tokens[subIdx]
+  return sub.upos === 'PROPN' || ANIMATE_COUNTERS.has(wordOf(sub))
+}
+
+/**
+ * Whether `word === 'one'` or a definite plural numeral (`the other two`, `those two`) is an anaphor.
+ * @param {readonly UdToken[]} tokens
+ * @param {number} idx
+ * @param {string} word
+ * @returns {boolean}
+ */
+function isAnaphoricNumber(tokens, idx, word) {
+  const tok = tokens[idx]
+  if (word === 'one') {
+    const next = tokens[idx + 1]
+    const prev = tokens[idx - 1]
+    if (tok.upos === 'PRON' || (next && wordOf(next) === 'of')) return true
+    if (prev && (ONE_MODIFIER.test(wordOf(prev)) || prev.upos === 'ADJ')) return true
+    return childrenOf(tokens, idx, ONE_CHILD_RELS).length > 0
+  }
+  const dets = childrenOf(tokens, idx, 'det').map((c) => wordOf(tokens[c]))
+  if (!dets.some((d) => ANAPHORIC_PLURAL_DETS.has(d))) return false
+  if (dets.includes('those') || dets.includes('these')) return true
+  return childrenOf(tokens, idx, 'amod').some((c) => ANAPHORIC_PLURAL_MODS.has(wordOf(tokens[c])))
+}
+
+/**
+ * Whether a numeral token at `idx` is a mundane clock/measure/age/anaphoric number rather than a tally.
  * @param {readonly UdToken[]} tokens
  * @param {number} idx
  * @param {ReadonlyMap<string, AnnotatedPiece>} pieceMap
@@ -397,17 +446,10 @@ function isClericalToken(tokens, idx, pieceMap, spanIdxs) {
 function isMundaneNumber(tokens, idx, pieceMap) {
   const tok = tokens[idx]
   const word = wordOf(tok)
-  if (CLOCK_DIGITS.test(word)) return true
-  if (word === 'one') {
-    const next = tokens[idx + 1]
-    const prev = tokens[idx - 1]
-    if (tok.upos === 'PRON' || (next && wordOf(next) === 'of')) return true
-    if (prev && ONE_MODIFIER.test(wordOf(prev))) return true
-  }
-  const hasClockCase = childrenOf(tokens, idx, 'case').some((c) =>
-    CLOCK_PREPS.has(wordOf(tokens[c])),
-  )
-  if (hasClockCase) return true
+  if (word === 'once' || CLOCK_DIGITS.test(word) || isCompoundNumPart(tokens, idx)) return true
+  if (isAnaphoricNumber(tokens, idx, word) || isRelativeTime(tokens, idx)) return true
+  if (isAgePredicate(tokens, idx, pieceMap)) return true
+  if (childrenOf(tokens, idx, 'case').some((c) => CLOCK_PREPS.has(wordOf(tokens[c])))) return true
   const headIdx = tok.head - 1
   if (headIdx >= 0) {
     const headLemma = lemmaOf(tokens[headIdx], pieceMap)
@@ -418,8 +460,7 @@ function isMundaneNumber(tokens, idx, pieceMap) {
     if (headClockCase && headLemma !== 'time') return true
   }
   const next = tokens[idx + 1]
-  if (next && !isPunctToken(next) && MUNDANE_NUM_HEADS.has(lemmaOf(next, pieceMap))) return true
-  return false
+  return Boolean(next && !isPunctToken(next) && MUNDANE_NUM_HEADS.has(lemmaOf(next, pieceMap)))
 }
 
 /**
@@ -432,6 +473,8 @@ function isMundaneNumber(tokens, idx, pieceMap) {
  */
 function countingTokenPrior(tokens, idx, lemma, pieceMap) {
   if (COUNTING_PRIOR_LEMMAS.has(lemma)) return { pack: 'counting', reason: `lemma:${lemma}` }
+  if (lemma === 'count' && isScorekeepingCount(tokens, idx))
+    return { pack: 'counting', reason: 'lemma:count' }
   const tok = tokens[idx]
   if (lemma === 'score') {
     const headIdx = tok.head - 1

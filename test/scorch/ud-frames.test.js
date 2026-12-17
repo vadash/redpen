@@ -44,6 +44,10 @@ test('UD counting frames spare clock times, ages, distances, and ordinary physic
     'We count three horses in the field.',
     'She knocked three times.',
     '"Meet me at seven near the fountain," he says.',
+    'where r u. im doing rounds in 45',
+    "\"You're twenty-five, I'm eighteen, that's seven years.\"",
+    '"Then I\'m back here by like two, because honestly she only has like two hours of yelling in her."',
+    '"I wanted you to catch me. Once. Just once."',
   ]) {
     assert.equal(await cut(clean), `${CARRIER_BEFORE} ${clean} ${CARRIER_AFTER}`, clean)
   }

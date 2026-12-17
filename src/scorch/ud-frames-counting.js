@@ -73,6 +73,7 @@ const NOW_ADVS = new Set(['now', 'today', 'already'])
 const TIME_PREPS = new Set(['at', 'around', 'before', 'after', 'by', 'past', 'until', 'since'])
 const CLOCK_SUFFIX = new Set(['am', 'pm', "o'clock"])
 const AGE_SUBJ = new Set(['she', 'he', 'i'])
+const PLURAL_AGE_SUBJ = new Set(['you', 'we', 'they'])
 const NEG_WORDS = new Set(['not', "n't", 'never', 'no', 'nobody'])
 const EXCLUDED_UNIT = new Set([
   'dollar',
@@ -196,7 +197,7 @@ function clauseRootOf(tokens, idx) {
 }
 
 /**
- * Whether a token at `idx` is part of a clock time (`at six thirty`, `at 3:00`, `at seven`).
+ * Whether a token at `idx` is part of a clock time (`at six thirty`, `at 3:00`, `at seven`, `by like two`).
  * @param {readonly UdToken[]} tokens
  * @param {number} idx
  * @returns {boolean}
@@ -217,7 +218,19 @@ function isClockTime(tokens, idx) {
 }
 
 /**
- * Whether `idx` is an age predicate (`She was nineteen when...`, `He turns twenty-eight`).
+ * Whether a bare numeral at `idx` is an informal relative-time offset (`in 45`, `in 10`, `in five`).
+ * @param {readonly UdToken[]} tokens
+ * @param {number} idx
+ * @returns {boolean}
+ */
+function isRelativeTime(tokens, idx) {
+  if (!childrenOf(tokens, idx, 'case').some((c) => wordOf(tokens[c]) === 'in')) return false
+  const val = numValue(tokens, idx)
+  return val !== null && val >= 1
+}
+
+/**
+ * Whether `idx` is an age predicate (`She was nineteen when...`, `You're twenty-five`, `He turns twenty-eight`).
  * @param {readonly UdToken[]} tokens
  * @param {number} idx
  * @param {ReadonlyMap<string, AnnotatedPiece>} pieceMap
@@ -227,9 +240,20 @@ function isAgePredicate(tokens, idx, pieceMap) {
   const [subIdx] = childrenOf(tokens, idx, 'nsubj')
   if (subIdx === undefined) return false
   const sub = tokens[subIdx]
-  if (sub.upos === 'PROPN' || AGE_SUBJ.has(wordOf(sub))) {
-    const val = numValue(tokens, idx)
+  const subWord = wordOf(sub)
+  const val = numValue(tokens, idx)
+  if (sub.upos === 'PROPN' || AGE_SUBJ.has(subWord)) {
     if (val !== null && val >= 5 && val <= 99) return true
+  }
+  if (
+    PLURAL_AGE_SUBJ.has(subWord) &&
+    childrenOf(tokens, idx, 'cop').length > 0 &&
+    childrenOf(tokens, idx, 'case').length === 0 &&
+    val !== null &&
+    val >= 10 &&
+    val <= 99
+  ) {
+    return true
   }
   return lemmaOf(tokens[idx], pieceMap) === 'turn'
 }
@@ -271,6 +295,7 @@ function makeCountingHit(tokens, rootIdx, masked, sentence) {
  */
 function scoreNounHit(tokens, numIdx, headIdx, rootIdx, headLemma, masked, sentence) {
   if (!SCORE_NOUNS.has(headLemma)) return null
+  if (childrenOf(tokens, numIdx, 'case').length > 0) return null
   const headCases = childrenOf(tokens, headIdx, 'case').map((c) => wordOf(tokens[c]))
   if (headLemma === 'score' && masked.toLowerCase().includes('halftime')) return null
   if (headLemma === 'point' && headCases.includes('at')) return null
@@ -410,7 +435,12 @@ function verdictNumHit(
  * @returns {FrameHit | null}
  */
 function countingNumHit(tokens, numIdx, pieceMap, masked, sentence) {
-  if (isCompoundNumPart(tokens, numIdx) || isClockTime(tokens, numIdx)) return null
+  if (
+    isCompoundNumPart(tokens, numIdx) ||
+    isClockTime(tokens, numIdx) ||
+    isRelativeTime(tokens, numIdx)
+  )
+    return null
   const headIdx = tokens[numIdx].head - 1
   const headToken = headIdx >= 0 ? tokens[headIdx] : undefined
   const headLemma = headToken ? lemmaOf(headToken, pieceMap) : ''
@@ -517,7 +547,8 @@ function countingEchoInSentence(tokens, pieceMap, masked) {
   /** @type {Array<{ idx: number, val: number }>} */
   const nums = []
   for (let i = 0; i < tokens.length; i++) {
-    if (isCompoundNumPart(tokens, i)) continue
+    if (isCompoundNumPart(tokens, i) || isClockTime(tokens, i) || isRelativeTime(tokens, i))
+      continue
     const val = numValue(tokens, i)
     if (val !== null) nums.push({ idx: i, val })
   }
@@ -525,6 +556,12 @@ function countingEchoInSentence(tokens, pieceMap, masked) {
     const first = nums[i]
     const second = nums[i + 1]
     if (first.val !== second.val) continue
+    if (
+      first.val === 1 &&
+      wordOf(tokens[first.idx]) === 'once' &&
+      !masked.toLowerCase().includes('counted')
+    )
+      continue
     if (!isEchoPair(tokens, first.idx, second.idx, pieceMap, masked)) continue
     const startSpan = subtreeSpan(tokens, clauseRootOf(tokens, first.idx), { stopConj: true })
     const endSpan = subtreeSpan(tokens, clauseRootOf(tokens, second.idx), { stopConj: false })
@@ -579,4 +616,12 @@ function countingFrames(tokens, pieceMap, masked, sentence) {
   return hits
 }
 
-export { countingFrames }
+export {
+  COUNTING_VERBS,
+  SCORE_NOUNS,
+  TOTAL_NOUNS,
+  countingFrames,
+  isAgePredicate,
+  isClockTime,
+  isRelativeTime,
+}

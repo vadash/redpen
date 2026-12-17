@@ -77,6 +77,16 @@ test('two-key narration semantic check cuts warm paraphrased slop confirmed by 4
   )
   assert.equal(cleanRes.text, cleanText)
   assert.equal(cleanRes.cuts.length, 0)
+
+  const clockText = 'The text lands at eleven exactly. She reads it twice.'
+  const clockRes = await redpen(
+    clockText,
+    scorer(['The text lands at eleven exactly'], 0.86, embedUd),
+    SETTINGS,
+    [],
+  )
+  assert.equal(clockRes.text, clockText)
+  assert.equal(clockRes.cuts.length, 0)
 })
 
 test('fingerprintOf changes when customPrototypes change and ignores prototype array order', () => {
