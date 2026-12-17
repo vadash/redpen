@@ -16,13 +16,26 @@ import {
   getUdEmbeddings,
   poolTokenVector,
 } from '../../src/scorch/ud-embeddings.js'
-import { decodeSlopHead, loadSlopHead, slopHeadPrior } from '../../src/scorch/ud-slop-head.js'
+import {
+  decodeSlopHead,
+  loadSlopHead,
+  slopHeadPrior,
+  unpackSlopHead,
+} from '../../src/scorch/ud-slop-head.js'
 
 configureTransformers(transformers)
 const tokenizer = await loadTokenizer(transformers)
 const udParse = await loadUdParser(transformers, tokenizer)
 const head = await loadSlopHead()
 const bank = await loadPrototypeBank()
+const NO_PACKS = {
+  counting: false,
+  legal: false,
+  clerical: false,
+  quips: false,
+  melodrama: false,
+  body: false,
+}
 
 test('udParse attaches 256d embeddings without mutating UdToken keys and matches udParse.embed', async () => {
   assert.ok(udParse.embed)
@@ -72,19 +85,20 @@ test('4th ELECTRA head separates unseen domain slop from clean RP prose and boun
   const vecs = await udParse.embed(texts)
   const probs = vecs.map((vec) => decodeSlopHead(vec, head))
 
-  assert.ok(
-    probs[0].lawyermaxxing > 0.75,
-    `expected lawyermaxxing > 0.75, got ${probs[0].lawyermaxxing}`,
-  )
-  assert.ok(
-    probs[1].counting_bookkeeping > 0.75,
-    `expected counting_bookkeeping > 0.75, got ${probs[1].counting_bookkeeping}`,
-  )
-  assert.ok(
-    probs[2].meta_commentary > 0.75,
-    `expected meta_commentary > 0.75, got ${probs[2].meta_commentary}`,
-  )
-  assert.ok(probs[3].body_tic > 0.75, `expected body_tic > 0.75, got ${probs[3].body_tic}`)
+  /** @type {readonly (keyof import('../../src/core/types.js').SlopHeadProbs)[]} */
+  const domains = ['lawyermaxxing', 'counting_bookkeeping', 'meta_commentary', 'body_tic']
+  domains.forEach((domain, idx) => {
+    const probability = probs[idx][domain]
+    assert.equal(
+      probability,
+      Math.max(...domains.map((label) => probs[idx][label])),
+      `wrong domain for ${texts[idx]}`,
+    )
+    assert.ok(
+      probability > Math.max(...probs.slice(4).map((clean) => clean[domain])),
+      `slop did not separate from clean prose: ${texts[idx]}`,
+    )
+  })
 
   for (let i = 4; i < probs.length; i++) {
     const peak = Math.max(
@@ -98,6 +112,12 @@ test('4th ELECTRA head separates unseen domain slop from clean RP prose and boun
 })
 
 test('slopHeadPrior respects disabled packs', () => {
+  const thresholds = {
+    lawyermaxxing: 0.8,
+    counting_bookkeeping: 0.8,
+    meta_commentary: 0.8,
+    body_tic: 0.8,
+  }
   const probs = {
     lawyermaxxing: 0.95,
     counting_bookkeeping: 0.1,
@@ -105,19 +125,59 @@ test('slopHeadPrior respects disabled packs', () => {
     body_tic: 0.1,
     spoken_slop: 0.9,
   }
-  const disabled = slopHeadPrior(
-    probs,
-    { counting: false, legal: false, clerical: false, quips: false, melodrama: false, body: false },
-    { inDialogue: true },
-  )
+  const disabled = slopHeadPrior(probs, NO_PACKS, thresholds)
   assert.equal(disabled, null)
 
-  const enabled = slopHeadPrior(
-    probs,
-    { counting: false, legal: true, clerical: false, quips: false, melodrama: false, body: false },
-    { inDialogue: true },
-  )
+  const enabled = slopHeadPrior(probs, { ...NO_PACKS, legal: true }, thresholds)
   assert.equal(enabled?.pack, 'legal')
+})
+
+test('spoken auxiliary cannot attribute disabled legal slop to the Body pack', () => {
+  const hit = slopHeadPrior(
+    {
+      lawyermaxxing: 0.95,
+      counting_bookkeeping: 0.1,
+      meta_commentary: 0.1,
+      body_tic: 0.1,
+      spoken_slop: 0.99,
+    },
+    { ...NO_PACKS, body: true },
+    { lawyermaxxing: 0.8, counting_bookkeeping: 0.8, meta_commentary: 0.8, body_tic: 0.8 },
+  )
+  assert.equal(hit, null)
+})
+
+test('dialogue and narration decisions use their serialized thresholds', () => {
+  const raw = {
+    version: 2,
+    dim: 1,
+    hidden: 1,
+    labels: ['lawyermaxxing'],
+    w1_q: 'AA==',
+    w1_scale: [1],
+    b1: [0],
+    w2_q: 'AA==',
+    w2_scale: [1],
+    b2: [0],
+    thresholds: { lawyermaxxing: 0.75 },
+    narrationThresholds: { lawyermaxxing: 0.9 },
+  }
+  const decoded = unpackSlopHead(raw)
+  const probs = {
+    lawyermaxxing: 0.8,
+    counting_bookkeeping: 0,
+    meta_commentary: 0,
+    body_tic: 0,
+    spoken_slop: 0,
+  }
+  assert.equal(
+    slopHeadPrior(probs, { ...NO_PACKS, legal: true }, decoded.thresholds)?.pack,
+    'legal',
+  )
+  assert.equal(
+    slopHeadPrior(probs, { ...NO_PACKS, legal: true }, decoded.narrationThresholds),
+    null,
+  )
 })
 
 test('built-in prototype bank separates domain slop from clean anchors via contrastive margin', async () => {

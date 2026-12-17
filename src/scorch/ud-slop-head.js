@@ -23,7 +23,8 @@ import { base64ToBytes, centerUnitVector } from './ud-embeddings.js'
  *   w2_q: string,
  *   w2_scale: number[],
  *   b2: number[],
- *   thresholds?: Record<string, number>,
+ *   thresholds: Record<string, number>,
+ *   narrationThresholds: Record<string, number>,
  * }} SerializedSlopHead
  */
 
@@ -38,6 +39,7 @@ import { base64ToBytes, centerUnitVector } from './ud-embeddings.js'
  *   w2: Float32Array,
  *   b2: Float32Array,
  *   thresholds: Record<string, number>,
+ *   narrationThresholds: Record<string, number>,
  * }} DecodedSlopHead
  */
 
@@ -45,23 +47,6 @@ const SLOP_HEAD_SPEC = new URL(
   '../../3rdparty/redpen-ud-electra-small-q8/slop-head.json',
   import.meta.url,
 ).href
-
-/** @type {Record<string, number>} */
-const DEFAULT_DIALOGUE_THRESHOLDS = {
-  lawyermaxxing: 0.72,
-  counting_bookkeeping: 0.72,
-  meta_commentary: 0.76,
-  body_tic: 0.74,
-  spoken_slop: 0.84,
-}
-
-/** @type {Record<string, number>} */
-const DEFAULT_NARRATION_THRESHOLDS = {
-  lawyermaxxing: 0.84,
-  counting_bookkeeping: 0.84,
-  meta_commentary: 0.86,
-  body_tic: 0.91,
-}
 
 /** @type {Promise<DecodedSlopHead | null> | null} */
 let headPromise = null
@@ -124,7 +109,8 @@ function unpackSlopHead(raw) {
     b1: Float32Array.from(raw.b1),
     w2: dequantizeRows(raw.w2_q, raw.w2_scale, raw.labels.length, raw.hidden),
     b2: Float32Array.from(raw.b2),
-    thresholds: { ...DEFAULT_DIALOGUE_THRESHOLDS, ...(raw.thresholds ?? {}) },
+    thresholds: raw.thresholds,
+    narrationThresholds: raw.narrationThresholds,
   }
 }
 
@@ -148,7 +134,8 @@ function loadSlopHead() {
         if (!response.ok) return null
         raw = await response.json()
       }
-      if (!raw || !Array.isArray(raw.labels) || typeof raw.w1_q !== 'string') return null
+      if (raw?.version !== 2 || !Array.isArray(raw.labels) || typeof raw.w1_q !== 'string')
+        return null
       return unpackSlopHead(raw)
     } catch {
       return null
@@ -191,27 +178,6 @@ function decodeSlopHead(vec, head) {
 }
 
 /**
- * Return the first enabled pack name from `packs`, or null when all packs are off.
- * @param {FramePacks} packs
- * @returns {string | null}
- */
-function firstEnabledPack(packs) {
-  /** @type {readonly [boolean | undefined, string][]} */
-  const order = [
-    [packs.legal, 'legal'],
-    [packs.clerical, 'clerical'],
-    [packs.counting, 'counting'],
-    [packs.quips, 'quips'],
-    [packs.melodrama, 'melodrama'],
-    [packs.body, 'body'],
-  ]
-  for (const [enabled, name] of order) {
-    if (enabled) return name
-  }
-  return null
-}
-
-/**
  * Build the enabled domain label checks for `slopHeadPrior`.
  * @param {FramePacks} packs
  * @param {Record<string, number>} cut
@@ -221,17 +187,17 @@ function domainChecksFor(packs, cut) {
   /** @type {Array<[string, keyof SlopHeadProbs, number]>} */
   const out = []
   if (packs.legal || packs.quips) {
-    out.push([packs.legal ? 'legal' : 'quips', 'lawyermaxxing', cut.lawyermaxxing ?? 0.72])
+    out.push([packs.legal ? 'legal' : 'quips', 'lawyermaxxing', cut.lawyermaxxing])
   }
   if (packs.counting || packs.clerical) {
     out.push([
       packs.counting ? 'counting' : 'clerical',
       'counting_bookkeeping',
-      cut.counting_bookkeeping ?? 0.72,
+      cut.counting_bookkeeping,
     ])
   }
-  if (packs.melodrama) out.push(['melodrama', 'meta_commentary', cut.meta_commentary ?? 0.76])
-  if (packs.body) out.push(['body', 'body_tic', cut.body_tic ?? 0.74])
+  if (packs.melodrama) out.push(['melodrama', 'meta_commentary', cut.meta_commentary])
+  if (packs.body) out.push(['body', 'body_tic', cut.body_tic])
   return out
 }
 
@@ -239,12 +205,11 @@ function domainChecksFor(packs, cut) {
  * Pick the strongest enabled pack signaled by 4th-head probabilities for dialogue or narration.
  * @param {SlopHeadProbs} probs
  * @param {FramePacks} packs
- * @param {{ inDialogue: boolean, thresholds?: Record<string, number> }} options
+ * @param {Record<string, number>} thresholds
  * @returns {(DialoguePriorHit & { score: number }) | null}
  */
-function slopHeadPrior(probs, packs, { inDialogue, thresholds }) {
-  const cut =
-    thresholds ?? (inDialogue ? DEFAULT_DIALOGUE_THRESHOLDS : DEFAULT_NARRATION_THRESHOLDS)
+function slopHeadPrior(probs, packs, thresholds) {
+  const cut = thresholds
   /** @type {{ pack: string, reason: string, score: number } | null} */
   let best = null
   for (const [pack, label, minScore] of domainChecksFor(packs, cut)) {
@@ -253,25 +218,7 @@ function slopHeadPrior(probs, packs, { inDialogue, thresholds }) {
       best = { pack, reason: `electra-head:${label}`, score }
     }
   }
-  if (best || !inDialogue) return best
-  const anyPack = firstEnabledPack(packs)
-  const domainMax = Math.max(
-    probs.lawyermaxxing,
-    probs.counting_bookkeeping,
-    probs.meta_commentary,
-    probs.body_tic,
-  )
-  if (anyPack && probs.spoken_slop >= (cut.spoken_slop ?? 0.84) && domainMax >= 0.45) {
-    return { pack: anyPack, reason: 'electra-head:spoken_slop', score: probs.spoken_slop }
-  }
-  return null
+  return best
 }
 
-export {
-  DEFAULT_DIALOGUE_THRESHOLDS,
-  DEFAULT_NARRATION_THRESHOLDS,
-  decodeSlopHead,
-  loadSlopHead,
-  slopHeadPrior,
-  unpackSlopHead,
-}
+export { decodeSlopHead, loadSlopHead, slopHeadPrior, unpackSlopHead }

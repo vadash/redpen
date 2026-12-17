@@ -89,7 +89,7 @@ function createDialogueExtraPrior({ head, bank, packs, customPrototypes }) {
     }
     if (head) {
       const probs = decodeSlopHead(vec, head)
-      const headHit = slopHeadPrior(probs, packs, { inDialogue: true })
+      const headHit = slopHeadPrior(probs, packs, head.thresholds)
       if (headHit) return { pack: headHit.pack, reason: headHit.reason }
     }
     const protoHit = prototypePrior(vec, bank, packs, { inDialogue: true })
@@ -336,7 +336,7 @@ async function addNarrationSemanticMatches({
     const vec = tokens?.length ? poolTokenVector(tokens) : null
     if (!vec) continue
     const hit =
-      (head ? slopHeadPrior(decodeSlopHead(vec, head), packs, { inDialogue: false }) : null) ??
+      (head ? slopHeadPrior(decodeSlopHead(vec, head), packs, head.narrationThresholds) : null) ??
       prototypePrior(vec, bank, packs, { inDialogue: false })
     if (!hit) continue
     const sent = allSentences[idx]
