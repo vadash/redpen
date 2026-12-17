@@ -48,15 +48,15 @@ const LONE_YOU = /^\s*[^\p{L}\p{N}]*you\b[^\p{L}\p{N}]*$/iu
 const START_NOT = /^\s*[^\p{L}\p{N}]*(?:not|never)\b/iu
 const START_AND = /^\s*[^\p{L}\p{N}]*and\b/iu
 const START_WHAT = /^\s*[^\p{L}\p{N}]*what\b/iu
-const SUBJ_COPULA_HINT =
-  /\b(?:that|which|it)(?:['’](?:s|re)|[ \t]+(?:is|was|are|were|be|been|being))\b/iu
+const SUBJ_HINT = /\b(?:that|which|it)\b/iu
+const COPULA_HINT =
+  /(?:['’](?:s|re)\b|\b(?:is|isn['’]t|was|wasn['’]t|are|aren['’]t|were|weren['’]t|be|been|being)\b)/iu
 const EVAL_ADJ_HINT =
   /\b(?:scary|worst|hardest|terrifying|funny|strange|weird|sad|actual|real|whole|biggest|worse|bad|loud|important)\b/iu
 const EVAL_VERB_HINT =
   /\b(?:know(?:s|ing|n)?|knew|mean(?:s|t|ing)?|hat(?:e|es|ed|ing)|car(?:e|es|ed|ing))\b/iu
 const ADMIT_SAY_HINT = /\b(?:admit(?:s|ted|ting)?|say(?:s|ing)?|said)\b/iu
 const SOMEHOW_HINT = /\bsomehow\b/iu
-const WORSE_OR_LOUDER_HINT = /\b(?:worse|louder)\b/iu
 const COMPARATIVE_HINT = /\b(?:louder|worse|quieter|softer|scarier|sadder|stranger|harder)\b/iu
 const MEAN_HINT = /\bmean(?:s|t|ing)?\b/iu
 const KNOW_HINT = /\b(?:know(?:s|ing|n)?|knew)\b/iu
@@ -159,7 +159,7 @@ function copularCommentaryCandidate(slice, copular) {
  */
 function formulaCommentaryCandidate(slice) {
   if (REALIZATION_HINT.test(slice) && HIT_HINT.test(slice)) return true
-  if (SOMEHOW_HINT.test(slice) && WORSE_OR_LOUDER_HINT.test(slice)) return true
+  if (SOMEHOW_HINT.test(slice) && COMPARATIVE_HINT.test(slice)) return true
   if (SOMETHING_HINT.test(slice) && IMPORTANT_HINT.test(slice)) return true
   if (EXACTLY_HINT.test(slice) && MEAN_HINT.test(slice) && KNOW_HINT.test(slice)) return true
   if (START_WHAT.test(slice) && MEAN_HINT.test(slice) && IS_WAS_HINT.test(slice)) return true
@@ -190,7 +190,7 @@ function coordinatedCommentaryCandidate(slice, copular) {
 function commentaryCandidate(slice) {
   if (START_NOT.test(slice) || A_BIG_ONE_HINT.test(slice)) return true
   if (strongCommentaryCandidate(slice)) return true
-  const copular = SUBJ_COPULA_HINT.test(slice)
+  const copular = SUBJ_HINT.test(slice) && COPULA_HINT.test(slice)
   if (copularCommentaryCandidate(slice, copular)) return true
   if (formulaCommentaryCandidate(slice)) return true
   return coordinatedCommentaryCandidate(slice, copular)

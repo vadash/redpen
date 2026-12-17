@@ -292,6 +292,38 @@ const IRREGULAR_GROUPS = [
   'freeze freezes froze frozen freezing',
   'sink sinks sank sunk sinking',
   'bite bites bit bitten biting',
+  'tooth teeth',
+  'foot feet',
+  'man men',
+  'woman women',
+  'person people',
+  'good better best',
+  'bad worse worst',
+  'hang hung',
+  'cling clung',
+  'wring wrung',
+  'shine shone',
+  'rise rose risen',
+  'lie lay lain lying',
+  'tear tore torn',
+  'swear swore sworn',
+  'wake woke woken',
+  'wind wound',
+  'sting stung',
+  'swing swung',
+  'fling flung',
+  'spin spun',
+  'shoot shot',
+  'weep wept',
+  'blow blew blown',
+  'steal stole stolen',
+  'dive dove dived',
+  'stride strode stridden',
+  'shrink shrank shrunk',
+  'spring sprang sprung',
+  'ring rang rung',
+  'sing sang sung',
+  'swim swam swum',
 ]
 /** @type {Map<string, string[]>} */
 const IRREGULAR_FORMS = new Map()
@@ -350,37 +382,74 @@ function wordStemSetOf(text) {
 }
 
 /**
- * Add content-word stems of one sentence so the current-reply snowball pre-filter can skip unrelated sentences without a UD parse.
- * @param {readonly AnnotatedPiece[]} pieces
- * @param {Sentence} sentence
- * @param {Set<string>} out
- * @returns {boolean} whether any content word was found
+ * Stem keys for one non-generic content piece, or null when it cannot feed a snowball triple.
+ * @param {AnnotatedPiece} piece
+ * @returns {Set<string> | null}
  */
-function addSentenceStems(pieces, sentence, out) {
-  let found = false
-  for (const piece of pieces) {
-    if (!piece.word || piece.start < sentence.start || piece.end > sentence.end) continue
-    const word = piece.text.toLowerCase()
-    const lemmaText = piece.rawLemma || piece.lemma.replace(TYPED_PREFIX, '')
-    const lemma = lemmaText.toLowerCase()
-    const upos = uposOf(piece)
-    const content =
-      CONTENT_UPOS.has(upos) ||
-      STATE_VERBS.has(word) ||
-      STATE_VERBS.has(lemma) ||
-      STATE_COMP_WORDS.has(word) ||
-      ANATOMY_NOUNS.has(lemma) ||
-      GESTURE_SHAPES.has(lemma)
-    if (!content) continue
-    found = true
-    for (const run of letterWordsOf(word)) addWordStems(out, run)
-    if (lemma && lemma !== word) for (const run of letterWordsOf(lemma)) addWordStems(out, run)
-  }
-  return found
+function contentStemKeys(piece) {
+  if (!piece.word) return null
+  const word = piece.text.toLowerCase()
+  const lemma = (piece.rawLemma || piece.lemma.replace(TYPED_PREFIX, '')).toLowerCase()
+  if (GENERIC_LEMMAS.has(word) || GENERIC_LEMMAS.has(lemma)) return null
+  const content =
+    CONTENT_UPOS.has(uposOf(piece)) ||
+    STATE_VERBS.has(word) ||
+    STATE_VERBS.has(lemma) ||
+    STATE_COMP_WORDS.has(word) ||
+    ANATOMY_NOUNS.has(lemma) ||
+    GESTURE_SHAPES.has(lemma)
+  if (!content) return null
+  const keys = new Set()
+  for (const run of letterWordsOf(word)) addWordStems(keys, run)
+  if (lemma && lemma !== word) for (const run of letterWordsOf(lemma)) addWordStems(keys, run)
+  return keys.size > 0 ? keys : null
 }
 
 /**
- * Filter unparsed narration sentences to those with a content stem repeated across at least two priors or two alternate swipes, because only such a sentence can yield a triggered snowball triple.
+ * Per-token stem sets for non-generic content words in one sentence.
+ * @param {readonly AnnotatedPiece[]} pieces
+ * @param {Sentence} sentence
+ * @returns {Set<string>[]}
+ */
+function sentenceContentStems(pieces, sentence) {
+  /** @type {Set<string>[]} */
+  const tokenSets = []
+  for (const piece of pieces) {
+    if (piece.start < sentence.start || piece.end > sentence.end) continue
+    const keys = contentStemKeys(piece)
+    if (keys) tokenSets.push(keys)
+  }
+  return tokenSets
+}
+
+/**
+ * @param {ReadonlySet<string>} keys
+ * @param {ReadonlySet<string>} wanted
+ * @returns {boolean}
+ */
+function hasAnyKey(keys, wanted) {
+  for (const key of keys) if (wanted.has(key)) return true
+  return false
+}
+
+/**
+ * Whether at least two token stem sets intersect `wanted`.
+ * @param {readonly ReadonlySet<string>[]} tokenSets
+ * @param {ReadonlySet<string>} wanted
+ * @returns {boolean}
+ */
+function twoTokensMatch(tokenSets, wanted) {
+  let hits = 0
+  for (const keys of tokenSets) {
+    if (!hasAnyKey(keys, wanted)) continue
+    hits++
+    if (hits >= 2) return true
+  }
+  return false
+}
+
+/**
+ * Filter unparsed narration sentences to those with at least two non-generic content tokens matched by the same prior (across at least two priors) or the same swipe (across at least two swipes), because only such a sentence can yield a triggered snowball triple.
  * @param {readonly number[]} indices
  * @param {readonly Sentence[]} allSentences
  * @param {readonly AnnotatedPiece[]} tagged
@@ -390,50 +459,30 @@ function addSentenceStems(pieces, sentence, out) {
  */
 function narrationNeedingParse(indices, allSentences, tagged, priors, alternateSwipes) {
   if (indices.length === 0) return []
-  /** @type {Map<number, Set<string>>} */
-  const stemsBySentence = new Map()
-  const wanted = new Set()
+  /** @type {Map<number, Set<string>[]>} */
+  const tokenSetsBySentence = new Map()
   let sawContent = false
   for (const idx of indices) {
-    const keys = new Set()
-    if (addSentenceStems(tagged, allSentences[idx], keys)) sawContent = true
-    stemsBySentence.set(idx, keys)
-    for (const key of keys) wanted.add(key)
+    const tokenSets = sentenceContentStems(tagged, allSentences[idx])
+    if (tokenSets.length > 0) sawContent = true
+    tokenSetsBySentence.set(idx, tokenSets)
   }
   if (!sawContent) return [...indices]
-  const repeated = repeatedStems(
-    wanted,
-    priors.map(wordStemSetOf),
-    alternateSwipes.map(wordStemSetOf),
-  )
-  return indices.filter((idx) => hasAnyKey(stemsBySentence.get(idx), repeated))
-}
-
-/**
- * @param {ReadonlySet<string> | undefined} keys
- * @param {ReadonlySet<string>} wanted
- * @returns {boolean}
- */
-function hasAnyKey(keys, wanted) {
-  if (!keys) return false
-  for (const key of keys) if (wanted.has(key)) return true
-  return false
-}
-
-/**
- * @param {ReadonlySet<string>} wanted
- * @param {readonly ReadonlySet<string>[]} priorSets
- * @param {readonly ReadonlySet<string>[]} swipeSets
- * @returns {Set<string>}
- */
-function repeatedStems(wanted, priorSets, swipeSets) {
-  const repeated = new Set()
-  for (const key of wanted) {
-    const priorHits = priorSets.filter((set) => set.has(key)).length
-    const swipeHits = swipeSets.filter((set) => set.has(key)).length
-    if (priorHits >= 2 || swipeHits >= 2) repeated.add(key)
-  }
-  return repeated
+  const priorSets = priors.map(wordStemSetOf)
+  const swipeSets = alternateSwipes.map(wordStemSetOf)
+  return indices.filter((idx) => {
+    const tokenSets = tokenSetsBySentence.get(idx) ?? []
+    if (tokenSets.length < 2) return false
+    let priorHits = 0
+    for (const set of priorSets) {
+      if (twoTokensMatch(tokenSets, set) && ++priorHits >= 2) return true
+    }
+    let swipeHits = 0
+    for (const set of swipeSets) {
+      if (twoTokensMatch(tokenSets, set) && ++swipeHits >= 2) return true
+    }
+    return false
+  })
 }
 
 /**
@@ -451,12 +500,12 @@ function stemRegexFor(lemma) {
 }
 
 /**
- * Build a per-triple co-occurrence gate requiring both head and dep stems in the same sentence, so prior sentences matching only one word never incur a UD parse.
+ * Build deduplicated `(head, dep)` stem matchers so a prior sentence must contain both triple words to match.
  * @param {readonly SnowballTriple[]} triples
- * @returns {((text: string) => boolean) | null}
+ * @returns {{ headRe: RegExp, depRe: RegExp }[]}
  */
-function tripleGateFor(triples) {
-  /** @type {{ head: RegExp, dep: RegExp }[]} */
+function tripleGatePairs(triples) {
+  /** @type {{ headRe: RegExp, depRe: RegExp }[]} */
   const pairs = []
   const seen = new Set()
   for (const { head, dep } of triples) {
@@ -465,10 +514,34 @@ function tripleGateFor(triples) {
     seen.add(key)
     const headRe = stemRegexFor(head)
     const depRe = stemRegexFor(dep)
-    if (headRe && depRe) pairs.push({ head: headRe, dep: depRe })
+    if (headRe && depRe) pairs.push({ headRe, depRe })
   }
-  if (pairs.length === 0) return null
-  return (text) => pairs.some(({ head, dep }) => head.test(text) && dep.test(text))
+  return pairs
+}
+
+/**
+ * Whether `text` matches both stems of at least one gate pair.
+ * @param {string} text
+ * @param {readonly { headRe: RegExp, depRe: RegExp }[]} pairs
+ * @returns {boolean}
+ */
+function matchesAnyGatePair(text, pairs) {
+  return pairs.some(({ headRe, depRe }) => headRe.test(text) && depRe.test(text))
+}
+
+/**
+ * Number of slice groups containing at least one match for one gate pair.
+ * @param {readonly string[][]} groups
+ * @param {RegExp} headRe
+ * @param {RegExp} depRe
+ * @returns {number}
+ */
+function pairGroupCount(groups, headRe, depRe) {
+  let count = 0
+  for (const slices of groups) {
+    if (slices.some((slice) => headRe.test(slice) && depRe.test(slice))) count++
+  }
+  return count
 }
 
 /**
@@ -896,13 +969,31 @@ async function collectSnowballEvidence({
   /** @type {Set<string>} */
   const userKeys = new Set()
   if (currentTriples.length === 0) return { verdicts, userKeys }
-  const accept = tripleGateFor(currentTriples)
-  if (!accept) return { verdicts, userKeys }
+  const pairs = tripleGatePairs(currentTriples)
+  if (pairs.length === 0) return { verdicts, userKeys }
+  /**
+   * @param {string} text
+   * @returns {boolean}
+   */
+  const accept = (text) => matchesAnyGatePair(text, pairs)
   const extract = sliceOf ?? ((text, gate) => candidateSentencesOf(text, opaqueTags, gate, false))
-  const priorSlices = priors.map((text) => extract(text, accept))
-  const swipeSlices = alternateSwipes.map((text) => extract(text, accept))
+  const priorPasses = priors.map((text) => extract(text, accept))
+  const swipePasses = alternateSwipes.map((text) => extract(text, accept))
+  const activePairs = pairs.filter(
+    ({ headRe, depRe }) =>
+      pairGroupCount(priorPasses, headRe, depRe) >= 2 ||
+      pairGroupCount(swipePasses, headRe, depRe) >= 2,
+  )
+  if (activePairs.length === 0) return { verdicts, userKeys }
+  /**
+   * @param {string} text
+   * @returns {boolean}
+   */
+  const activeAccept = (text) => matchesAnyGatePair(text, activePairs)
+  const priorSlices = priorPasses.map((slices) => slices.filter(activeAccept))
+  const swipeSlices = swipePasses.map((slices) => slices.filter(activeAccept))
   const userSlices = userExclusions.map((text) =>
-    candidateSentencesOf(text, opaqueTags, accept, true),
+    candidateSentencesOf(text, opaqueTags, activeAccept, true),
   )
 
   const allPool = [...priorSlices.flat(), ...swipeSlices.flat(), ...userSlices.flat()]

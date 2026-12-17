@@ -63,6 +63,16 @@ test('strong commentary formulas and tail comparisons trim on first use', async 
     'Her voice thins.',
   )
 })
+test('copular commentary catches modal and negated clauses', async () => {
+  for (const line of ['That wasn’t worse.', 'That would be worse.']) {
+    const input = `She turns the key. ${line} The gate opens.`
+    assert.equal(
+      (await scorch(input, settings, prior)).text,
+      'She turns the key. The gate opens.',
+      line,
+    )
+  }
+})
 test('recurring endings strip question, emphasis and underscore marks before matching', async () => {
   const earlier = ['He laughs, and he hated that.']
   assert.equal(

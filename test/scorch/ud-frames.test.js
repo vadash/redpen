@@ -114,6 +114,9 @@ test('UD commentary and contrast frames catch inline Not X, Y and strong meta-co
     'Not fear—recognition.',
     'Never guilt. Just quiet calculation.',
     'Which was the scary part.',
+    'Which really was the scary part.',
+    "Which isn't a problem.",
+    'Which might be a problem.',
     'And he hated how much it mattered.',
     'And the worst part was she knew it.',
     '"And that is the part you will not admit out loud."',
@@ -134,4 +137,20 @@ test('UD commentary and contrast frames catch inline Not X, Y and strong meta-co
     await cut('She goes quiet above you, which is louder than anything she has done all night.'),
     `${CARRIER_BEFORE} She goes quiet above you. ${CARRIER_AFTER}`,
   )
+  for (const comparative of [
+    'louder',
+    'worse',
+    'quieter',
+    'softer',
+    'scarier',
+    'sadder',
+    'stranger',
+    'harder',
+  ]) {
+    assert.equal(
+      await cut(`She goes quiet, which is somehow ${comparative}.`),
+      `${CARRIER_BEFORE} She goes quiet. ${CARRIER_AFTER}`,
+      comparative,
+    )
+  }
 })

@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { clearSnowballCache } from '../../src/scorch/snowball.js'
+import { sentences } from '../../src/core/text.js'
+import { analyzeSentences } from '../../src/scorch/pos.js'
+import {
+  clearSnowballCache,
+  collectSnowballEvidence,
+  narrationNeedingParse,
+} from '../../src/scorch/snowball.js'
 import { assertSpanInvariant, scorch } from '../scorer.js'
 
 const settings = { useDefaultWords: true, packBody: true }
@@ -117,6 +123,135 @@ test('clause-level gestures trim cleanly and keep shared-subject coordinators in
   )
   const shared = 'Her thumb rubs slow circles into your crown and keeps going.'
   assert.equal((await scorch(shared, settings, history)).text, shared)
+})
+
+test('snowball radar matches irregular nouns and verbs through lemma forms', async () => {
+  clearSnowballCache()
+  const teethPriors = ['Her teeth clench in the cold.', 'His teeth clench at the sound.']
+  const teethText = 'The door closes. His teeth clench. The kettle clicks.'
+  assert.equal(
+    (await scorch(teethText, settings, teethPriors)).text,
+    'The door closes. The kettle clicks.',
+  )
+
+  clearSnowballCache()
+  const hangPriors = [
+    'Silence hung over the room.',
+    'Silence hung between them.',
+    'Silence hung heavy.',
+  ]
+  const hangText = 'The door closes. Silence hung. The kettle clicks.'
+  assert.equal(
+    (await scorch(hangText, settings, hangPriors)).text,
+    'The door closes. The kettle clicks.',
+  )
+})
+
+test('narration prefilter requires two content tokens matched in the same prior or swipe', async () => {
+  const text = 'The train stopped at the station.'
+  const ranges = sentences(text)
+  const { pieces } = await analyzeSentences(text, ranges, { structural: false })
+  assert.deepEqual(
+    narrationNeedingParse(
+      [0],
+      ranges,
+      pieces,
+      ['The train arrived.', 'The train advanced.', 'The kettle stopped.', 'The station glowed.'],
+      [],
+    ),
+    [],
+  )
+  assert.deepEqual(
+    narrationNeedingParse(
+      [0],
+      ranges,
+      pieces,
+      ['The train stopped early.', 'The train stopped late.'],
+      [],
+    ),
+    [0],
+  )
+
+  const cognate = 'Her breath breathed shallow.'
+  const cognateRanges = sentences(cognate)
+  const cognateTagged = await analyzeSentences(cognate, cognateRanges, { structural: false })
+  assert.deepEqual(
+    narrationNeedingParse(
+      [0],
+      cognateRanges,
+      cognateTagged.pieces,
+      ['Her breath breathed.', 'His breath breathed.'],
+      [],
+    ),
+    [0],
+  )
+})
+
+test('snowball evidence warms only sentences matched by pairs with two votes', async () => {
+  clearSnowballCache()
+  /**
+   * @param {string} head
+   * @param {string} dep
+   * @returns {import('../../src/scorch/snowball.js').SnowballTriple}
+   */
+  const triple = (head, dep) => ({
+    key: `nsubj:${head}|${dep}`,
+    kind: 'clause',
+    head,
+    deprel: 'nsubj',
+    dep,
+    weight: 1,
+    anatomy: false,
+    headIdx: 0,
+    depIdx: 0,
+    clauseRootIdx: 0,
+    start: 0,
+    end: 0,
+    safeTrim: true,
+  })
+  const active = triple('thumb', 'circle')
+  const inactive = triple('kettle', 'click')
+  /** @type {string[][]} */
+  const calls = []
+  /**
+   * @param {string[]} texts
+   * @returns {Promise<import('../../src/core/types.js').UdToken[][]>}
+   */
+  const udParse = (texts) => {
+    calls.push(texts)
+    return Promise.resolve(texts.map(() => []))
+  }
+  await collectSnowballEvidence({
+    currentTriples: [active, inactive],
+    priors: ['Her thumb traces a circle.', 'His thumb draws a circle.', 'The kettle clicks.'],
+    alternateSwipes: [],
+    userExclusions: [],
+    udParse,
+  })
+  assert.deepEqual(calls, [['Her thumb traces a circle.', 'His thumb draws a circle.']])
+
+  clearSnowballCache()
+  calls.length = 0
+  await collectSnowballEvidence({
+    currentTriples: [active],
+    priors: ['Her thumb traces a circle.'],
+    alternateSwipes: [],
+    userExclusions: [],
+    udParse,
+  })
+  assert.equal(calls.length, 0)
+
+  clearSnowballCache()
+  calls.length = 0
+  await collectSnowballEvidence({
+    currentTriples: [active],
+    priors: [],
+    alternateSwipes: ['Her thumb pressed a circle.', 'His thumb drew a circle.'],
+    userExclusions: [],
+    udParse,
+  })
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].length, 2)
 })
 
 test('dialogue, opaque tags, user exclusions, switches, and typed ignores protect snowball hits', async () => {
