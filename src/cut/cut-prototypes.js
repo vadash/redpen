@@ -21,6 +21,7 @@
 
 import { hitMatchesIgnore } from '../core/ignore-store.js'
 import { HAS_WORD, overlaps } from '../core/text.js'
+import { verbForm } from '../scorch/pos.js'
 import { loadPrototypeBank, matchCustomPrototypes, prototypePrior } from '../scorch/prototypes.js'
 import { copyUdEmbeddings, getUdEmbeddings, poolTokenVector } from '../scorch/ud-embeddings.js'
 import { buildPieceMap, lemmaOf, numValue } from '../scorch/ud-frames-core.js'
@@ -37,6 +38,9 @@ import { core } from './cut-span.js'
 
 const NARRATION_KEY1_FLOOR = 0.78
 const MIN_NARRATION_WORDS = 3
+const MAX_SEMANTIC_BEAT_WORDS = 5
+const PREDICATE_DEPREL = /^(root|conj|parataxis)$/u
+const NEGATION_WORDS = new Set(['not', 'never', "n't"])
 const PUNCT_UPOS = 'PUNCT'
 const PUNCT_DEPREL = 'punct'
 
@@ -447,7 +451,7 @@ async function addSemanticMatches({
 }
 
 /**
- * Evaluate the 4th ELECTRA head and prototype bank on one narration sentence, sparing clock-only counting hits.
+ * Evaluate the 4th ELECTRA head and prototype bank on one narration sentence, sparing clock-only counting hits and concrete action beats.
  * @param {readonly UdToken[] | undefined} tokens
  * @param {ReadonlyMap<string, AnnotatedPiece>} pieceMap
  * @param {DecodedSlopHead | null} head
@@ -462,7 +466,34 @@ function narrationSemanticHit(tokens, pieceMap, head, bank, packs) {
     (head ? slopHeadPrior(decodeSlopHead(vec, head), packs, head.narrationThresholds) : null) ??
     prototypePrior(vec, bank, packs, { inDialogue: false })
   if (!hit) return null
-  return hit.pack === 'counting' && isClockOnlyCounting(tokens, pieceMap) ? null : hit
+  if (hit.pack === 'counting' && isClockOnlyCounting(tokens, pieceMap)) return null
+  return isConcreteActionBeat(tokens) ? null : hit
+}
+
+/**
+ * Whether a semantic candidate is a short staging beat, a multi-predicate action sequence, or a negated-action restraint, which pooled semantic evidence alone should not whole-cut.
+ * @param {readonly UdToken[]} tokens
+ * @returns {boolean}
+ */
+function isConcreteActionBeat(tokens) {
+  const words = tokens.filter((token) => token.upos !== PUNCT_UPOS)
+  if (words.length <= MAX_SEMANTIC_BEAT_WORDS) return true
+  let predicates = 0
+  for (let idx = 0; idx < tokens.length; idx++) {
+    const token = tokens[idx]
+    if (token.upos !== 'VERB') continue
+    if (
+      tokens.some(
+        (child) =>
+          child.head === idx + 1 &&
+          child.deprel === 'advmod' &&
+          NEGATION_WORDS.has(child.text.toLowerCase()),
+      )
+    )
+      return true
+    if (PREDICATE_DEPREL.test(token.deprel) && verbForm(token.text) !== 'participle') predicates++
+  }
+  return predicates >= 2
 }
 
 /**

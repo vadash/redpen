@@ -89,6 +89,27 @@ test('two-key narration semantic check cuts warm paraphrased slop confirmed by 4
   assert.equal(clockRes.cuts.length, 0)
 })
 
+test('two-key narration semantic spares short beats, negated-action restraint, and multi-predicate action sequences', async () => {
+  const cases = [
+    ['His head dives.', 'His head dives.'],
+    ['She comes watching herself.', 'She comes watching herself.'],
+    [
+      'Her whole arm trembles with the effort of not pushing it in herself.',
+      'Her whole arm trembles',
+    ],
+    [
+      'Her head lifts off the cushion and points toward his voice, and her real voice comes out cracked, cam register gone.',
+      'Her head lifts off the cushion',
+    ],
+  ]
+  for (const [line, hot] of cases) {
+    const text = `She hung her coat by the stairs. ${line} She walked into the kitchen.`
+    const res = await redpen(text, scorer([hot], 0.86, embedUd), SETTINGS, [])
+    assert.equal(res.text, text, line)
+    assert.equal(res.cuts.length, 0, line)
+  }
+})
+
 test('fingerprintOf changes when customPrototypes change and ignores prototype array order', () => {
   const a = { id: 'v1', text: 'one', vector: 'AAAA' }
   const b = { id: 'v2', text: 'two', vector: 'BBBB' }
