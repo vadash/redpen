@@ -1,0 +1,20 @@
+{
+  "$schema": "https://repomix.com/schemas/latest/schema.json",
+  "output": {
+    "filePath": "repomix/repomix-output-train.md",
+    "style": "markdown",
+    "compress": false,
+    "tokenBudget": 110000,
+    "headerText": "Redpen ELECTRA training pack (7 of 7 orthogonal packs): sole copy of scripts/train-electra-head/**/*.mjs (dataset generators, corpus builder, grouped-CV SWA trainer) and corpus-*.jsonl, plus scripts/lab-paraphrase-corpus.json (the holdout leak filter read by dataset.mjs). Companion packs carry the runtime modules the trainer imports and the list-case inputs: repomix-output-app.md, repomix-output-scorch.md, repomix-output-cut.md, repomix-output-lists.md, repomix-output-tests-engine.md, repomix-output-tests-app.md. JSDoc comments are kept on purpose: they carry the checkJs types. 3rdparty/ artifacts are never packed. Generated with npm run repomix."
+  },
+  "include": [
+    "scripts/train-electra-head/**/*.mjs",
+    "scripts/train-electra-head/**/*.jsonl",
+    "scripts/lab-paraphrase-corpus.json"
+  ],
+  "ignore": {
+    "useGitignore": true,
+    "useDefaultPatterns": true,
+    "customPatterns": ["repomix/repomix-output*.md"]
+  }
+}

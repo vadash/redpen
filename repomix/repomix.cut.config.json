@@ -5,7 +5,7 @@
     "style": "markdown",
     "compress": false,
     "tokenBudget": 145000,
-    "headerText": "Redpen cut pack (3 of 6 orthogonal packs): cutting pipeline orchestration in src/cut/ (model lane, Scorch matching/guards/verdicts, Two-Key dialogue fusion, semantic prototypes adapter, tracker cuts, capitalisation, seam cleanup). Companion packs: repomix-output-app.md, repomix-output-scorch.md, repomix-output-lists.md, repomix-output-tests-engine.md, repomix-output-tests-app.md. JSDoc comments are kept on purpose: they carry the checkJs types. Generated with npm run repomix."
+    "headerText": "Redpen cut pack (3 of 7 orthogonal packs): cutting pipeline orchestration in src/cut/ (model lane, Scorch matching/guards/verdicts, Two-Key dialogue fusion, semantic prototypes adapter, tracker cuts, capitalisation, seam cleanup). Companion packs: repomix-output-app.md, repomix-output-scorch.md, repomix-output-lists.md, repomix-output-tests-engine.md, repomix-output-tests-app.md, repomix-output-train.md. JSDoc comments are kept on purpose: they carry the checkJs types. Generated with npm run repomix."
   },
   "include": ["src/cut/**/*.js"],
   "ignore": {

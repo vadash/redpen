@@ -5,7 +5,7 @@
     "style": "markdown",
     "compress": false,
     "tokenBudget": 75000,
-    "headerText": "Redpen lists pack (4 of 6 orthogonal packs): sole copy of src/lists/**/*.js (pack registry lists.js, repeat-families.js, and list-*.js data modules) plus test/lists/**/*.js and test/lists/cases/**/*.txt. Companion packs: repomix-output-app.md, repomix-output-scorch.md, repomix-output-cut.md, repomix-output-tests-engine.md, repomix-output-tests-app.md. JSDoc comments are kept on purpose: they carry the checkJs types. Generated with npm run repomix."
+    "headerText": "Redpen lists pack (4 of 7 orthogonal packs): sole copy of src/lists/**/*.js (pack registry lists.js, repeat-families.js, and list-*.js data modules) plus test/lists/**/*.js and test/lists/cases/**/*.txt. Companion packs: repomix-output-app.md, repomix-output-scorch.md, repomix-output-cut.md, repomix-output-tests-engine.md, repomix-output-tests-app.md, repomix-output-train.md. JSDoc comments are kept on purpose: they carry the checkJs types. Generated with npm run repomix."
   },
   "include": ["src/lists/**/*.js", "test/lists/**/*.js", "test/lists/cases/**/*.txt"],
   "ignore": {

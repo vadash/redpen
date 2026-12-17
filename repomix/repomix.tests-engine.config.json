@@ -5,7 +5,7 @@
     "style": "markdown",
     "compress": false,
     "tokenBudget": 100000,
-    "headerText": "Redpen engine tests pack (5 of 6 orthogonal packs): full raw tests for src/cut/ and src/scorch/, plus sole copy of test/scorer.js and test/reference.json. Companion packs: repomix-output-app.md, repomix-output-scorch.md, repomix-output-cut.md, repomix-output-lists.md, repomix-output-tests-app.md. Scripts and test/scripts/** are excluded from every pack. Run with: node --test \"test/**/*.test.js\". Generated with npm run repomix."
+    "headerText": "Redpen engine tests pack (5 of 7 orthogonal packs): full raw tests for src/cut/ and src/scorch/, plus sole copy of test/scorer.js and test/reference.json. Companion packs: repomix-output-app.md, repomix-output-scorch.md, repomix-output-cut.md, repomix-output-lists.md, repomix-output-tests-app.md, repomix-output-train.md. Scripts outside scripts/train-electra-head/ and all test/scripts/** are excluded from every pack. Run with: node --test \"test/**/*.test.js\". Generated with npm run repomix."
   },
   "include": ["test/cut/**/*.js", "test/scorch/**/*.js", "test/scorer.js", "test/reference.json"],
   "ignore": {

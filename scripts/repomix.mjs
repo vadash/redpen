@@ -12,6 +12,7 @@ const configs = [
   'repomix/repomix.lists.config.json',
   'repomix/repomix.tests-engine.config.json',
   'repomix/repomix.tests-app.config.json',
+  'repomix/repomix.train.config.json',
 ]
 
 let failed = false

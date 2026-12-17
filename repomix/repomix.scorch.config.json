@@ -5,7 +5,7 @@
     "style": "markdown",
     "compress": false,
     "tokenBudget": 100000,
-    "headerText": "Redpen scorch pack (2 of 6 orthogonal packs): pure linguistic analysis in src/scorch/ (wink-nlp POS, UD decoding & arcs, frozen ELECTRA embeddings, 4th slop head, prototypes, UD frames, dialogue priors, snowball radar, tic skeletons). Companion packs: repomix-output-app.md, repomix-output-cut.md, repomix-output-lists.md, repomix-output-tests-engine.md, repomix-output-tests-app.md. JSDoc comments are kept on purpose: they carry the checkJs types. Generated with npm run repomix."
+    "headerText": "Redpen scorch pack (2 of 7 orthogonal packs): pure linguistic analysis in src/scorch/ (wink-nlp POS, UD decoding & arcs, frozen ELECTRA embeddings, 4th slop head, prototypes, UD frames, dialogue priors, snowball radar, tic skeletons). Companion packs: repomix-output-app.md, repomix-output-cut.md, repomix-output-lists.md, repomix-output-tests-engine.md, repomix-output-tests-app.md, repomix-output-train.md. JSDoc comments are kept on purpose: they carry the checkJs types. Generated with npm run repomix."
   },
   "include": ["src/scorch/**/*.js"],
   "ignore": {
