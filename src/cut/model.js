@@ -13,6 +13,9 @@ const MODEL = 'redpen-slop-11m-q8'
 const WINDOWS_DRIVE_PREFIX = /^\/([A-Za-z]:)/u
 
 const WINDOW_OVERLAP = 16
+const TOKEN_CACHE_LIMIT = 4096
+const CHUNK_TOKEN_BUDGET = 1024
+const CHUNK_MAX_ROWS = 24
 
 /**
  * Skip zero-token pieces such as emoji forward, or closing an empty window respawns overlapping rows.
@@ -53,12 +56,24 @@ function windowSlice(subs, start, capacity, cls, sep) {
  * @param {number} cls
  * @param {number} sep
  * @param {string} text
+ * @param {Map<string, number[]>} tokenCache
  * @returns {{ found: import('../core/types.js').Piece[], rows: { ids: number[], owner: number[] }[] }}
  */
 
-function windowRows(tokenizer, cls, sep, text) {
+function windowRows(tokenizer, cls, sep, text, tokenCache) {
   const found = pieces(text)
-  const subs = found.map((piece) => tokenizer.encode(piece.text, { add_special_tokens: false }))
+  const subs = found.map((piece) => {
+    let ids = tokenCache.get(piece.text)
+    if (!ids) {
+      ids = tokenizer.encode(piece.text, { add_special_tokens: false })
+      tokenCache.set(piece.text, ids)
+      if (tokenCache.size > TOKEN_CACHE_LIMIT) {
+        const oldest = tokenCache.keys().next().value
+        if (oldest !== undefined) tokenCache.delete(oldest)
+      }
+    }
+    return ids
+  })
   const capacity = MAX_TOKENS - 2
   /** @type {TokenRow[]} */
   const rows = []
@@ -89,6 +104,35 @@ function accumulateProbs(probs, owner, logits, base) {
 }
 
 /**
+ * Pack length-sorted rows into chunks bounded by row count and padded token count, so short sentences share a worker roundtrip while long rows do not pad a fixed-size batch.
+ * @template {{ ids: number[] }} Row
+ * @param {Row[]} rows
+ * @param {number} budget
+ * @param {number} maxRows
+ * @returns {{ chunk: Row[], maxLen: number }[]}
+ */
+function packRows(rows, budget, maxRows) {
+  /** @type {{ chunk: Row[], maxLen: number }[]} */
+  const chunks = []
+  let start = 0
+  while (start < rows.length) {
+    /** @type {Row[]} */
+    const chunk = []
+    let maxLen = 0
+    while (start + chunk.length < rows.length && chunk.length < maxRows) {
+      const row = rows[start + chunk.length]
+      const nextMax = Math.max(maxLen, row.ids.length)
+      if (chunk.length > 0 && (chunk.length + 1) * nextMax > budget) break
+      chunk.push(row)
+      maxLen = nextMax
+    }
+    chunks.push({ chunk, maxLen })
+    start += chunk.length
+  }
+  return chunks
+}
+
+/**
  * Sort rows by length and pad each chunk only to its longest row, or one reply-wide pad stretches every short sentence to the longest window.
  * @param {(input: object) => Promise<{ logits: { data: ArrayLike<number> } }>} network
  * @param {(values: BigInt64Array, shape: number[]) => object} tensor
@@ -96,19 +140,17 @@ function accumulateProbs(probs, owner, logits, base) {
  * @param {number} cls
  * @param {number} sep
  * @param {string[]} texts
+ * @param {Map<string, number[]>} tokenCache
  * @returns {Promise<import('../core/types.js').ScoredPiece[][]>}
  */
-async function batchRows(network, tensor, tokenizer, cls, sep, texts) {
+async function batchRows(network, tensor, tokenizer, cls, sep, texts, tokenCache) {
   if (texts.length === 0) return []
-  const encoded = texts.map((text) => windowRows(tokenizer, cls, sep, text))
+  const encoded = texts.map((text) => windowRows(tokenizer, cls, sep, text, tokenCache))
   const rows = encoded.flatMap((entry, text) => entry.rows.map((row) => ({ ...row, text })))
   const pad = tokenizer.pad_token_id ?? 0
   const probs = encoded.map((entry) => entry.found.map(() => 0))
   const byLength = [...rows].sort((a, b) => b.ids.length - a.ids.length)
-  const chunkSize = 8
-  for (let start = 0; start < byLength.length; start += chunkSize) {
-    const chunk = byLength.slice(start, start + chunkSize)
-    const maxLen = Math.max(...chunk.map((row) => row.ids.length))
+  for (const { chunk, maxLen } of packRows(byLength, CHUNK_TOKEN_BUDGET, CHUNK_MAX_ROWS)) {
     const total = chunk.length * maxLen
     const inputIds = new BigInt64Array(total)
     const attentionMask = new BigInt64Array(total)
@@ -196,10 +238,13 @@ export async function loadScorer(transformers, { onProgress } = {}) {
   const [cls, sep] = tokenizer.encode('')
   // Build an int64 tensor from values and shape.
   const tensor = (values, shape) => new Tensor('int64', values, shape)
+  /** @type {Map<string, number[]>} */
+  const tokenCache = new Map()
 
   /** @type {import('../core/types.js').Score} */
-  const score = async (text) => (await batchRows(network, tensor, tokenizer, cls, sep, [text]))[0]
-  score.batch = (texts) => batchRows(network, tensor, tokenizer, cls, sep, texts)
+  const score = async (text) =>
+    (await batchRows(network, tensor, tokenizer, cls, sep, [text], tokenCache))[0]
+  score.batch = (texts) => batchRows(network, tensor, tokenizer, cls, sep, texts, tokenCache)
   score.udParse = await loadUdParser(transformers, tokenizer)
   return score
 }

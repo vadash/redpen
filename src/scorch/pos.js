@@ -10,7 +10,7 @@ import { nlpFactory, termsOf, typedLemmaOf } from './pos-wink.js'
 /** @typedef {import('../core/types.js').MatchRange} MatchRange */
 /** @typedef {import('../core/types.js').CachedSentence} CachedSentence */
 
-const SENTENCE_CACHE_LIMIT = 256
+const SENTENCE_CACHE_LIMIT = 2048
 /** @type {Map<string, CachedSentence>} */
 const sentenceCache = new Map()
 

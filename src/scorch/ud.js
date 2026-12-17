@@ -5,7 +5,7 @@
 // so a literal import does not pull the heads file into the type checker.
 
 import { udWords } from '../core/text.js'
-import { decodeUD, meanPool } from './ud-decode.js'
+import { decodeUD, meanPool, prepareHeads } from './ud-decode.js'
 import { poolWordMatrix, setUdEmbeddings } from './ud-embeddings.js'
 
 /** @typedef {import('../core/types.js').UdToken} UdToken */
@@ -24,7 +24,8 @@ const HEADS_SPEC = new URL(
 
 const MAX_PIECES = 512
 const WORD_CACHE_LIMIT = 4096
-const BATCH_SIZE = 8
+const CHUNK_TOKEN_BUDGET = 1536
+const CHUNK_MAX_ROWS = 24
 
 /**
  * Load head weights cross-environment: `node:fs` for file URLs (Node
@@ -36,12 +37,12 @@ async function loadHeads() {
   if (HEADS_SPEC.startsWith('file:')) {
     const fsSpec = 'node:fs/promises'
     const { readFile } = await import(fsSpec)
-    return JSON.parse(await readFile(new URL(HEADS_SPEC), 'utf8'))
+    return prepareHeads(JSON.parse(await readFile(new URL(HEADS_SPEC), 'utf8')))
   }
   const response = await fetch(HEADS_SPEC)
   if (!response.ok)
     throw new Error(`redpen: failed to load UD heads (${response.status} ${response.statusText})`)
-  return response.json()
+  return prepareHeads(await response.json())
 }
 
 /**
@@ -194,6 +195,35 @@ function storeChunkVectors(buffers, at, totalWords, offset, wordVecs, dim) {
 }
 
 /**
+ * Pack length-sorted rows into chunks bounded by row count and padded token count, so short sentences share a worker roundtrip while long rows do not pad a fixed-size batch.
+ * @template {{ ids: number[] }} Row
+ * @param {Row[]} rows
+ * @param {number} budget
+ * @param {number} maxRows
+ * @returns {{ chunk: Row[], maxLen: number }[]}
+ */
+function packChunks(rows, budget, maxRows) {
+  /** @type {{ chunk: Row[], maxLen: number }[]} */
+  const chunks = []
+  let start = 0
+  while (start < rows.length) {
+    /** @type {Row[]} */
+    const chunk = []
+    let maxLen = 0
+    while (start + chunk.length < rows.length && chunk.length < maxRows) {
+      const row = rows[start + chunk.length]
+      const nextMax = Math.max(maxLen, row.ids.length)
+      if (chunk.length > 0 && (chunk.length + 1) * nextMax > budget) break
+      chunk.push(row)
+      maxLen = nextMax
+    }
+    chunks.push({ chunk, maxLen })
+    start += chunk.length
+  }
+  return chunks
+}
+
+/**
  * Run length-sorted encoder batches over `texts`, invoking `onChunk` with each chunk's mean-pooled word vectors.
  * @param {{
  *   texts: string[],
@@ -231,9 +261,7 @@ async function runEncoderBatches({
     }
   })
   const byLength = [...active].sort((a, b) => b.ids.length - a.ids.length)
-  for (let start = 0; start < byLength.length; start += BATCH_SIZE) {
-    const chunk = byLength.slice(start, start + BATCH_SIZE)
-    const maxLen = Math.max(...chunk.map((row) => row.ids.length))
+  for (const { chunk, maxLen } of packChunks(byLength, CHUNK_TOKEN_BUDGET, CHUNK_MAX_ROWS)) {
     const total = chunk.length * maxLen
     const inputIds = new BigInt64Array(total)
     const attentionMask = new BigInt64Array(total)

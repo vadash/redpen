@@ -93,6 +93,46 @@ function buildLaneView(policy, shared) {
   })
 }
 
+const PARSE_CACHE_LIMIT = 64
+/** @type {Map<string, ParsedMarkup>} */
+const parseCache = new Map()
+
+/**
+ * @param {string} text
+ * @param {string | string[]} opaqueTags
+ * @param {boolean} scorchOpaque
+ * @param {boolean} cleanTrackers
+ * @returns {string}
+ */
+function parseCacheKey(text, opaqueTags, scorchOpaque, cleanTrackers) {
+  const opaque = Array.isArray(opaqueTags) ? opaqueTags.join('\0') : (opaqueTags ?? '')
+  return `${opaque}\0${scorchOpaque ? 1 : 0}\0${cleanTrackers ? 1 : 0}\0${text}`
+}
+
+/**
+ * @param {string} key
+ * @returns {ParsedMarkup | undefined}
+ */
+function cachedParse(key) {
+  const hit = parseCache.get(key)
+  if (!hit) return undefined
+  parseCache.delete(key)
+  parseCache.set(key, hit)
+  return hit
+}
+
+/**
+ * @param {string} key
+ * @param {ParsedMarkup} parsed
+ */
+function rememberParse(key, parsed) {
+  parseCache.set(key, parsed)
+  if (parseCache.size > PARSE_CACHE_LIMIT) {
+    const oldest = parseCache.keys().next().value
+    if (oldest !== undefined) parseCache.delete(oldest)
+  }
+}
+
 /**
  * Parse markup into lane views.
  * Block and opaque tags end sentences in both masked views, break at the first byte so a scorch pattern cannot eat blanked tag bytes. Raw blocks also end sentences. The model lane never reads opaque content; the scorch lane reads it unless `scorchOpaque` is off. Technical tags stay out. Views build lazily.
@@ -101,6 +141,9 @@ function buildLaneView(policy, shared) {
  * @returns {ParsedMarkup}
  */
 function parseMarkup(text, { opaqueTags = [], scorchOpaque = false, cleanTrackers = false } = {}) {
+  const cacheKey = parseCacheKey(text, opaqueTags, scorchOpaque, cleanTrackers)
+  const cached = cachedParse(cacheKey)
+  if (cached) return cached
   const { tags, markupRanges, rawRanges, opaqueRanges } = scanMarkup(text, { opaqueTags })
   const unclosed = tags
     .filter((tag) => tag.unclosed)
@@ -168,7 +211,9 @@ function parseMarkup(text, { opaqueTags = [], scorchOpaque = false, cleanTracker
     views.set(policy, view)
     return view
   }
-  return Object.freeze({ lane })
+  const parsed = Object.freeze({ lane })
+  rememberParse(cacheKey, parsed)
+  return parsed
 }
 
 /**

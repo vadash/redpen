@@ -291,12 +291,13 @@ async function repeatGateKeys(priors, settings, matchers, lookup, needed, keyPai
   const alternatives = settings.alternateSwipes
   if (priors.length === 0 && !alternatives?.length) return { gate, swipeHits }
   const active = activeMatchersFor(matchers, lookup, needed)
-  const perPrior = await Promise.all(
-    priors.map((priorText, at) => gateKeysOfPrior(priorText, settings, active, lookup, at, needed)),
-  )
-  for (const [at, local] of perPrior.entries())
+  let unmet = unmetGateKeys(gate, needed, keyPairs)
+  for (let at = 0; at < priors.length && unmet.size > 0; at++) {
+    // biome-ignore lint/performance/noAwaitInLoops: priors stop as soon as every needed key is found
+    const local = await gateKeysOfPrior(priors[at], settings, active, lookup, at, unmet)
     for (const key of local.keys()) if (!gate.has(key)) gate.set(key, at)
-  const unmet = unmetGateKeys(gate, needed, keyPairs)
+    unmet = unmetGateKeys(gate, needed, keyPairs)
+  }
   if (!alternatives || alternatives.length < 2 || unmet.size === 0) return { gate, swipeHits }
   const swipeActive = activeMatchersFor(matchers, lookup, unmet)
   const votes = await Promise.all(

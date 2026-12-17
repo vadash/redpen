@@ -18,7 +18,7 @@ import { hitMatchesIgnore } from '../core/ignore-store.js'
 import { LANES, parseMarkup } from '../core/markup.js'
 import { overlaps, sentences as sentenceRanges } from '../core/text.js'
 import { analyzeSentences } from '../scorch/pos.js'
-import { runUdFrames } from '../scorch/ud-frames.js'
+import { candidateSentenceIndices, runUdFrames } from '../scorch/ud-frames.js'
 import { matchIgnored, tropeHit } from './cut-scorch-matchers.js'
 import { touchesProtected } from './cut-text.js'
 
@@ -31,6 +31,16 @@ const TRAILING_OUTER = /[\s"”»*_]$/u
 const TRAILING_PUNCT = /[.!?…]$/u
 const LEADING_OUTER = /[\s"“«*_]$/u
 const THOUGHT_SPACE = /[ \t]/u
+const COMMENTARY_PRIOR_CACHE_LIMIT = 64
+const MELODRAMA_ONLY_PACKS = {
+  counting: false,
+  legal: false,
+  clerical: false,
+  quips: false,
+  melodrama: true,
+}
+/** @type {Map<string, Set<string>>} */
+const commentaryPriorCache = new Map()
 
 /**
  * Content and terminal punctuation bounds of one sentence slice, stripping outer quotes/emphasis and terminal punctuation.
@@ -178,27 +188,105 @@ function markCommentaryClusters(hits, lane) {
 }
 
 /**
- * Extract repeat-gated commentary keys present in one prior reply.
+ * Cache key for one prior's commentary evidence under the active opaque tags.
  * @param {string} prior
  * @param {Settings} settings
- * @param {UdParse} udParse
- * @returns {Promise<Set<string>>}
+ * @returns {string}
  */
-async function commentaryKeysInPrior(prior, settings, udParse) {
-  /** @type {Set<string>} */
-  const keys = new Set()
-  if (typeof prior !== 'string' || !prior.trim()) return keys
+function commentaryCacheKey(prior, settings) {
+  const tags = settings.opaqueTags
+  const opaque = Array.isArray(tags) ? tags.join('\0') : (tags ?? '')
+  return `${opaque}\0${prior}`
+}
+
+/**
+ * @param {string} key
+ * @returns {Set<string> | undefined}
+ */
+function cachedCommentaryKeys(key) {
+  const hit = commentaryPriorCache.get(key)
+  if (!hit) return undefined
+  commentaryPriorCache.delete(key)
+  commentaryPriorCache.set(key, hit)
+  return hit
+}
+
+/**
+ * @param {string} key
+ * @param {Set<string>} keys
+ */
+function rememberCommentaryKeys(key, keys) {
+  commentaryPriorCache.delete(key)
+  commentaryPriorCache.set(key, keys)
+  if (commentaryPriorCache.size > COMMENTARY_PRIOR_CACHE_LIMIT) {
+    const oldest = commentaryPriorCache.keys().next().value
+    if (oldest !== undefined) commentaryPriorCache.delete(oldest)
+  }
+}
+
+/**
+ * Parse one prior into its scorch lane and melodrama candidate ranges.
+ * @param {string} prior
+ * @param {Settings} settings
+ * @returns {{ lane: Lane, ranges: Sentence[], candidateRanges: Sentence[] }}
+ */
+function prepareCommentaryPrior(prior, settings) {
   const lane = parseMarkup(prior, { opaqueTags: settings.opaqueTags }).lane(LANES.scorch)
   const ranges = sentenceRanges(lane.masked)
-  const { pieces } = await analyzeSentences(lane.masked, ranges, { structural: false })
-  const { hits } = await runUdFrames({
-    masked: lane.masked,
-    sentences: ranges,
-    tagged: pieces,
-    lane,
-    packs: { counting: false, legal: false, clerical: false, quips: false, melodrama: true },
-    udParse,
-  })
+  const indices = candidateSentenceIndices(lane.masked, ranges, MELODRAMA_ONLY_PACKS)
+  return { lane, ranges, candidateRanges: indices.map((idx) => ranges[idx]) }
+}
+
+/**
+ * @param {string} prior
+ * @returns {boolean}
+ */
+function hasPriorText(prior) {
+  return typeof prior === 'string' && prior.trim().length > 0
+}
+
+/**
+ * Collect unique candidate sentence slices across prepared priors.
+ * @param {readonly { lane: Lane, candidateRanges: Sentence[] }[]} prepared
+ * @returns {string[]}
+ */
+function commentaryCandidateSlices(prepared) {
+  /** @type {string[]} */
+  const slices = []
+  const seen = new Set()
+  for (const { lane, candidateRanges } of prepared) {
+    for (const { start, end } of candidateRanges) {
+      const slice = lane.masked.slice(start, end)
+      if (seen.has(slice)) continue
+      seen.add(slice)
+      slices.push(slice)
+    }
+  }
+  return slices
+}
+
+/**
+ * @param {string[]} slices
+ * @param {UdParse} udParse
+ * @returns {Promise<Map<string, UdToken[]>>}
+ */
+async function parseCommentarySlices(slices, udParse) {
+  if (slices.length === 0) return new Map()
+  const parsed = await udParse(slices)
+  /** @type {Map<string, UdToken[]>} */
+  const byText = new Map()
+  for (let at = 0; at < slices.length; at++) byText.set(slices[at], parsed[at] ?? [])
+  return byText
+}
+
+/**
+ * @param {readonly FrameHit[]} hits
+ * @param {Lane} lane
+ * @returns {Set<string>}
+ */
+function commentaryKeysOfHits(hits, lane) {
+  /** @type {Set<string>} */
+  const keys = new Set()
   for (const hit of hits) {
     if (!hit.repeatKey) continue
     if (hit.narrationOnly && touchesProtected(lane, hit.start, hit.end)) continue
@@ -208,7 +296,76 @@ async function commentaryKeysInPrior(prior, settings, udParse) {
 }
 
 /**
- * Gather repeat evidence for repeat-gated commentary keys across prior replies.
+ * @param {{ lane: Lane, ranges: Sentence[], candidateRanges: Sentence[] }} prepared
+ * @param {UdParse} localUdParse
+ * @returns {Promise<Set<string>>}
+ */
+async function commentaryKeysOfPrepared({ lane, ranges, candidateRanges }, localUdParse) {
+  if (candidateRanges.length === 0) return new Set()
+  const { pieces } = await analyzeSentences(lane.masked, candidateRanges, { structural: false })
+  const { hits } = await runUdFrames({
+    masked: lane.masked,
+    sentences: ranges,
+    tagged: pieces,
+    lane,
+    packs: MELODRAMA_ONLY_PACKS,
+    udParse: localUdParse,
+  })
+  return commentaryKeysOfHits(hits, lane)
+}
+
+/**
+ * Extract repeat-gated commentary keys from a batch of priors with one shared UD batch.
+ * @param {readonly { prior: string, at: number }[]} entries
+ * @param {Settings} settings
+ * @param {UdParse} udParse
+ * @returns {Promise<Map<number, Set<string>>>}
+ */
+async function commentaryKeysForBatch(entries, settings, udParse) {
+  const prepared = entries.map(({ prior, at }) => ({
+    at,
+    ...prepareCommentaryPrior(prior, settings),
+  }))
+  const parsedByText = await parseCommentarySlices(commentaryCandidateSlices(prepared), udParse)
+  /** @type {UdParse} */
+  const localUdParse = async (texts) => texts.map((text) => parsedByText.get(text) ?? [])
+  const keySets = await Promise.all(
+    prepared.map((entry) => commentaryKeysOfPrepared(entry, localUdParse)),
+  )
+  /** @type {Map<number, Set<string>>} */
+  const out = new Map()
+  for (let idx = 0; idx < prepared.length; idx++) {
+    out.set(prepared[idx].at, keySets[idx] ?? new Set())
+  }
+  return out
+}
+
+/**
+ * @param {Set<string>} needed
+ * @param {Iterable<string>} keys
+ * @param {Map<string, number>} evidence
+ * @param {number} index
+ */
+function applyCommentaryKeys(needed, keys, evidence, index) {
+  for (const key of keys) if (needed.delete(key)) evidence.set(key, index)
+}
+
+/**
+ * @param {string} prior
+ * @param {number} at
+ * @param {Settings} settings
+ * @param {UdParse} udParse
+ * @returns {Promise<Set<string>>}
+ */
+async function computeCommentaryKeys(prior, at, settings, udParse) {
+  const computed = await commentaryKeysForBatch([{ prior, at }], settings, udParse)
+  const keys = computed.get(at) ?? new Set()
+  rememberCommentaryKeys(commentaryCacheKey(prior, settings), keys)
+  return keys
+}
+
+/**
+ * Gather repeat evidence for repeat-gated commentary keys across prior replies, caching per prior and stopping once every needed key is found.
  * @param {Set<string>} needed
  * @param {string[]} priors
  * @param {Settings} settings
@@ -219,14 +376,54 @@ async function commentaryPriorEvidence(needed, priors, settings, udParse) {
   /** @type {Map<string, number>} */
   const evidence = new Map()
   if (needed.size === 0 || !udParse || priors.length === 0) return evidence
-  const perPrior = await Promise.all(
-    priors.map((prior) => commentaryKeysInPrior(prior, settings, udParse)),
-  )
-  for (const [at, keys] of perPrior.entries()) {
-    for (const key of keys) {
-      if (needed.delete(key)) evidence.set(key, at)
+  let at = 0
+  while (at < priors.length && needed.size > 0) {
+    const prior = priors[at]
+    if (!hasPriorText(prior)) {
+      at++
+      continue
     }
-    if (needed.size === 0) break
+    const cached = cachedCommentaryKeys(commentaryCacheKey(prior, settings))
+    if (!cached) break
+    applyCommentaryKeys(needed, cached, evidence, at)
+    at++
+  }
+  if (needed.size === 0 || at >= priors.length) return evidence
+  const firstKeys = await computeCommentaryKeys(priors[at], at, settings, udParse)
+  applyCommentaryKeys(needed, firstKeys, evidence, at)
+  if (needed.size === 0 || at + 1 >= priors.length) return evidence
+  return gatherLaterCommentaryEvidence(needed, priors, at + 1, settings, udParse, evidence)
+}
+
+/**
+ * Batch-parse every uncached prior after `from`, then apply cached and fresh keys in prior order.
+ * @param {Set<string>} needed
+ * @param {string[]} priors
+ * @param {number} from
+ * @param {Settings} settings
+ * @param {UdParse} udParse
+ * @param {Map<string, number>} evidence
+ * @returns {Promise<Map<string, number>>}
+ */
+async function gatherLaterCommentaryEvidence(needed, priors, from, settings, udParse, evidence) {
+  const missing = []
+  for (let probe = from; probe < priors.length; probe++) {
+    const prior = priors[probe]
+    if (!hasPriorText(prior)) continue
+    if (!cachedCommentaryKeys(commentaryCacheKey(prior, settings)))
+      missing.push({ prior, at: probe })
+  }
+  if (missing.length > 0) {
+    const computed = await commentaryKeysForBatch(missing, settings, udParse)
+    for (const { prior, at: idx } of missing) {
+      rememberCommentaryKeys(commentaryCacheKey(prior, settings), computed.get(idx) ?? new Set())
+    }
+  }
+  for (let probe = from; probe < priors.length && needed.size > 0; probe++) {
+    const prior = priors[probe]
+    if (!hasPriorText(prior)) continue
+    const keys = cachedCommentaryKeys(commentaryCacheKey(prior, settings))
+    if (keys) applyCommentaryKeys(needed, keys, evidence, probe)
   }
   return evidence
 }

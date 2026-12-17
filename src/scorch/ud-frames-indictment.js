@@ -54,11 +54,45 @@ const DISCOURSE_AT = new Set(['least', 'once', 'all', 'first', 'last'])
 const PRAISE_AFTER_DID = new Set(['well', 'right', 'great', 'good', 'fine', 'best'])
 const INDICTMENT_LEAD = new Set(['and', 'no', 'so', 'well'])
 const PARTICIPLE_LEAD = new Set(['wearing', 'holding', 'carrying', 'using'])
+const FIRST_LETTER_WORD = /[\p{L}']+/u
+const ALL_LETTER_WORDS = /[\p{L}']+/gu
 const EXPECT_VERBS = new Set(['expect', 'want'])
 const VERDICT_END = /[.!?…]+["”»*_]*$/u
 const NON_SPACE = /[^ \t]/u
 const PAST_SKIP = new Set(['am', 'is', 'are', 'do', 'does', 'have', 'has', 'will', 'can', 'may'])
 const DEICTIC_ADVERBS = new Set(['there', 'here'])
+
+/**
+ * First letter word of a sentence slice, ignoring leading quotes, emphasis, and punctuation.
+ * @param {string} slice
+ * @returns {string}
+ */
+function firstWordOf(slice) {
+  return FIRST_LETTER_WORD.exec(slice)?.[0].toLowerCase() ?? ''
+}
+
+/**
+ * Whether a sentence slice starts with a word that can open an indictment fragment (`In my kitchen.`, `Wearing my shirt.`).
+ * @param {string} slice
+ * @returns {boolean}
+ */
+function startsIndictmentFragment(slice) {
+  const word = firstWordOf(slice)
+  return INDICTMENT_CASE.has(word) || PARTICIPLE_LEAD.has(word)
+}
+
+/**
+ * Count words in a sentence slice that can serve as indictment case prepositions.
+ * @param {string} slice
+ * @returns {number}
+ */
+function indictmentCaseCount(slice) {
+  let count = 0
+  for (const word of slice.toLowerCase().match(ALL_LETTER_WORDS) ?? []) {
+    if (INDICTMENT_CASE.has(word)) count++
+  }
+  return count
+}
 
 /**
  * Whether `token` looks like a past-tense verb (not present/future auxiliary or base present).
@@ -334,4 +368,4 @@ function fragmentedIndictments(allSentences, udBySentence, pieceMap, masked, lan
   return hits
 }
 
-export { fragmentedIndictments, singleIndictment }
+export { fragmentedIndictments, indictmentCaseCount, singleIndictment, startsIndictmentFragment }

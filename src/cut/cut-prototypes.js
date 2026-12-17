@@ -25,6 +25,7 @@ import { loadPrototypeBank, matchCustomPrototypes, prototypePrior } from '../sco
 import { copyUdEmbeddings, getUdEmbeddings, poolTokenVector } from '../scorch/ud-embeddings.js'
 import { decodeSlopHead, loadSlopHead, slopHeadPrior } from '../scorch/ud-slop-head.js'
 import { matchIgnored, tropeHit } from './cut-scorch-matchers.js'
+import { core } from './cut-span.js'
 
 const NARRATION_KEY1_FLOOR = 0.78
 const MIN_NARRATION_WORDS = 3
@@ -267,16 +268,24 @@ function isWarmNarration(pieces, key1Floor) {
  * @returns {Promise<number[]>}
  */
 async function warmNarrationIndices(allSentences, resolved, lane, settings, score, key1Floor) {
-  /** @type {number[]} */
-  const warmIdxs = []
+  /** @type {{ idx: number, slice: string }[]} */
+  const candidates = []
   for (let idx = 0; idx < allSentences.length; idx++) {
     const sent = allSentences[idx]
     if (isCovered(resolved, sent.start, sent.end)) continue
     if (lane.quotes.some(([a, b]) => overlaps(sent.start, sent.end, a, b))) continue
     if (touchesProtectedRegion(lane, settings, sent.start, sent.end)) continue
-    const slice = lane.masked.slice(sent.start, sent.end)
+    const inner = core(lane.masked, sent)
+    const slice = lane.masked.slice(inner.start, inner.end)
     if (!HAS_WORD.test(slice)) continue
-    // biome-ignore lint/performance/noAwaitInLoops: sharedScore serves cached pass-1 narration scores in O(1)
+    candidates.push({ idx, slice })
+  }
+  if (candidates.length === 0) return []
+  if (score.prefetch) await score.prefetch(candidates.map(({ slice }) => slice))
+  /** @type {number[]} */
+  const warmIdxs = []
+  for (const { idx, slice } of candidates) {
+    // biome-ignore lint/performance/noAwaitInLoops: sharedScore serves prefetched narration scores in O(1)
     if (isWarmNarration(await score(slice), key1Floor)) warmIdxs.push(idx)
   }
   return warmIdxs

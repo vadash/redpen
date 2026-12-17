@@ -28,7 +28,12 @@ import {
   wordOf,
 } from './ud-frames-core.js'
 import { countingFrames } from './ud-frames-counting.js'
-import { fragmentedIndictments, singleIndictment } from './ud-frames-indictment.js'
+import {
+  fragmentedIndictments,
+  indictmentCaseCount,
+  singleIndictment,
+  startsIndictmentFragment,
+} from './ud-frames-indictment.js'
 
 const COUNTING_HINT =
   /\b(?:\d+|zero|one|once|two|twice|three|thrice|four|five|six|seven|eight|nine|ten|eleven|twelve|dozen|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|count(?:s|ed|ing)?|tall(?:y|ies|ied)|score(?:board|card)?|strikes?|notches?|points?|infractions?|warnings?|deflections?|concessions?|demerits?)\b/iu
@@ -39,8 +44,47 @@ const PROHIBITION_HINT =
 const BOOKKEEPING_HINT =
   /\b(?:fil(?:e|es|ed|ing)|log(?:s|ged|ging)?|not(?:e|es|ed|ing)|record(?:s|ed|ing)?|enter(?:s|ed|ing)?|archiv(?:e|es|ed|ing)|chalk(?:s|ed|ing)?|catalog(?:u?e?[sd]?|u?ing)?|audit(?:s|ed|ing)?|itemiz(?:e|es|ed|ing)|tall(?:y|ies|ied)|index(?:es|ed|ing)?|tab(?:s|bed)?|mark(?:s|ed|ing)?|stamp(?:s|ed|ing)?|scribbl\w*|jot\w*|redact\w*|cross-referenc\w*|ledger|vault|column|drawer|spreadsheet|margin|folder|dossier|cabinet|checklist|inventory|registry|logbook|footnote|reference|suspicious|triplicate|permanent file|back of (?:my|his|her|their) mind)\b/iu
 const INDICTMENT_LEAD = /^\s*["“«*_]*\s*(?:(?:and|no|so|well)[,\s]+)?you\b/iu
-const COMMENTARY_HINT =
-  /\b(?:not|never|which|part|problem|worse|louder|truth|reali[sz]ation|important|exactly|means?|meant|knows?|knew|hates?|hated|care[sd]?|even close|costs?\s+\w+\s+something|more than\s+\w+\s+should|a big one)\b/iu
+const LONE_YOU = /^\s*[^\p{L}\p{N}]*you\b[^\p{L}\p{N}]*$/iu
+const START_NOT = /^\s*[^\p{L}\p{N}]*(?:not|never)\b/iu
+const START_AND = /^\s*[^\p{L}\p{N}]*and\b/iu
+const START_WHAT = /^\s*[^\p{L}\p{N}]*what\b/iu
+const SUBJ_COPULA_HINT =
+  /\b(?:that|which|it)(?:['’](?:s|re)|[ \t]+(?:is|was|are|were|be|been|being))\b/iu
+const EVAL_ADJ_HINT =
+  /\b(?:scary|worst|hardest|terrifying|funny|strange|weird|sad|actual|real|whole|biggest|worse|bad|loud|important)\b/iu
+const EVAL_VERB_HINT =
+  /\b(?:know(?:s|ing|n)?|knew|mean(?:s|t|ing)?|hat(?:e|es|ed|ing)|car(?:e|es|ed|ing))\b/iu
+const ADMIT_SAY_HINT = /\b(?:admit(?:s|ted|ting)?|say(?:s|ing)?|said)\b/iu
+const SOMEHOW_HINT = /\bsomehow\b/iu
+const WORSE_OR_LOUDER_HINT = /\b(?:worse|louder)\b/iu
+const MEAN_HINT = /\bmean(?:s|t|ing)?\b/iu
+const KNOW_HINT = /\b(?:know(?:s|ing|n)?|knew)\b/iu
+const HATE_HINT = /\bhat(?:e|es|ed|ing)\b/iu
+const CARE_HINT = /\bcar(?:e|es|ed|ing)\b/iu
+const COST_HINT = /\bcost(?:s|ing)?\b/iu
+const REALIZATION_HINT = /\breali[sz]ation\b/iu
+const HIT_HINT = /\bhit(?:s|ting)?\b/iu
+const A_BIG_ONE_HINT = /\ba\s+big\s+one\b/iu
+const LETTER_WORD = /\p{L}+/gu
+const TRUTH_HINT = /\btruth\b/iu
+const AHEAD_HINT = /\bahead\b/iu
+const PART_HINT = /\bpart\b/iu
+const HOW_HINT = /\bhow\b/iu
+const PROBLEM_BAD_WORSE_HINT = /\b(?:problem|bad|worse)\b/iu
+const PROBLEM_PART_WORSE_HINT = /\b(?:problem|part|worse)\b/iu
+const SOMETHING_HINT = /\bsomething\b/iu
+const IMPORTANT_HINT = /\bimportant\b/iu
+const EXACTLY_HINT = /\bexactly\b/iu
+const IS_WAS_HINT = /\b(?:is|was)\b/iu
+const LIKE_HINT = /\blike\b/iu
+const MORE_HINT = /\bmore\b/iu
+const THAN_HINT = /\bthan\b/iu
+const SHOULD_HINT = /\bshould\b/iu
+const AND_HINT = /\band\b/iu
+const NOT_HINT = /\bnot\b/iu
+const CLOSE_HINT = /\bclose\b/iu
+const IT_THAT_HINT = /\b(?:it|that)\b/iu
+const CONTRACTED_NOT_HINT = /n['’]t/iu
 
 const LEAD_QUOTE_MARK = /^["“«*_]+/u
 const TERMINAL_MARK = /[.!?…*_"”»]+$/u
@@ -71,7 +115,6 @@ const BOOKKEEPING_TAIL_RE =
   /^(?:for (?:future reference|later|the record|the minutes)|permanently|forever|in triplicate|on file|in (?:the|my|his|her|their) (?:mental )?(?:ledger|record|archive|file))$/iu
 const QUOTE_ONLY_STARTER_RE = /^(?:that|this|it)(?:['‘’]s| is) official$/iu
 const WAITED_FOR_RE = /^(?:he|she|they|i|we|you|[A-Z][a-z]+) waited for /u
-const NEG_LEAD_HINT = /^\s*["“«*_]*(?:not|never)\b/iu
 const BARE_I_COUNTED = /^i counted$/iu
 const COUNT_CORE_VERBS = new Set(['be', 'make', 'count', 'tally', 'have', 'get'])
 
@@ -84,17 +127,109 @@ const STRUCTURAL_DESCRIPTIONS = [
 ]
 
 /**
+ * Strong standalone commentary shapes (`And ... how ... hate/know`, `And <eval> part ...`, truth arriving ahead).
+ * @param {string} slice
+ * @returns {boolean}
+ */
+function strongCommentaryCandidate(slice) {
+  if (TRUTH_HINT.test(slice) && AHEAD_HINT.test(slice)) return true
+  if (!START_AND.test(slice)) return false
+  if (PART_HINT.test(slice) && EVAL_ADJ_HINT.test(slice)) return true
+  return HOW_HINT.test(slice) && (KNOW_HINT.test(slice) || HATE_HINT.test(slice))
+}
+
+/**
+ * Copular verdict shapes (`That's the scary part`, `Which is a problem`, `It's bad`).
+ * @param {string} slice
+ * @param {boolean} copular
+ * @returns {boolean}
+ */
+function copularCommentaryCandidate(slice, copular) {
+  if (!copular) return false
+  if (PROBLEM_BAD_WORSE_HINT.test(slice)) return true
+  return PART_HINT.test(slice) && (EVAL_ADJ_HINT.test(slice) || ADMIT_SAY_HINT.test(slice))
+}
+
+/**
+ * Formula commentary shapes (`realization hits`, `somehow worse`, `something feels important`, `knows exactly what that means`, `what she means is`).
+ * @param {string} slice
+ * @returns {boolean}
+ */
+function formulaCommentaryCandidate(slice) {
+  if (REALIZATION_HINT.test(slice) && HIT_HINT.test(slice)) return true
+  if (SOMEHOW_HINT.test(slice) && WORSE_OR_LOUDER_HINT.test(slice)) return true
+  if (SOMETHING_HINT.test(slice) && IMPORTANT_HINT.test(slice)) return true
+  if (EXACTLY_HINT.test(slice) && MEAN_HINT.test(slice) && KNOW_HINT.test(slice)) return true
+  if (START_WHAT.test(slice) && MEAN_HINT.test(slice) && IS_WAS_HINT.test(slice)) return true
+  if (COST_HINT.test(slice) && LIKE_HINT.test(slice) && SOMETHING_HINT.test(slice)) return true
+  return MORE_HINT.test(slice) && THAN_HINT.test(slice) && SHOULD_HINT.test(slice)
+}
+
+/**
+ * Coordinated commentary tail shapes (`and ... not even close`, `and that's the problem`, `and she knows it`, `and she didn't care`).
+ * @param {string} slice
+ * @param {boolean} copular
+ * @returns {boolean}
+ */
+function coordinatedCommentaryCandidate(slice, copular) {
+  if (!AND_HINT.test(slice)) return false
+  if (NOT_HINT.test(slice) && CLOSE_HINT.test(slice)) return true
+  if (copular && PROBLEM_PART_WORSE_HINT.test(slice)) return true
+  if (!EVAL_VERB_HINT.test(slice)) return false
+  if (IT_THAT_HINT.test(slice)) return true
+  return CARE_HINT.test(slice) && (NOT_HINT.test(slice) || CONTRACTED_NOT_HINT.test(slice))
+}
+
+/**
+ * Cheap pre-filter for commentary and contrast frame shapes; each branch matches the surface words of at least one frame rule in `ud-frames-commentary.js`.
+ * @param {string} slice
+ * @returns {boolean}
+ */
+function commentaryCandidate(slice) {
+  if (START_NOT.test(slice) || A_BIG_ONE_HINT.test(slice)) return true
+  if (strongCommentaryCandidate(slice)) return true
+  const copular = SUBJ_COPULA_HINT.test(slice)
+  if (copularCommentaryCandidate(slice, copular)) return true
+  if (formulaCommentaryCandidate(slice)) return true
+  return coordinatedCommentaryCandidate(slice, copular)
+}
+
+/**
+ * Whether a sentence slice is a candidate indictment lead (`You...`), with either enough case words for a single accusation or a following indictment fragment.
+ * @param {string} slice
+ * @param {string} nextSlice
+ * @returns {boolean}
+ */
+function indictmentLeadCandidate(slice, nextSlice) {
+  if (!INDICTMENT_LEAD.test(slice)) return false
+  if (LONE_YOU.test(slice)) return true
+  if (indictmentCaseCount(slice) >= 2) return true
+  return nextSlice !== '' && startsIndictmentFragment(nextSlice)
+}
+
+/**
+ * Letter-run word count of a sentence slice, conservative for short goldfish checks.
+ * @param {string} slice
+ * @returns {number}
+ */
+function letterWordCount(slice) {
+  return slice.match(LETTER_WORD)?.length ?? 0
+}
+
+/**
  * Cheap pre-filter deciding whether one sentence slice can match any enabled UD frame family.
  * @param {string} slice
  * @param {FramePacks} packs
+ * @param {string} [nextSlice]
  * @returns {boolean}
  */
-function hasFrameCandidate(slice, packs) {
+function hasFrameCandidate(slice, packs, nextSlice = '') {
   if (packs.counting && COUNTING_HINT.test(slice)) return true
-  if (packs.legal && (AUTHORITY_HINT.test(slice) || INDICTMENT_LEAD.test(slice))) return true
+  if (packs.legal && (AUTHORITY_HINT.test(slice) || indictmentLeadCandidate(slice, nextSlice)))
+    return true
   if (packs.quips && PROHIBITION_HINT.test(slice)) return true
   if (packs.clerical && BOOKKEEPING_HINT.test(slice)) return true
-  if (packs.melodrama && COMMENTARY_HINT.test(slice)) return true
+  if (packs.melodrama && commentaryCandidate(slice)) return true
   if (packs.body && BODY_HINT.test(slice)) return true
   return false
 }
@@ -111,6 +246,57 @@ function addNeighbors(wanted, at, count, limit) {
 }
 
 /**
+ * @param {string} masked
+ * @param {Sentence[]} allSentences
+ * @param {number} at
+ * @returns {string}
+ */
+function sentenceSlice(masked, allSentences, at) {
+  const sentence = allSentences[at]
+  return masked.slice(sentence.start, sentence.end)
+}
+
+/**
+ * Add short goldfish follower sentences after a short mouth opener; `sentenceMouthPolarity` rejects longer followers.
+ * @param {string} masked
+ * @param {Sentence[]} allSentences
+ * @param {Set<number>} wanted
+ * @param {number} at
+ * @param {number} total
+ */
+function addShortGoldfishNeighbors(masked, allSentences, wanted, at, total) {
+  for (let k = 1; k <= 2 && at + k < total; k++) {
+    if (letterWordCount(sentenceSlice(masked, allSentences, at + k)) <= 7) wanted.add(at + k)
+  }
+}
+
+/**
+ * Add trailing neighbors only where the multi-sentence frame can consume them.
+ * @param {string} masked
+ * @param {Sentence[]} allSentences
+ * @param {FramePacks} packs
+ * @param {Set<number>} wanted
+ */
+function addFrameNeighbors(masked, allSentences, packs, wanted) {
+  const total = allSentences.length
+  for (let at = 0; at < total; at++) {
+    const slice = sentenceSlice(masked, allSentences, at)
+    if (!slice.trim()) continue
+    const nextSlice = at + 1 < total ? sentenceSlice(masked, allSentences, at + 1) : ''
+    if (
+      packs.legal &&
+      indictmentLeadCandidate(slice, nextSlice) &&
+      startsIndictmentFragment(nextSlice)
+    )
+      addNeighbors(wanted, at, 3, total)
+    if (packs.melodrama && START_NOT.test(slice)) addNeighbors(wanted, at, 2, total)
+    if (packs.counting && COUNTING_HINT.test(slice)) addNeighbors(wanted, at, 1, total)
+    if (packs.body && MOUTH_HINT.test(slice) && letterWordCount(slice) <= 10)
+      addShortGoldfishNeighbors(masked, allSentences, wanted, at, total)
+  }
+}
+
+/**
  * Determine which sentence indices need UD parsing, including trailing neighbors of indictment, counting, authority, and contrast starters.
  * @param {string} masked
  * @param {Sentence[]} allSentences
@@ -122,14 +308,12 @@ function candidateSentenceIndices(masked, allSentences, packs) {
   const wanted = new Set()
   const total = allSentences.length
   for (let at = 0; at < total; at++) {
-    const slice = masked.slice(allSentences[at].start, allSentences[at].end)
+    const slice = sentenceSlice(masked, allSentences, at)
     if (!slice.trim()) continue
-    if (hasFrameCandidate(slice, packs)) wanted.add(at)
-    if (packs.legal && INDICTMENT_LEAD.test(slice)) addNeighbors(wanted, at, 3, total)
-    if (packs.melodrama && NEG_LEAD_HINT.test(slice)) addNeighbors(wanted, at, 2, total)
-    if (packs.counting && COUNTING_HINT.test(slice)) addNeighbors(wanted, at, 1, total)
-    if (packs.body && MOUTH_HINT.test(slice)) addNeighbors(wanted, at, 2, total)
+    const nextSlice = at + 1 < total ? sentenceSlice(masked, allSentences, at + 1) : ''
+    if (hasFrameCandidate(slice, packs, nextSlice)) wanted.add(at)
   }
+  addFrameNeighbors(masked, allSentences, packs, wanted)
   return [...wanted].sort((a, b) => a - b)
 }
 
@@ -552,4 +736,4 @@ async function runUdFrames({ masked, sentences, tagged, lane, packs, udParse, pr
   return { hits, udBySentence }
 }
 
-export { STRUCTURAL_DESCRIPTIONS, hasFrameCandidate, runUdFrames }
+export { STRUCTURAL_DESCRIPTIONS, candidateSentenceIndices, hasFrameCandidate, runUdFrames }

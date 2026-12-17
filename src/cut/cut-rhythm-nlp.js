@@ -31,6 +31,9 @@ const WORD_SPLIT = /\s+/u
 const AMBIENT_MIN_PRIORS = 3
 const CONTRAST_MIN_PRIORS = 2
 const MAX_CONTRAST_LEN = 48
+const AMBIENT_CACHE_LIMIT = 64
+/** @type {Map<string, Promise<Set<string>>>} */
+const ambientCache = new Map()
 
 /**
  * Group sentence ranges into paragraph slices separated by newlines in `masked`.
@@ -189,12 +192,12 @@ function ambientCandidates(lane, ranges, pieces) {
 }
 
 /**
- * Ambient keys from one prior reply.
+ * Ambient keys from one prior reply, excluding cached entries.
  * @param {string} text
  * @param {Settings} settings
  * @returns {Promise<Set<string>>}
  */
-async function ambientKeysOf(text, settings) {
+async function computeAmbientKeys(text, settings) {
   const lane = parseMarkup(text, { opaqueTags: settings.opaqueTags }).lane(LANES.scorch)
   const ranges = sentenceRanges(lane.masked)
   if (ranges.length < 2) return new Set()
@@ -205,6 +208,47 @@ async function ambientKeysOf(text, settings) {
       ranges,
       pieces.filter((piece) => piece.word),
     ).flatMap(({ keys }) => keys),
+  )
+}
+
+/**
+ * Ambient keys from one prior reply, cached per text and opaque-tag list.
+ * @param {string} text
+ * @param {Settings} settings
+ * @returns {Promise<Set<string>>}
+ */
+function ambientKeysOf(text, settings) {
+  if (typeof text !== 'string' || !text.trim()) return Promise.resolve(new Set())
+  const tags = settings.opaqueTags
+  const opaque = Array.isArray(tags) ? tags.join('\0') : (tags ?? '')
+  const key = `${opaque}\0${text}`
+  let pending = ambientCache.get(key)
+  if (pending) {
+    ambientCache.delete(key)
+    ambientCache.set(key, pending)
+  } else {
+    pending = computeAmbientKeys(text, settings)
+    ambientCache.set(key, pending)
+    if (ambientCache.size > AMBIENT_CACHE_LIMIT) {
+      const oldest = ambientCache.keys().next().value
+      if (oldest !== undefined) ambientCache.delete(oldest)
+    }
+  }
+  return pending
+}
+
+/**
+ * Whether every ambient candidate already won or can no longer reach the minimum prior votes.
+ * @param {readonly { keys: string[] }[]} candidates
+ * @param {ReadonlyMap<string, Set<number>>} votes
+ * @param {number} remaining
+ * @returns {boolean}
+ */
+function ambientVotesSettled(candidates, votes, remaining) {
+  return candidates.every(
+    ({ keys }) =>
+      keys.some((key) => (votes.get(key)?.size ?? 0) >= AMBIENT_MIN_PRIORS) ||
+      keys.every((key) => (votes.get(key)?.size ?? 0) + remaining < AMBIENT_MIN_PRIORS),
   )
 }
 
@@ -268,17 +312,21 @@ async function addAmbientCuts(
   )
   if (filtered.length === 0) return
   const wanted = new Set(filtered.flatMap(({ keys }) => keys))
-  const priorSets = await Promise.all(priors.map((prior) => ambientKeysOf(prior, settings)))
   /** @type {Map<string, Set<number>>} */
   const votes = new Map()
-  priorSets.forEach((keys, at) => {
+  let remaining = priors.length
+  for (let at = 0; at < priors.length; at++) {
+    // biome-ignore lint/performance/noAwaitInLoops: sequential priors allow stopping once every candidate is settled
+    const keys = await ambientKeysOf(priors[at], settings)
     for (const key of keys) {
       if (!wanted.has(key)) continue
       const replies = votes.get(key)
       if (replies) replies.add(at)
       else votes.set(key, new Set([at]))
     }
-  })
+    remaining--
+    if (remaining === 0 || ambientVotesSettled(filtered, votes, remaining)) break
+  }
   const supported = filtered
     .map((candidate) => {
       const winner = candidate.keys.find((key) => (votes.get(key)?.size ?? 0) >= AMBIENT_MIN_PRIORS)

@@ -558,12 +558,12 @@ async function dialogueSnowballFor(
     userExclusions: settings.ticExclusions ?? [],
     opaqueTags: settings.opaqueTags,
     udParse,
-    sliceOf: (source, stemRe) => {
+    sliceOf: (source, accept) => {
       if (typeof source !== 'string' || !HAS_QUOTE_CHAR.test(source)) return []
       const sourceLane = parseMarkup(source, { opaqueTags: settings.opaqueTags }).lane(LANES.scorch)
       return dialogueSentencesOf(sourceLane)
         .map((entry) => entry.body)
-        .filter((slice) => stemRe.test(slice))
+        .filter(accept)
     },
     minPriors: 2,
     burstThreshold: DIALOGUE_SNOWBALL_BURST,

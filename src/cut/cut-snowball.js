@@ -17,7 +17,12 @@
 
 import { hitMatchesIgnore } from '../core/ignore-store.js'
 import { overlaps } from '../core/text.js'
-import { collectSnowballEvidence, extractSentenceTriples } from '../scorch/snowball.js'
+import {
+  cacheSentenceKeys,
+  collectSnowballEvidence,
+  extractSentenceTriples,
+  narrationNeedingParse,
+} from '../scorch/snowball.js'
 import { arcRule } from '../scorch/ud-arcs.js'
 import { copyUdEmbeddings } from '../scorch/ud-embeddings.js'
 import { buildPieceMap } from '../scorch/ud-frames-core.js'
@@ -136,9 +141,19 @@ function verifyTripleCut(item, allSentences, udBySentence, masked) {
  * @param {readonly AnnotatedPiece[]} tagged
  * @param {UdParse} udParse
  * @param {(UdToken[] | undefined)[]} udBySentence
+ * @param {readonly string[]} priors
+ * @param {readonly string[]} alternateSwipes
  * @returns {Promise<Array<{ triple: SnowballTriple, sentenceIdx: number }>>}
  */
-async function currentReplyTriples(lane, allSentences, tagged, udParse, udBySentence) {
+async function currentReplyTriples(
+  lane,
+  allSentences,
+  tagged,
+  udParse,
+  udBySentence,
+  priors,
+  alternateSwipes,
+) {
   /** @type {number[]} */
   const narrationIndices = []
   allSentences.forEach((sent, idx) => {
@@ -146,14 +161,23 @@ async function currentReplyTriples(lane, allSentences, tagged, udParse, udBySent
     if (lane.masked.slice(sent.start, sent.end).trim()) narrationIndices.push(idx)
   })
   if (narrationIndices.length === 0) return []
-  await ensureUdParsed(narrationIndices, allSentences, lane.masked, udParse, udBySentence)
+  const unparsed = narrationIndices.filter((idx) => !udBySentence[idx]?.length)
+  if (unparsed.length > 0) {
+    const wanted = narrationNeedingParse(unparsed, allSentences, tagged, priors, alternateSwipes)
+    if (wanted.length > 0) {
+      await ensureUdParsed(wanted, allSentences, lane.masked, udParse, udBySentence)
+    }
+  }
   const pieceMap = buildPieceMap(tagged)
   /** @type {Array<{ triple: SnowballTriple, sentenceIdx: number }>} */
   const extracted = []
   for (const idx of narrationIndices) {
     const tokens = udBySentence[idx]
     if (!tokens?.length) continue
-    const triples = extractSentenceTriples(tokens, pieceMap, lane.masked, allSentences[idx])
+    const sent = allSentences[idx]
+    const triples = extractSentenceTriples(tokens, pieceMap, lane.masked, sent)
+    const slice = lane.masked.slice(sent.start, sent.end).trim()
+    if (slice) cacheSentenceKeys(slice, new Set(triples.map((triple) => triple.key)))
     for (const triple of triples) extracted.push({ triple, sentenceIdx: idx })
   }
   return extracted
@@ -254,7 +278,15 @@ async function addSnowballTics({
   if (!udParse) return
   const alternateSwipes = settings.alternateSwipes ?? []
   if (priors.length < 2 && alternateSwipes.length < 2) return
-  const extracted = await currentReplyTriples(lane, allSentences, tagged, udParse, udBySentence)
+  const extracted = await currentReplyTriples(
+    lane,
+    allSentences,
+    tagged,
+    udParse,
+    udBySentence,
+    priors,
+    alternateSwipes,
+  )
   if (extracted.length === 0) return
   const { verdicts, userKeys } = await collectSnowballEvidence({
     currentTriples: extracted.map(({ triple }) => triple),

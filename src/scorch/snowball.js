@@ -17,6 +17,7 @@ import { englishTop3000 } from '../../3rdparty/english-top-3000-frequency.mjs'
 import { LANES, parseMarkup } from '../core/markup.js'
 import { overlaps, sentences as sentenceRanges } from '../core/text.js'
 import { analyzeSentences } from './pos.js'
+import { uposOf } from './pos-tags.js'
 import { ANATOMY_NOUNS } from './ud-frames-body.js'
 import {
   buildPieceMap,
@@ -32,7 +33,7 @@ import {
 const BURSTINESS_THRESHOLD = 1.8
 const ANATOMY_BURST_THRESHOLD = 3.0
 const SWIPE_MIN_WEIGHT = 0.45
-const SENTENCE_CACHE_LIMIT = 512
+const SENTENCE_CACHE_LIMIT = 2048
 
 const TRAILING_PERIOD = /\.$/u
 const COMP_SUFFIX = /(?:er|est)$/u
@@ -225,6 +226,250 @@ const LOG_MAX_RANK = Math.log1p(englishTop3000.length)
 
 /** @type {Map<string, ReadonlySet<string>>} */
 const sentenceTripleCache = new Map()
+
+const CONTENT_UPOS = new Set(['NOUN', 'VERB', 'ADJ'])
+const LETTER_RUN = /\p{L}+/gu
+const TYPED_PREFIX = /^[VN]:/u
+const REGEX_ESCAPE = /[.*+?^${}()|[\]\\]/gu
+const IRREGULAR_GROUPS = [
+  'be am is are was were been being',
+  'have has had having',
+  'do does did done doing',
+  'say says said saying',
+  'go goes went gone going',
+  'take takes took taken taking',
+  'come comes came coming',
+  'see sees saw seen seeing',
+  'know knows knew known knowing',
+  'get gets got gotten getting',
+  'give gives gave given giving',
+  'find finds found finding',
+  'think thinks thought thinking',
+  'tell tells told telling',
+  'become becomes became becoming',
+  'leave leaves left leaving',
+  'feel feels felt feeling',
+  'put puts putting',
+  'bring brings brought bringing',
+  'keep keeps kept keeping',
+  'hold holds held holding',
+  'write writes wrote written writing',
+  'stand stands stood standing',
+  'hear hears heard hearing',
+  'let lets letting',
+  'mean means meant meaning',
+  'set sets setting',
+  'meet meets met meeting',
+  'run runs ran running',
+  'sit sits sat sitting',
+  'speak speaks spoke spoken speaking',
+  'lead leads led leading',
+  'read reads reading',
+  'grow grows grew grown growing',
+  'lose loses lost losing',
+  'fall falls fell fallen falling',
+  'send sends sent sending',
+  'build builds built building',
+  'understand understands understood understanding',
+  'draw draws drew drawn drawing',
+  'break breaks broke broken breaking',
+  'spend spends spent spending',
+  'drive drives drove driven driving',
+  'buy buys bought buying',
+  'wear wears wore worn wearing',
+  'choose chooses chose chosen choosing',
+  'seek seeks sought seeking',
+  'throw throws threw thrown throwing',
+  'catch catches caught catching',
+  'win wins won winning',
+  'forget forgets forgot forgotten forgetting',
+  'sell sells sold selling',
+  'fight fights fought fighting',
+  'teach teaches taught teaching',
+  'eat eats ate eaten eating',
+  'shake shakes shook shaken shaking',
+  'strike strikes struck striking',
+  'freeze freezes froze frozen freezing',
+  'sink sinks sank sunk sinking',
+  'bite bites bit bitten biting',
+]
+/** @type {Map<string, string[]>} */
+const IRREGULAR_FORMS = new Map()
+for (const group of IRREGULAR_GROUPS) {
+  const forms = group.split(' ')
+  for (const form of forms) {
+    const known = IRREGULAR_FORMS.get(form) ?? []
+    IRREGULAR_FORMS.set(form, [...new Set([...known, ...forms])])
+  }
+}
+
+/**
+ * Lowercased letter runs of a text, matching the raw-word scan used for prior stem gates.
+ * @param {string} text
+ * @returns {string[]}
+ */
+function letterWordsOf(text) {
+  return text.toLowerCase().match(LETTER_RUN) ?? []
+}
+
+/**
+ * First-three-letter stem key of one lowercase word.
+ * @param {string} word
+ * @returns {string}
+ */
+function stemKeyOf(word) {
+  return word.length <= 3 ? word : word.slice(0, 3)
+}
+
+/**
+ * Stem keys and irregular-verb variants for one word.
+ * @param {Set<string>} keys
+ * @param {string} word
+ */
+function addWordStems(keys, word) {
+  if (!word) return
+  keys.add(stemKeyOf(word))
+  const forms = IRREGULAR_FORMS.get(word)
+  if (!forms) return
+  for (const form of forms) keys.add(stemKeyOf(form))
+}
+
+/**
+ * Stem key set of one raw text for coarse word-overlap checks.
+ * @param {string} text
+ * @returns {Set<string>}
+ */
+function wordStemSetOf(text) {
+  const keys = new Set()
+  if (typeof text !== 'string') return keys
+  for (const word of letterWordsOf(text)) {
+    keys.add(stemKeyOf(word))
+    if (word.length >= 2) keys.add(word.slice(0, 2))
+  }
+  return keys
+}
+
+/**
+ * Add content-word stems of one sentence so the current-reply snowball pre-filter can skip unrelated sentences without a UD parse.
+ * @param {readonly AnnotatedPiece[]} pieces
+ * @param {Sentence} sentence
+ * @param {Set<string>} out
+ * @returns {boolean} whether any content word was found
+ */
+function addSentenceStems(pieces, sentence, out) {
+  let found = false
+  for (const piece of pieces) {
+    if (!piece.word || piece.start < sentence.start || piece.end > sentence.end) continue
+    const word = piece.text.toLowerCase()
+    const lemmaText = piece.rawLemma || piece.lemma.replace(TYPED_PREFIX, '')
+    const lemma = lemmaText.toLowerCase()
+    const upos = uposOf(piece)
+    const content =
+      CONTENT_UPOS.has(upos) ||
+      STATE_VERBS.has(word) ||
+      STATE_VERBS.has(lemma) ||
+      STATE_COMP_WORDS.has(word) ||
+      ANATOMY_NOUNS.has(lemma) ||
+      GESTURE_SHAPES.has(lemma)
+    if (!content) continue
+    found = true
+    for (const run of letterWordsOf(word)) addWordStems(out, run)
+    if (lemma && lemma !== word) for (const run of letterWordsOf(lemma)) addWordStems(out, run)
+  }
+  return found
+}
+
+/**
+ * Filter unparsed narration sentences to those with a content stem repeated across at least two priors or two alternate swipes, because only such a sentence can yield a triggered snowball triple.
+ * @param {readonly number[]} indices
+ * @param {readonly Sentence[]} allSentences
+ * @param {readonly AnnotatedPiece[]} tagged
+ * @param {readonly string[]} priors
+ * @param {readonly string[]} alternateSwipes
+ * @returns {number[]}
+ */
+function narrationNeedingParse(indices, allSentences, tagged, priors, alternateSwipes) {
+  if (indices.length === 0) return []
+  /** @type {Map<number, Set<string>>} */
+  const stemsBySentence = new Map()
+  const wanted = new Set()
+  let sawContent = false
+  for (const idx of indices) {
+    const keys = new Set()
+    if (addSentenceStems(tagged, allSentences[idx], keys)) sawContent = true
+    stemsBySentence.set(idx, keys)
+    for (const key of keys) wanted.add(key)
+  }
+  if (!sawContent) return [...indices]
+  const repeated = repeatedStems(
+    wanted,
+    priors.map(wordStemSetOf),
+    alternateSwipes.map(wordStemSetOf),
+  )
+  return indices.filter((idx) => hasAnyKey(stemsBySentence.get(idx), repeated))
+}
+
+/**
+ * @param {ReadonlySet<string> | undefined} keys
+ * @param {ReadonlySet<string>} wanted
+ * @returns {boolean}
+ */
+function hasAnyKey(keys, wanted) {
+  if (!keys) return false
+  for (const key of keys) if (wanted.has(key)) return true
+  return false
+}
+
+/**
+ * @param {ReadonlySet<string>} wanted
+ * @param {readonly ReadonlySet<string>[]} priorSets
+ * @param {readonly ReadonlySet<string>[]} swipeSets
+ * @returns {Set<string>}
+ */
+function repeatedStems(wanted, priorSets, swipeSets) {
+  const repeated = new Set()
+  for (const key of wanted) {
+    const priorHits = priorSets.filter((set) => set.has(key)).length
+    const swipeHits = swipeSets.filter((set) => set.has(key)).length
+    if (priorHits >= 2 || swipeHits >= 2) repeated.add(key)
+  }
+  return repeated
+}
+
+/**
+ * Match a lemma's stem variants at a word boundary.
+ * @param {string} lemma
+ * @returns {RegExp | null}
+ */
+function stemRegexFor(lemma) {
+  if (!lemma || lemma === '<CHAR>') return null
+  const keys = new Set()
+  addWordStems(keys, lemma.toLowerCase())
+  if (keys.size === 0) return null
+  const escaped = [...keys].map((stem) => stem.replace(REGEX_ESCAPE, '\\$&'))
+  return new RegExp(`\\b(?:${escaped.join('|')})`, 'iu')
+}
+
+/**
+ * Build a per-triple co-occurrence gate requiring both head and dep stems in the same sentence, so prior sentences matching only one word never incur a UD parse.
+ * @param {readonly SnowballTriple[]} triples
+ * @returns {((text: string) => boolean) | null}
+ */
+function tripleGateFor(triples) {
+  /** @type {{ head: RegExp, dep: RegExp }[]} */
+  const pairs = []
+  const seen = new Set()
+  for (const { head, dep } of triples) {
+    const key = `${head}\0${dep}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    const headRe = stemRegexFor(head)
+    const depRe = stemRegexFor(dep)
+    if (headRe && depRe) pairs.push({ head: headRe, dep: depRe })
+  }
+  if (pairs.length === 0) return null
+  return (text) => pairs.some(({ head, dep }) => head.test(text) && dep.test(text))
+}
 
 /**
  * Inverse-frequency rarity weight of one normalized lemma using the top-3000 English rank list.
@@ -530,32 +775,14 @@ function cacheSentenceKeys(text, keys) {
 }
 
 /**
- * Build a cheap stem pre-filter regex from the current reply's triple lemmas so unrelated
- * prior/swipe sentences never incur UD parses.
- * @param {readonly SnowballTriple[]} triples
- * @returns {RegExp | null}
- */
-function stemFilterFor(triples) {
-  /** @type {Set<string>} */
-  const stems = new Set()
-  for (const { head, dep } of triples) {
-    if (head.length >= 3 && head !== '<CHAR>') stems.add(head.slice(0, 3))
-    if (dep.length >= 3 && dep !== '<CHAR>') stems.add(dep.slice(0, 3))
-  }
-  if (stems.size === 0) return null
-  const escaped = [...stems].map((s) => s.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&'))
-  return new RegExp(`\\b(?:${escaped.join('|')})`, 'iu')
-}
-
-/**
  * Extract clean narration (or all-text for user exclusions) candidate sentences from one text.
  * @param {string} text
  * @param {string[] | string | undefined} opaqueTags
- * @param {RegExp} stemRe
+ * @param {(slice: string) => boolean} accept
  * @param {boolean} allowQuotes
  * @returns {string[]}
  */
-function candidateSentencesOf(text, opaqueTags, stemRe, allowQuotes) {
+function candidateSentencesOf(text, opaqueTags, accept, allowQuotes) {
   if (typeof text !== 'string' || !text.trim()) return []
   const lane = parseMarkup(text, { opaqueTags }).lane(LANES.scorch)
   /** @type {string[]} */
@@ -571,7 +798,7 @@ function candidateSentencesOf(text, opaqueTags, stemRe, allowQuotes) {
       continue
     }
     const slice = lane.masked.slice(start, end).trim()
-    if (slice && stemRe.test(slice)) out.push(slice)
+    if (slice && accept(slice)) out.push(slice)
   }
   return out
 }
@@ -650,7 +877,7 @@ function evaluateSnowball(
 /**
  * Collect prior-reply votes, inactive-swipe consensus, and user exclusions for `currentTriples`
  * in one batched UD call (with sentence-level LRU caching).
- * @param {{ currentTriples: readonly SnowballTriple[], priors: readonly string[], alternateSwipes: readonly string[], userExclusions: readonly string[], opaqueTags?: string | string[], udParse: UdParse, sliceOf?: (text: string, stemRe: RegExp) => string[], minPriors?: number, burstThreshold?: number }} input
+ * @param {{ currentTriples: readonly SnowballTriple[], priors: readonly string[], alternateSwipes: readonly string[], userExclusions: readonly string[], opaqueTags?: string | string[], udParse: UdParse, sliceOf?: (text: string, accept: (slice: string) => boolean) => string[], minPriors?: number, burstThreshold?: number }} input
  * @returns {Promise<{ verdicts: Map<string, SnowballVerdict>, userKeys: Set<string> }>}
  */
 async function collectSnowballEvidence({
@@ -669,13 +896,13 @@ async function collectSnowballEvidence({
   /** @type {Set<string>} */
   const userKeys = new Set()
   if (currentTriples.length === 0) return { verdicts, userKeys }
-  const stemRe = stemFilterFor(currentTriples)
-  if (!stemRe) return { verdicts, userKeys }
-  const extract = sliceOf ?? ((text, re) => candidateSentencesOf(text, opaqueTags, re, false))
-  const priorSlices = priors.map((text) => extract(text, stemRe))
-  const swipeSlices = alternateSwipes.map((text) => extract(text, stemRe))
+  const accept = tripleGateFor(currentTriples)
+  if (!accept) return { verdicts, userKeys }
+  const extract = sliceOf ?? ((text, gate) => candidateSentencesOf(text, opaqueTags, gate, false))
+  const priorSlices = priors.map((text) => extract(text, accept))
+  const swipeSlices = alternateSwipes.map((text) => extract(text, accept))
   const userSlices = userExclusions.map((text) =>
-    candidateSentencesOf(text, opaqueTags, stemRe, true),
+    candidateSentencesOf(text, opaqueTags, accept, true),
   )
 
   const allPool = [...priorSlices.flat(), ...swipeSlices.flat(), ...userSlices.flat()]
@@ -725,10 +952,12 @@ export {
   ANATOMY_BURST_THRESHOLD,
   BURSTINESS_THRESHOLD,
   SWIPE_MIN_WEIGHT,
+  cacheSentenceKeys,
   clearSnowballCache,
   collectSnowballEvidence,
   evaluateSnowball,
   extractSentenceTriples,
+  narrationNeedingParse,
   tripleWeight,
   wordRarity,
 }
