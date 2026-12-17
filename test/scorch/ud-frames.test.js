@@ -124,4 +124,14 @@ test('UD commentary and contrast frames catch inline Not X, Y and strong meta-co
   ]) {
     assert.equal(await cut(line), KEPT, line)
   }
+  assert.equal(
+    await cut(
+      'Her hips keep rolling on the buried toy, desperate, chasing any friction, and her voice comes apart into a thin wheedling thing with no volume left in it at all, which is somehow louder than all the screaming was.',
+    ),
+    `${CARRIER_BEFORE} Her hips keep rolling on the buried toy, desperate, chasing any friction, and her voice comes apart into a thin wheedling thing with no volume left in it at all. ${CARRIER_AFTER}`,
+  )
+  assert.equal(
+    await cut('She goes quiet above you, which is louder than anything she has done all night.'),
+    `${CARRIER_BEFORE} She goes quiet above you. ${CARRIER_AFTER}`,
+  )
 })

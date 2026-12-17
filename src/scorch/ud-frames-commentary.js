@@ -14,6 +14,7 @@ import {
   childrenOf,
   clauseSpan,
   deprelBase,
+  descendantsOf,
   intactSpan,
   isPunctToken,
   lemmaOf,
@@ -21,6 +22,16 @@ import {
 } from './ud-frames-core.js'
 
 const EVAL_SUBJ = new Set(['that', 'which', 'it'])
+const COMPARATIVE_EVAL = new Set([
+  'louder',
+  'worse',
+  'quieter',
+  'softer',
+  'scarier',
+  'sadder',
+  'stranger',
+  'harder',
+])
 const EVAL_ADJS = new Set([
   'scary',
   'worst',
@@ -376,20 +387,20 @@ function coordinatedCommentaryTail(
 function trailingCommentaryAt(tokens, idx, pieceMap, masked, sentence) {
   const token = tokens[idx]
   const rel = deprelBase(token)
-  if (rel !== 'conj' && rel !== 'parataxis' && rel !== 'advcl' && rel !== 'acl') return null
+  if (rel !== 'conj' && rel !== 'parataxis' && rel !== 'advcl' && rel !== 'acl' && rel !== 'xcomp')
+    return null
   const lemma = lemmaOf(token, pieceMap)
   const word = wordOf(token)
   const hasCop = childrenOf(tokens, idx, 'cop').length > 0
   const [subjIdx] = childrenOf(tokens, idx, 'nsubj')
   const subjWord = subjIdx !== undefined ? wordOf(tokens[subjIdx]) : ''
 
-  if (
-    hasCop &&
-    EVAL_SUBJ.has(subjWord) &&
-    tokens.some((tok) => tok.head === idx + 1 && wordOf(tok) === 'somehow') &&
-    (word === 'louder' || word === 'worse')
-  ) {
-    return commentaryHit(tokens, idx, masked, sentence, { tier: 'first', attachSep: true })
+  if (hasCop && EVAL_SUBJ.has(subjWord) && COMPARATIVE_EVAL.has(word)) {
+    const somehow = tokens.some((tok) => tok.head === idx + 1 && wordOf(tok) === 'somehow')
+    const than = [...descendantsOf(tokens, idx)].some((child) => wordOf(tokens[child]) === 'than')
+    if (somehow || than) {
+      return commentaryHit(tokens, idx, masked, sentence, { tier: 'first', attachSep: true })
+    }
   }
   if (rel === 'conj' || rel === 'parataxis') {
     const conj = coordinatedCommentaryTail(

@@ -129,8 +129,10 @@ export const MELODRAMA_PATTERNS = [
   ),
   inFamily(
     'voice-change',
-    String.raw`/\b(?:${POSS} )?(?:voice|tone) (?:(?:drops?|dropped|lowers?|lowered|breaks?|broke|cracks?|cracked|falters?|faltered)|(?:went|goes|came out|comes out|grew|grows) (?:quiet|soft|low|rough|hoarse|thin|raw|ragged|hollow))\b/iu`,
+    String.raw`/\b(?:(?:${POSS} )?(?:voice|tone) (?:(?:drops?|dropped|lowers?|lowered|breaks?|broke|cracks?|cracked|falters?|faltered)|(?:went|goes|came out|comes out|grew|grows) (?:quiet|soft|low|rough|hoarse|thin|raw|ragged|hollow|small|smaller))|it (?:went|goes|came out|comes out|grew|grows) (?:quiet|soft|low|rough|hoarse|thin|raw|ragged|hollow|small|smaller))\b/iu`,
   ),
+  String.raw`/\bvolume (?:drops?|dropped|climbs?|climbed|doubles?|doubled|triples?|tripled|rises?|rose|falls?|fell|swells?|swelled)\b/iu`,
+  String.raw`/\bvolume (?:that )?(?:fills?|filled) (?:every|the whole|the) (?:room|house)\b/iu`,
   inFamily(
     'voice-change',
     String.raw`/\b(?:${SUBJ} )?(?:lower|lowers|lowered|lowering|drop|drops|dropped|dropping) ${POSS} voice\b/iu`,

@@ -21,7 +21,7 @@ const parallel = (separator) =>
 const CANON_MODIFIER = '(?!(?:not|never|no|barely|hardly|my|your|his|her|their|our|its) )[a-z]+ '
 const CANON_END = String.raw`(?=,(?!\s*i (?:just )?made it up\b)|\.(?!\d)|[!?…\r\n"”»]|$)`
 const CANON_TERMINAL = String.raw`(?=\.(?!\d)|[!?…\r\n"”»]|$)`
-export const CANON = `/(?:${START}|[,;—–] ?)(?:(?:that|it)['‘’]s (?:just )?(?:${CANON_MODIFIER})?canon|new canon)(?: (?:forever )?now)?(?:(?:, i (?:just )?made it up(?: just now)?)${CANON_TERMINAL}|${CANON_END})/iu`
+export const CANON = `/(?:${START}|[,;—–] ?)(?:(?:that|it)['‘’]s (?:just )?(?:${CANON_MODIFIER})?canon|[\\w'’ -]{1,48}? (?:is|was) (?:literally |just |simply )?(?:${CANON_MODIFIER})?canon|new canon)(?: (?:forever )?now)?(?:(?:, i (?:just )?made it up(?: just now)?)${CANON_TERMINAL}|${CANON_END})/iu`
 
 /** @type {string[]} */
 export const QUIPS_PATTERNS = [
@@ -114,6 +114,7 @@ export const QUIPS_FIRST_PATTERNS = [
   String.raw`/\banybody\s+else\s+would\b[^.!?\n…\u0022”»]*/iu`,
   `/${START}(?:(?:it['‘’]s )?not|(?:it|that|this) (?:is|was)n['‘’]t) just ${parallel(REFRAME)}${END}/iu`,
   `/${START}(?:(?:it|that|this) (?:is|was)n['‘’]t|that['‘’]s not) ${parallel(REFRAME)}${END}/iu`,
+  `/${START}(?:that['‘’]s|it['‘’]s|that is|it is) not ${DECLARATION}${REFRAME}[\\w'’ -]{1,36}?${END}/iu`,
   String.raw`/\bless\s+(?:like\s+|about\s+|of\s+a\s+)?(?:a\s+)?(?:[\w'‘’-]+\s+){0,2}[\w'‘’-]+\s*(?:,\s*|\s+and\s+)more\s+(?:like\s+|about\s+|of\s+a\s+)?(?:a\s+)?(?:[\w'‘’-]+\s+){0,2}[\w'‘’-]+\b/iu`,
   String.raw`/\bnot\s+so\s+much\s+(?:[\w'‘’-]+\s+){0,3}[\w'‘’-]+\s+as\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bnothing\s+like\s+(?:[\w'‘’-]+\s+){0,3}[\w'‘’-]+\s*,\s*everything\s+like\b[^.!?\n…\u0022”»]*/iu`,

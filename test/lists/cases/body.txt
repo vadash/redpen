@@ -4,6 +4,7 @@
 
 ## patterns
 vague expression	Her whole face does something complicated.	face does something complicated
+face changes	Her whole face changes.	face changes
 vague emotions	Several things happen across his face at once.	several things happen
 pause	A beat.	a beat
 chest tail	He stood, chest heaving.	chest heaving

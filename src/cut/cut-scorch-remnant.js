@@ -37,6 +37,8 @@ const SMART_CLOSING_QUOTE_COMMA = /[,;:]\s*[”’»]\s*$/u
 const STRAIGHT_CLOSING_QUOTE_COMMA = /[,;:]\s*"\s*$/u
 const GUARD_ORDER = Object.freeze(['fraction', 'below', 'dangling', 'hud-capped', 'comma-trim'])
 const NEXT_COMMA = /^[ \t]*,/u
+const LEAD_COORDINATOR_END = /,\s*(?:and|but)\s+$/iu
+const WORD_START = /^\S/u
 
 /**
  * Guard names in why-report order; this ordering is the encoding
@@ -200,8 +202,15 @@ function trimsCommaClause(sentence, context, match, inSentence) {
     (segment) =>
       !removedBy(segment, inSentence) && !nonOpaqueLabel(context, segment.start, segment.end),
   )
-  if (!isCommaLed(context, match, inSentence) && !closingQuoteComma(sentence, context, match))
-    return before.length === 0 && NEXT_COMMA.test(context.masked.slice(match.end, sentence.end))
+  if (!isCommaLed(context, match, inSentence) && !closingQuoteComma(sentence, context, match)) {
+    if (before.length > 0) return false
+    const after = context.masked.slice(match.end, sentence.end)
+    if (NEXT_COMMA.test(after)) return true
+    return (
+      LEAD_COORDINATOR_END.test(context.masked.slice(match.start, match.end)) &&
+      WORD_START.test(after)
+    )
+  }
   return (
     before.length >= MIN_WORDS_KEPT &&
     before.filter((segment) => !isStopWord(segment.text)).length >= MIN_CONTENT_WORDS_KEPT

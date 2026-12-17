@@ -155,6 +155,7 @@ test('empty reactions and pauses cut on first sight', async () => {
     'His expression did something complicated.',
     'Her whole face rearranges.',
     'Her whole face doing several things at once.',
+    'The phone on the box catches her whole face doing several things at once.',
     'Several things happen across her face at once.',
     'Something complicated crosses her face.',
     'Her face goes through three different emotions.',
@@ -175,6 +176,12 @@ test('empty reactions and pauses cut on first sight', async () => {
     const text = `${CARRIER} ${line}`
     assert.equal((await runBody(text)).text, text, line)
   }
+  const trailing =
+    'Her whole face does something complicated, delight and panic fighting for the front spot, and she sets the food down so she can point at you properly.'
+  assert.equal(
+    (await runBodyWithPriors(`${CARRIER} ${trailing} She left.`, [])).text,
+    `${CARRIER} She sets the food down so she can point at you properly. She left.`,
+  )
 })
 
 test('a dangling chest modifier keeps even a short action', async () => {

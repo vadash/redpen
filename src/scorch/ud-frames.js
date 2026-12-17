@@ -57,6 +57,7 @@ const EVAL_VERB_HINT =
 const ADMIT_SAY_HINT = /\b(?:admit(?:s|ted|ting)?|say(?:s|ing)?|said)\b/iu
 const SOMEHOW_HINT = /\bsomehow\b/iu
 const WORSE_OR_LOUDER_HINT = /\b(?:worse|louder)\b/iu
+const COMPARATIVE_HINT = /\b(?:louder|worse|quieter|softer|scarier|sadder|stranger|harder)\b/iu
 const MEAN_HINT = /\bmean(?:s|t|ing)?\b/iu
 const KNOW_HINT = /\b(?:know(?:s|ing|n)?|knew)\b/iu
 const HATE_HINT = /\bhat(?:e|es|ed|ing)\b/iu
@@ -146,6 +147,7 @@ function strongCommentaryCandidate(slice) {
  */
 function copularCommentaryCandidate(slice, copular) {
   if (!copular) return false
+  if (COMPARATIVE_HINT.test(slice) && THAN_HINT.test(slice)) return true
   if (PROBLEM_BAD_WORSE_HINT.test(slice)) return true
   return PART_HINT.test(slice) && (EVAL_ADJ_HINT.test(slice) || ADMIT_SAY_HINT.test(slice))
 }

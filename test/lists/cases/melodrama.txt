@@ -7,6 +7,9 @@ failed speech	She opened her mouth to speak.	opened her mouth
 dying words	The words died on his lips.	words died
 started to speak	He started to speak.	started to speak
 voice changed	His voice came out rough.	voice came out rough
+voice small	Her voice comes out small.	voice comes out small
+volume shifts	The volume drops.	volume drops
+volume fills	The volume that fills every room she enters.	volume that fills every room
 lowered voice	He lowered his voice.	lowered his voice
 moment	She waited for a moment.	for a moment
 involuntary	She smiled despite herself.	despite herself

@@ -64,7 +64,19 @@ function keptArcReason(tokens, deleted, lo, hi, excluded) {
     if (headIdx < 0 || !deleted.has(headIdx)) continue
     const headTok = tokens[headIdx]
     const reHead = arcHeadAt(headTok, lo, hi, excluded)
-    if (REATTACH.has(deprelBase(t)) && reHead >= 0 && !deleted.has(reHead)) {
+    const reRoots =
+      headTok.head === 0 &&
+      deprelBase(t) === 'conj' &&
+      tokens.some(
+        (child, k) =>
+          k >= lo &&
+          k < hi &&
+          !deleted.has(k) &&
+          !excluded.has(k) &&
+          arcHeadAt(child, lo, hi, excluded) === i &&
+          deprelBase(child) === 'nsubj',
+      )
+    if (REATTACH.has(deprelBase(t)) && ((reHead >= 0 && !deleted.has(reHead)) || reRoots)) {
       const strandedCc = tokens.some(
         (child, k) =>
           k >= lo &&

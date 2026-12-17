@@ -99,7 +99,8 @@ export const BODY_PLAIN_WORDS = ['nail-biting']
 
 /** @type {string[]} */
 export const BODY_FIRST_PATTERNS = [
-  `/${START}(?:${VAGUE_GESTURE}|${FACE} (?:changes?|changed|rearranges?|rearranged|(?:goes|went) through (?:three|several|a dozen) (?:different )?emotions))${END}/iu`,
+  `/${START}${FACE} (?:changes?|changed|rearranges?|rearranged|(?:goes|went) through (?:three|several|a dozen) (?:different )?emotions)${END}/iu`,
+  String.raw`/\b${VAGUE_GESTURE}(?:,[^.!?\n]*?,\s*(?:and|but)\s+)?/iu`,
   `/${START}(?:something complicated (?:crosses|crossed) ${FACE}|several things (?:happen|happened) (?:across|on) ${FACE} at once)${END}/iu`,
   String.raw`/${START}a beat(?=\.(?!\.))/iu`,
   BODY_TRIMS.chest,

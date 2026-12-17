@@ -29,6 +29,34 @@ const runMelodrama = (text) => redpen(text, scorer([]), MELODRAMA_ONLY, [text, t
 
 const rows = readCaseRows('melodrama', { patterns: 3, extra: 3, plain: 2 })
 
+test('voice comes out small and volume shifts cut repeat-gated', async () => {
+  const small = `${CARRIER} Her real voice comes out small and cracked. She left.`
+  const smallPrior = 'Her real voice comes out small and cracked.'
+  assert.equal(
+    (await redpen(small, scorer([]), MELODRAMA_ONLY, [smallPrior])).text,
+    `${CARRIER} She left.`,
+  )
+  assert.equal((await redpen(small, scorer([]), MELODRAMA_ONLY, [])).text, small)
+
+  const volume = `${CARRIER} The volume drops. She left.`
+  const volumePrior = 'Her volume climbs with her speed, loud enough to fill the room.'
+  assert.equal(
+    (await redpen(volume, scorer([]), MELODRAMA_ONLY, [volumePrior])).text,
+    `${CARRIER} She left.`,
+  )
+  assert.equal((await redpen(volume, scorer([]), MELODRAMA_ONLY, [])).text, volume)
+
+  const fills = `${CARRIER} The volume that fills every room she enters. She left.`
+  assert.equal(
+    (
+      await redpen(fills, scorer([]), MELODRAMA_ONLY, [
+        'The volume that fills every room she enters.',
+      ])
+    ).text,
+    `${CARRIER} She left.`,
+  )
+})
+
 test('interjection repeats cut across spaces, dashes, mixed punctuation, and longer runs', async () => {
   for (const repeat of [
     'Okay okay okay, listen to me.',

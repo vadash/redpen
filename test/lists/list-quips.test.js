@@ -93,6 +93,8 @@ test('canon punchlines cut on first sight and keep the preceding claim', async (
     '“It’s just canon forever now.”',
     'That’s episode canon.',
     'That’s hospital canon.',
+    'Finders keepers is literally canon.',
+    'That rule is simply canon.',
   ]) {
     assert.equal(
       (await redpen(`He nods there. ${line} She sits down.`, scorer([]), settings)).text,
@@ -131,6 +133,8 @@ test('parallel emotional labels cut without swallowing corrections and refusals'
     'Not fear. Reverence.',
     'It’s not anger, it’s grief.',
     'Not a threat. A promise.',
+    '“That’s not a threat, that’s aftercare.”',
+    '“It’s not a warning, that’s a lesson learned.”',
   ]) {
     assert.equal(
       (await redpen(`He nods there. ${line} She sits down.`, scorer([]), settings)).text,
