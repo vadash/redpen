@@ -3,6 +3,8 @@
 // and preserves template group IDs for leak-free grouped cross-validation.
 
 import { readFileSync } from 'node:fs'
+import { loadEpubRows, loadJsonl } from './dataset-corpora.mjs'
+import { tropeGroup } from './dataset-groups.mjs'
 import { buildCleanNegatives } from './dataset-negatives.mjs'
 import { buildCountingBookkeeping, buildLawyermaxxing } from './dataset-law-count.mjs'
 import { buildBodyTics, buildMetaCommentary } from './dataset-meta-body.mjs'
@@ -20,7 +22,8 @@ const NORM_PUNCT = /["'“”‘’*_,.;:!?\u2014\u2013-]+/gu
 const NORM_SPACE = /\s+/gu
 const LINE_SPLIT = /\r?\n/u
 const OUTER_QUOTES = /^["“]|["”]$/gu
-const SPOKEN_PRONOUN = /\b(?:you|your|you're|you've|you'll|i|i'm|i've|my|we|our|us|pal|kid)\b/iu
+const SPOKEN_PRONOUN = /\b(?:you|your|you're|you've|you'll|we|our|us|pal|kid)\b/iu
+const CASE_PADDING = /today now|there today/iu
 const THIRD_PERSON = /\b(?:she|he|her|his|herself|himself|they|their|themselves)\b/iu
 const SPOKEN_FRAGMENT =
   /^(?:logged|filed|noted|recorded|archived|cataloged|entered|duly noted|duly archived|case closed|motion denied|objection|overruled|sustained|strike\b|for the record|let the record|rules are rules|it(?:'s| is| was) (?:just )?(?:basic |simple )?(?:arithmetic|math)|that(?:'s| is| was) (?:a new |strictly |completely )?(?:rule|law|illegal|unlawful|arithmetic|not nothing)|no (?:exceptions|appeals|loopholes)|effective immediately)/iu
@@ -50,6 +53,7 @@ function loadHoldoutKeys() {
     if (item.target) keys.add(normalizeKey(item.target))
     if (item.carrierBefore) keys.add(normalizeKey(item.carrierBefore))
     if (item.carrierAfter) keys.add(normalizeKey(item.carrierAfter))
+    for (const prior of item.priors ?? []) keys.add(normalizeKey(prior))
   }
   for (const item of raw.clean ?? []) {
     if (item.text) keys.add(normalizeKey(item.text))
@@ -71,15 +75,15 @@ function loadCasePositives(file) {
   let section = ''
   for (const line of lines) {
     const trimmed = line.trim()
-    if (!trimmed || trimmed.startsWith('#')) continue
     if (trimmed.startsWith('## ')) {
       section = trimmed.slice(3).trim()
       continue
     }
+    if (!trimmed || trimmed.startsWith('#')) continue
     if (section !== 'patterns' && section !== 'extra' && section !== 'plain') continue
     const parts = line.split('\t').map((part) => part.trim())
     const sentence = parts.length >= 2 ? parts[1] : parts[0]
-    if (sentence && sentence.length >= 6) out.push(sentence)
+    if (sentence && sentence.length >= 6 && !CASE_PADDING.test(sentence)) out.push(sentence)
   }
   return out
 }
@@ -109,30 +113,11 @@ function isSpokenCase(text) {
 }
 
 /**
- * Load a JSONL corpus file relative to this module.
- * @param {string} filename
- * @returns {Array<Record<string, unknown>>}
- */
-function loadJsonl(filename) {
-  const url = new URL(`./${filename}`, import.meta.url)
-  const raw = readFileSync(url, 'utf8').split(LINE_SPLIT)
-  /** @type {Array<Record<string, unknown>>} */
-  const out = []
-  for (const line of raw) {
-    const trimmed = line.trim()
-    if (!trimmed) continue
-    out.push(JSON.parse(trimmed))
-  }
-  return out
-}
-
-/**
- * Append curated real pre-2022 human fiction negatives (WritingPrompts + Gutenberg)
- * and curated 2025-2026 AI creative-writing slop clauses, grouped by upstream document ID.
+ * Clean fiction retains document or chapter groups; positive variants share trope families.
  * @param {Array<{ text: string, labels: Record<string, number>, group: string }>} raw
  */
 function appendRealCorpora(raw) {
-  for (const row of loadJsonl('corpus-human-fiction.jsonl')) {
+  for (const row of [...loadJsonl('corpus-human-fiction.jsonl'), ...loadEpubRows()]) {
     const text = String(row.text ?? '')
     const group = `real-hum-${String(row.group ?? 'doc')}`
     if (text) raw.push({ text, labels: {}, group })
@@ -164,9 +149,10 @@ function appendListCases(raw) {
   for (const [file, baseLabels] of caseSources) {
     loadCasePositives(file).forEach((text, idx) => {
       const spoken = isSpokenCase(text)
+      const domain = normalizeKey(text) === 'a beat' ? { meta_commentary: 1 } : baseLabels
       raw.push({
         text: text.replace(OUTER_QUOTES, ''),
-        labels: spoken ? { ...baseLabels, spoken_slop: 1 } : { ...baseLabels },
+        labels: spoken ? { ...domain, spoken_slop: 1 } : { ...domain },
         group: `case-${file}-${idx}`,
       })
     })
@@ -174,13 +160,28 @@ function appendListCases(raw) {
   loadCasePositives('quips.txt').forEach((text, idx) => {
     const clean = text.replace(OUTER_QUOTES, '')
     const spoken = isSpokenCase(text)
-    const domain = QUIP_LEGAL_HINT.test(clean) ? { lawyermaxxing: 1 } : { meta_commentary: 1 }
+    const domain = QUIP_LEGAL_HINT.test(clean)
+      ? { lawyermaxxing: 1, meta_commentary: 0 }
+      : { lawyermaxxing: 0, meta_commentary: 1 }
     raw.push({
       text: clean,
       labels: spoken ? { ...domain, spoken_slop: 1 } : domain,
       group: `case-quips-${idx}`,
     })
   })
+}
+
+/**
+ * Duplicate positives can union labels, but a clean/slop collision is a curation error.
+ * @param {{ y: number[], group: string }} existing
+ * @param {number[]} y
+ * @param {{ text: string, group: string }} row
+ */
+function mergeLabels(existing, y, row) {
+  if (existing.y.some(Boolean) !== y.some(Boolean)) {
+    throw new Error(`Conflicting clean/slop labels: ${row.text} (${existing.group}, ${row.group})`)
+  }
+  for (let i = 0; i < LABELS.length; i++) existing.y[i] = Math.max(existing.y[i], y[i])
 }
 
 /**
@@ -213,9 +214,13 @@ function buildTrainingDataset() {
     const existing = dedup.get(key)
     const y = LABELS.map((label) => (row.labels[label] ? 1 : 0))
     if (existing) {
-      for (let i = 0; i < LABELS.length; i++) existing.y[i] = Math.max(existing.y[i], y[i])
+      mergeLabels(existing, y, row)
     } else {
-      dedup.set(key, { text: row.text, y, group: row.group })
+      const group =
+        y.some(Boolean) && !row.group.startsWith('trope-')
+          ? tropeGroup(row.text, row.group)
+          : row.group
+      dedup.set(key, { text: row.text, y, group })
     }
   }
   return { rows: [...dedup.values()], leakedFiltered }

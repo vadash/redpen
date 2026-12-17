@@ -1,33 +1,26 @@
-{"text":"I don't think it is load-bearing.","labels":["counting_bookkeeping"],"group":"ai:writingprompts:t1_g5oz1zb","model":"claude-haiku-5-5"}
+{"text":"I don't think it is load-bearing.","labels":["lawyermaxxing","spoken_slop"],"group":"ai:writingprompts:t1_g5oz1zb","model":"claude-haiku-5-5"}
 {"text":"You can't just walk up and insult a fictional character.","labels":["lawyermaxxing","spoken_slop"],"group":"ai:writingprompts:t1_ghpfl7q","model":"claude-haiku-5-5"}
-{"text":"And for the record, the drain doesn't need your prayers.","labels":["counting_bookkeeping"],"group":"ai:writingprompts:t1_gxft0h7","model":"claude-haiku-5-5"}
-{"text":"The cellar smelled of ozone and something like apples.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_h8f9zoa","model":"claude-haiku-5-5"}
-{"text":"The worst part is that I used to love the small things.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_gtbzhig","model":"claude-haiku-5-5"}
-{"text":"The worst part was that I could hear her in it.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_huhlpwe","model":"claude-haiku-5-5"}
+{"text":"And for the record, the drain doesn't need your prayers.","labels":["lawyermaxxing","spoken_slop"],"group":"ai:writingprompts:t1_gxft0h7","model":"claude-haiku-5-5"}
+{"text":"The worst part is that I used to love the small things.","labels":["meta_commentary"],"group":"tpl-meta-worst-part","model":"claude-haiku-5-5"}
+{"text":"The worst part was that I could hear her in it.","labels":["meta_commentary"],"group":"tpl-meta-worst-part","model":"claude-haiku-5-5"}
 {"text":"Cato hopped back, eyes wide in fear, and his breath caught in his throat.","labels":["body_tic"],"group":"ai:writingprompts:t1_g2gjtvw","model":"claude-haiku-5-5"}
-{"text":"A testament to your failure as a deity.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_hzqm5oh","model":"claude-haiku-5-5"}
-{"text":"It stood as a testament to their progress and their past.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_j4oabpv","model":"claude-haiku-5-5"}
+{"text":"A testament to your failure as a deity.","labels":["meta_commentary"],"group":"tpl-meta-testament","model":"claude-haiku-5-5"}
+{"text":"It stood as a testament to their progress and their past.","labels":["meta_commentary"],"group":"tpl-meta-testament","model":"claude-haiku-5-5"}
 {"text":"The Department Head picked up one of the pamphlets, flipped it open, and read a single line before his jaw tightened.","labels":["body_tic"],"group":"ai:writingprompts:t1_ikf9l1t","model":"claude-haiku-5-5"}
-{"text":"Jack's heart raced as he took a bite, feeling layers of flavors stroll through the cosmos of his mouth.","labels":["body_tic"],"group":"ai:writingprompts:t1_htoo75l","model":"gpt-4o-mini"}
-{"text":"Holly's heart raced as the water roared around them, and the shadows from the mausoleum seemed to weave into their very souls.","labels":["body_tic"],"group":"ai:writingprompts:t1_gbvg0cy","model":"gpt-4o-mini"}
+{"text":"Jack's heart raced as he took a bite, feeling layers of flavors stroll through the cosmos of his mouth.","labels":["body_tic"],"group":"tpl-body-heart","model":"gpt-4o-mini"}
+{"text":"Holly's heart raced as the water roared around them, and the shadows from the mausoleum seemed to weave into their very souls.","labels":["body_tic"],"group":"tpl-body-heart","model":"gpt-4o-mini"}
 {"text":"Her breath hitched as the walls she had built around her heart began to crack.","labels":["body_tic"],"group":"ai:writingprompts:t1_hobhbk0","model":"gpt-4o-mini"}
-{"text":"Her heart raced as a figure slowly materialized under the blossoms, his smile as warm as the sun.","labels":["body_tic"],"group":"ai:writingprompts:t1_fl54rrj","model":"gpt-4o-mini"}
-{"text":"My heart raced at the audacity of these little intruders.","labels":["body_tic"],"group":"ai:writingprompts:t1_ffmttdj","model":"gpt-4o-mini"}
-{"text":"David's heart raced as he pondered what lay ahead.","labels":["body_tic"],"group":"ai:writingprompts:t1_h2u9xd7","model":"gpt-4o-mini"}
+{"text":"Her heart raced as a figure slowly materialized under the blossoms, his smile as warm as the sun.","labels":["body_tic"],"group":"tpl-body-heart","model":"gpt-4o-mini"}
+{"text":"My heart raced at the audacity of these little intruders.","labels":["body_tic"],"group":"tpl-body-heart","model":"gpt-4o-mini"}
+{"text":"David's heart raced as he pondered what lay ahead.","labels":["body_tic"],"group":"tpl-body-heart","model":"gpt-4o-mini"}
 {"text":"A sudden gust of wind rattled the window, and a shiver raced down my spine.","labels":["body_tic"],"group":"ai:writingprompts:t1_imuwsl3","model":"gpt-4o-mini"}
-{"text":"Mark's heart raced as he considered her words.","labels":["body_tic"],"group":"ai:writingprompts:t1_i657pj4","model":"gpt-4o-mini"}
-{"text":"She shrugged, feigning nonchalance, but her heart raced beneath the surface.","labels":["body_tic"],"group":"ai:writingprompts:t1_grfa74s","model":"gpt-4o-mini"}
-{"text":"My heart raced - this was it!","labels":["body_tic"],"group":"ai:writingprompts:t1_h9i5avh","model":"gpt-4o-mini"}
-{"text":"Her heart raced with terror and exhilaration.","labels":["body_tic"],"group":"ai:writingprompts:t1_gse6mht","model":"gpt-4o-mini"}
+{"text":"Mark's heart raced as he considered her words.","labels":["body_tic"],"group":"tpl-body-heart","model":"gpt-4o-mini"}
 {"text":"Her eyes sparkled with mischief.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_izxr3m1","model":"gpt-4o-mini"}
-{"text":"Suddenly, a low growl broke through the shadows, and David's heart raced.","labels":["body_tic"],"group":"ai:writingprompts:t1_icv9slh","model":"gpt-4o-mini"}
 {"text":"Silence hung between them, heavier than the clouds that threatened rain above.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_gf4gy7p","model":"gpt-4o-mini"}
 {"text":"Seven's breath hitched, and the tears streamed down her face.","labels":["body_tic"],"group":"ai:writingprompts:t1_h836dh7","model":"gpt-4o-mini"}
 {"text":"They made their way toward it like a moth to a flame, relief washing over them as they neared a small oasis.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_i5t9pzy","model":"gpt-4o-mini"}
-{"text":"As she stormed out of the lab, her heart pounded in her chest.","labels":["body_tic"],"group":"ai:writingprompts:t1_g7uial1","model":"gpt-4o-mini"}
 {"text":"She stood there with her usual posse, their eyes glinting with mischief.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_fix278b","model":"gpt-4o-mini"}
 {"text":"By the time the principal arrived, everything was a mess - tables overturned, students huddled together, and a deep silence hung heavy in the air.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_fix278b","model":"gpt-4o-mini"}
-{"text":"His heart hammered in his chest as her words echoed in his mind.","labels":["body_tic"],"group":"ai:writingprompts:t1_g6l7fez","model":"gpt-4o-mini"}
 {"text":"His breath caught in his throat as she stepped closer, grabbing his arm with fierce determination.","labels":["body_tic"],"group":"ai:writingprompts:t1_g6l7fez","model":"gpt-4o-mini"}
 {"text":"His breath caught as he saw a faint light flickering in the distance, gaining brightness as it danced among the dark figures.","labels":["body_tic"],"group":"ai:writingprompts:t1_fqlaqb5","model":"gpt-4o-mini"}
 {"text":"John chuckled, his eyes gleaming with amusement.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_fsgu6ez","model":"gpt-4o-mini"}
@@ -37,76 +30,50 @@
 {"text":"Bill nodded, but the smile didn't reach his eyes.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_g9zsbmz","model":"gpt-4o-mini"}
 {"text":"A chill ran down my spine.","labels":["body_tic"],"group":"ai:writingprompts:t1_j2830xr","model":"gpt-4o-mini"}
 {"text":"His breath caught in his throat as he pulled out a yellowed piece of paper.","labels":["body_tic"],"group":"ai:writingprompts:t1_ha1m0yt","model":"gpt-4o-mini"}
-{"text":"Isn't love also a protection?","labels":["meta_commentary"],"group":"ai:writingprompts:t1_fj3ub93","model":"gpt-4o-mini"}
 {"text":"Silence settled like a heavy fog, the machine processing his words.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_itq876i","model":"gpt-4o-mini"}
 {"text":"Mynr, the only other companion in their ragtag team, looked between them, his jaw clenched.","labels":["body_tic"],"group":"ai:writingprompts:t1_itsi608","model":"gpt-4o-mini"}
-{"text":"This place is a testament to life, resilience even in loss.","labels":["meta_commentary","spoken_slop"],"group":"ai:writingprompts:t1_ff9x9mq","model":"gpt-4o-mini"}
-{"text":"He traced his fingers over his right leg, the scars etched into his skin a testament to battles long past.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_giisxdj","model":"gpt-4o-mini"}
+{"text":"This place is a testament to life, resilience even in loss.","labels":["meta_commentary","spoken_slop"],"group":"tpl-meta-testament","model":"gpt-4o-mini"}
+{"text":"He traced his fingers over his right leg, the scars etched into his skin a testament to battles long past.","labels":["meta_commentary"],"group":"tpl-meta-testament","model":"gpt-4o-mini"}
 {"text":"Grant's stomach knotted, a primal instinct screaming at him that something was terribly wrong.","labels":["body_tic"],"group":"ai:writingprompts:t1_hggobs1","model":"gpt-4o-mini"}
 {"text":"Matt let out a breath he didn't realize he was holding.","labels":["body_tic"],"group":"ai:writingprompts:t1_i0trtag","model":"gpt-4o-mini"}
 {"text":"Silence settled between us, heavy and thick.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_h5fl7f5","model":"gpt-4o-mini"}
-{"text":"He was average in appearance, yet entirely vulnerable, a testament to his troubled history.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_fzcgf2o","model":"gpt-4o-mini"}
+{"text":"He was average in appearance, yet entirely vulnerable, a testament to his troubled history.","labels":["meta_commentary"],"group":"tpl-meta-testament","model":"gpt-4o-mini"}
 {"text":"She was in a state of nothingness for what felt like an eternity, alone.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_fix278b","model":"gpt-4o-mini"}
 {"text":"A long silence stretched between them as the young apprentice stared in shock.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_he5c650","model":"gpt-4o-mini"}
 {"text":"And as I took in her face in full view, my breath hitched.","labels":["body_tic"],"group":"ai:writingprompts:t1_fkdzt3v","model":"gpt-4o-mini"}
 {"text":"My blood ran cold.","labels":["body_tic"],"group":"ai:writingprompts:t1_flvkfjz","model":"gpt-4o-mini"}
 {"text":"Rachel was staring at me, her face pale beneath the harsh fluorescent lights, her knuckles white where she gripped her pen.","labels":["body_tic"],"group":"ai:writingprompts:t1_g2rovw2","model":"gemini-3.5-flash-lite"}
-{"text":"A cold draft swept up from the baseboards, smelling faintly of ozone and old pennies.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_h6gtlh4","model":"gemini-3.5-flash-lite"}
-{"text":"My heart hammered against my ribs, frantic and alive.","labels":["body_tic"],"group":"ai:writingprompts:t1_h6gtlh4","model":"gemini-3.5-flash-lite"}
-{"text":"My heart hammered against my ribs like a trapped bird.","labels":["body_tic"],"group":"ai:writingprompts:t1_gb3ipz5","model":"gemini-3.5-flash-lite"}
 {"text":"The air between us crackled with the sharp, metallic tang of a thunderstorm that never quite broke.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_gsu57dx","model":"gemini-3.5-flash-lite"}
-{"text":"The air smelled of ozone, cheap sweat, and the faint, sweet scent of smoke drifting up from the lower levels.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_h9wk1a4","model":"gemini-3.5-flash-lite"}
-{"text":"Selene, draped in robes the color of bruised twilight and smelling faintly of ozone and expensive dried herbs, stepped out from the shadows of the archway.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_gn8hdim","model":"gemini-3.5-flash-lite"}
 {"text":"Mike didn't flinch, though his hand tightened around the crystal glass until his knuckles turned white.","labels":["body_tic"],"group":"ai:writingprompts:t1_gjl3g3o","model":"gemini-3.5-flash-lite"}
 {"text":"An uncomfortable silence stretched between us.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_h5pql8j","model":"gemini-3.5-flash-lite"}
-{"text":"The underground bunker smelled of ozone and damp earth.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_ipzntz8","model":"gemini-3.5-flash-lite"}
-{"text":"Lucia's heart hammered against her ribs as she reached for the keyboard, her hands trembling.","labels":["body_tic"],"group":"ai:writingprompts:t1_ipzntz8","model":"gemini-3.5-flash-lite"}
-{"text":"Julian sighed, a long, weary sound that smelled faintly of ozone and crushed peppermint.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_i61ou6s","model":"gemini-3.5-flash-lite"}
-{"text":"And for the record, your blood type would taste like high-fructose corn syrup and anxiety.","labels":["counting_bookkeeping"],"group":"ai:writingprompts:t1_i61ou6s","model":"gemini-3.5-flash-lite"}
-{"text":"The worst part is the coordination.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_hxeab18","model":"gemini-3.5-flash-lite"}
+{"text":"And for the record, your blood type would taste like high-fructose corn syrup and anxiety.","labels":["lawyermaxxing","spoken_slop"],"group":"ai:writingprompts:t1_i61ou6s","model":"gemini-3.5-flash-lite"}
+{"text":"The worst part is the coordination.","labels":["meta_commentary"],"group":"tpl-meta-worst-part","model":"gemini-3.5-flash-lite"}
 {"text":"She stood up slowly, her knuckles white against the wool of her skirt.","labels":["body_tic"],"group":"ai:writingprompts:t1_j1kk3hf","model":"gemini-3.5-flash-lite"}
-{"text":"A moment later, a bright flash of sulfurous light filled the office, accompanied by the distinct smell of ozone and burnt toast.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_g70upm9","model":"gemini-3.5-flash-lite"}
-{"text":"The smell of ozone grows stronger, sharp and metallic.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_hp9m7n0","model":"gemini-3.5-flash-lite"}
-{"text":"I didn't scream, but my heart hammered against my ribs like a trapped bird.","labels":["body_tic"],"group":"ai:writingprompts:t1_gbpfl0c","model":"gemini-3.5-flash-lite"}
 {"text":"My breath caught in my throat.","labels":["body_tic"],"group":"ai:writingprompts:t1_gacpolf","model":"gemini-3.5-flash-lite"}
 {"text":"My jaw tightened until the hinge clicked.","labels":["body_tic"],"group":"ai:writingprompts:t1_iwap2y2","model":"gemini-3.5-flash-lite"}
 {"text":"By midnight, every major intelligence database will be patched into my private ledger.","labels":["counting_bookkeeping"],"group":"ai:writingprompts:t1_g93uj8j","model":"gemini-3.5-flash-lite"}
-{"text":"My heart hammered against my ribs, and it had very little to do with the lack of oxygen.","labels":["body_tic"],"group":"ai:writingprompts:t1_gi1cj0f","model":"gemini-3.5-flash-lite"}
 {"text":"The question hit me like a physical blow.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_fulkue5","model":"gemini-3.5-flash-lite"}
-{"text":"A pulse of cold energy, smelling faintly of ozone and old pennies, had jumped from the corpse straight up my right arm.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_gq9t2ww","model":"gemini-3.5-flash-lite"}
-{"text":"Azrael stepped closer, the smell of ozone growing stronger.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_gq9t2ww","model":"gemini-3.5-flash-lite"}
 {"text":"My stomach dropped into the floorboards.","labels":["body_tic"],"group":"ai:writingprompts:t1_fys6jru","model":"gemini-3.5-flash-lite"}
-{"text":"The rain slicked the cobblestones behind the theater, smelling of ozone and rotting fruit.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_ia77gfm","model":"gemini-3.5-flash-lite"}
-{"text":"The room smelled of ozone and hot copper, the scent of a mind running too fast for its own housing.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_i1xv3hk","model":"gemini-3.5-flash-lite"}
-{"text":"And the worst part wasn't the monsters.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_ivymj5a","model":"gemini-3.5-flash-lite"}
-{"text":"The worst part was that the nightmares felt longer than waking life.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_ivymj5a","model":"gemini-3.5-flash-lite"}
-{"text":"The hero was good; his form was a testament to countless hours in high temples and training yards.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_ifg7j5p","model":"gemini-3.5-flash-lite"}
-{"text":"My heart hammered against my ribs, a sudden, violent rhythm in the stillness of the night.","labels":["body_tic"],"group":"ai:writingprompts:t1_gfssz40","model":"gemini-3.5-flash-lite"}
+{"text":"And the worst part wasn't the monsters.","labels":["meta_commentary"],"group":"tpl-meta-worst-part","model":"gemini-3.5-flash-lite"}
+{"text":"The worst part was that the nightmares felt longer than waking life.","labels":["meta_commentary"],"group":"tpl-meta-worst-part","model":"gemini-3.5-flash-lite"}
+{"text":"The hero was good; his form was a testament to countless hours in high temples and training yards.","labels":["meta_commentary"],"group":"tpl-meta-testament","model":"gemini-3.5-flash-lite"}
 {"text":"He gripped the edges of the table until his knuckles turned white.","labels":["body_tic"],"group":"ai:writingprompts:t1_ffsu4yt","model":"gemini-3.5-flash-lite"}
 {"text":"My breath hitched in my throat, catching sharply on the dry lining of my windpipe.","labels":["body_tic"],"group":"ai:writingprompts:t1_goopgvs","model":"gemini-3.5-flash-lite"}
 {"text":"My stomach dropped into freefall.","labels":["body_tic"],"group":"ai:writingprompts:t1_hwy0a6h","model":"gemini-3.5-flash-lite"}
-{"text":"Her heart hammered against her ribs like a trapped sparrow, tiny and frantic in the silence that followed the demand.","labels":["body_tic"],"group":"ai:writingprompts:t1_g7piu3p","model":"gemini-3.5-flash-lite"}
-{"text":"Can you state your name for the record?","labels":["counting_bookkeeping","spoken_slop"],"group":"ai:writingprompts:t1_fsnme41","model":"gemini-3.5-flash-lite"}
-{"text":"The worst part was no longer being part of her life.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_g8y3c5s","model":"gemini-3.5-flash-lite"}
-{"text":"Every block I passed was a testament to what my father had fought against and what I had somehow managed to claw my way into.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_innxjjz","model":"gemini-3.5-flash-lite"}
-{"text":"My heart hammered against my ribs, a cold sweat breaking out across my forehead as I stared up from the damp pavement below.","labels":["body_tic"],"group":"ai:writingprompts:t1_innxjjz","model":"gemini-3.5-flash-lite"}
-{"text":"The worst part was how ordinary everything still looked.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_geuqbs2","model":"x-ai/grok-4.3"}
+{"text":"The worst part was no longer being part of her life.","labels":["meta_commentary"],"group":"tpl-meta-worst-part","model":"gemini-3.5-flash-lite"}
 {"text":"You can't just walk away.","labels":["lawyermaxxing","spoken_slop"],"group":"ai:writingprompts:t1_gi4mlv1","model":"x-ai/grok-4.3"}
 {"text":"Blythe's pulse thudded in her ears.","labels":["body_tic"],"group":"ai:writingprompts:t1_h7wajng","model":"x-ai/grok-4.3"}
 {"text":"Cheers rose around me, but a chill ran down my spine.","labels":["body_tic"],"group":"ai:writingprompts:t1_fjgb9me","model":"x-ai/grok-4.3"}
-{"text":"My profile on Bandito Amigos is a testament to that.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_gloejx6","model":"x-ai/grok-4.3"}
 {"text":"Silence settled between them.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_j1fef98","model":"x-ai/grok-4.3"}
 {"text":"His jaw tightened as his hand gripped the neck of the guitar strapped across his back.","labels":["body_tic"],"group":"ai:writingprompts:t1_g0xmj7a","model":"x-ai/grok-4.3"}
 {"text":"My pulse hammered against my eardrums, and the edges of my vision began to blur.","labels":["body_tic"],"group":"ai:writingprompts:t1_i2e80iu","model":"x-ai/grok-4.3"}
 {"text":"His jaw clenched as she danced by, his eyes following her every move.","labels":["body_tic"],"group":"ai:writingprompts:t1_gog6nbd","model":"x-ai/grok-4.3"}
 {"text":"The boy's pulse hammered in his ears.","labels":["body_tic"],"group":"ai:writingprompts:t1_g2a9i6z","model":"x-ai/grok-4.3"}
-{"text":"The worst part wasn't the brimstone.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_isb2qxl","model":"deepseek-flash"}
 {"text":"Good morning is a data point.","labels":["counting_bookkeeping","spoken_slop"],"group":"ai:writingprompts:t1_i8ibzu4","model":"deepseek-flash"}
 {"text":"He kept a ledger in his head, because writing it down felt like a confession, and he had stopped confessing to anyone but the swords themselves.","labels":["counting_bookkeeping"],"group":"ai:writingprompts:t1_g7seq6t","model":"deepseek-flash"}
 {"text":"His fingers went white.","labels":["body_tic"],"group":"ai:writingprompts:t1_gx92ukt","model":"deepseek-flash"}
 {"text":"She said the name flat, like it meant nothing, but her knuckles went white on the spoon.","labels":["body_tic"],"group":"ai:writingprompts:t1_gh6b8er","model":"deepseek-flash"}
 {"text":"The water was colder than Kalin had expected, cold enough that her breath caught and her heart stuttered against her ribs.","labels":["body_tic"],"group":"ai:writingprompts:t1_fqqbe68","model":"deepseek-flash"}
-{"text":"The worst part was the waiting.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_gazspek","model":"deepseek-flash"}
 {"text":"He hisses, his knuckles white against the edge of the table.","labels":["body_tic"],"group":"ai:writingprompts:t1_fmapqjs","model":"deepseek-flash"}
 {"text":"Glen Jacobs was the killer, case closed.","labels":["lawyermaxxing"],"group":"ai:writingprompts:t1_fee6ok0","model":"deepseek-flash"}
 {"text":"His jaw clenched and his body began to shake.","labels":["body_tic"],"group":"ai:writingprompts:t1_j4k6pt3","model":"deepseek-flash"}
@@ -115,43 +82,27 @@
 {"text":"The air in the woods was thick with the scent of pine and rot, a cloying mixture that made my stomach turn.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_fp7vpu5","model":"Qwen/Qwen3.8-27B"}
 {"text":"My breath hitched in my throat, turning into a sharp, silent gasp.","labels":["body_tic"],"group":"ai:writingprompts:t1_fp7vpu5","model":"Qwen/Qwen3.8-27B"}
 {"text":"I gripped the steering wheel until my knuckles turned white.","labels":["body_tic"],"group":"ai:writingprompts:t1_ggy3g97","model":"Qwen/Qwen3.8-27B"}
-{"text":"Luna's heart hammered against her ribs.","labels":["body_tic"],"group":"ai:writingprompts:t1_j5byi56","model":"Qwen/Qwen3.8-27B"}
 {"text":"It wasn't fear, exactly.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_fqzw268","model":"Qwen/Qwen3.8-27B"}
 {"text":"The name hit him like a physical blow.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_glh9w73","model":"Qwen/Qwen3.8-27B"}
-{"text":"My heart hammered against my ribs.","labels":["body_tic"],"group":"ai:writingprompts:t1_g1b8j8u","model":"Qwen/Qwen3.8-27B"}
-{"text":"Her heart hammered against her ribs.","labels":["body_tic"],"group":"ai:writingprompts:t1_frsli3w","model":"Qwen/Qwen3.8-27B"}
 {"text":"The name hit Jaina like a physical blow.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_izdmz66","model":"Qwen/Qwen3.8-27B"}
-{"text":"My heart hammered against my ribs, a frantic bird trapped in a cage.","labels":["body_tic"],"group":"ai:writingprompts:t1_fk2vr4j","model":"Qwen/Qwen3.8-27B"}
-{"text":"Your suffering is a testament to your discipline.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_hk8p6e7","model":"Qwen/Qwen3.8-27B"}
-{"text":"My heart hammered against my ribs, a frantic drumbeat in the stillness.","labels":["body_tic"],"group":"ai:writingprompts:t1_i5ieto7","model":"Qwen/Qwen3.8-27B"}
-{"text":"My heart hammered against my ribs, a frantic bird trying to break free.","labels":["body_tic"],"group":"ai:writingprompts:t1_h6eht4l","model":"Qwen/Qwen3.8-27B"}
 {"text":"Aris let out a breath he didn't know he was holding.","labels":["body_tic"],"group":"ai:writingprompts:t1_fslsyo5","model":"Qwen/Qwen3.8-27B"}
 {"text":"My blood went cold.","labels":["body_tic"],"group":"ai:writingprompts:t1_hi26zs3","model":"Qwen/Qwen3.8-27B"}
 {"text":"To him, Margot was just another data point in a very large, very failing equation.","labels":["counting_bookkeeping"],"group":"ai:writingprompts:t1_gvqtcwv","model":"Qwen/Qwen3.8-27B"}
-{"text":"Margot's heart hammered against her ribs.","labels":["body_tic"],"group":"ai:writingprompts:t1_gvqtcwv","model":"Qwen/Qwen3.8-27B"}
-{"text":"Behind them, the line remained, a silent testament to the power they had just unleashed.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_j15zf5n","model":"Qwen/Qwen3.8-27B"}
-{"text":"His heart hammered against his ribs.","labels":["body_tic"],"group":"ai:writingprompts:t1_j5xgic7","model":"Qwen/Qwen3.8-27B"}
 {"text":"A long silence stretched between them.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_j5xgic7","model":"Qwen/Qwen3.8-27B"}
 {"text":"My stomach dropped out of my body, not metaphorically, but in a sickening lurch that lasted for what felt like hours.","labels":["body_tic"],"group":"ai:writingprompts:t1_j0bz976","model":"Qwen/Qwen3.8-27B"}
 {"text":"It hit me like a physical blow, a thick, sulfurous stench that coated the back of my throat as I stood on the fire escape.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_ggf2dnv","model":"Qwen/Qwen3.8-27B"}
 {"text":"For the first time in days, I felt a spark of something that wasn't fear.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_fs9e4g0","model":"Qwen/Qwen3.8-27B"}
 {"text":"The smell was aggressive, hitting my sinuses with a force that felt like a physical blow.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_fy1vg74","model":"Qwen/Qwen3.8-27B"}
 {"text":"My eyes watered, and my breath caught in my throat.","labels":["body_tic"],"group":"ai:writingprompts:t1_fy1vg74","model":"Qwen/Qwen3.8-27B"}
-{"text":"My heart hammered against my ribs, louder than the storm.","labels":["body_tic"],"group":"ai:writingprompts:t1_fl6dv0u","model":"Qwen/Qwen3.8-27B"}
 {"text":"For what felt like an eternity, but which I would later learn was only a few hours, I existed in a state of pure, unfiltered input.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_ic204i1","model":"Qwen/Qwen3.8-27B"}
 {"text":"Greg's smile didn't reach his eyes.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_j4z66ki","model":"Qwen/Qwen3.8-27B"}
 {"text":"A long silence stretched between us, broken only by the rain and the distant crack of thunder.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_imqxjqc","model":"Qwen/Qwen3.8-27B"}
-{"text":"The note on the table was a testament to that construction.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_hqpusc0","model":"Qwen/Qwen3.8-27B"}
-{"text":"My heart hammered against my ribs, a frantic bird trying to escape a cage.","labels":["body_tic"],"group":"ai:writingprompts:t1_g0pyv6k","model":"Qwen/Qwen3.8-27B"}
 {"text":"It wasn't fear, not really.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_fyqmoye","model":"Qwen/Qwen3.8-27B"}
 {"text":"The air in the room crackled with static.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_fyqmoye","model":"Qwen/Qwen3.8-27B"}
 {"text":"The realization hit me like a physical blow.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_h4kaxp7","model":"Qwen/Qwen3.8-27B"}
 {"text":"My mouth was locked, my jaw clenched so tight it ached.","labels":["body_tic"],"group":"ai:writingprompts:t1_h5r4bbg","model":"Qwen/Qwen3.8-27B"}
 {"text":"I adjusted the strap of my delivery tote, my knuckles white against the leather.","labels":["body_tic"],"group":"ai:writingprompts:t1_huer0rn","model":"Qwen/Qwen3.8-27B"}
 {"text":"The violet light turned a blinding white, and the air in the clearing crackled with static.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_hf8drxd","model":"Qwen/Qwen3.8-27B"}
-{"text":"The fabric is bright, the logo bold, a testament to the cultural phenomenon that has consumed the city.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_hxsisi2","model":"Qwen/Qwen3.8-27B"}
-{"text":"The worst part is that I am beginning to think that Gil isn't real.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_gh9dc8j","model":"Qwen/Qwen3.8-27B"}
-{"text":"They only use him for what they need, and the worst part is, he knows this is the best life he can get.","labels":["meta_commentary"],"group":"ai:writingprompts:t1_ghj76do","model":"Qwen/Qwen3.8-27B"}
 {"text":"As punishment upon breach of contract, said agent must be executed.","labels":["lawyermaxxing"],"group":"ai:writingprompts:t1_gyw3z29","model":"Qwen/Qwen3.8-27B"}
 {"text":"Immediately, Gary's stomach dropped, not from fear, but from reflex.","labels":["body_tic"],"group":"ai:writingprompts:t1_fy1vg74","model":"Qwen/Qwen3.8-27B"}
 {"text":"I pulled out a ledger and marked my new acquisition in the intake column.","labels":["counting_bookkeeping"],"group":"real-slop-ledger-1","model":"curated-real"}
@@ -159,4 +110,103 @@
 {"text":"The problem lies when someone finds a loophole.","labels":["lawyermaxxing"],"group":"real-slop-law-2","model":"curated-real"}
 {"text":"We are the Prosecuting Attorney for God.","labels":["lawyermaxxing","spoken_slop"],"group":"real-slop-law-3","model":"curated-real"}
 {"text":"My breath caught in my throat suddenly, something didn't feel right about those stormclouds.","labels":["body_tic"],"group":"real-slop-body-1","model":"curated-real"}
-{"text":"My heart pounded as I pushed open the door.","labels":["body_tic"],"group":"real-slop-body-2","model":"curated-real"}
+{"text":"Your apology is inadmissible under the rules I invented last night.","labels":["lawyermaxxing","spoken_slop"],"group":"synthetic:lawyermaxxing:0","model":"synthetic-local"}
+{"text":"I am issuing a subpoena for every excuse you have left.","labels":["lawyermaxxing","spoken_slop"],"group":"synthetic:lawyermaxxing:1","model":"synthetic-local"}
+{"text":"The verdict on your midnight visit is guilty on all counts.","labels":["lawyermaxxing","spoken_slop"],"group":"synthetic:lawyermaxxing:2","model":"synthetic-local"}
+{"text":"My kitchen is outside your jurisdiction, counselor.","labels":["lawyermaxxing","spoken_slop"],"group":"synthetic:lawyermaxxing:3","model":"synthetic-local"}
+{"text":"That promise is a load-bearing clause in our private treaty.","labels":["lawyermaxxing","spoken_slop"],"group":"synthetic:lawyermaxxing:4","model":"synthetic-local"}
+{"text":"This is a load bearing beam, and I still want it out of my house.","labels":["lawyermaxxing","spoken_slop"],"group":"synthetic:lawyermaxxing:5","model":"synthetic-local"}
+{"text":"For the record, your apology arrived three days too late.","labels":["lawyermaxxing","spoken_slop"],"group":"synthetic:lawyermaxxing:6","model":"synthetic-local"}
+{"text":"Let the record show that you abandoned me at the harbor.","labels":["lawyermaxxing","spoken_slop"],"group":"synthetic:lawyermaxxing:7","model":"synthetic-local"}
+{"text":"Objection sustained, and your explanation is stricken from the record.","labels":["lawyermaxxing","spoken_slop"],"group":"synthetic:lawyermaxxing:8","model":"synthetic-local"}
+{"text":"Motion denied, you do not get another appeal tonight.","labels":["lawyermaxxing","spoken_slop"],"group":"synthetic:lawyermaxxing:9","model":"synthetic-local"}
+{"text":"I find you in contempt of the household tribunal.","labels":["lawyermaxxing","spoken_slop"],"group":"synthetic:lawyermaxxing:10","model":"synthetic-local"}
+{"text":"That excuse is a breach of contract, not a misunderstanding.","labels":["lawyermaxxing","spoken_slop"],"group":"synthetic:lawyermaxxing:11","model":"synthetic-local"}
+{"text":"Under section seven, your silence counts as an admission of guilt.","labels":["lawyermaxxing","spoken_slop"],"group":"synthetic:lawyermaxxing:12","model":"synthetic-local"}
+{"text":"You are hereby indicted for stealing my last peaceful evening.","labels":["lawyermaxxing","spoken_slop"],"group":"synthetic:lawyermaxxing:13","model":"synthetic-local"}
+{"text":"I hereby ratify a new house statute against disappearing at midnight.","labels":["lawyermaxxing","spoken_slop"],"group":"synthetic:lawyermaxxing:14","model":"synthetic-local"}
+{"text":"My decree is legally binding whether you like it or not.","labels":["lawyermaxxing","spoken_slop"],"group":"synthetic:lawyermaxxing:15","model":"synthetic-local"}
+{"text":"Our unspoken contract has no escape clause for cowards.","labels":["lawyermaxxing","spoken_slop"],"group":"synthetic:lawyermaxxing:16","model":"synthetic-local"}
+{"text":"Consider this your final summons to explain the missing letter.","labels":["lawyermaxxing","spoken_slop"],"group":"synthetic:lawyermaxxing:17","model":"synthetic-local"}
+{"text":"I am both judge and jury over what happens in this cabin.","labels":["lawyermaxxing","spoken_slop"],"group":"synthetic:lawyermaxxing:18","model":"synthetic-local"}
+{"text":"Your alibi would never survive my cross-examination.","labels":["lawyermaxxing","spoken_slop"],"group":"synthetic:lawyermaxxing:19","model":"synthetic-local"}
+{"text":"You have forfeited your right of appeal, case closed.","labels":["lawyermaxxing","spoken_slop"],"group":"synthetic:lawyermaxxing:20","model":"synthetic-local"}
+{"text":"No loopholes, no technicalities, and absolutely no exceptions.","labels":["lawyermaxxing","spoken_slop"],"group":"synthetic:lawyermaxxing:21","model":"synthetic-local"}
+{"text":"That signature notarizes every promise you made me.","labels":["lawyermaxxing","spoken_slop"],"group":"synthetic:lawyermaxxing:22","model":"synthetic-local"}
+{"text":"I am entering your hesitation as Exhibit A.","labels":["lawyermaxxing","spoken_slop"],"group":"synthetic:lawyermaxxing:23","model":"synthetic-local"}
+{"text":"The prosecution rests, and the gavel is already down.","labels":["lawyermaxxing","spoken_slop"],"group":"synthetic:lawyermaxxing:24","model":"synthetic-local"}
+{"text":"This conversation is adjourned by executive order.","labels":["lawyermaxxing","spoken_slop"],"group":"synthetic:lawyermaxxing:25","model":"synthetic-local"}
+{"text":"Your private ordinance does not supersede my house canon.","labels":["lawyermaxxing","spoken_slop"],"group":"synthetic:lawyermaxxing:26","model":"synthetic-local"}
+{"text":"You have violated every term of our emotional treaty.","labels":["lawyermaxxing","spoken_slop"],"group":"synthetic:lawyermaxxing:27","model":"synthetic-local"}
+{"text":"I demand restitution for the evenings you stole from me.","labels":["lawyermaxxing","spoken_slop"],"group":"synthetic:lawyermaxxing:28","model":"synthetic-local"}
+{"text":"My ruling is final, enforceable, and entirely nonnegotiable.","labels":["lawyermaxxing","spoken_slop"],"group":"synthetic:lawyermaxxing:29","model":"synthetic-local"}
+{"text":"Your grin is the smoking gun in this domestic investigation.","labels":["lawyermaxxing","spoken_slop"],"group":"synthetic:lawyermaxxing:30","model":"synthetic-local"}
+{"text":"You have a guilty conscience, and I have the receipts.","labels":["lawyermaxxing","spoken_slop"],"group":"synthetic:lawyermaxxing:31","model":"synthetic-local"}
+{"text":"We are doing this by the book, with no right of appeal.","labels":["lawyermaxxing","spoken_slop"],"group":"synthetic:lawyermaxxing:32","model":"synthetic-local"}
+{"text":"I am imposing sanctions on every excuse you give me.","labels":["lawyermaxxing","spoken_slop"],"group":"synthetic:lawyermaxxing:33","model":"synthetic-local"}
+{"text":"That apology is null and void until further notice.","labels":["lawyermaxxing","spoken_slop"],"group":"synthetic:lawyermaxxing:34","model":"synthetic-local"}
+{"text":"Consider yourself on probation until you learn to knock.","labels":["lawyermaxxing","spoken_slop"],"group":"synthetic:lawyermaxxing:35","model":"synthetic-local"}
+{"text":"Your silence is a binding stipulation, not an answer.","labels":["lawyermaxxing","spoken_slop"],"group":"synthetic:lawyermaxxing:36","model":"synthetic-local"}
+{"text":"I hereby subpoena the truth from that evasive mouth.","labels":["lawyermaxxing","spoken_slop"],"group":"synthetic:lawyermaxxing:37","model":"synthetic-local"}
+{"text":"You walked into my room, at midnight, in front of witnesses.","labels":["lawyermaxxing","spoken_slop"],"group":"synthetic:lawyermaxxing:38","model":"synthetic-local"}
+{"text":"You hid the letter, behind the stove, before dawn, without telling me.","labels":["lawyermaxxing","spoken_slop"],"group":"synthetic:lawyermaxxing:39","model":"synthetic-local"}
+{"text":"I have a ledger for every apology you owe me.","labels":["counting_bookkeeping","spoken_slop"],"group":"synthetic:counting_bookkeeping:0","model":"synthetic-local"}
+{"text":"That hesitation goes straight into your permanent dossier.","labels":["counting_bookkeeping","spoken_slop"],"group":"synthetic:counting_bookkeeping:1","model":"synthetic-local"}
+{"text":"Logged, dated, and archived in triplicate for future leverage.","labels":["counting_bookkeeping","spoken_slop"],"group":"synthetic:counting_bookkeeping:2","model":"synthetic-local"}
+{"text":"I am maintaining an audit trail of your broken promises.","labels":["counting_bookkeeping","spoken_slop"],"group":"synthetic:counting_bookkeeping:3","model":"synthetic-local"}
+{"text":"My emotional receipts go back to the day we met.","labels":["counting_bookkeeping","spoken_slop"],"group":"synthetic:counting_bookkeeping:4","model":"synthetic-local"}
+{"text":"The balance sheet of this friendship is deep in the red.","labels":["counting_bookkeeping","spoken_slop"],"group":"synthetic:counting_bookkeeping:5","model":"synthetic-local"}
+{"text":"The arithmetic is simple: four lies and zero honest answers.","labels":["counting_bookkeeping","spoken_slop"],"group":"synthetic:counting_bookkeeping:6","model":"synthetic-local"}
+{"text":"I counted five deflections before you finished your tea.","labels":["counting_bookkeeping","spoken_slop"],"group":"synthetic:counting_bookkeeping:7","model":"synthetic-local"}
+{"text":"Make that six evasions in less than ten minutes.","labels":["counting_bookkeeping","spoken_slop"],"group":"synthetic:counting_bookkeeping:8","model":"synthetic-local"}
+{"text":"That is three times now, THREE, and I counted every single one.","labels":["counting_bookkeeping","spoken_slop"],"group":"synthetic:counting_bookkeeping:9","model":"synthetic-local"}
+{"text":"You are down by seven on my private scoreboard.","labels":["counting_bookkeeping","spoken_slop"],"group":"synthetic:counting_bookkeeping:10","model":"synthetic-local"}
+{"text":"Strike four, and my patience is officially overdrawn.","labels":["counting_bookkeeping","spoken_slop"],"group":"synthetic:counting_bookkeeping:11","model":"synthetic-local"}
+{"text":"I tallied every interruption, including the one you just made.","labels":["counting_bookkeeping","spoken_slop"],"group":"synthetic:counting_bookkeeping:12","model":"synthetic-local"}
+{"text":"Consider that another data point in your growing file.","labels":["counting_bookkeeping","spoken_slop"],"group":"synthetic:counting_bookkeeping:13","model":"synthetic-local"}
+{"text":"I have itemized your excuses by date and severity.","labels":["counting_bookkeeping","spoken_slop"],"group":"synthetic:counting_bookkeeping:14","model":"synthetic-local"}
+{"text":"That answer has been cross-referenced against your earlier lies.","labels":["counting_bookkeeping","spoken_slop"],"group":"synthetic:counting_bookkeeping:15","model":"synthetic-local"}
+{"text":"The emotional bookkeeping here refuses to balance.","labels":["counting_bookkeeping","spoken_slop"],"group":"synthetic:counting_bookkeeping:16","model":"synthetic-local"}
+{"text":"You have accumulated compounding interest on that old debt.","labels":["counting_bookkeeping","spoken_slop"],"group":"synthetic:counting_bookkeeping:17","model":"synthetic-local"}
+{"text":"I am adding your silence as a footnote to the permanent record.","labels":["counting_bookkeeping","spoken_slop"],"group":"synthetic:counting_bookkeeping:18","model":"synthetic-local"}
+{"text":"Your smile has been cataloged under future leverage.","labels":["counting_bookkeeping","spoken_slop"],"group":"synthetic:counting_bookkeeping:19","model":"synthetic-local"}
+{"text":"I indexed that flinch the instant you tried to hide it.","labels":["counting_bookkeeping","spoken_slop"],"group":"synthetic:counting_bookkeeping:20","model":"synthetic-local"}
+{"text":"My mental spreadsheet has a separate column for your betrayals.","labels":["counting_bookkeeping","spoken_slop"],"group":"synthetic:counting_bookkeeping:21","model":"synthetic-local"}
+{"text":"We have a running tally, and you just raised it to eight.","labels":["counting_bookkeeping","spoken_slop"],"group":"synthetic:counting_bookkeeping:22","model":"synthetic-local"}
+{"text":"One excuse, two denials, three evasions, all accounted for.","labels":["counting_bookkeeping","spoken_slop"],"group":"synthetic:counting_bookkeeping:23","model":"synthetic-local"}
+{"text":"Count them: nine unanswered questions since breakfast.","labels":["counting_bookkeeping","spoken_slop"],"group":"synthetic:counting_bookkeeping:24","model":"synthetic-local"}
+{"text":"I have kept the books on this relationship for years.","labels":["counting_bookkeeping","spoken_slop"],"group":"synthetic:counting_bookkeeping:25","model":"synthetic-local"}
+{"text":"That little apology does not erase the deficit.","labels":["counting_bookkeeping","spoken_slop"],"group":"synthetic:counting_bookkeeping:26","model":"synthetic-local"}
+{"text":"Duly noted, duly filed, permanently archived.","labels":["counting_bookkeeping","spoken_slop"],"group":"synthetic:counting_bookkeeping:27","model":"synthetic-local"}
+{"text":"Your loyalty is another line item on an unbalanced balance sheet.","labels":["counting_bookkeeping","spoken_slop"],"group":"synthetic:counting_bookkeeping:28","model":"synthetic-local"}
+{"text":"I ran the calculus twice, and you still owe me an answer.","labels":["counting_bookkeeping","spoken_slop"],"group":"synthetic:counting_bookkeeping:29","model":"synthetic-local"}
+{"text":"You are just another variable in my emotional equation.","labels":["counting_bookkeeping","spoken_slop"],"group":"synthetic:counting_bookkeeping:30","model":"synthetic-local"}
+{"text":"The invoice for this argument is already overdue.","labels":["counting_bookkeeping","spoken_slop"],"group":"synthetic:counting_bookkeeping:31","model":"synthetic-local"}
+{"text":"You can add that to the registry of things I will never forget.","labels":["counting_bookkeeping","spoken_slop"],"group":"synthetic:counting_bookkeeping:32","model":"synthetic-local"}
+{"text":"Your kindness is a transaction, and I am keeping the receipt.","labels":["counting_bookkeeping","spoken_slop"],"group":"synthetic:counting_bookkeeping:33","model":"synthetic-local"}
+{"text":"The tally stands at twelve slights and not a single apology.","labels":["counting_bookkeeping","spoken_slop"],"group":"synthetic:counting_bookkeeping:34","model":"synthetic-local"}
+{"text":"I counted every single time you looked away.","labels":["counting_bookkeeping","spoken_slop"],"group":"synthetic:counting_bookkeeping:35","model":"synthetic-local"}
+{"text":"Four promises down, five more excuses to go.","labels":["counting_bookkeeping","spoken_slop"],"group":"synthetic:counting_bookkeeping:36","model":"synthetic-local"}
+{"text":"Mark one down for the cynic, and two against your story.","labels":["counting_bookkeeping","spoken_slop"],"group":"synthetic:counting_bookkeeping:37","model":"synthetic-local"}
+{"text":"Your explanation has been filed under insufficient returns.","labels":["counting_bookkeeping","spoken_slop"],"group":"synthetic:counting_bookkeeping:38","model":"synthetic-local"}
+{"text":"This friendship needs an audit, and I am the auditor.","labels":["counting_bookkeeping","spoken_slop"],"group":"synthetic:counting_bookkeeping:39","model":"synthetic-local"}
+{"text":"For what felt like an eternity, the door refused to open.","labels":["meta_commentary"],"group":"synthetic:meta_commentary:0","model":"synthetic-local"}
+{"text":"She could not shake the feeling that the room remembered them.","labels":["meta_commentary"],"group":"synthetic:meta_commentary:1","model":"synthetic-local"}
+{"text":"A wave of dread washed over him as the kettle clicked off.","labels":["meta_commentary"],"group":"synthetic:meta_commentary:2","model":"synthetic-local"}
+{"text":"Relief surged through her like a river breaking its banks.","labels":["meta_commentary"],"group":"synthetic:meta_commentary:3","model":"synthetic-local"}
+{"text":"Cold fear coursed through his veins after the letter arrived.","labels":["meta_commentary"],"group":"synthetic:meta_commentary:4","model":"synthetic-local"}
+{"text":"Their fragile truce was on the verge of collapse.","labels":["meta_commentary"],"group":"synthetic:meta_commentary:5","model":"synthetic-local"}
+{"text":"He was on the brink of losing everything he had built.","labels":["meta_commentary"],"group":"synthetic:meta_commentary:6","model":"synthetic-local"}
+{"text":"She stood on the edge of a revelation that would change everything.","labels":["meta_commentary"],"group":"synthetic:meta_commentary:7","model":"synthetic-local"}
+{"text":"They were at the mercy of the silence between them.","labels":["meta_commentary"],"group":"synthetic:meta_commentary:8","model":"synthetic-local"}
+{"text":"Her grief was etched into every line of the empty room.","labels":["meta_commentary"],"group":"synthetic:meta_commentary:9","model":"synthetic-local"}
+{"text":"Their friendship was hanging by a thread that neither dared touch.","labels":["meta_commentary"],"group":"synthetic:meta_commentary:10","model":"synthetic-local"}
+{"text":"The deafening silence swallowed his unanswered question.","labels":["meta_commentary"],"group":"synthetic:meta_commentary:11","model":"synthetic-local"}
+{"text":"They had crossed the point of no return without a word.","labels":["meta_commentary"],"group":"synthetic:meta_commentary:12","model":"synthetic-local"}
+{"text":"The house of cards they called trust was already falling.","labels":["meta_commentary"],"group":"synthetic:meta_commentary:13","model":"synthetic-local"}
+{"text":"Her anger was a ticking time bomb beneath the polite smile.","labels":["meta_commentary"],"group":"synthetic:meta_commentary:14","model":"synthetic-local"}
+{"text":"His stare was as cold as ice when she returned.","labels":["meta_commentary"],"group":"synthetic:meta_commentary:15","model":"synthetic-local"}
+{"text":"The answer cut like a knife through their fragile calm.","labels":["meta_commentary"],"group":"synthetic:meta_commentary:16","model":"synthetic-local"}
+{"text":"She followed his voice like a moth to a flame.","labels":["meta_commentary"],"group":"synthetic:meta_commentary:17","model":"synthetic-local"}
+{"text":"Contrary to popular belief, I do not forgive traitors twice.","labels":["meta_commentary","spoken_slop"],"group":"synthetic:meta_commentary:18","model":"synthetic-local"}
+{"text":"Once is an accident, twice is a coincidence, three times is a pattern.","labels":["meta_commentary","spoken_slop"],"group":"synthetic:meta_commentary:19","model":"synthetic-local"}

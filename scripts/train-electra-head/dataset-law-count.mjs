@@ -1,21 +1,23 @@
 // Positive AI roleplay slop generators for lawyermaxxing, prohibitions, indictments,
 // counting, tallying, clerical bookkeeping, and corpo-speak (past & present tense).
 
-const SUBJ = [
-  'She',
-  'He',
-  'Kira',
-  'Tomas',
-  'Nadia',
-  'Gavin',
-  'Rina',
-  'Owen',
-  'Bram',
-  'Sora',
-  'Iris',
-  'Colt',
+import { tropeGroup } from './dataset-groups.mjs'
+
+const CHARACTERS = [
+  { name: 'She', subj: 'she', obj: 'her', poss: 'her', possCap: 'Her' },
+  { name: 'He', subj: 'he', obj: 'him', poss: 'his', possCap: 'His' },
+  { name: 'Kira', subj: 'she', obj: 'her', poss: 'her', possCap: "Kira's" },
+  { name: 'Tomas', subj: 'he', obj: 'him', poss: 'his', possCap: "Tomas's" },
+  { name: 'Nadia', subj: 'she', obj: 'her', poss: 'her', possCap: "Nadia's" },
+  { name: 'Gavin', subj: 'he', obj: 'him', poss: 'his', possCap: "Gavin's" },
+  { name: 'Rina', subj: 'she', obj: 'her', poss: 'her', possCap: "Rina's" },
+  { name: 'Owen', subj: 'he', obj: 'him', poss: 'his', possCap: "Owen's" },
+  { name: 'Bram', subj: 'he', obj: 'him', poss: 'his', possCap: "Bram's" },
+  { name: 'Sora', subj: 'she', obj: 'her', poss: 'her', possCap: "Sora's" },
+  { name: 'Iris', subj: 'she', obj: 'her', poss: 'her', possCap: "Iris's" },
+  { name: 'Colt', subj: 'he', obj: 'him', poss: 'his', possCap: "Colt's" },
 ]
-const SUBJ_MID = ['she', 'he', 'Kira', 'Tomas', 'Nadia', 'Gavin', 'Rina', 'Owen', 'Bram', 'Sora']
+const CHARACTER_SLOT = /\{(?:S|S_MID|S_LOW|S_OBJ|S_POSS|P|P_LOW)\}/u
 const SMALL_NUMS = [
   'two',
   'three',
@@ -48,13 +50,29 @@ function expandGrouped(templates, slots, perTemplate, groupPrefix, labels, rand)
   const out = []
   const keys = Object.keys(slots)
   templates.forEach((tpl, idx) => {
-    const group = `${groupPrefix}-${idx}`
-    for (let k = 0; k < perTemplate; k++) {
+    const group =
+      Object.keys(labels).length > 0
+        ? tropeGroup(tpl, `${groupPrefix}-${idx}`)
+        : `${groupPrefix}-${idx}`
+    const repeats = tpl.includes('{') ? perTemplate : 1
+    for (let k = 0; k < repeats; k++) {
       let text = tpl
+      if (CHARACTER_SLOT.test(tpl)) {
+        const actor = CHARACTERS[Math.floor(rand() * CHARACTERS.length)]
+        text = text
+          .replaceAll('{S}', actor.name)
+          .replaceAll('{S_MID}', actor.subj)
+          .replaceAll('{S_LOW}', actor.subj)
+          .replaceAll('{S_OBJ}', actor.obj)
+          .replaceAll('{S_POSS}', actor.poss)
+          .replaceAll('{P}', actor.possCap)
+          .replaceAll('{P_LOW}', actor.poss)
+      }
       for (const key of keys) {
         const vals = slots[key]
         const pick = vals[Math.floor(rand() * vals.length)]
         text = text.replaceAll(`{${key}}`, pick)
+        if (key === 'N') text = text.replaceAll('{N_UP}', pick.toUpperCase())
       }
       out.push({ text, labels, group })
     }
@@ -70,7 +88,14 @@ function expandGrouped(templates, slots, perTemplate, groupPrefix, labels, rand)
  * @returns {Array<{ text: string, labels: Record<string, number>, group: string }>}
  */
 function wrapSingles(lines, groupPrefix, labels) {
-  return lines.map((text, idx) => ({ text, labels, group: `${groupPrefix}-${idx}` }))
+  return lines.map((text, idx) => ({
+    text,
+    labels,
+    group:
+      Object.keys(labels).length > 0
+        ? tropeGroup(text, `${groupPrefix}-${idx}`)
+        : `${groupPrefix}-${idx}`,
+  }))
 }
 
 /**
@@ -80,6 +105,14 @@ function wrapSingles(lines, groupPrefix, labels) {
  */
 function buildLawyermaxxing(rand) {
   const narrTemplates = [
+    '{S} treated the apology as a subpoena served {PLACE}.',
+    '{S} found every excuse inadmissible under {S_POSS} private {RULE}.',
+    '{S} claimed jurisdiction over every conversation held {PLACE}.',
+    '{S} demanded restitution for the silence left behind {WHEN}.',
+    '{S} delivered an indictment instead of an answer {PLACE}.',
+    '{S} regarded the missing letter as a smoking gun under {S_POSS} house {RULE}.',
+    '{S} treated the embrace as a binding stipulation under {S_POSS} newest {RULE}.',
+    '{S} declared the fragile truce null and void {WHEN}.',
     '{S} declared a new {RULE} on the spot, {BINDING}.',
     '{S} declares a new {RULE} on the spot, {BINDING}.',
     'The {VERDICT} came back {OUTCOME} before anyone could speak.',
@@ -95,59 +128,65 @@ function buildLawyermaxxing(rand) {
     '{S} does not invent the {RULE}s; {S_LOW} merely enforces them.',
     'Every objection was overruled before {S_MID} finished the sentence.',
     'It was an enforceable {RULE}, drafted mid-argument and immediately active.',
-    'The unspoken contract between them had just been amended without consent.',
+    'The unspoken contract between them had just been amended without consent {CONTEXT}.',
     '{S} pronounced the {VERDICT} with the finality of a magistrate.',
     'Under clause four of {S_POSS} private {RULE}, excuses were inadmissible.',
     'No loophole existed in the {RULE} {S_MID} had just fabricated.',
-    'The case against him was closed on all counts before dinner.',
+    'The case against him was closed on all counts before dinner {CONTEXT}.',
     '{S} handed down the {VERDICT} as though banging an invisible gavel.',
     '{S} cited section three of an entirely invented {RULE} to end the debate.',
-    '{S} {ACT_PAST} {PLACE}, {WHEN}, in front of half the house.',
-    '{S} {ACT_PRES} {PLACE}, {WHEN}, without a word of explanation.',
     'That was a brand new {RULE}, and {S_MID} had just {MADE} it.',
-    '{S} {ACT_PAST} {PLACE}, {WHEN}, right in front of witnesses.',
-    '{S} {ACT_PAST} {PLACE} {WHEN} without telling a single soul.',
     '{S} could not just decide the {RULE} applied to everyone else.',
     'Nobody could just rewrite the {RULE} mid-sentence and leave.',
   ]
   const dialTemplates = [
+    'Your apology is inadmissible under the {RULE} I just drafted.',
+    'I am subpoenaing every excuse you made {WHEN}.',
+    'The verdict on what happened {PLACE} is guilty on all counts.',
+    'You have no jurisdiction over the promises I made {WHEN}.',
+    'This is a load-bearing beam {PLACE}, and I still want it removed.',
+    'For the record, your latest {RULE} has no legal standing here.',
+    'Your silence constitutes a breach of our {RULE}, effective immediately.',
+    'I hereby indict you for every excuse you offered {WHEN}.',
     'That is a brand new {RULE}, and I just {MADE} it.',
     'That was a brand new {RULE}, and I just {MADE} it.',
     'My {VERDICT} stands without appeal, so drop it.',
     'My {VERDICT} stood without appeal, case closed.',
     'You cannot just rewrite the {RULE} whenever it suits you.',
     'You could not just rewrite the {RULE} whenever it suited you.',
-    'Objection denied, motion dismissed, we are moving on.',
+    'Objection denied, motion dismissed, we are moving on {CONTEXT}.',
     'Who gave you jurisdiction to decide how this household runs?',
     'That is completely {ILLEGAL} under house {RULE}, and you know it.',
     'That was strictly {ILLEGAL} under our {RULE}, no exceptions.',
     'Nobody gets to walk in here and unilaterally overturn my {RULE}.',
     'I do not {MAKE} the {RULE}s, I merely uphold them.',
     'I did not {MAKE} the {RULE}s, I only enforce them.',
-    'You are guilty on all counts and the sentence is final.',
+    'You are guilty on all counts and the sentence is final {CONTEXT}.',
     'Effective immediately, that {RULE} is {BINDING}.',
-    'You cannot just say something like that and expect no penalty.',
-    'You could not simply stand there and declare the debate over.',
-    'You cannot just waltz in here and void our agreement.',
+    'You cannot just say something like that and expect no penalty {CONTEXT}.',
+    'You could not simply stand there and declare the debate over {CONTEXT}.',
+    'You cannot just waltz in here and void our agreement {CONTEXT}.',
     'That precedent is now official {RULE}, no exceptions granted.',
-    'Consider this your formal notice under section two.',
-    'I am overruling that excuse right now, case dismissed.',
+    'Consider this your formal notice under section two {CONTEXT}.',
+    'I am overruling that excuse right now, case dismissed {CONTEXT}.',
     'You {ACT_PAST} {PLACE}, {WHEN}, without a single word of warning.',
     'You {ACT_PAST} {PLACE}, {WHEN}, and now you expect an acquittal?',
     'Exhibit A: you {ACT_PAST} {PLACE}, {WHEN}.',
     'You {ACT_PAST} {PLACE} {WHEN} and pretended nothing happened.',
-    'You cannot just say something like that and walk away.',
+    'You cannot just say something like that and walk away {CONTEXT}.',
     'You do not just get to decide the {RULE} on a whim.',
     'You cannot just show up {PLACE} {WHEN} and expect silence.',
     'Nobody just gets to announce a new {RULE} and end the argument.',
-    'You could not simply say that and expect everyone to nod.',
+    'You could not simply say that and expect everyone to nod {CONTEXT}.',
     'Who put you in charge of enforcing this {RULE} anyway?',
   ]
   const slots = {
-    S: SUBJ,
-    S_MID: SUBJ_MID,
-    S_LOW: ['she', 'he'],
-    S_POSS: ['her', 'his', "Kira's", "Tomas's", "Nadia's", "Gavin's"],
+    CONTEXT: [
+      'after the siege',
+      'when you came back',
+      'before the last ferry left',
+      'after our argument',
+    ],
     RULE: [
       'rule',
       'law',
@@ -182,22 +221,15 @@ function buildLawyermaxxing(rand) {
     COURT: ['courtroom', 'tribunal', 'appellate', 'magistrate', 'supreme'],
     HEARING: ['hearing', 'indictment', 'cross-examination', 'prosecution', 'arraignment'],
     ACT_PAST: [
-      'walked into the study',
-      'stood on the porch',
-      'sat in the office',
-      'slipped into the hallway',
-      'stormed into the kitchen',
-      'broke into the workshop',
-      'showed up at the door',
-      'hid the letter in a dark room',
-      'lied to my face in the kitchen',
-    ],
-    ACT_PRES: [
-      'walks into the study',
-      'stands on the porch',
-      'slips into the hallway',
-      'storms into the kitchen',
-      'shows up at the door',
+      'walked',
+      'stood',
+      'sat',
+      'slipped',
+      'stormed',
+      'broke in',
+      'showed up',
+      'hid the letter',
+      'lied to my face',
     ],
     PLACE: [
       'in a dark room',
@@ -218,6 +250,8 @@ function buildLawyermaxxing(rand) {
     ],
   }
   const singleNarr = [
+    'That quiet pause was doing heavy load-bearing work between them.',
+    'That polite smile was doing heavy load-bearing work over old resentment.',
     'That single glance carried the weight of a formal subpoena.',
     'She treated his hesitant apology like a hostile witness on the stand.',
     'He delivers the boundary like a courtroom clerk reading charges aloud.',
@@ -236,9 +270,7 @@ function buildLawyermaxxing(rand) {
     'He ran the domestic dispute strictly by the book, citing every past offense.',
     'By house canon, the person who broke the mug lost voting rights.',
     'She frames the morning argument as an open-and-shut indictment.',
-    'He kissed her in the hallway at midnight in front of the open doorway.',
     'She left the evidence on the counter before dawn without a single explanation.',
-    'He stood in her doorway, at three in the morning, demanding an answer.',
     'The household edict took effect immediately across every room in the flat.',
     'Effective immediately, with zero right of appeal.',
     'Objection overruled before he could finish breathing.',
@@ -252,6 +284,14 @@ function buildLawyermaxxing(rand) {
     'He laid out the indictment item by item as though addressing a jury.',
   ]
   const singleDial = [
+    'That silence is carrying load-bearing guilt and we both know it.',
+    'That silence is doing a whole lot of load-bearing work right now.',
+    'And for the record, nobody asked for your ruling on my life.',
+    'For the record, I objected to this arrangement from day one.',
+    'Let the record show I warned you before we left.',
+    'For the record, I never signed off on this.',
+    'Let the transcript reflect that I tried to warn you twice already.',
+    'And for the record, your numbers do not even add up.',
     'You cannot just drop a bomb like that and expect me to shrug.',
     'You cannot just decide the argument is finished because you are tired.',
     'You could not just say that and walk out of the room.',
@@ -290,7 +330,6 @@ function buildLawyermaxxing(rand) {
     'You walked out of my apartment, in the middle of the night, without a single note.',
     'You showed up at my workshop, in the rain, before dawn, expecting amnesty.',
     'You hid the ledger, behind the floorboards, on a Friday night, without telling me.',
-    'And for the record, nobody asked for your ruling on my life.',
     'That flimsy story would get thrown out of any courtroom in ten seconds.',
     'Save the cross-examination for somebody who actually owes you testimony.',
     'You do not get to act as prosecutor and judge over one honest slip.',
@@ -323,6 +362,14 @@ function buildLawyermaxxing(rand) {
  */
 function buildCountingBookkeeping(rand) {
   const narrTemplates = [
+    '{S} maintained an audit trail of every {UNITS} since the winter siege.',
+    '{S} kept emotional receipts for the {N} favors nobody remembered.',
+    '{S} balanced the books on their friendship and found {N} unpaid promises.',
+    '{S} added the apology to {S_POSS} private {LEDGER} without forgiving anything.',
+    '{S} reduced the farewell to another {METRIC} in the permanent {LEDGER}.',
+    '{S} treated the broken promise as a cold error in the {MATH} of trust.',
+    '{S} charged compounding interest on the {N} favors still owed.',
+    '{S} indexed the hesitation as a {METRIC} for future leverage.',
     '{S} {LOG_PAST} the moment away in a mental {LEDGER}.',
     '{S} {LOG_PRES} the moment away in a mental {LEDGER}.',
     'It was pure {MATH}, cold and impossible to argue with.',
@@ -348,9 +395,16 @@ function buildCountingBookkeeping(rand) {
     'Not a single hesitation escaped {S_POSS} private {TALLY}.',
   ]
   const dialTemplates = [
+    'I have an audit trail for all {N} of your evasions.',
+    'Your apology goes under outstanding liabilities in my {LEDGER}.',
+    'I am saving the emotional receipts for those {N} broken promises.',
+    'The balance sheet says you owe me {N} honest answers.',
+    'That hesitation is another {METRIC} in my private {LEDGER}.',
+    'I counted {N} lies. {N_UP}. Do not try to erase them.',
+    'Your kindness is a transaction, and I have {N} receipts.',
+    'Our friendship is a failing equation, and the {MATH} does not lie.',
     'Make that {N} {UNITS} you have dodged a direct answer.',
     'That made {N} {UNITS} before you even sat down.',
-    'For the record, I objected to this arrangement from day one.',
     'Noted and {LOG_PAST} in triplicate.',
     'That is {N} {UNITS} now. {N_UP}. I {COUNT_PAST} every one.',
     'That was {N} {UNITS}. {N_UP}. I {COUNT_PAST} every single one.',
@@ -358,23 +412,25 @@ function buildCountingBookkeeping(rand) {
     'It is basic {MATH}, not a personal attack.',
     'It was simple {MATH}, not a grudge.',
     'Strike {N}, and do not pretend you lost count.',
-    'Let the record show I warned you before we left.',
     'That goes right into my permanent {LEDGER}.',
-    'Logged. Archived. Moving on.',
+    'Logged. Archived. Moving on {CONTEXT}.',
     'I am not keeping score, except you are down by {N} {UNITS}.',
     'I was not keeping score, except the {TALLY} hit {N} {UNITS}.',
     'Count them: {N} {UNITS} since Tuesday alone.',
     'Just simple {MATH}: you owe me {N} favors now.',
     'Consider that officially {LOG_PAST} and entered into the transcript.',
-    'Recorded for posterity, in case you forget tomorrow.',
+    'Recorded for posterity, in case you forget tomorrow {CONTEXT}.',
     'By my {TALLY}, that makes {N} {UNITS} in under an hour.',
     'Add that as another {METRIC} to the permanent {LEDGER}.',
     'Score stands at {N} to zero, and I am still counting.',
   ]
   const slots = {
-    S: SUBJ,
-    S_MID: SUBJ_MID,
-    S_POSS: ['her', 'his', "Kira's", "Tomas's", "Nadia's", "Owen's"],
+    CONTEXT: [
+      'after the siege',
+      'when you came back',
+      'before the last ferry left',
+      'after our argument',
+    ],
     LOG_PAST: [
       'filed',
       'logged',
@@ -404,7 +460,6 @@ function buildCountingBookkeeping(rand) {
     TALLY: ['tally', 'count', 'score', 'total', 'scorecard'],
     METRIC: ['data point', 'variable', 'line item', 'footnote', 'receipt', 'entry'],
     N: SMALL_NUMS,
-    N_UP: SMALL_NUMS.map((n) => n.toUpperCase()),
     UNITS: [
       'times',
       'strikes',
@@ -422,7 +477,6 @@ function buildCountingBookkeeping(rand) {
     'Once. Twice. Three times she dodges the question.',
     'She files the tiny flinch away under useful data points.',
     'The structural integrity of his calm facade was already compromised.',
-    'That quiet pause was doing heavy load-bearing work between them.',
     'He kept a running tab on every concession she had ever made.',
     'Nothing could balance the books between them after what happened in June.',
     'She checked another worry off her crowded mental checklist.',
@@ -455,7 +509,6 @@ function buildCountingBookkeeping(rand) {
     'The quiet geometry of their truce refused to balance no matter how he counted.',
     'She filed the tiny crack in his voice straight into permanent storage.',
     'His mind ran a swift internal audit of every promise broken since winter.',
-    'That polite smile was doing heavy load-bearing work over old resentment.',
     'The structural integrity of his composure lasted exactly three seconds.',
     'Count them: four evasions before the kettle even came to a boil.',
   ]
@@ -468,7 +521,6 @@ function buildCountingBookkeeping(rand) {
     'Recorded.',
     'Cataloged.',
     'Entered into the official record.',
-    'For the record, I never signed off on this.',
     'Another data point for the file.',
     'You cannot just write five years of loyalty off the books.',
     'That is a luxury neither of us can afford right now.',
@@ -485,7 +537,6 @@ function buildCountingBookkeeping(rand) {
     'Item one: the missing keys. Item two: your terrible poker face.',
     'Log that away for the next time you claim you never stall.',
     'The arithmetic here is brutally simple, so stop arguing with it.',
-    'That silence is carrying load-bearing guilt and we both know it.',
     'Noted, cross-referenced, and stored permanently in the vault.',
     'Three times now. THREE. And I tallied every single one.',
     'And I counted every single one.',
@@ -493,18 +544,15 @@ function buildCountingBookkeeping(rand) {
     'Logged straight into the ledger.',
     'But the arithmetic was always going to catch up with you eventually.',
     'Good morning is just another data point to you, is it not?',
-    'That silence is doing a whole lot of load-bearing work right now.',
     'I am not keeping score, yet somehow you are still down by three.',
     'Consider this strike four, and my patience is officially overdrawn.',
     'You are treating our entire history like a line item on a balance sheet.',
     'File that away under things you are going to regret saying tomorrow.',
-    'Let the transcript reflect that I tried to warn you twice already.',
     'That makes five dodged questions in under ten minutes, and yes I counted.',
     'Stop auditing every word I say like you are balancing a ledger.',
     'Add that little slip to your mental dossier while you are at it.',
     'The math is painfully simple: three strikes and the deal is void.',
     'That is not nothing, no matter how hard you try to write it off.',
-    'And for the record, your numbers do not even add up.',
   ]
   return [
     ...expandGrouped(narrTemplates, slots, 8, 'cnt-narr', { counting_bookkeeping: 1 }, rand),
@@ -521,4 +569,4 @@ function buildCountingBookkeeping(rand) {
   ]
 }
 
-export { SUBJ, SUBJ_MID, buildCountingBookkeeping, buildLawyermaxxing, expandGrouped, wrapSingles }
+export { buildCountingBookkeeping, buildLawyermaxxing, expandGrouped, wrapSingles }
