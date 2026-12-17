@@ -16,7 +16,7 @@
  * } FallenQuote
  */
 
-import { clauseVerdict } from './cut-scorch-clauses.js'
+import { clauseVerdict, colonBefore, colonLeadInStart } from './cut-scorch-clauses.js'
 import {
   guardNames,
   guardValues,
@@ -191,13 +191,15 @@ function fallenQuoteDecision(sentence, context, inSentence) {
       return [{ whole: true, ranges, matches, guards, ...guardValues(counts) }]
     }
   }
-  const decisions = fallen.map(({ range: [start, end] }, index) => ({
-    whole: true,
-    ranges: subtractRanges([/** @type {Range} */ ([start, end])], cutLabels),
-    matches: inSentence.filter((match) => match.start >= start && match.end <= end),
-    guards: /** @type {string[]} */ (quoteGuards[index]),
-    ...guardValues(/** @type {FallenGuards} */ (quoteResults[index]).counts),
-  }))
+  const decisions = buildFallenDecisions(
+    sentence,
+    context,
+    inSentence,
+    fallen,
+    quoteGuards,
+    quoteResults,
+    cutLabels,
+  )
   if (outside.length > 0) {
     decisions.push({
       whole: false,
@@ -208,6 +210,48 @@ function fallenQuoteDecision(sentence, context, inSentence) {
       matches: outside,
       guards: [],
       ...guardValues(partialVerdict(sentence, context, outside).counts),
+    })
+  }
+  return decisions
+}
+
+/**
+ * Build per-quote decisions while guarding against stranding an immediately preceding colon.
+ * @param {Sentence} sentence
+ * @param {ScorchContext} context
+ * @param {Match[]} inSentence
+ * @param {FallenQuote[]} fallen
+ * @param {string[][]} quoteGuards
+ * @param {FallenGuards[]} quoteResults
+ * @param {Range[]} cutLabels
+ * @returns {ScorchDecision[]}
+ */
+function buildFallenDecisions(
+  sentence,
+  context,
+  inSentence,
+  fallen,
+  quoteGuards,
+  quoteResults,
+  cutLabels,
+) {
+  /** @type {ScorchDecision[]} */
+  const decisions = []
+  for (let index = 0; index < fallen.length; index++) {
+    const [start, end] = fallen[index].range
+    const colonAt = colonBefore(context.masked, start, false)
+    let cutStart = start
+    if (colonAt >= sentence.start && !insideRanges(context.opaqueRanges, colonAt, colonAt + 1)) {
+      const leadStart = colonLeadInStart(sentence, context, colonAt, end)
+      if (leadStart < 0) continue
+      cutStart = leadStart
+    }
+    decisions.push({
+      whole: true,
+      ranges: subtractRanges([/** @type {Range} */ ([cutStart, end])], cutLabels),
+      matches: inSentence.filter((match) => match.start >= cutStart && match.end <= end),
+      guards: /** @type {string[]} */ (quoteGuards[index]),
+      ...guardValues(/** @type {FallenGuards} */ (quoteResults[index]).counts),
     })
   }
   return decisions

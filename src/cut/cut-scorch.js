@@ -15,17 +15,20 @@ import { overlapsGuarded } from './cut-text.js'
 import { mergeRanges, subtractRanges } from '../core/text.js'
 import { scorchContext } from './cut-scorch-match.js'
 import { trackerDecisions } from './cut-trackers.js'
-import { clauseVerdict } from './cut-scorch-clauses.js'
+import { clauseVerdict, colonBefore, colonLeadInStart } from './cut-scorch-clauses.js'
 import { fallenQuoteDecision } from './cut-scorch-fallen.js'
 import { wholeSpan } from './cut-scorch-quote.js'
 import {
+  belowFloors,
   emptiesOpaque,
   guardNames,
   guardValues,
   guardValuesFrom,
   guardsOf,
   hudCapped,
+  insideRanges,
   piecesIn,
+  remnant,
   removedBy,
   wholeCutRanges,
 } from './cut-scorch-remnant.js'
@@ -63,12 +66,13 @@ function scorchDecide(sentence, context) {
   const effectiveWhole = whole && !cappedWhole
   const wordMatches = cappedWhole ? inSentence.filter((match) => match.source !== 'structural') : []
   const partialMatches = wordMatches.length > 0 ? wordMatches : removedMatches
-  const ranges = effectiveWhole
+  const baseRanges = effectiveWhole
     ? wholeCutRanges(context, wholeRanges, wholeStart, wholeEnd)
     : subtractRanges(
         mergeRanges(partialMatches.map((match) => /** @type {Range} */ ([match.start, match.end]))),
         context.tokenRanges,
       )
+  const ranges = effectiveWhole ? baseRanges : guardPartialColon(sentence, context, baseRanges)
   if (ranges.length === 0 || emptiesOpaque(context, ranges)) return null
   return {
     whole: effectiveWhole,
@@ -208,9 +212,90 @@ async function plan(text, settings, surface, priors, udParse, audit, score) {
   return { ranges, whys: ranges.map(([start, end]) => whyFor(planned, text, start, end, surface)) }
 }
 
+/**
+ * Guard a partial cut from stranding an immediately preceding colon within the same sentence.
+ * @param {Sentence} sentence
+ * @param {ScorchContext} context
+ * @param {Range[]} ranges
+ * @returns {Range[]}
+ */
+function guardPartialColon(sentence, context, ranges) {
+  if (ranges.length === 0) return ranges
+  const [[firstStart]] = ranges
+  const lastEnd = ranges.at(-1)?.[1] ?? firstStart
+  const colonAt = colonBefore(context.masked, firstStart, false)
+  if (colonAt < sentence.start || insideRanges(context.opaqueRanges, colonAt, colonAt + 1))
+    return ranges
+  const hasTail = piecesIn(context, lastEnd, sentence.end).some(
+    (piece) => !ranges.some(([from, to]) => piece.start >= from && piece.end <= to),
+  )
+  if (hasTail) return ranges
+  const leadStart = colonLeadInStart(sentence, context, colonAt, lastEnd)
+  if (leadStart < 0) return []
+  return subtractRanges(mergeRanges([...ranges, [leadStart, lastEnd]]), context.tokenRanges)
+}
+
+/**
+ * Whether any word piece in `[from, to)` survives outside `ranges`.
+ * @param {ScorchContext} context
+ * @param {number} from
+ * @param {number} to
+ * @param {Range[]} ranges
+ * @returns {boolean}
+ */
+function hasUncutPiece(context, from, to, ranges) {
+  return piecesIn(context, from, to).some(
+    (piece) => !ranges.some(([start, end]) => piece.start >= start && piece.end <= end),
+  )
+}
+
+/**
+ * Never leave a trailing colon stranded after a cross-sentence or line-break cut.
+ * A trivial intro sentence below word floors trims with the cut; a fuller lead-in vetoes it.
+ * @param {ScorchContext} context
+ * @param {ScorchDecision[]} planned
+ */
+function guardDanglingColons(context, planned) {
+  let allRanges = mergeRanges(planned.flatMap((entry) => entry.ranges))
+  for (const entry of planned) {
+    if (entry.ranges.length === 0) continue
+    const [[firstStart]] = entry.ranges
+    const lastEnd = entry.ranges.at(-1)?.[1] ?? firstStart
+    const colonAt = colonBefore(context.masked, firstStart, true)
+    if (colonAt < 0 || insideRanges(context.opaqueRanges, colonAt, colonAt + 1)) continue
+    if (allRanges.some(([from, to]) => colonAt >= from && colonAt < to)) continue
+    const currentSentence = context.sentences.find(
+      (candidate) => firstStart >= candidate.start && firstStart < candidate.end,
+    )
+    if (hasUncutPiece(context, lastEnd, currentSentence?.end ?? lastEnd, allRanges)) continue
+    const prevSentence = context.sentences.find(
+      (candidate) => colonAt >= candidate.start && colonAt < candidate.end,
+    )
+    if (
+      prevSentence &&
+      prevSentence !== currentSentence &&
+      !insideRanges(context.opaqueRanges, prevSentence.start, prevSentence.end) &&
+      !overlapsGuarded([[prevSentence.start, prevSentence.end]], context.guarded) &&
+      belowFloors(remnant(prevSentence, context, []))
+    ) {
+      entry.ranges = wholeCutRanges(
+        context,
+        [[prevSentence.start, lastEnd]],
+        prevSentence.start,
+        lastEnd,
+      )
+      entry.whole = true
+    } else {
+      entry.ranges = []
+    }
+    allRanges = mergeRanges(planned.flatMap((decision) => decision.ranges))
+  }
+}
+
 /** @param {ScorchContext} context */
 function proseDecisions(context) {
   const planned = scorchPlanned(context)
+  guardDanglingColons(context, planned)
   let ranges = mergeRanges(planned.flatMap((entry) => entry.ranges))
   ranges = keepContainerWords(context, planned, ranges, 'chatBodies')
   ranges = keepContainerWords(context, planned, ranges, 'opaqueRanges')

@@ -15,9 +15,11 @@
 
 import { carriesReference, dropsEvent, hasAntecedent } from './cut-model-actions.js'
 import { stillSlop } from './cut-model-candidates.js'
+import { colonBefore } from './cut-scorch-clauses.js'
 import { overlapsGuarded } from './cut-text.js'
 
 const LEAD_PUNCT_GAP = /^[\s,;—–(]+/u
+const TRAIL_SENTENCE_PUNCT = /[.!?…]+$/u
 
 /**
  * Increment one guard counter on `audit.guards` when attribution is enabled.
@@ -121,7 +123,9 @@ function dropsPayload({ decision, bodyTokens, held: { body } }) {
 function guardDecisions(states, context) {
   /** @type {GuardState | undefined} */
   let antecedent
-  for (const state of states) {
+  for (let index = 0; index < states.length; index++) {
+    const state = states[index]
+    if (strandsModelColon(state, states[index - 1], context)) state.decision = null
     if (dropsPayload(state)) {
       state.decision = null
       state.rejectedGuards.add('dropsEvent')
@@ -146,6 +150,33 @@ function guardDecisions(states, context) {
       antecedent = undefined
     }
   }
+}
+
+/**
+ * Whether a planned model cut removes the entire payload right after a surviving colon.
+ * @param {GuardState} state
+ * @param {GuardState | undefined} previous
+ * @param {ModelContext} context
+ * @returns {boolean}
+ */
+function strandsModelColon(state, previous, context) {
+  const { decision, sentence, held } = state
+  if (!decision) return false
+  const bodyStart = held.inner.start
+  const spans = decisionSpans(decision, held.body)
+  const firstStart = bodyStart + (spans[0]?.start ?? 0)
+  const lastEnd = bodyStart + (spans.at(-1)?.end ?? held.body.length)
+  if (
+    context.masked.slice(lastEnd, sentence.end).trim().replace(TRAIL_SENTENCE_PUNCT, '').length > 0
+  )
+    return false
+  const colonAt = colonBefore(context.masked, firstStart, decision.kind === 'sentence')
+  if (colonAt < 0) return false
+  return !(
+    previous?.decision?.kind === 'sentence' &&
+    colonAt >= previous.sentence.start &&
+    colonAt < previous.sentence.end
+  )
 }
 
 export { guardDecisions, recordRejection }

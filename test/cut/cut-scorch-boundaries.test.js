@@ -415,7 +415,7 @@ test('a fallback inside a multi-sentence quote takes the newline separator with 
 
 test('a fallback crossing out of a multi-sentence quote spares the clean quote half', async () => {
   const original =
-    'She watches. "Well then. Learn from ME—" The recording takes everything now, the mug set down careful like evidence. She waits there.'
+    'She watches. "Well then. Learn from ME—" The recording takes the evidence now. She waits there.'
   const { text, cuts } = await scorch(original, { customWords: 'evidence' })
   assert.equal(text, 'She watches. "Well then. Learn from ME—" She waits there.')
   assert.ok(cuts.some((cut) => cut.removed.includes('evidence')))

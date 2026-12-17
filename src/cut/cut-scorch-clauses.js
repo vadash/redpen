@@ -6,6 +6,7 @@
 /** @typedef {import('../core/types.js').ScorchContext} ScorchContext */
 /** @typedef {import('../core/types.js').UdToken} UdToken */
 
+import { OPENING_QUOTES } from '../core/markup.js'
 import { isVerb } from '../scorch/pos-tags.js'
 import { arcRule } from '../scorch/ud-arcs.js'
 import { tailDropsClause } from './cut-model-validate.js'
@@ -21,6 +22,9 @@ import { extendParentheticals } from './cut-scorch-parenthetical.js'
 import { nounHit, sceneNoun } from './cut-vocabulary.js'
 
 const ALL_BLANK = /^\s*$/u
+const CLAUSE_LEFT_STOP = /[:.!?…"“”«»]/u
+const CLAUSE_LEFT_SEP = /[,;]/u
+const SENTENCE_END_PUNCT = /[.!?…]/u
 
 /**
  * Quote verdicts use a subrange of the parsed sentence.
@@ -344,7 +348,13 @@ function clauseVerdict(sentence, context, candidates) {
   const tails = extendPostCommaTails(parenthetical.matches, sentence, context)
   const removed = extendCommaClauses(tails, sentence, context)
   const verdict = partialVerdict(sentence, context, removed, parenthetical.ranges)
-  if (!matches.every((match) => match.pack && match.tier !== 'custom')) return { removed, verdict }
+  if (!matches.every((match) => match.pack && match.tier !== 'custom'))
+    return (
+      customClauseFallback(sentence, context, matches, removed, verdict, parenthetical.ranges) ?? {
+        removed,
+        verdict,
+      }
+    )
   const tokens = sentenceTokens(context, sentence)
   const preserve = { removed: [], verdict: { ...verdict, whole: false } }
   if (!verdict.whole) return losesAction(tokens, matches, removed) ? preserve : { removed, verdict }
@@ -398,4 +408,174 @@ function protectedVerdict(sentence, context, matches) {
   return { removed, verdict: { ...partialVerdict(sentence, context, removed), whole: false } }
 }
 
-export { clauseVerdict, extendCommaClauses }
+/**
+ * Nearest comma or semicolon left of `from` without crossing `floor` or a clause stop.
+ * @param {string} masked
+ * @param {number} from
+ * @param {number} floor
+ * @returns {number}
+ */
+function leftClauseSep(masked, from, floor) {
+  for (let at = from - 1; at >= floor; at--) {
+    const char = masked[at] ?? ''
+    if (CLAUSE_LEFT_STOP.test(char)) return -1
+    if (CLAUSE_LEFT_SEP.test(char)) return at
+  }
+  return -1
+}
+
+/**
+ * Lower bound for clause widening: opening quote interior when inside a quote, else sentence start.
+ * @param {Sentence} sentence
+ * @param {ScorchContext} context
+ * @param {Match} match
+ * @returns {number}
+ */
+function clauseFloor(sentence, context, match) {
+  const quote = context.quotes.find(([from, to]) => from <= match.start && match.end <= to)
+  if (!quote) return sentence.start
+  const opener = context.masked[quote[0]] ?? ''
+  const inside = quote[0] < quote[1] && (opener === '"' || OPENING_QUOTES.has(opener))
+  return Math.max(sentence.start, inside ? quote[0] + 1 : quote[0])
+}
+
+/**
+ * Widen a custom word hit to its containing comma or semicolon clause within the same
+ * sentence or quote, stopping at colons, quote edges, and sentence punctuation.
+ * @param {Sentence} sentence
+ * @param {ScorchContext} context
+ * @param {Match} match
+ * @returns {Match}
+ */
+function customContainingClause(sentence, context, match) {
+  const { masked, quotes } = context
+  const { end: ceiling, boundary } = clauseCeiling(context, sentence, match)
+  const floor = clauseFloor(sentence, context, match)
+  const leftSep = leftClauseSep(masked, match.start, floor)
+  const rightOffset = masked.slice(match.end, ceiling).search(boundary)
+  const rightSep = rightOffset >= 0 ? match.end + rightOffset : -1
+  let { start, end } = match
+  if (leftSep >= 0) {
+    start = leftSep
+    end =
+      rightSep >= 0 ? rightSep : (piecesIn(context, match.end, ceiling).at(-1)?.end ?? match.end)
+  } else if (rightSep >= 0 && CLAUSE_LEFT_SEP.test(masked[rightSep] ?? '')) {
+    start = piecesIn(context, floor, match.start)[0]?.start ?? match.start
+    end = rightSep
+  } else {
+    return match
+  }
+  if (start === match.start && end === match.end) return match
+  if (quotes.some(([from, to]) => from < end && start < to && (from > start || to < end)))
+    return match
+  return { ...match, start, end }
+}
+
+/**
+ * When a custom hit fails partial guards, try trimming its containing comma/semicolon clause
+ * before condemning an entire multi-clause sentence or quote.
+ * @param {Sentence} sentence
+ * @param {ScorchContext} context
+ * @param {Match[]} matches
+ * @param {Match[]} removed
+ * @param {import('../core/types.js').PartialVerdict} verdict
+ * @param {import('../core/types.js').Range[]} parentheticalRanges
+ * @returns {{ removed: Match[], verdict: import('../core/types.js').PartialVerdict } | null}
+ */
+function customClauseFallback(sentence, context, matches, removed, verdict, parentheticalRanges) {
+  if (!verdict.whole || !matches.some((match) => match.tier === 'custom')) return null
+  const widened = matches.map((match, index) =>
+    match.tier === 'custom'
+      ? customContainingClause(sentence, context, removed[index])
+      : removed[index],
+  )
+  if (!widened.some((match, index) => match !== removed[index])) return null
+  const extraExcludes = [
+    ...parentheticalRanges,
+    ...widened
+      .filter((match, index) => match !== removed[index] && context.masked[match.start] === ';')
+      .map((match) => /** @type {import('../core/types.js').Range} */ ([match.start, match.end])),
+  ]
+  const partial = partialVerdict(sentence, context, widened, extraExcludes)
+  return partial.whole ? null : { removed: widened, verdict: partial }
+}
+
+/**
+ * Index of an immediately preceding colon before `from` (skipping horizontal space, emphasis markers,
+ * and optionally a single line break without crossing a blank line), or -1 if none.
+ * @param {string} text
+ * @param {number} from
+ * @param {boolean} [allowNewline]
+ * @returns {number}
+ */
+function colonBefore(text, from, allowNewline = false) {
+  let newlines = 0
+  let at = from - 1
+  while (at >= 0) {
+    const char = text[at]
+    if (char === ' ' || char === '\t' || char === '*' || char === '_') {
+      at--
+    } else if (allowNewline && char === '\r') {
+      at--
+    } else if (allowNewline && char === '\n') {
+      if (++newlines > 1) return -1
+      at--
+    } else {
+      break
+    }
+  }
+  return at >= 0 && text[at] === ':' ? at : -1
+}
+
+/**
+ * Whether `tokens` contain a finite predicate inside `[start, end)`.
+ * @param {UdToken[]} tokens
+ * @param {number} start
+ * @param {number} end
+ * @returns {boolean}
+ */
+function hasFinitePredicate(tokens, start, end) {
+  return tokens.some(
+    (token) =>
+      token.start >= start &&
+      token.end <= end &&
+      (token.upos === 'VERB' || (token.upos === 'AUX' && deprelBase(token) === 'cop')),
+  )
+}
+
+/**
+ * Start offset of a detachable comma/semicolon lead-in phrase ending at `colonAt` whose removal
+ * alongside `cutEnd` leaves a complete finite clause before it, or -1 if none qualifies.
+ * @param {Sentence} sentence
+ * @param {ScorchContext} context
+ * @param {number} colonAt
+ * @param {number} cutEnd
+ * @returns {number}
+ */
+function colonLeadInStart(sentence, context, colonAt, cutEnd) {
+  const { masked, quotes } = context
+  if (!SENTENCE_END_PUNCT.test(masked.slice(cutEnd, sentence.end))) return -1
+  const leadStart = leftClauseSep(masked, colonAt, sentence.start)
+  if (leadStart < sentence.start) return -1
+  if (
+    quotes.some(
+      ([from, to]) =>
+        (from > leadStart && from < cutEnd && to > cutEnd) ||
+        (from < leadStart && to > leadStart && to < cutEnd),
+    )
+  )
+    return -1
+  const prefix = { start: sentence.start, end: leadStart }
+  if (belowFloors(remnant(prefix, context, []))) return -1
+  const tokens = sentenceTokens(context, sentence)
+  if (tokens.length > 0 && !hasFinitePredicate(tokens, sentence.start, leadStart)) return -1
+  const verdict = partialVerdict(
+    sentence,
+    context,
+    [{ start: leadStart, end: cutEnd }],
+    [[leadStart, cutEnd]],
+  )
+  return verdict.below || verdict.dangling ? -1 : leadStart
+}
+
+export { clauseVerdict, colonBefore, colonLeadInStart, extendCommaClauses }

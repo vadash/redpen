@@ -75,3 +75,57 @@ test('expandToQuote keeps separate quotes disjoint without swallowing intervenin
     [firstStart - 1, firstEnd + 1],
   ])
 })
+
+test('custom word inside a comma clause trims the containing clause instead of deleting the whole sentence', async () => {
+  const narration =
+    'He comes out of the shower pink and damp and walks straight into her, and she lets him, because the itinerary was already dying the second he padded out with wet hair. His nose finds her shoulder.'
+  const narResult = await scorch(narration, { customWords: 'itinerary' })
+  assert.equal(
+    narResult.text,
+    'He comes out of the shower pink and damp and walks straight into her, and she lets him. His nose finds her shoulder.',
+  )
+  assert.equal(narResult.cuts[0]?.why?.verdict, 'partial')
+
+  const dialogue =
+    'Then, already three steps toward the kitchen, volume doubled: "AND SOMEBODY\'S MASSAGING MY SHOULDERS WHILE THE DUMPLINGS SPIN, THAT\'S THE ITINERARY, GO."'
+  const dlgResult = await scorch(dialogue, { customWords: 'itinerary' })
+  assert.equal(
+    dlgResult.text,
+    'Then, already three steps toward the kitchen, volume doubled: "AND SOMEBODY\'S MASSAGING MY SHOULDERS WHILE THE DUMPLINGS SPIN, GO."',
+  )
+  assert.equal(dlgResult.cuts[0]?.why?.verdict, 'partial')
+})
+
+const TRAILING_COLON_LINE = /:\s*$/mu
+const TRAILING_COLON_EOF = /:\s*$/u
+const FUSED_COLON = /:\s*(?:$|She)/mu
+
+test('cuts after a trailing colon either trim a detachable lead-in or stay uncut without stranding the colon', async () => {
+  const unsplit =
+    'She sets the cup down.\n\nAlready three steps toward the kitchen, volume doubled: "New canon."'
+  const unsplitResult = await scorch(unsplit, { useDefaultWords: true, customWords: '' })
+  assert.equal(TRAILING_COLON_LINE.test(unsplitResult.text), false, unsplitResult.text)
+  assert.equal(unsplitResult.text, unsplit)
+
+  const detachable =
+    'She sets the cup down. He crosses the room, and adds the line: for the record.'
+  const detResult = await scorch(detachable, { useDefaultWords: true, customWords: '' })
+  assert.equal(detResult.text, 'She sets the cup down. He crosses the room.')
+
+  const quoteFused =
+    'She sets the cup down. He crosses the room, and calls out: "New canon." She leaves.'
+  const fusedResult = await scorch(quoteFused, { useDefaultWords: true, customWords: '' })
+  assert.equal(FUSED_COLON.test(fusedResult.text), false, fusedResult.text)
+  assert.equal(fusedResult.text, quoteFused)
+
+  const shortIntro = 'She sets the cup down.\n\nShe announces:\n"New canon."'
+  const shortResult = await scorch(shortIntro, { useDefaultWords: true, customWords: '' })
+  assert.equal(TRAILING_COLON_LINE.test(shortResult.text), false, shortResult.text)
+  assert.equal(shortResult.text, 'She sets the cup down.')
+
+  const longIntroNewline =
+    'She sets the cup down.\n\nAlready three steps toward the kitchen, volume doubled:\n"New canon."'
+  const longResult = await scorch(longIntroNewline, { useDefaultWords: true, customWords: '' })
+  assert.equal(TRAILING_COLON_EOF.test(longResult.text), false, longResult.text)
+  assert.equal(longResult.text, longIntroNewline)
+})
