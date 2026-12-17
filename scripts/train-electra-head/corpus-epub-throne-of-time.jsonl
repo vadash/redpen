@@ -35,7 +35,6 @@
 {"kind":"dial","group":"epub:tot:c065","src":"epub-tot","text":"Does that make me a bad student?"}
 {"kind":"dial","group":"epub:tot:c071","src":"epub-tot","text":"I don't suppose you know what that thing was?"}
 {"kind":"dial","group":"epub:tot:c035","src":"epub-tot","text":"What corpses are we talking about?"}
-{"kind":"dial","group":"epub:tot:c005","src":"epub-tot","text":"Wait, you were the one pushing us to work together!"}
 {"kind":"dial","group":"epub:tot:c025","src":"epub-tot","text":"I assume you have some kind of lead?"}
 {"kind":"dial","group":"epub:tot:c035","src":"epub-tot","text":"How are we supposed to study here if we're under threat?"}
 {"kind":"dial","group":"epub:tot:c077","src":"epub-tot","text":"Everyone is required to take Foundations."}
@@ -47,10 +46,8 @@
 {"kind":"dial","group":"epub:tot:c056","src":"epub-tot","text":"Someone to give me permission, I suppose."}
 {"kind":"dial","group":"epub:tot:c027","src":"epub-tot","text":"Wait, is the center of the building a garden?"}
 {"kind":"dial","group":"epub:tot:c083","src":"epub-tot","text":"I promise, we just want some books."}
-{"kind":"dial","group":"epub:tot:c074","src":"epub-tot","text":"You were the one who started a fight in the open."}
 {"kind":"dial","group":"epub:tot:c031","src":"epub-tot","text":"I overheard you two discussing this in the previous loop, didn't I?"}
 {"kind":"dial","group":"epub:tot:c025","src":"epub-tot","text":"Will you open Convocation Hall for me next cycle?"}
-{"kind":"dial","group":"epub:tot:c066","src":"epub-tot","text":"Not wrong, but not specific enough."}
 {"kind":"dial","group":"epub:tot:c022","src":"epub-tot","text":"No, I'm feeling behind in my classes."}
 {"kind":"dial","group":"epub:tot:c071","src":"epub-tot","text":"I don't want to draw attention to the being a necromancer part."}
 {"kind":"dial","group":"epub:tot:c040","src":"epub-tot","text":"They aren't so hard, you just have to start at the right angle."}
@@ -62,7 +59,6 @@
 {"kind":"dial","group":"epub:tot:c063","src":"epub-tot","text":"Why would there have been a high tier spell?"}
 {"kind":"dial","group":"epub:tot:c035","src":"epub-tot","text":"Well, I started out trying fire and then switched to force."}
 {"kind":"dial","group":"epub:tot:c069","src":"epub-tot","text":"Did you see anyone suspicious out there?"}
-{"kind":"dial","group":"epub:tot:c068","src":"epub-tot","text":"Why can't you just ask him yourself?"}
 {"kind":"dial","group":"epub:tot:c013","src":"epub-tot","text":"I also have a library request."}
 {"kind":"dial","group":"epub:tot:c069","src":"epub-tot","text":"How do you know they're active both places?"}
 {"kind":"dial","group":"epub:tot:c075","src":"epub-tot","text":"Well, they'll be coming for me at the start of every cycle."}
@@ -193,7 +189,6 @@
 {"kind":"narr","group":"epub:tot:c052","src":"epub-tot","text":"His answer frustrated her, since she knew from his perspective she sounded like an impatient student and she couldn't exactly ask her real question."}
 {"kind":"narr","group":"epub:tot:c026","src":"epub-tot","text":"It felt like she'd had something, only for her to be blocked again."}
 {"kind":"narr","group":"epub:tot:c017","src":"epub-tot","text":"Fortunately, the next portrait was a familiar face: pale and ageless, though the painting didn't communicate the depth of her eyes."}
-{"kind":"narr","group":"epub:tot:c058","src":"epub-tot","text":"After investing everything into reaching and attending Darkmoon, she couldn't simply change course now."}
 {"kind":"narr","group":"epub:tot:c062","src":"epub-tot","text":"Even though she arrived exactly on time, the class was only about half full, and it didn't get much better over time."}
 {"kind":"narr","group":"epub:tot:c011","src":"epub-tot","text":"There was a cluster of people around the doors to Convocation Hall, however, some wearing guard armor and others university robes."}
 {"kind":"narr","group":"epub:tot:c062","src":"epub-tot","text":"This time it was Wynchard, striding across campus with a grim expression on his face."}
@@ -276,7 +271,6 @@
 {"kind":"narr","group":"epub:tot:c078","src":"epub-tot","text":"As they waited for the class to start, Suria looked over the trees, trying to find where Woodward Hall was located."}
 {"kind":"narr","group":"epub:tot:c072","src":"epub-tot","text":"It tore through most of the weevils, devastating their ranks and leaving the others stunned."}
 {"kind":"narr","group":"epub:tot:c061","src":"epub-tot","text":"Illness could be caused by certain spells that distorted the blood."}
-{"kind":"narr","group":"epub:tot:c070","src":"epub-tot","text":"She realized something was wrong and closed her fingers around a talisman painfully, but Wynchard was already bursting into the room, his eyes wild."}
 {"kind":"narr","group":"epub:tot:c051","src":"epub-tot","text":"Up to this point Suria had tried to always do the most rational thing, but she couldn't be logical here."}
 {"kind":"narr","group":"epub:tot:c079","src":"epub-tot","text":"They were each head of a whole group of professors, however, who she had only begun to learn."}
 {"kind":"narr","group":"epub:tot:c079","src":"epub-tot","text":"Just how many classrooms did the building have that weren't a part of the main floor plan?"}
@@ -338,7 +332,6 @@
 {"kind":"dial","group":"epub:tot:c061","src":"epub-tot","text":"Did you hear about the crystal drakes?","anchor":true}
 {"kind":"narr","group":"epub:tot:c015","src":"epub-tot","text":"Some of those attending murmured and Suria shifted nervously, but most eyes were on the raised section.","anchor":true}
 {"kind":"narr","group":"epub:tot:c007","src":"epub-tot","text":"What mattered was that with both of them in the foyer, the offices should be unguarded once again.","anchor":true}
-{"kind":"narr","group":"epub:tot:c059","src":"epub-tot","text":"Her gaze was sharp, not hostile but certainly not welcoming.","anchor":true}
 {"kind":"narr","group":"epub:tot:c011","src":"epub-tot","text":"She wanted to help and picked up what seemed to be a newsbook, which he took from her swiftly.","anchor":true}
 {"kind":"narr","group":"epub:tot:c062","src":"epub-tot","text":"There wasn't much time, because her sense of the time loop curling up on itself was growing more intense.","anchor":true}
 {"kind":"narr","group":"epub:tot:c054","src":"epub-tot","text":"As she walked back down the corridor, Suria tried to memorize every nuance of expression and intonation.","anchor":true}
@@ -382,7 +375,6 @@
 {"kind":"narr","group":"epub:tot:c001","src":"epub-tot","text":"Of course, it could have been a throne room back home.","anchor":true}
 {"kind":"narr","group":"epub:tot:c001","src":"epub-tot","text":"Two other students waited there, a young man and woman about her age, and both looked like nobility to her.","anchor":true}
 {"kind":"narr","group":"epub:tot:c001","src":"epub-tot","text":"There seemed to be an office door ahead of them, though, so this was likely the right place.","anchor":true}
-{"kind":"narr","group":"epub:tot:c001","src":"epub-tot","text":"Something vibrated through Suria's body and she felt her stomach do cartwheels.","anchor":true}
 {"kind":"narr","group":"epub:tot:c001","src":"epub-tot","text":"The second speaker was the young woman, the last person in the room.","anchor":true}
 {"kind":"narr","group":"epub:tot:c001","src":"epub-tot","text":"Instead of the school uniform, she wore elaborate layered wraps in shades that flattered her perfect bronze skin.","anchor":true}
 {"kind":"narr","group":"epub:tot:c001","src":"epub-tot","text":"As the two of them continued to speak, Suria sank back, grateful that she hadn't entered the conversation.","anchor":true}
@@ -404,7 +396,6 @@
 {"kind":"narr","group":"epub:tot:c001","src":"epub-tot","text":"The proctor reached into a drawer beside her and revealed a stone slate with a mage's stylus.","anchor":true}
 {"kind":"narr","group":"epub:tot:c001","src":"epub-tot","text":"Gaining a little confidence, Suria set the stone plate on the desk in front of her and focused her mana into the stylus.","anchor":true}
 {"kind":"narr","group":"epub:tot:c001","src":"epub-tot","text":"The wedge-tip began to glow faintly, and despite her anxiety, when she pressed it down into the stone, it left a clear impression.","anchor":true}
-{"kind":"narr","group":"epub:tot:c001","src":"epub-tot","text":"One rune mark, far cleaner than she could have managed with her own wooden tools.","anchor":true}
 {"kind":"narr","group":"epub:tot:c001","src":"epub-tot","text":"She reached into her satchel and took out her familiar pot of ink, which she'd made herself from crushed bilegrass.","anchor":true}
 {"kind":"narr","group":"epub:tot:c001","src":"epub-tot","text":"Painting an inscription didn't feel like a drain, more like shaping the wind with her hand.","anchor":true}
 {"kind":"narr","group":"epub:tot:c001","src":"epub-tot","text":"As she finished, Suria realized that she was smiling.","anchor":true}

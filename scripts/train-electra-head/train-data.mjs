@@ -29,8 +29,9 @@ function withGroupWeights(rows) {
 }
 
 function computeMeanVector(rows, dim) {
-  const modern = rows.filter((row) => row.isClean && row.group.startsWith('real-hum-'))
-  const clean = modern.length > 0 ? modern : rows.filter((row) => row.isClean)
+  const base = rows.filter((row) => row.context === undefined)
+  const modern = base.filter((row) => row.isClean && row.group.startsWith('real-hum-'))
+  const clean = modern.length > 0 ? modern : base.filter((row) => row.isClean)
   const sizes = new Map()
   for (const row of clean) sizes.set(row.group, (sizes.get(row.group) ?? 0) + 1)
   const mean = new Float64Array(dim)

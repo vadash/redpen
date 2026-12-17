@@ -1,7 +1,7 @@
 // Positive AI roleplay slop generators for lawyermaxxing, prohibitions, indictments,
 // counting, tallying, clerical bookkeeping, and corpo-speak (past & present tense).
 
-import { tropeGroup } from './dataset-groups.mjs'
+import { groupTemplateLines } from './dataset-groups.mjs'
 
 const CHARACTERS = [
   { name: 'She', subj: 'she', obj: 'her', poss: 'her', possCap: 'Her' },
@@ -49,11 +49,9 @@ function expandGrouped(templates, slots, perTemplate, groupPrefix, labels, rand)
   /** @type {Array<{ text: string, labels: Record<string, number>, group: string }>} */
   const out = []
   const keys = Object.keys(slots)
+  const groups = groupTemplateLines(templates, groupPrefix, Object.keys(labels).length > 0)
   templates.forEach((tpl, idx) => {
-    const group =
-      Object.keys(labels).length > 0
-        ? tropeGroup(tpl, `${groupPrefix}-${idx}`)
-        : `${groupPrefix}-${idx}`
+    const group = groups[idx]
     const repeats = tpl.includes('{') ? perTemplate : 1
     for (let k = 0; k < repeats; k++) {
       let text = tpl
@@ -88,14 +86,8 @@ function expandGrouped(templates, slots, perTemplate, groupPrefix, labels, rand)
  * @returns {Array<{ text: string, labels: Record<string, number>, group: string }>}
  */
 function wrapSingles(lines, groupPrefix, labels) {
-  return lines.map((text, idx) => ({
-    text,
-    labels,
-    group:
-      Object.keys(labels).length > 0
-        ? tropeGroup(text, `${groupPrefix}-${idx}`)
-        : `${groupPrefix}-${idx}`,
-  }))
+  const groups = groupTemplateLines(lines, groupPrefix, Object.keys(labels).length > 0)
+  return lines.map((text, idx) => ({ text, labels, group: groups[idx] }))
 }
 
 /**

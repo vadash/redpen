@@ -15,7 +15,7 @@ const MLP_DEFAULTS = {
   posWeight: 2.4,
   spokenPosWeight: 2.8,
   cleanFocal: 2.5,
-  swaLr: 0.3,
+  swaLr: 0.1,
   logEpochs: true,
 }
 

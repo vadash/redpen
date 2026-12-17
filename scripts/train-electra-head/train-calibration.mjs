@@ -2,6 +2,11 @@
 import { LABELS } from './dataset.mjs'
 
 const DOMAIN_LABELS = LABELS.slice(0, 4)
+const DIALOGUE_CLEAN_FP_RATE = 0.03
+const NARRATION_CLEAN_FP_RATE = 0.025
+const BODY_CLEAN_FP_RATE = 0.005
+const MIN_CLEAN_FP_BUDGET = 2
+const SPOKEN_SLOP_THRESHOLD = 0.84
 const sigmoid = (x) => (x >= 0 ? 1 / (1 + Math.exp(-x)) : Math.exp(x) / (1 + Math.exp(x)))
 const logit = (p) =>
   Math.log(Math.max(1e-7, Math.min(1 - 1e-7, p)) / Math.max(1e-7, 1 - Math.min(1 - 1e-7, p)))
@@ -65,25 +70,42 @@ function calibrateModel(model, calibration) {
   return { ...model, w2, b2 }
 }
 
-function thresholdFor(indices, predictions, label, cap) {
-  const sorted = indices.map((idx) => predictions[idx][label]).sort((a, b) => b - a)
-  const budget = Math.floor(sorted.length * cap)
-  return sorted.length > budget ? sorted[budget] + 1e-7 : 0.5
+function budgetThreshold(scores, rate) {
+  const sorted = [...scores].sort((a, b) => b - a)
+  const budget = Math.max(MIN_CLEAN_FP_BUDGET, Math.floor(sorted.length * rate))
+  if (sorted.length <= budget) return 0.5
+  return Math.max(0.5, Math.min(0.999, sorted[budget] + 1e-7))
 }
 
-function selectThresholds(rows, predictions, cap = 0.005) {
-  const clean = rows.flatMap((row, idx) => (row.isClean ? [idx] : []))
-  const hard = clean.filter((idx) => rows[idx].hardClean)
-  const thresholds = { spoken_slop: 0.84 }
+function selectThresholds(rows, predictions, rates = {}) {
+  const dialogueRate =
+    typeof rates === 'number' ? rates : (rates.dialogue ?? DIALOGUE_CLEAN_FP_RATE)
+  const narrationRate =
+    typeof rates === 'number' ? rates : (rates.narration ?? NARRATION_CLEAN_FP_RATE)
+  const clean = rows.flatMap((row, idx) => (row.isClean && row.context === undefined ? [idx] : []))
+  const dialogue = budgetThreshold(
+    clean.map((idx) => Math.max(...DOMAIN_LABELS.map((label) => predictions[idx][label]))),
+    dialogueRate,
+  )
+  const narration = Math.max(
+    dialogue,
+    budgetThreshold(
+      clean.map((idx) => Math.max(...DOMAIN_LABELS.map((label) => predictions[idx][label]))),
+      narrationRate,
+    ),
+  )
+  const body = Math.max(
+    dialogue,
+    budgetThreshold(
+      clean.map((idx) => predictions[idx].body_tic),
+      BODY_CLEAN_FP_RATE,
+    ),
+  )
+  const thresholds = { spoken_slop: SPOKEN_SLOP_THRESHOLD }
   const narrationThresholds = {}
   for (const label of DOMAIN_LABELS) {
-    const cleanMin = thresholdFor(clean, predictions, label, cap / DOMAIN_LABELS.length)
-    const hardMin = thresholdFor(hard, predictions, label, cap / DOMAIN_LABELS.length)
-    thresholds[label] = Math.max(0.5, cleanMin, hardMin)
-    narrationThresholds[label] = Math.max(
-      thresholds[label],
-      thresholdFor(clean, predictions, label, cap / (2 * DOMAIN_LABELS.length)),
-    )
+    thresholds[label] = label === 'body_tic' ? body : dialogue
+    narrationThresholds[label] = label === 'body_tic' ? Math.max(narration, body) : narration
   }
   return { thresholds, narrationThresholds }
 }

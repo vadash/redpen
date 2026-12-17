@@ -62,6 +62,7 @@ test('centering ignores synthetic slop and balances modern clean source groups',
     { group: 'real-hum-a', isClean: true, vec: [1, 0] },
     { group: 'real-hum-a', isClean: true, vec: [1, 0] },
     { group: 'real-hum-b', isClean: true, vec: [0, 1] },
+    { group: 'real-hum-a', isClean: true, context: 'augmented', vec: [-1, -1] },
     { group: 'synthetic-clean', isClean: true, vec: [-1, -1] },
     ...Array.from({ length: 100 }, () => ({ group: 'slop-clones', isClean: false, vec: [-1, -1] })),
   ]
@@ -85,22 +86,24 @@ test('mixed narration/dialogue template families never cross validation folds', 
     assert.equal(assigned.get(idx), assigned.get(idx + 1))
 })
 
-test('OOF thresholds cap the union of clean domain hits, including dramatic dialogue', () => {
-  const rows = Array.from({ length: 800 }, () => ({
+test('OOF thresholds share a clean false-positive budget including dramatic dialogue', () => {
+  const rows = Array.from({ length: 200 }, (_, idx) => ({
     isClean: true,
-    hardClean: true,
+    hardClean: idx < 20,
     y: [0, 0, 0, 0, 0],
   }))
-  const predictions = rows.map(() => Object.fromEntries(LABELS.map((label) => [label, 0.1])))
-  LABELS.slice(0, 4).forEach((label, idx) => {
-    predictions[idx * 2][label] = 0.92
-    predictions[idx * 2 + 1][label] = 0.9
+  const predictions = rows.map((_, idx) => {
+    const p = Object.fromEntries(LABELS.map((label) => [label, 0.1]))
+    if (idx < 50) p[LABELS[idx % 4]] = 0.99 - idx * 0.001
+    return p
   })
   const cuts = selectThresholds(rows, predictions)
   const metrics = measureMetrics(rows, predictions, cuts)
-  assert.equal(metrics.cleanDialogueFp, 4)
-  assert.equal(metrics.hardCleanFp, 4)
-  assert.equal(metrics.cleanNarrationFp, 0)
+  assert.equal(metrics.cleanDialogueFp, 6)
+  assert.equal(metrics.hardCleanFp, 6)
+  assert.equal(metrics.cleanNarrationFp, 5)
+  assert.ok(cuts.thresholds.lawyermaxxing < 0.99)
+  assert.ok(cuts.narrationThresholds.lawyermaxxing >= cuts.thresholds.lawyermaxxing)
 })
 
 test('folded calibration survives int8 serialization without a runtime calibration branch', () => {
@@ -122,13 +125,31 @@ test('folded calibration survives int8 serialization without a runtime calibrati
   assert.ok(Math.abs(decodeSlopHead(new Float32Array([1]), head).lawyermaxxing - 0.75) < 1e-6)
 })
 
-test('prototype pruning removes a clean-triggering anchor and preserves separated slop', () => {
+test('prototype pruning removes a repeatedly clean-triggering anchor and preserves separated slop', () => {
   const result = prunePrototypes(
-    [{ isClean: true, vec: new Float32Array([1, 0]) }],
+    Array.from({ length: 2 }, () => ({ isClean: true, vec: new Float32Array([1, 0]) })),
     [new Float32Array([1, 0]), new Float32Array([0, 1])],
     [new Float32Array([0, -1])],
     [{ id: 'unsafe' }, { id: 'safe' }],
   )
   assert.deepEqual(result.retained, [1])
   assert.equal(result.removed[0].id, 'unsafe')
+})
+
+test('prototype pruning ignores contextual duplicates when counting clean hits', () => {
+  const result = prunePrototypes(
+    [
+      { isClean: true, vec: new Float32Array([1, 0]) },
+      ...Array.from({ length: 3 }, () => ({
+        isClean: true,
+        context: 'augmented',
+        vec: new Float32Array([1, 0]),
+      })),
+    ],
+    [new Float32Array([1, 0]), new Float32Array([0, 1])],
+    [new Float32Array([0, -1])],
+    [{ id: 'kept' }, { id: 'safe' }],
+  )
+  assert.deepEqual(result.retained, [0, 1])
+  assert.equal(result.removed.length, 0)
 })

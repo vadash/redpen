@@ -132,14 +132,18 @@ async function main() {
   configureTransformers(transformers)
   const tokenizer = await loadTokenizer(transformers)
   const udParse = await loadUdParser(transformers, tokenizer)
-  const { embedded, dim, leakedFiltered } = await embedTraining(udParse)
+  const { base, embedded, dim, leakedFiltered } = await embedTraining(udParse)
   const rawCv = runGroupedCv(embedded, dim, config)
-  const cv = calibrateCv(embedded, rawCv.predictions)
+  const cv = calibrateCv(base, rawCv.predictions.slice(0, base.length))
   console.log(`Grouped OOF calibration-fit metrics: ${JSON.stringify(cv.metrics)}`)
+  console.log(`Calibration: ${JSON.stringify(cv.calibration)}`)
   console.log(`Thresholds: ${JSON.stringify(cv.cuts)}`)
   if (process.env.SLOP_DRY_RUN === '1') return
   const artifacts = await trainArtifacts(udParse, embedded, dim, config, cv)
   writeArtifacts(artifacts)
+  console.log(
+    `Prototype pruning removed ${artifacts.prototypeAudit.removed.length}: ${JSON.stringify(artifacts.prototypeAudit.removed)}`,
+  )
   const report = {
     config,
     datasetRows: embedded.length,

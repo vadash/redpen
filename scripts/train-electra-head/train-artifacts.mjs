@@ -61,7 +61,7 @@ function maxSimilarity(vec, bank) {
 }
 
 function prunePrototypes(rows, positive, negative, specs) {
-  const clean = rows.filter((row) => row.isClean)
+  const clean = rows.filter((row) => row.isClean && row.context === undefined)
   const cleanNeg = clean.map((row) => maxSimilarity(row.vec, negative))
   const retained = []
   const removed = []
@@ -72,7 +72,7 @@ function prunePrototypes(rows, positive, negative, specs) {
       const sim = cosineSim(row.vec, vec)
       if (sim >= 0.52 && sim - cleanNeg[at] >= 0.14) cleanHits++
     })
-    if (1 - overlap < 0.25 || cleanHits > 0) removed.push({ id: specs[idx].id, overlap, cleanHits })
+    if (1 - overlap < 0.25 || cleanHits > 1) removed.push({ id: specs[idx].id, overlap, cleanHits })
     else retained.push(idx)
   })
   return { retained, removed }
