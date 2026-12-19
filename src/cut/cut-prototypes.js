@@ -39,6 +39,7 @@ import { core } from './cut-span.js'
 const NARRATION_KEY1_FLOOR = 0.78
 const MIN_NARRATION_WORDS = 3
 const MAX_SEMANTIC_BEAT_WORDS = 5
+const ACTION_BEAT_PACKS = new Set(['body', 'melodrama'])
 const PREDICATE_DEPREL = /^(root|conj|parataxis)$/u
 const NEGATION_WORDS = new Set(['not', 'never', "n't"])
 const PUNCT_UPOS = 'PUNCT'
@@ -467,22 +468,28 @@ function narrationSemanticHit(tokens, pieceMap, head, bank, packs) {
     prototypePrior(vec, bank, packs, { inDialogue: false })
   if (!hit) return null
   if (hit.pack === 'counting' && isClockOnlyCounting(tokens, pieceMap)) return null
-  return isConcreteActionBeat(tokens) ? null : hit
+  return isConcreteActionBeat(tokens, hit.pack) ? null : hit
 }
 
 /**
- * Whether a semantic candidate is a short staging beat, a multi-predicate action sequence, or a negated-action restraint, which pooled semantic evidence alone should not whole-cut.
+ * Whether a semantic candidate is a multi-predicate action sequence or (for body/melodrama hits)
+ * a short staging beat or negated-action restraint, which pooled semantic evidence alone should not whole-cut.
  * @param {readonly UdToken[]} tokens
+ * @param {string} pack
  * @returns {boolean}
  */
-function isConcreteActionBeat(tokens) {
-  const words = tokens.filter((token) => token.upos !== PUNCT_UPOS)
-  if (words.length <= MAX_SEMANTIC_BEAT_WORDS) return true
+function isConcreteActionBeat(tokens, pack) {
+  const guardShortAndNegation = ACTION_BEAT_PACKS.has(pack)
+  if (guardShortAndNegation) {
+    const words = tokens.filter((token) => token.upos !== PUNCT_UPOS)
+    if (words.length <= MAX_SEMANTIC_BEAT_WORDS) return true
+  }
   let predicates = 0
   for (let idx = 0; idx < tokens.length; idx++) {
     const token = tokens[idx]
     if (token.upos !== 'VERB') continue
     if (
+      guardShortAndNegation &&
       tokens.some(
         (child) =>
           child.head === idx + 1 &&

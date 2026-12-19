@@ -24,8 +24,12 @@ closed the books on	He had closed the books on his own grief years ago.	closed t
 stamped the promise overdue	Her heart had stamped the promise overdue months ago.	stamped the promise overdue
 written in permanent ink	Some hurts are written in permanent ink on the mind's edge.	written in permanent ink
 transferred to the quiet archive	He transferred the sting of betrayal to the quiet archive of old wounds.	to the quiet archive
+mental archive	She kept a mental archive of every slip.	mental archive
 item one:	Item one: the door, left unlocked again.	item one:
 log that away	"Log that away." She nodded there today.	log that away
+just math	"It's just math." She shrugged once.	just math
+write it down	"Write it down." He pointed at the notepad.	write it down
+archive every detail	She archived every detail without blinking.	archived every detail
 costs you nothing	It costs you nothing to tell the truth once.	costs you nothing
 pays the cost	Someone always pays the cost for a moment of honesty.	pays the cost
 is a luxury	That's a luxury neither of us can afford right now.	a luxury
@@ -39,3 +43,6 @@ made a mental note of	She made a mental note of the scratch beside the lock.	mad
 took a note of	She took a note of the scratch beside the lock.	took a note of
 do the math	You don't need a degree to do the math on why he left early.	do the math
 by my math	By my math, he had lied three times already.	by my math
+log it	"Log it." He tapped the counter once.	log it
+archive it	"Archive it." She closed the drawer.	archive it
+note that down	"Note that down." He glanced up.	note that down

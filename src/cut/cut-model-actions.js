@@ -247,6 +247,15 @@ const ABSTRACT_OBJ_NOUNS = new Set([
   'statute',
   'record',
   'ledger',
+  'archive',
+  'itinerary',
+  'portfolio',
+  'career',
+  'math',
+  'arithmetic',
+  'calculus',
+  'science',
+  'war',
   'count',
   'tally',
   'score',
@@ -393,6 +402,7 @@ const NON_EVENT_VERBS = new Set([
 ])
 
 const TRANSITION_VERBS = new Set(['leave', 'exit', 'depart', 'arrive', 'return'])
+const SIMILE_MARKERS = new Set(['like', 'as'])
 const SECOND_PERSON_POSS = /^your$/iu
 
 const CONDITION =
@@ -477,6 +487,21 @@ function isConcreteObjectEvent(verbLemma, objToken, beatSubject) {
 }
 
 /**
+ * Whether `objIdx` is governed by a simile marker (`like` or `as`) rather than acting as a literal scene prop.
+ * @param {UdToken[]} tokens
+ * @param {number} objIdx
+ * @returns {boolean}
+ */
+function isSimileObject(tokens, objIdx) {
+  return tokens.some(
+    (child) =>
+      child.head === objIdx + 1 &&
+      (child.deprel === 'case' || child.deprel === 'mark') &&
+      SIMILE_MARKERS.has(child.text.toLowerCase()),
+  )
+}
+
+/**
  * Whether an infinitival/subordinate verb with no own subject inherits a beat subject from its head.
  * @param {UdToken[]} tokens
  * @param {number} at
@@ -503,7 +528,8 @@ function predicateKind(tokens, at) {
   let subject = false
   /** @type {UdToken[]} */
   const objects = []
-  for (const child of tokens) {
+  for (let childIdx = 0; childIdx < tokens.length; childIdx++) {
+    const child = tokens[childIdx]
     if (child.head !== at + 1) continue
     if (child.deprel.startsWith('nsubj')) {
       const subjLemma = tokenLemma(child)
@@ -511,7 +537,7 @@ function predicateKind(tokens, at) {
       subject = true
       generic ||= BEAT_NOUNS.has(subjLemma)
     } else if (child.deprel === 'obj') {
-      objects.push(child)
+      if (!isSimileObject(tokens, childIdx)) objects.push(child)
       generic ||= BEAT_NOUNS.has(tokenLemma(child))
     }
   }

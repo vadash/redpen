@@ -28,6 +28,27 @@ test('a builtin that cannot detach leaves an independent coordinated action inta
   assert.equal((await scorch(original, { customWords: 'evidence' })).text, 'He waits outside.')
 })
 
+test('a builtin domain hit trims its containing clause when independentLead or losesAction would veto the whole sentence', async () => {
+  const quoted = 'She waits. "I will meet you at the station; notarize the promise." He nods.'
+  const quotedResult = await scorch(quoted, builtin)
+  assert.equal(quotedResult.text, 'She waits. "I will meet you at the station." He nods.')
+  assert.equal(quotedResult.cuts[0]?.why?.verdict, 'partial')
+  assertSpanInvariant(quoted, quotedResult.cuts)
+
+  const dashed = 'She waits. "I will meet you at the station—log it right now." He nods.'
+  const dashedResult = await scorch(dashed, builtin)
+  assert.equal(dashedResult.text, 'She waits. "I will meet you at the station." He nods.')
+  assert.equal(dashedResult.cuts[0]?.why?.verdict, 'partial')
+  assertSpanInvariant(dashed, dashedResult.cuts)
+
+  const narration =
+    'She sets the cup down and opens the door, and she notarizes the excuse. He waits outside.'
+  const narResult = await scorch(narration, builtin)
+  assert.equal(narResult.text, 'She sets the cup down and opens the door. He waits outside.')
+  assert.equal(narResult.cuts[0]?.why?.verdict, 'partial')
+  assertSpanInvariant(narration, narResult.cuts)
+})
+
 test('a builtin simile takes its comparison marker and keeps the action', async () => {
   const original = 'She picks it up with two fingers like evidence. He waits outside.'
   const result = await scorch(original, builtin)

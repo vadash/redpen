@@ -70,6 +70,10 @@ export const QUIPS_PATTERNS = [
   String.raw`/\b(?:no one|nobody)(?:['‘’]s)?\s+(?:has\s+)?ever\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(?:that|it)['‘’]s\s+not nothing\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\bdo you know what you (?:just\s+)?did\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\b(?:that|it)(?:['‘’]s|\s+(?:is|was))\s+(?:just|pure|simple|basic)\s+science\b/iu`,
+  String.raw`/\blike\s+a\s+textbook\b/iu`,
+  String.raw`/\bdeclar(?:e|es|ed|ing)\s+war(?:\s+on\s+[^.!?\n…\u0022”»]+)?/iu`,
+  String.raw`/\bat\s+war\s+with\s+(?:himself|herself|themselves|myself|yourself|ourselves|(?:his|her|their|my|your)\s+own\s+[\w'-]+)\b[^.!?\n…\u0022”»]*/iu`,
 ]
 
 /** @type {string[]} */
@@ -102,6 +106,11 @@ export const QUIPS_PLAIN_WORDS = [
   'caught between a rock and a hard place',
   'head versus heart',
   'heart and mind at war',
+  'whole career',
+  'not rocket science',
+  'exact science',
+  'war of attrition',
+  'war zone',
 ]
 
 /** @type {string[]} */
@@ -122,7 +131,9 @@ export const QUIPS_FIRST_PATTERNS = [
   String.raw`/\bhere['‘’]s\s+the\s+thing\b/iu`,
   String.raw`/\bi\s+haven['‘’]t\s+decided\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\byou\s+(?:can['‘’]t|cannot|can\s+not|couldn['‘’]t|could\s+not)\s+(?:just|simply)\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\b(?:mak(?:e|es|ing)|made|buil(?:d|ds|ding|t))\s+a\s+whole\s+career\s+(?:out\s+of|on)\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\b(?:textbook\s+(?:case|example|definition|move|play|deflection|avoidance|denial|manipulation|tactic|response|reaction|behavior|behaviour)|straight\s+out\s+of\s+a\s+textbook)\b/iu`,
   `/${START}(?:i['‘’]m keeping it|that['‘’]s the whole job)${END}/iu`,
 ]
 /** @type {string[]} */
-export const QUIPS_FIRST_PLAIN_WORDS = ["chef's kiss"]
+export const QUIPS_FIRST_PLAIN_WORDS = ["chef's kiss", 'down to a science']

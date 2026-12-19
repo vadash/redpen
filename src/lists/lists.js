@@ -11,6 +11,7 @@ import {
 import {
   CLERICAL_PATTERNS,
   CLERICAL_PLAIN_WORDS,
+  CLERICAL_REPEAT_PATTERNS,
   CLERICAL_REPEAT_PLAIN_WORDS,
 } from './list-clerical.js'
 import { COUNTING_PATTERNS, COUNTING_PLAIN_WORDS } from './list-counting.js'
@@ -161,7 +162,7 @@ const PACKS = [
     settingKey: 'packClerical',
     title: 'Clerical pack',
     first: [...CLERICAL_PLAIN_WORDS, ...CLERICAL_PATTERNS],
-    repeat: [...CLERICAL_REPEAT_PLAIN_WORDS],
+    repeat: [...CLERICAL_REPEAT_PLAIN_WORDS, ...CLERICAL_REPEAT_PATTERNS],
     structural: false,
     note: 'Note: single plain words match by lemma, except trap forms which match exactly. Field labels are ignored.',
   },
@@ -327,6 +328,7 @@ export {
 export {
   CLERICAL_PATTERNS,
   CLERICAL_PLAIN_WORDS,
+  CLERICAL_REPEAT_PATTERNS,
   CLERICAL_REPEAT_PLAIN_WORDS,
 } from './list-clerical.js'
 export { COUNTING_PATTERNS, COUNTING_PLAIN_WORDS } from './list-counting.js'

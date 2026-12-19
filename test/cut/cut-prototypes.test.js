@@ -108,6 +108,32 @@ test('two-key narration semantic spares short beats, negated-action restraint, a
     assert.equal(res.text, text, line)
     assert.equal(res.cuts.length, 0, line)
   }
+
+  const shortDomain = 'She kept a private score.'
+  const domainText = `She hung her coat by the stairs. ${shortDomain} She walked into the kitchen.`
+  const domainSettings = {
+    ...SETTINGS,
+    packBody: false,
+    packMelodrama: false,
+    packLegal: false,
+    packClerical: false,
+    packQuips: false,
+    packCounting: true,
+  }
+  assert.equal(
+    (await redpen(domainText, scorer([], 0.01, embedUd), domainSettings, [])).text,
+    domainText,
+  )
+  const domainRes = await redpen(
+    domainText,
+    scorer([shortDomain], 0.86, embedUd),
+    domainSettings,
+    [],
+  )
+  assert.equal(domainRes.text, 'She hung her coat by the stairs. She walked into the kitchen.')
+  assert.ok(
+    domainRes.cuts.some((cut) => cut.why?.hits.some((h) => h.entry === 'trope:semantic-counting')),
+  )
 })
 
 test('fingerprintOf changes when customPrototypes change and ignores prototype array order', () => {

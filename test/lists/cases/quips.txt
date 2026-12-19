@@ -65,6 +65,12 @@ No one has ever spoken to me like that before.
 "Don't think I didn't notice how fast you changed the subject."
 "Fair warning, I am not going to play along with that."
 "I'm keeping it."
+"You made a whole career out of changing the subject."
+"That is a textbook deflection."
+"It's just science."
+"She read him like a textbook."
+"Her pride declared war on her better judgment."
+"He stood at war with himself in the hallway."
 
 ## extra
 "Full disclosure, I never planned on keeping that promise."
@@ -80,3 +86,6 @@ by the book	He insisted on running the whole inspection by the book.
 guilty conscience	You only brought flowers because of a guilty conscience.
 beyond a shadow of a doubt	She knew beyond a shadow of a doubt he was hiding the key.
 smoking gun	That torn receipt on the table was the smoking gun.
+down to a science	He had deflection down to a science by Tuesday.
+whole career	She built a whole career on pretending not to notice.
+war zone	The kitchen had turned into a war zone by noon.

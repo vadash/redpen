@@ -23,8 +23,10 @@ import { nounHit, sceneNoun } from './cut-vocabulary.js'
 
 const ALL_BLANK = /^\s*$/u
 const CLAUSE_LEFT_STOP = /[:.!?…"“”«»]/u
-const CLAUSE_LEFT_SEP = /[,;]/u
+const CLAUSE_LEFT_SEP = /[,;—]/u
+const LEAD_CLAUSE_SEP = /[,;]/u
 const SENTENCE_END_PUNCT = /[.!?…]/u
+const DOMAIN_CLAUSE_PACKS = new Set(['legal', 'clerical', 'counting'])
 
 /**
  * Quote verdicts use a subrange of the parsed sentence.
@@ -358,19 +360,60 @@ function clauseVerdict(sentence, context, candidates) {
   const tokens = sentenceTokens(context, sentence)
   const preserve = { removed: [], verdict: { ...verdict, whole: false } }
   if (!verdict.whole) return losesAction(tokens, matches, removed) ? preserve : { removed, verdict }
+  return resolveWholeVerdict(
+    sentence,
+    context,
+    tokens,
+    matches,
+    removed,
+    verdict,
+    parenthetical.ranges,
+    preserve,
+  )
+}
+
+/**
+ * Resolve a promoted whole-sentence verdict: try detaching a tail modifier first, then fall back
+ * to a containing domain clause before letting `independentLead` or `losesAction` drop the cut.
+ * @param {Sentence} sentence
+ * @param {ScorchContext} context
+ * @param {UdToken[]} tokens
+ * @param {Match[]} matches
+ * @param {Match[]} removed
+ * @param {import('../core/types.js').PartialVerdict} verdict
+ * @param {import('../core/types.js').Range[]} parentheticalRanges
+ * @param {{ removed: Match[], verdict: import('../core/types.js').PartialVerdict }} preserve
+ * @returns {{ removed: Match[], verdict: import('../core/types.js').PartialVerdict }}
+ */
+function resolveWholeVerdict(
+  sentence,
+  context,
+  tokens,
+  matches,
+  removed,
+  verdict,
+  parentheticalRanges,
+  preserve,
+) {
   const detached = matches.map((match, index) => {
     const tail = detachableTail(tokens, sentence, context, match)
     if (tail === match) return removed[index]
-    parenthetical.ranges.push([tail.start, tail.end])
+    parentheticalRanges.push([tail.start, tail.end])
     return tail
   })
   if (detached.some((match, index) => match !== removed[index])) {
     if (losesAction(tokens, matches, detached)) return preserve
-    const partial = partialVerdict(sentence, context, detached, parenthetical.ranges)
+    const partial = partialVerdict(sentence, context, detached, parentheticalRanges)
     if (!partial.whole) return { removed: detached, verdict: partial }
   }
-  if (context.quotes.length > 0 && independentLead(sentence, context, matches)) return preserve
-  if (losesAction(tokens, matches, [sentence]) && !belowFloors(verdict.counts)) return preserve
+  const blockedByLead = context.quotes.length > 0 && independentLead(sentence, context, matches)
+  const blockedByAction = losesAction(tokens, matches, [sentence]) && !belowFloors(verdict.counts)
+  if (blockedByLead || blockedByAction) {
+    return (
+      domainClauseFallback(sentence, context, tokens, matches, removed, parentheticalRanges) ??
+      preserve
+    )
+  }
   return { removed, verdict }
 }
 
@@ -440,18 +483,20 @@ function clauseFloor(sentence, context, match) {
 }
 
 /**
- * Widen a custom word hit to its containing comma or semicolon clause within the same
+ * Widen a hit to its containing comma, semicolon, or em-dash clause within the same
  * sentence or quote, stopping at colons, quote edges, and sentence punctuation.
  * @param {Sentence} sentence
  * @param {ScorchContext} context
  * @param {Match} match
  * @returns {Match}
  */
-function customContainingClause(sentence, context, match) {
+function containingClause(sentence, context, match) {
   const { masked, quotes } = context
   const { end: ceiling, boundary } = clauseCeiling(context, sentence, match)
   const floor = clauseFloor(sentence, context, match)
-  const leftSep = leftClauseSep(masked, match.start, floor)
+  const leftSep = CLAUSE_LEFT_SEP.test(masked[match.start] ?? '')
+    ? match.start
+    : leftClauseSep(masked, match.start, floor)
   const rightOffset = masked.slice(match.end, ceiling).search(boundary)
   const rightSep = rightOffset >= 0 ? match.end + rightOffset : -1
   let { start, end } = match
@@ -459,7 +504,7 @@ function customContainingClause(sentence, context, match) {
     start = leftSep
     end =
       rightSep >= 0 ? rightSep : (piecesIn(context, match.end, ceiling).at(-1)?.end ?? match.end)
-  } else if (rightSep >= 0 && CLAUSE_LEFT_SEP.test(masked[rightSep] ?? '')) {
+  } else if (rightSep >= 0 && LEAD_CLAUSE_SEP.test(masked[rightSep] ?? '')) {
     start = piecesIn(context, floor, match.start)[0]?.start ?? match.start
     end = rightSep
   } else {
@@ -469,6 +514,27 @@ function customContainingClause(sentence, context, match) {
   if (quotes.some(([from, to]) => from < end && start < to && (from > start || to < end)))
     return match
   return { ...match, start, end }
+}
+
+/**
+ * Exclude widened semicolon and em-dash clauses from fraction and dangling checks just like parentheticals.
+ * @param {ScorchContext} context
+ * @param {Match[]} widened
+ * @param {Match[]} removed
+ * @param {import('../core/types.js').Range[]} parentheticalRanges
+ * @returns {import('../core/types.js').Range[]}
+ */
+function clauseExcludes(context, widened, removed, parentheticalRanges) {
+  return [
+    ...parentheticalRanges,
+    ...widened
+      .filter((match, index) => {
+        if (match === removed[index]) return false
+        const sep = context.masked[match.start]
+        return sep === ';' || sep === '—'
+      })
+      .map((match) => /** @type {import('../core/types.js').Range} */ ([match.start, match.end])),
+  ]
 }
 
 /**
@@ -485,18 +551,44 @@ function customContainingClause(sentence, context, match) {
 function customClauseFallback(sentence, context, matches, removed, verdict, parentheticalRanges) {
   if (!verdict.whole || !matches.some((match) => match.tier === 'custom')) return null
   const widened = matches.map((match, index) =>
-    match.tier === 'custom'
-      ? customContainingClause(sentence, context, removed[index])
+    match.tier === 'custom' ? containingClause(sentence, context, removed[index]) : removed[index],
+  )
+  if (!widened.some((match, index) => match !== removed[index])) return null
+  const partial = partialVerdict(
+    sentence,
+    context,
+    widened,
+    clauseExcludes(context, widened, removed, parentheticalRanges),
+  )
+  return partial.whole ? null : { removed: widened, verdict: partial }
+}
+
+/**
+ * When a built-in domain hit would be vetoed by `independentLead` or `losesAction`, try trimming
+ * its containing comma, semicolon, or em-dash clause before dropping the cut completely.
+ * @param {Sentence} sentence
+ * @param {ScorchContext} context
+ * @param {UdToken[]} tokens
+ * @param {Match[]} matches
+ * @param {Match[]} removed
+ * @param {import('../core/types.js').Range[]} parentheticalRanges
+ * @returns {{ removed: Match[], verdict: import('../core/types.js').PartialVerdict } | null}
+ */
+function domainClauseFallback(sentence, context, tokens, matches, removed, parentheticalRanges) {
+  if (!matches.some((match) => match.pack && DOMAIN_CLAUSE_PACKS.has(match.pack))) return null
+  const widened = matches.map((match, index) =>
+    match.pack && DOMAIN_CLAUSE_PACKS.has(match.pack)
+      ? containingClause(sentence, context, removed[index])
       : removed[index],
   )
   if (!widened.some((match, index) => match !== removed[index])) return null
-  const extraExcludes = [
-    ...parentheticalRanges,
-    ...widened
-      .filter((match, index) => match !== removed[index] && context.masked[match.start] === ';')
-      .map((match) => /** @type {import('../core/types.js').Range} */ ([match.start, match.end])),
-  ]
-  const partial = partialVerdict(sentence, context, widened, extraExcludes)
+  if (losesAction(tokens, matches, widened)) return null
+  const partial = partialVerdict(
+    sentence,
+    context,
+    widened,
+    clauseExcludes(context, widened, removed, parentheticalRanges),
+  )
   return partial.whole ? null : { removed: widened, verdict: partial }
 }
 

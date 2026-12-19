@@ -201,6 +201,7 @@ export const MELODRAMA_FIRST_PLAIN_WORDS = [
   'bone-chilling',
   'mind-numbing',
   'nothing else existed',
+  'like a loaded gun',
 ]
 
 /** @type {string[]} */
@@ -213,6 +214,7 @@ export const MELODRAMA_PLAIN_WORDS = [
   'wounded beast',
   'coiled spring',
   'ticking time bomb',
+  'loaded gun',
   'house of cards',
   'broken record',
   'bolt from the blue',

@@ -193,7 +193,13 @@ export const CLERICAL_PLAIN_WORDS = [
 ]
 
 /** @type {string[]} */
-export const CLERICAL_REPEAT_PLAIN_WORDS = ['audit', 'audits']
+export const CLERICAL_REPEAT_PLAIN_WORDS = ['audit', 'audits', 'itinerary', 'portfolio']
+
+/** @type {string[]} */
+export const CLERICAL_REPEAT_PATTERNS = [
+  String.raw`/\b(?:write|writes|wrote|writing)\s+(?:that|it|this|them)\s+down\b/iu`,
+  String.raw`/\b(?:archive|archives|archived|archiving)\s+(?:the|a|an|every|his|her|their|my|your)\s+[\w'-]+\b/iu`,
+]
 
 /** @type {string[]} */
 export const CLERICAL_PATTERNS = [
@@ -218,8 +224,10 @@ export const CLERICAL_PATTERNS = [
   String.raw`/\b(?:stamped|marked|labeled)\s+[^.!?\n…\u0022”»]+?\s+(?:as\s+)?(?:paid|settled|void|cancelled|overdue)\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(?:wrote|written|write)(?:\s+[^.!?\n…\u0022”»]+?)?\s+in\s+(?:red\s+ink|permanent\s+ink|pencil|fine\s+print)\b[^.!?\n…\u0022”»]*/iu`,
   String.raw`/\b(?:transferred|moved|relegated)\s+[^.!?\n…\u0022”»]+?\s+to\s+(?:the|a|his|her|their|my)\s+(?:(?:\w+\s+)?archive|back\s+burner)\b[^.!?\n…\u0022”»]*/iu`,
+  String.raw`/\b(?:mental|emotional|private|secret|quiet|permanent)\s+archive\b/iu`,
   String.raw`/\bitem\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s*:/iu`,
-  String.raw`/\b(?:log|logs|logging)\s+(?:that|it|this)\s+(?:away|down)\b/iu`,
+  String.raw`/\b(?:(?:log|logs|logging|archive|archives|archived|archiving)\s+(?:that|it|this|them)(?:\s+(?:away|down|in))?|(?:file|files|filing)\s+(?:that|it|this|them)\s+(?:away|down)|(?:note|notes|noting)\s+(?:that|it|this|them)\s+down)\b/iu`,
+  String.raw`/\b(?:just\s+(?:(?:simple|basic|cold|pure)\s+)?|pure\s+|cold\s+)math\b(?!\s+(?:class|homework|test|exam|quiz|problem|problems|teacher|tutor|book|textbook|major|degree|grade|lesson)\b)/iu`,
   String.raw`/\bcosts?\s+(?:you|me|him|her|them|us)\s+nothing\b/iu`,
   String.raw`/\bpays?\s+the\s+cost\b/iu`,
   String.raw`/\b(?:is|was|'s|’s)\s+a\s+luxury\b/iu`,

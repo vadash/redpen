@@ -116,10 +116,29 @@ test('an event survives a commentary trim inside markup', async () => {
 })
 
 test('UD transitivity protects concrete non-body object verbs outside fixed action lists', async () => {
-  for (const event of ['She folds the map.', 'He pours the tea.', 'She unzips the jacket.']) {
+  for (const event of [
+    'She folds the map.',
+    'He pours the tea.',
+    'She unzips the jacket.',
+    'She carried a loaded gun.',
+    'She sets the textbook down.',
+  ]) {
     const text = `${event} He waits outside.`
     const result = await modelRun(text, [event], {}, 1)
     assert.equal(result.text, text, event)
+  }
+})
+
+test('dropsEvent lets abstract metaphor/bookkeeping objects and simile objects cut', async () => {
+  for (const line of [
+    'She treated the silence like a loaded gun.',
+    'She built a whole career out of deflecting.',
+    'He updated his itinerary.',
+    'She organized the portfolio.',
+  ]) {
+    const text = `${line} He waits outside.`
+    const result = await modelRun(text, [line], {}, 1)
+    assert.equal(result.text, 'He waits outside.', line)
   }
 })
 
